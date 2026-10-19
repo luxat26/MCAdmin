@@ -4,6 +4,7 @@ import {
   insertRegistration,
   getRegistration,
   deleteRegistration,
+  getEmailConfig,
   saveEmailConfig,
   db
 } from '../src/db.js';
@@ -11,7 +12,11 @@ import {
 const BASE = 'http://127.0.0.1:3000';
 
 test('Ruční výběr účastníků a dávkové akce (v1.4.0)', async (t) => {
+  const prevConfig = getEmailConfig();
   saveEmailConfig({ simulationMode: true });
+  t.after(() => {
+    saveEmailConfig(prevConfig);
+  });
   let superCookie;
   let pepikCookie;
 

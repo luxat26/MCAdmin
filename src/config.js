@@ -37,3 +37,50 @@ export const config = {
 };
 
 export const googleLoginConfigured = () => Boolean(config.googleClientId && config.googleClientSecret);
+
+/**
+ * Trvale zapíše zadané proměnné do souboru .env a aktualizuje process.env v paměti.
+ */
+export function updateEnvFile(updates = {}, customEnvPath = null) {
+  const envPath = customEnvPath || path.join(ROOT, '.env');
+  let content = '';
+  if (fs.existsSync(envPath)) {
+    content = fs.readFileSync(envPath, 'utf8');
+  }
+
+  const lines = content.split(/\r?\n/);
+  const remainingKeys = new Set(Object.keys(updates));
+
+  const updatedLines = lines.map((line) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) return line;
+    const eqIdx = line.indexOf('=');
+    if (eqIdx === -1) return line;
+    const key = line.slice(0, eqIdx).trim();
+    if (remainingKeys.has(key)) {
+      remainingKeys.delete(key);
+      const val = updates[key] !== undefined && updates[key] !== null ? String(updates[key]) : '';
+      return `${key}=${val}`;
+    }
+    return line;
+  });
+
+  if (remainingKeys.size > 0) {
+    if (updatedLines.length && updatedLines[updatedLines.length - 1].trim() !== '') {
+      updatedLines.push('');
+    }
+    updatedLines.push('# SMTP a e-mailové nastavení (uloženo z administrace)');
+    for (const key of remainingKeys) {
+      const val = updates[key] !== undefined && updates[key] !== null ? String(updates[key]) : '';
+      updatedLines.push(`${key}=${val}`);
+    }
+  }
+
+  fs.writeFileSync(envPath, updatedLines.join('\n') + '\n', 'utf8');
+
+  for (const [key, val] of Object.entries(updates)) {
+    if (val !== undefined && val !== null) {
+      process.env[key] = String(val);
+    }
+  }
+}

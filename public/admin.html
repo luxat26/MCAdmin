@@ -934,9 +934,13 @@
 
                       <div>
                         <label style="font-weight: bold;">Heslo k SMTP / Heslo aplikace:</label>
-                        <input type="password" id="cfgSmtpPass" class="win-input" style="width: 100%;" placeholder="••••••••••••••••">
-                        <div id="smtpPassHint" style="font-size: 10px; color: #555; margin-top: 2px;">
-                          Seznam.cz: heslo k účtu nebo heslo aplikace. Gmail: 16místné heslo aplikace z Google účtu.
+                        <div style="display: flex; gap: 4px; align-items: center;">
+                          <input type="password" id="cfgSmtpPass" class="win-input" style="flex: 1; font-family: monospace;" placeholder="••••••••••••••••" autocomplete="new-password">
+                          <button type="button" class="win-btn" id="btnToggleSmtpPass" style="padding: 2px 8px; font-size: 11px; white-space: nowrap;" onclick="toggleSmtpPasswordVisibility()">👁️ Zobrazit</button>
+                          <button type="button" class="win-btn" id="btnCopySmtpPass" style="padding: 2px 8px; font-size: 11px; white-space: nowrap;" onclick="copySmtpPassword()">📋 Kopírovat</button>
+                        </div>
+                        <div id="smtpPassHint" style="font-size: 10px; color: #444; margin-top: 3px; background: #ffffd8; border: 1px solid #d4c570; padding: 3px 6px;">
+                          💾 <b>Trvalá paměť:</b> Heslo je uloženo v trvalé paměti serveru (<code>.env</code> i databáze). Protože Google heslo aplikace po vygenerování už znovu neukáže, můžete si jej zde kdykoliv zobrazit nebo zkopírovat.
                         </div>
                       </div>
 
@@ -1540,7 +1544,7 @@
           <div style="font-size: 38px; line-height: 1;">💻</div>
           <div style="flex: 1; font-size: 11px; line-height: 1.5;">
             <b style="font-size: 12px;">Systém registrací a správy dat MC 2026</b><br>
-            Verze 1.4.0 (Windows 98 Retro Edition)<br>
+            Verze 1.5.0 (Windows 98 Retro Edition)<br>
             Copyright © 2026 MC Team. Všechna práva vyhrazena.<br><br>
             Tento systém umožňuje bezpečnou správu účastníků s granulárními právy pro jednotlivé administrátory, historii databází a automatickou obousměrnou synchronizaci s Google Sheets.
           </div>
@@ -1552,6 +1556,6 @@
     </div>
   </div>
 
-  <script src="/js/admin.js?v=9"></script>
+  <script src="/js/admin.js?v=10"></script>
 </body>
 </html>
