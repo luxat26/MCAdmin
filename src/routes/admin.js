@@ -884,15 +884,29 @@ function requireEmailPerm(req, res, next) {
   next();
 }
 
-// Konfigurace e-mailu (heslo je maskováno)
+// Konfigurace e-mailu (heslo je maskováno pro bezpečný přenos)
 adminRouter.get('/email/config', requireEmailPerm, (req, res) => {
   const cfg = getEmailConfig();
   res.json({
     ok: true,
     config: {
       ...cfg,
-      smtpPass: cfg.smtpPass ? '********' : ''
+      smtpPass: cfg.smtpPass ? '********' : '',
+      hasSmtpPass: Boolean(cfg.smtpPass)
     }
+  });
+});
+
+// Bezpečné zobrazení hesla aplikace (pouze pro superadmina)
+adminRouter.get('/email/reveal-pass', requireEmailPerm, (req, res) => {
+  if (!req.perms?.superadmin) {
+    return res.status(403).json({ error: 'Pouze superadmin smí zobrazit heslo aplikace.' });
+  }
+  const cfg = getEmailConfig();
+  res.json({
+    ok: true,
+    smtpUser: cfg.smtpUser || '',
+    smtpPass: cfg.smtpPass || ''
   });
 });
 
@@ -907,7 +921,9 @@ adminRouter.post('/email/config', requireEmailPerm, (req, res) => {
   }
 
   const update = { ...body };
-  if (update.smtpPass === '********') {
+  // Ochrana hesla: Pokud je heslo prázdné nebo maskované (hvězdičky/tečky), ponecháme stávající uložené heslo!
+  const rawPass = typeof update.smtpPass === 'string' ? update.smtpPass.trim() : '';
+  if (!rawPass || rawPass === '********' || rawPass === '••••••••••••••••' || rawPass === '••••••••') {
     update.smtpPass = cur.smtpPass;
   }
 
@@ -915,14 +931,15 @@ adminRouter.post('/email/config', requireEmailPerm, (req, res) => {
   audit({
     actor: actorOf(req.user),
     action: 'email_config_update',
-    note: 'Úprava konfigurace e-mailového modulu'
+    note: 'Úprava konfigurace e-mailového modulu (trvalé uložení)'
   });
 
   res.json({
     ok: true,
     config: {
       ...saved,
-      smtpPass: saved.smtpPass ? '********' : ''
+      smtpPass: saved.smtpPass ? '********' : '',
+      hasSmtpPass: Boolean(saved.smtpPass)
     }
   });
 });
@@ -1097,13 +1114,18 @@ adminRouter.post('/email/test', requireEmailPerm, async (req, res) => {
 adminRouter.post('/email/verify-smtp', requireEmailPerm, async (req, res) => {
   try {
     let cfg = getEmailConfig();
-    if (req.body && (req.body.smtpHost || req.body.smtpUser)) {
+    if (req.body && (req.body.smtpHost || req.body.smtpUser !== undefined)) {
+      const rawPass = typeof req.body.smtpPass === 'string' ? req.body.smtpPass.trim() : '';
+      const effectivePass = (!rawPass || rawPass === '********' || rawPass === '••••••••••••••••' || rawPass === '••••••••')
+        ? cfg.smtpPass
+        : req.body.smtpPass;
+
       cfg = {
         ...cfg,
         smtpHost: req.body.smtpHost !== undefined ? req.body.smtpHost : cfg.smtpHost,
         smtpPort: req.body.smtpPort !== undefined ? Number(req.body.smtpPort) : cfg.smtpPort,
         smtpUser: req.body.smtpUser !== undefined ? req.body.smtpUser : cfg.smtpUser,
-        smtpPass: req.body.smtpPass !== undefined ? req.body.smtpPass : cfg.smtpPass,
+        smtpPass: effectivePass,
         simulationMode: req.body.simulationMode !== undefined ? Boolean(req.body.simulationMode) : cfg.simulationMode
       };
     }

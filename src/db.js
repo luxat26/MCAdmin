@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { config } from './config.js';
+import { config, updateEnvFile } from './config.js';
 import { FIELDS, COLUMN_KEYS, syncCustomFields } from './fields.js';
 import { nowLocal } from './validate.js';
 
@@ -715,6 +715,8 @@ export function getEmailConfig() {
     ...stored,
     ticketPricing: { ...DEFAULT_EMAIL_CONFIG.ticketPricing, ...(stored.ticketPricing || {}) }
   };
+  if (!merged.smtpHost && process.env.SMTP_HOST) merged.smtpHost = process.env.SMTP_HOST;
+  if (!merged.smtpPort && process.env.SMTP_PORT) merged.smtpPort = Number(process.env.SMTP_PORT);
   if (!merged.smtpUser && process.env.SMTP_USER) merged.smtpUser = process.env.SMTP_USER;
   if (!merged.smtpPass && process.env.SMTP_PASS) merged.smtpPass = process.env.SMTP_PASS;
   if (!merged.senderEmail) merged.senderEmail = merged.smtpUser || process.env.SMTP_FROM || '';
@@ -736,6 +738,25 @@ export function saveEmailConfig(cfg) {
     }
   };
   kvSet('email_config', next);
+
+  // Uložíme konfiguraci do .env souboru (trvalá paměť), mimo automatické unit testy
+  if (!process.env.NODE_TEST_CONTEXT && process.env.NODE_ENV !== 'test') {
+    try {
+      const envUpdates = {};
+      if (next.smtpHost) envUpdates.SMTP_HOST = next.smtpHost;
+      if (next.smtpPort) envUpdates.SMTP_PORT = next.smtpPort;
+      if (next.smtpUser) envUpdates.SMTP_USER = next.smtpUser;
+      if (next.smtpPass) envUpdates.SMTP_PASS = next.smtpPass;
+      if (next.senderEmail) envUpdates.SMTP_FROM = next.senderEmail;
+      if (next.bankAccount) envUpdates.BANK_ACCOUNT = next.bankAccount;
+      if (Object.keys(envUpdates).length > 0) {
+        updateEnvFile(envUpdates);
+      }
+    } catch (err) {
+      console.warn('[saveEmailConfig] Upozornění: zápis do .env se nezdařil:', err.message);
+    }
+  }
+
   return getEmailConfig();
 }
 

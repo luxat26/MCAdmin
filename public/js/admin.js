@@ -3282,6 +3282,9 @@ async function deleteCurrentTpl() {
   }
 }
 
+let smtpPasswordRevealed = false;
+let realSmtpPassword = '';
+
 function loadEmailSettingsForm() {
   if (!emailConfig) return;
   const f = (id, val) => {
@@ -3291,7 +3294,23 @@ function loadEmailSettingsForm() {
   f('cfgSmtpHost', emailConfig.smtpHost);
   f('cfgSmtpPort', emailConfig.smtpPort);
   f('cfgSmtpUser', emailConfig.smtpUser);
-  f('cfgSmtpPass', emailConfig.smtpPass);
+
+  // Bezpečné zobrazení: pokud je heslo uloženo, zobrazíme zástupný znak
+  const hasPass = Boolean(emailConfig.smtpPass || emailConfig.hasSmtpPass);
+  if (hasPass) {
+    f('cfgSmtpPass', '••••••••••••••••');
+  } else {
+    f('cfgSmtpPass', '');
+  }
+
+  // Reset stavu zobrazení hesla
+  smtpPasswordRevealed = false;
+  realSmtpPassword = '';
+  const btn = document.getElementById('btnToggleSmtpPass');
+  if (btn) btn.textContent = '👁️ Zobrazit';
+  const passInput = document.getElementById('cfgSmtpPass');
+  if (passInput) passInput.type = 'password';
+
   f('cfgSenderName', emailConfig.senderName);
   f('cfgSenderEmail', emailConfig.senderEmail);
   f('cfgBankAccount', emailConfig.bankAccount);
@@ -3310,13 +3329,85 @@ function loadEmailSettingsForm() {
   if (simMode) simMode.checked = !!emailConfig.simulationMode;
 }
 
+async function toggleSmtpPasswordVisibility() {
+  const passInput = document.getElementById('cfgSmtpPass');
+  const btn = document.getElementById('btnToggleSmtpPass');
+  if (!passInput) return;
+
+  if (smtpPasswordRevealed) {
+    passInput.type = 'password';
+    if (!realSmtpPassword) {
+      passInput.value = '••••••••••••••••';
+    }
+    if (btn) btn.textContent = '👁️ Zobrazit';
+    smtpPasswordRevealed = false;
+  } else {
+    // Načteme skutečné heslo ze serveru, pokud ho ještě nemáme
+    if (!realSmtpPassword) {
+      try {
+        const res = await apiFetch('/api/admin/email/reveal-pass');
+        if (res.ok) {
+          const data = await res.json();
+          realSmtpPassword = data.smtpPass || '';
+        }
+      } catch (err) {
+        console.warn('Nepodařilo se načíst heslo ze serveru:', err);
+      }
+    }
+
+    if (realSmtpPassword) {
+      passInput.value = realSmtpPassword;
+    }
+    passInput.type = 'text';
+    if (btn) btn.textContent = '🙈 Skrýt';
+    smtpPasswordRevealed = true;
+  }
+}
+
+async function copySmtpPassword() {
+  let passToCopy = '';
+  if (realSmtpPassword) {
+    passToCopy = realSmtpPassword;
+  } else {
+    try {
+      const res = await apiFetch('/api/admin/email/reveal-pass');
+      if (res.ok) {
+        const data = await res.json();
+        realSmtpPassword = data.smtpPass || '';
+        passToCopy = realSmtpPassword;
+      }
+    } catch (err) {
+      console.warn('Chyba při načítání hesla k uložení:', err);
+    }
+  }
+
+  if (!passToCopy) {
+    const val = document.getElementById('cfgSmtpPass')?.value;
+    if (val && !val.includes('•') && !val.includes('*')) {
+      passToCopy = val;
+    }
+  }
+
+  if (passToCopy) {
+    try {
+      await navigator.clipboard.writeText(passToCopy);
+      showActionToast('📋 Heslo aplikace zkopírováno do schránky');
+    } catch {
+      showActionToast('Heslo: ' + passToCopy);
+    }
+  } else {
+    showActionToast('Žádné heslo není v paměti uloženo', 'warning');
+  }
+}
+
 async function saveEmailSettingsForm(e) {
   if (e) e.preventDefault();
+  const passVal = document.getElementById('cfgSmtpPass')?.value;
   const body = {
     smtpHost: document.getElementById('cfgSmtpHost')?.value.trim(),
     smtpPort: Number(document.getElementById('cfgSmtpPort')?.value) || 465,
     smtpUser: document.getElementById('cfgSmtpUser')?.value.trim(),
-    smtpPass: document.getElementById('cfgSmtpPass')?.value,
+    smtpPass: passVal,
     senderName: document.getElementById('cfgSenderName')?.value.trim(),
     senderEmail: document.getElementById('cfgSenderEmail')?.value.trim(),
     bankAccount: document.getElementById('cfgBankAccount')?.value.trim(),
@@ -3339,8 +3430,9 @@ async function saveEmailSettingsForm(e) {
     if (!res.ok) throw new Error(data.error || 'Chyba při ukládání nastavení pošty');
 
     emailConfig = data.config || {};
+    realSmtpPassword = ''; // reset vyrovnávací paměti
     updateEmailSimulationBadge();
-    showActionToast('Nastavení pošty bylo uloženo');
+    showActionToast('Nastavení pošty bylo trvale uloženo (.env i databáze)');
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
   }
@@ -3620,6 +3712,8 @@ window.deleteCurrentTpl = deleteCurrentTpl;
 window.loadEmailSettingsForm = loadEmailSettingsForm;
 window.saveEmailSettingsForm = saveEmailSettingsForm;
 window.testSmtpConnection = testSmtpConnection;
+window.toggleSmtpPasswordVisibility = toggleSmtpPasswordVisibility;
+window.copySmtpPassword = copySmtpPassword;
 window.setSmtpPreset = setSmtpPreset;
 window.toggleRowSelection = toggleRowSelection;
 window.toggleSelectAllVisibleRows = toggleSelectAllVisibleRows;

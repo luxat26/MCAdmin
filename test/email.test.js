@@ -11,6 +11,8 @@ import {
   createTransporter,
   verifySmtp
 } from '../src/email.js';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   getEmailConfig,
   saveEmailConfig,
@@ -22,6 +24,7 @@ import {
   deleteRegistration,
   db
 } from '../src/db.js';
+import { ROOT, updateEnvFile } from '../src/config.js';
 
 test('Email Modul: Bankovní funkce a SPAYD QR kódy', async (t) => {
   await t.test('accountToIban() převede české číslo účtu na validní IBAN', () => {
@@ -73,6 +76,11 @@ test('Email Modul: Bankovní funkce a SPAYD QR kódy', async (t) => {
 });
 
 test('Email Modul: Konfigurace a Šablony v databázi', async (t) => {
+  const prevConfig = getEmailConfig();
+  t.after(() => {
+    saveEmailConfig(prevConfig);
+  });
+
   await t.test('getEmailConfig() vrací výchozí hodnoty se simulací', () => {
     const cfg = getEmailConfig();
     assert.ok(cfg.smtpHost);
@@ -230,7 +238,16 @@ test('Email Modul: Odesílání a simulace (Dry-Run)', async (t) => {
 const BASE = 'http://127.0.0.1:3000';
 
 test('API: E-mailové endpointy a zabezpečení', async (t) => {
+  const envPath = path.join(ROOT, '.env');
+  const initialEnv = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : null;
+  const prevConfig = getEmailConfig();
   saveEmailConfig({ simulationMode: true });
+  t.after(() => {
+    saveEmailConfig(prevConfig);
+    if (initialEnv !== null) {
+      fs.writeFileSync(envPath, initialEnv, 'utf8');
+    }
+  });
   await t.test('GET /api/admin/email/config bez přihlášení vrátí 401', async () => {
     const res = await fetch(`${BASE}/api/admin/email/config`);
     assert.equal(res.status, 401);
@@ -409,4 +426,93 @@ test('API: E-mailové endpointy a zabezpečení', async (t) => {
     assert.equal(res.ok, true);
     assert.equal(res.simulated, true);
   });
+
+  await t.test('GET /api/admin/email/reveal-pass bez superadmina vrátí 403', async () => {
+    const res = await fetch(`${BASE}/api/admin/email/reveal-pass`, {
+      headers: {
+        'X-Requested-With': 'fetch',
+        Cookie: pepikCookie
+      }
+    });
+    assert.equal(res.status, 403);
+  });
+
+  await t.test('GET /api/admin/email/reveal-pass pro superadmina vrátí uložené heslo aplikace', async () => {
+    saveEmailConfig({ smtpPass: 'secret-app-password-123' });
+    const res = await fetch(`${BASE}/api/admin/email/reveal-pass`, {
+      headers: {
+        'X-Requested-With': 'fetch',
+        Cookie: superCookie
+      }
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.smtpPass, 'secret-app-password-123');
+  });
+
+  await t.test('POST /api/admin/email/config zachová existující heslo při prázdném nebo maskovaném vstupu', async () => {
+    saveEmailConfig({ smtpPass: 'secret-app-password-123' });
+    const res = await fetch(`${BASE}/api/admin/email/config`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'fetch',
+        Cookie: superCookie
+      },
+      body: JSON.stringify({
+        smtpPass: '••••••••••••••••',
+        senderName: 'Aktualizovaný Tým'
+      })
+    });
+    assert.equal(res.status, 200);
+    const cfg = getEmailConfig();
+    assert.equal(cfg.smtpPass, 'secret-app-password-123');
+    assert.equal(cfg.senderName, 'Aktualizovaný Tým');
+  });
+
+  await t.test('updateEnvFile() bezpečně zapisuje a aktualizuje klíče v dočasném souboru', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const os = await import('node:os');
+    const tmpEnv = path.join(os.tmpdir(), `test-env-${Date.now()}.env`);
+    try {
+      fs.writeFileSync(tmpEnv, 'PORT=3000\nEVENT_NAME=Test\n', 'utf8');
+      updateEnvFile({ SMTP_USER: 'test@example.com', SMTP_PASS: 'app-pass-test' }, tmpEnv);
+      const content = fs.readFileSync(tmpEnv, 'utf8');
+      assert.ok(content.includes('SMTP_USER=test@example.com'));
+      assert.ok(content.includes('SMTP_PASS=app-pass-test'));
+      assert.ok(content.includes('PORT=3000'));
+
+      // Test aktualizace existujícího klíče
+      updateEnvFile({ SMTP_USER: 'updated@example.com' }, tmpEnv);
+      const updatedContent = fs.readFileSync(tmpEnv, 'utf8');
+      assert.ok(updatedContent.includes('SMTP_USER=updated@example.com'));
+    } finally {
+      try { fs.unlinkSync(tmpEnv); } catch {}
+    }
+  });
+
+  await t.test('POST /api/admin/email/verify-smtp s maskovaným heslem použije existující heslo', async () => {
+    saveEmailConfig({ smtpPass: 'mocked-pass', simulationMode: true });
+    const res = await fetch(`${BASE}/api/admin/email/verify-smtp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'fetch',
+        Cookie: superCookie
+      },
+      body: JSON.stringify({
+        smtpHost: 'smtp.gmail.com',
+        smtpPort: 465,
+        smtpPass: '••••••••••••••••',
+        simulationMode: true
+      })
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.simulated, true);
+  });
 });
+
