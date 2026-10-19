@@ -18,6 +18,9 @@ let searchDebounce = null;
 let savedViews = [];
 let currentViewId = null;
 let fastCellEditActive = false;
+const selectedRegistrationIds = new Set();
+let onlySelectedFilterActive = false;
+let lastCheckedIndex = null;
 
 // Column content filters state: { [colKey]: { values: string[], text: string } }
 let columnFilters = {};
@@ -877,6 +880,9 @@ function renderTableHeaders(cols) {
 
   thead.innerHTML = `
     <tr>
+      <th style="width: 28px; text-align: center; padding: 2px;">
+        <input type="checkbox" id="selectAllRowsCheckbox" onchange="toggleSelectAllVisibleRows(this.checked)" title="Označit / odznačit vše na této stránce">
+      </th>
       ${colsToShow.map((c) => `
         <th data-sort-key="${c.key}" onclick="changeSort('${c.key}')" title="Klikněte pro seřazení">
           ${escapeHtml(c.label)} ${currentSort === c.key ? (currentDir === 'asc' ? '▲' : '▼') : ''}
@@ -894,44 +900,262 @@ function renderTableRows(rows, cols) {
   const canDelete = !!currentUser?.permissions?.canDelete || !!currentUser?.permissions?.superadmin;
   const showActionsCol = canEdit || canDelete;
 
-  if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="${cols.length + (showActionsCol ? 2 : 1)}" style="text-align: center; padding: 24px; color: #666; font-size: 13px;">🔍 Žádné registrace neodpovídají zadanému filtru.</td></tr>`;
+  const displayRows = onlySelectedFilterActive
+    ? (rows || []).filter((r) => selectedRegistrationIds.has(r.id))
+    : (rows || []);
+
+  if (!displayRows.length) {
+    const emptyMsg = onlySelectedFilterActive
+      ? '🔍 Žádní ručně vybraní účastníci k zobrazení.'
+      : '🔍 Žádné registrace neodpovídají zadanému filtru.';
+    tbody.innerHTML = `<tr><td colspan="${cols.length + (showActionsCol ? 3 : 2)}" style="text-align: center; padding: 24px; color: #666; font-size: 13px;">${emptyMsg}</td></tr>`;
+    updateManualSelectionUI();
     return;
   }
 
-  tbody.innerHTML = rows.map((r) => `
-    <tr id="row-${r.id}" data-id="${r.id}">
-      <td style="font-weight: bold; background: #f4f4f4; text-align: center;">${r.seq_id || r.id}</td>
-      ${cols.map((key) => {
-        const meta = allMetaColumns.find((c) => c.key === key);
-        const isReadonly = meta?.readonly;
-        const isEditable = canEdit && !isReadonly;
-        const val = r[key] ?? '';
-        return `
-          <td class="${isEditable ? 'cell-editable' : ''}"
-              data-field="${key}"
-              data-raw-val="${escapeHtml(String(val))}"
-              title="${isEditable && fastCellEditActive ? 'Kliknutím upravíte buňku' : ''}">
-            ${formatCellValue(key, val)}
-          </td>
-        `;
-      }).join('')}
-      ${showActionsCol ? `
-        <td style="text-align: center; white-space: nowrap;">
-          ${canEdit ? `
-            <button class="win-btn" style="padding: 1px 6px; font-size: 11px;" data-action="edit-record" data-id="${r.id}" title="Otevřít celou registraci ve formuláři a upravit">
-              📝 Upravit
-            </button>
-          ` : ''}
-          ${canDelete ? `
-            <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px;" data-action="delete-record" data-id="${r.id}" title="Smazat registraci (lze kdykoliv vrátit v Audit logu)">
-              ❌
-            </button>
-          ` : ''}
+  tbody.innerHTML = displayRows.map((r, idx) => {
+    const isChecked = selectedRegistrationIds.has(r.id);
+    return `
+      <tr id="row-${r.id}" data-id="${r.id}" class="${isChecked ? 'row-selected' : ''}">
+        <td style="text-align: center; width: 28px; padding: 2px;" onclick="event.stopPropagation()">
+          <input type="checkbox" class="row-select-checkbox" data-id="${r.id}" data-index="${idx}" ${isChecked ? 'checked' : ''} onchange="toggleRowSelection(${r.id}, this.checked, event)">
         </td>
-      ` : ''}
-    </tr>
-  `).join('');
+        <td style="font-weight: bold; background: #f4f4f4; text-align: center;">${r.seq_id || r.id}</td>
+        ${cols.map((key) => {
+          const meta = allMetaColumns.find((c) => c.key === key);
+          const isReadonly = meta?.readonly;
+          const isEditable = canEdit && !isReadonly;
+          const val = r[key] ?? '';
+          return `
+            <td class="${isEditable ? 'cell-editable' : ''}"
+                data-field="${key}"
+                data-raw-val="${escapeHtml(String(val))}"
+                title="${isEditable && fastCellEditActive ? 'Kliknutím upravíte buňku' : ''}">
+              ${formatCellValue(key, val)}
+            </td>
+          `;
+        }).join('')}
+        ${showActionsCol ? `
+          <td style="text-align: center; white-space: nowrap;">
+            ${canEdit ? `
+              <button class="win-btn" style="padding: 1px 6px; font-size: 11px;" data-action="edit-record" data-id="${r.id}" title="Otevřít celou registraci ve formuláři a upravit">
+                📝 Upravit
+              </button>
+            ` : ''}
+            ${canDelete ? `
+              <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px;" data-action="delete-record" data-id="${r.id}" title="Smazat registraci (lze kdykoliv vrátit v Audit logu)">
+                ❌
+              </button>
+            ` : ''}
+          </td>
+        ` : ''}
+      </tr>
+    `;
+  }).join('');
+
+  updateManualSelectionUI();
+}
+
+function toggleRowSelection(id, isChecked, event) {
+  const row = document.getElementById(`row-${id}`);
+
+  // Shift-click pro výběr rozsahu
+  if (event && event.shiftKey && lastCheckedIndex !== null) {
+    const checkboxes = Array.from(document.querySelectorAll('.row-select-checkbox'));
+    const currentIndex = checkboxes.findIndex((cb) => Number(cb.dataset.id) === Number(id));
+    if (currentIndex !== -1) {
+      const start = Math.min(lastCheckedIndex, currentIndex);
+      const end = Math.max(lastCheckedIndex, currentIndex);
+      for (let i = start; i <= end; i++) {
+        const targetCb = checkboxes[i];
+        const targetId = Number(targetCb.dataset.id);
+        if (isChecked) {
+          selectedRegistrationIds.add(targetId);
+          targetCb.checked = true;
+          document.getElementById(`row-${targetId}`)?.classList.add('row-selected');
+        } else {
+          selectedRegistrationIds.delete(targetId);
+          targetCb.checked = false;
+          document.getElementById(`row-${targetId}`)?.classList.remove('row-selected');
+        }
+      }
+      updateManualSelectionUI();
+      return;
+    }
+  }
+
+  const checkboxes = Array.from(document.querySelectorAll('.row-select-checkbox'));
+  const foundIdx = checkboxes.findIndex((cb) => Number(cb.dataset.id) === Number(id));
+  if (foundIdx !== -1) lastCheckedIndex = foundIdx;
+
+  if (isChecked) {
+    selectedRegistrationIds.add(Number(id));
+    row?.classList.add('row-selected');
+  } else {
+    selectedRegistrationIds.delete(Number(id));
+    row?.classList.remove('row-selected');
+  }
+
+  updateManualSelectionUI();
+}
+
+function toggleSelectAllVisibleRows(isChecked) {
+  const checkboxes = document.querySelectorAll('.row-select-checkbox');
+  checkboxes.forEach((cb) => {
+    const id = Number(cb.dataset.id);
+    cb.checked = isChecked;
+    const row = document.getElementById(`row-${id}`);
+    if (isChecked) {
+      selectedRegistrationIds.add(id);
+      row?.classList.add('row-selected');
+    } else {
+      selectedRegistrationIds.delete(id);
+      row?.classList.remove('row-selected');
+    }
+  });
+
+  updateManualSelectionUI();
+}
+
+function clearManualSelection() {
+  selectedRegistrationIds.clear();
+  onlySelectedFilterActive = false;
+  const toggleBtn = document.getElementById('btnToggleOnlySelected');
+  if (toggleBtn) {
+    toggleBtn.textContent = '👁️ Zobrazit jen vybrané';
+    toggleBtn.classList.remove('btn-default');
+  }
+  document.querySelectorAll('.row-select-checkbox').forEach((cb) => (cb.checked = false));
+  document.querySelectorAll('.win-table tbody tr.row-selected').forEach((tr) => tr.classList.remove('row-selected'));
+  const selectAll = document.getElementById('selectAllRowsCheckbox');
+  if (selectAll) {
+    selectAll.checked = false;
+    selectAll.indeterminate = false;
+  }
+  updateManualSelectionUI();
+  if (currentRegistrations && currentRegistrations.length) {
+    renderTableRows(currentRegistrations, selectedColumns);
+  }
+  showActionToast('Výběr řádků byl zrušen');
+}
+
+function toggleOnlySelectedFilter() {
+  if (!onlySelectedFilterActive && selectedRegistrationIds.size === 0) {
+    showActionToast('Nejprve zaškrtněte alespoň jednoho účastníka', 'error');
+    return;
+  }
+
+  onlySelectedFilterActive = !onlySelectedFilterActive;
+  const toggleBtn = document.getElementById('btnToggleOnlySelected');
+  if (toggleBtn) {
+    if (onlySelectedFilterActive) {
+      toggleBtn.textContent = '👁️ Zobrazit všechny';
+      toggleBtn.classList.add('btn-default');
+    } else {
+      toggleBtn.textContent = '👁️ Zobrazit jen vybrané';
+      toggleBtn.classList.remove('btn-default');
+    }
+  }
+
+  renderTableRows(currentRegistrations, selectedColumns);
+}
+
+function updateManualSelectionUI() {
+  const count = selectedRegistrationIds.size;
+  const countEl = document.getElementById('manualSelectedCount');
+  if (countEl) countEl.textContent = count;
+
+  document.querySelectorAll('.manualSelectedCountText').forEach((el) => {
+    el.textContent = count;
+  });
+
+  const bar = document.getElementById('manualSelectionBar');
+  if (bar) {
+    bar.style.display = count > 0 ? 'flex' : 'none';
+  }
+
+  // Update target radio count in Pošta
+  const emailSelectedCountEl = document.getElementById('emailTargetSelectedCount');
+  if (emailSelectedCountEl) {
+    emailSelectedCountEl.textContent = count;
+  }
+
+  // Update selectAll checkbox state
+  const visibleCheckboxes = Array.from(document.querySelectorAll('.row-select-checkbox'));
+  const selectAll = document.getElementById('selectAllRowsCheckbox');
+  if (selectAll && visibleCheckboxes.length > 0) {
+    const checkedVisible = visibleCheckboxes.filter((cb) => cb.checked).length;
+    if (checkedVisible === 0) {
+      selectAll.checked = false;
+      selectAll.indeterminate = false;
+    } else if (checkedVisible === visibleCheckboxes.length) {
+      selectAll.checked = true;
+      selectAll.indeterminate = false;
+    } else {
+      selectAll.checked = false;
+      selectAll.indeterminate = true;
+    }
+  }
+}
+
+function openMailForSelected() {
+  if (selectedRegistrationIds.size === 0) {
+    showActionToast('Nejprve vyberte alespoň jednoho účastníka', 'error');
+    return;
+  }
+
+  switchToTab('email');
+  const radio = document.getElementById('emailTargetModeSelected');
+  if (radio) {
+    radio.checked = true;
+    updateEmailRecipientTargets();
+  }
+  renderEmailPreview();
+  showActionToast(`Pošta nastavena pro ${selectedRegistrationIds.size} ručně vybraných účastníků`);
+}
+
+function exportSelectedData(format) {
+  if (selectedRegistrationIds.size === 0) {
+    showActionToast('Nejprve vyberte alespoň jednoho účastníka', 'error');
+    return;
+  }
+
+  const ids = Array.from(selectedRegistrationIds).join(',');
+  const cols = selectedColumns.join(',');
+  const url = `/api/admin/export?format=${format}&ids=${encodeURIComponent(ids)}&columns=${encodeURIComponent(cols)}&sort=${currentSort}&dir=${currentDir}`;
+
+  showActionToast(`Exportuji ${selectedRegistrationIds.size} vybraných do ${format.toUpperCase()}...`);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `registrace_vyber_${new Date().toISOString().slice(0, 10)}.${format}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+async function deleteSelectedRegistrations() {
+  if (selectedRegistrationIds.size === 0) {
+    showActionToast('Nejprve vyberte účastníky ke smazání', 'error');
+    return;
+  }
+
+  const count = selectedRegistrationIds.size;
+  const ids = Array.from(selectedRegistrationIds);
+
+  try {
+    const res = await apiFetch('/api/admin/registrations/batch-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při mazání registrací');
+
+    clearManualSelection();
+    await loadRegistrations(true);
+    showActionToast(`Smazáno ${data.count || count} účastníků (lze vrátit v Audit logu)`);
+  } catch (err) {
+    showActionToast('Chyba mazání: ' + err.message, 'error');
+  }
 }
 
 function formatCellValue(key, val) {
@@ -2723,7 +2947,14 @@ async function renderEmailPreview() {
   const select = document.getElementById('emailTemplateSelect');
   const tplId = select ? select.value : null;
 
-  const sampleReg = (currentRegistrations || []).find((r) => r.email && r.email.trim());
+  const mode = document.querySelector('input[name="emailTargetMode"]:checked')?.value || (selectedRegistrationIds.size > 0 ? 'selected' : 'filtered');
+  let sampleReg = null;
+  if (mode === 'selected' && selectedRegistrationIds.size > 0) {
+    const firstSelectedId = selectedRegistrationIds.values().next().value;
+    sampleReg = (currentRegistrations || []).find((r) => Number(r.id) === Number(firstSelectedId)) || { id: firstSelectedId };
+  } else {
+    sampleReg = (currentRegistrations || []).find((r) => r.email && r.email.trim());
+  }
 
   try {
     const res = await apiFetch('/api/admin/email/preview', {
@@ -2757,7 +2988,7 @@ async function renderEmailPreview() {
 }
 
 function updateEmailRecipientTargets() {
-  const mode = document.querySelector('input[name="emailTargetMode"]:checked')?.value || 'filtered';
+  const mode = document.querySelector('input[name="emailTargetMode"]:checked')?.value || (selectedRegistrationIds.size > 0 ? 'selected' : 'filtered');
   const filteredWithEmail = (currentRegistrations || []).filter((r) => r.email && r.email.trim());
   const btnCountBadge = document.getElementById('emailSendCountBadge');
   const bulkBtn = document.getElementById('emailSendBulkBtn');
@@ -2765,8 +2996,14 @@ function updateEmailRecipientTargets() {
   const filteredEl = document.getElementById('emailTargetFilteredCount');
   if (filteredEl) filteredEl.textContent = filteredWithEmail.length;
 
+  const selectedCountEl = document.getElementById('emailTargetSelectedCount');
+  if (selectedCountEl) selectedCountEl.textContent = selectedRegistrationIds.size;
+
   let count = 0;
-  if (mode === 'filtered') {
+  if (mode === 'selected') {
+    count = selectedRegistrationIds.size;
+    if (bulkBtn) bulkBtn.textContent = `🚀 Odeslat zprávu ručně vybraným (${count})`;
+  } else if (mode === 'filtered') {
     count = filteredWithEmail.length;
     if (bulkBtn) bulkBtn.textContent = `🚀 Odeslat zprávu vyfiltrovaným (${count})`;
   } else if (mode === 'all') {
@@ -2798,12 +3035,21 @@ function openMailForFiltered() {
 }
 
 async function sendTestEmailDirect() {
+  const mode = document.querySelector('input[name="emailTargetMode"]:checked')?.value || 'filtered';
   const filteredWithEmail = (currentRegistrations || []).filter((r) => r.email && r.email.trim());
-  const activeReg = filteredWithEmail.length > 0 ? filteredWithEmail[0] : null;
+  let activeReg = null;
+
+  if (mode === 'selected' && selectedRegistrationIds.size > 0) {
+    const firstSelectedId = selectedRegistrationIds.values().next().value;
+    activeReg = (currentRegistrations || []).find((r) => Number(r.id) === Number(firstSelectedId)) || { id: firstSelectedId };
+  } else {
+    activeReg = filteredWithEmail.length > 0 ? filteredWithEmail[0] : null;
+  }
+
   const targetInput = document.getElementById('emailTestTargetInput');
   let targetEmail = targetInput?.value.trim();
 
-  // Pokud je pole prázdné, zkusíme použít e-mail prvního vyfiltrovaného účastníka
+  // Pokud je pole prázdné, zkusíme použít e-mail vybraného/vyfiltrovaného účastníka
   if (!targetEmail && activeReg?.email) {
     targetEmail = activeReg.email.trim();
     if (targetInput) targetInput.value = targetEmail;
@@ -2851,7 +3097,9 @@ async function triggerBulkSend() {
   }
 
   let recipientIds = [];
-  if (mode === 'filtered') {
+  if (mode === 'selected') {
+    recipientIds = Array.from(selectedRegistrationIds);
+  } else if (mode === 'filtered') {
     recipientIds = (currentRegistrations || [])
       .filter((r) => r.email && r.email.trim())
       .map((r) => r.id);
@@ -3373,6 +3621,14 @@ window.loadEmailSettingsForm = loadEmailSettingsForm;
 window.saveEmailSettingsForm = saveEmailSettingsForm;
 window.testSmtpConnection = testSmtpConnection;
 window.setSmtpPreset = setSmtpPreset;
+window.toggleRowSelection = toggleRowSelection;
+window.toggleSelectAllVisibleRows = toggleSelectAllVisibleRows;
+window.clearManualSelection = clearManualSelection;
+window.toggleOnlySelectedFilter = toggleOnlySelectedFilter;
+window.openMailForSelected = openMailForSelected;
+window.exportSelectedData = exportSelectedData;
+window.deleteSelectedRegistrations = deleteSelectedRegistrations;
+window.updateManualSelectionUI = updateManualSelectionUI;
 
 // Automatické tiché obnovování tabulky na pozadí (každých 15 s), aby změny z Google Sheets byly hned vidět
 setInterval(() => {

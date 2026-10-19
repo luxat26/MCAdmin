@@ -420,6 +420,15 @@ input, select, textarea, button {
   color: #fff;
 }
 
+.win-table tr.row-selected td {
+  background-color: #dbe8ff !important;
+  color: #000;
+}
+
+.win-table tr.row-selected:hover td {
+  background-color: #cbe0ff !important;
+}
+
 .win-table td.cell-editable {
   cursor: default;
 }

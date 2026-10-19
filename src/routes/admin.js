@@ -61,6 +61,14 @@ function queryRegistrations(perms, params) {
   const formId = params.formId || params.form_id;
   let rows = allRegistrations(formId);
 
+  if (params.ids) {
+    const idList = String(params.ids).split(',').map((id) => Number(id.trim())).filter((n) => Number.isFinite(n) && n > 0);
+    if (idList.length > 0) {
+      const idSet = new Set(idList);
+      rows = rows.filter((r) => idSet.has(Number(r.id)));
+    }
+  }
+
   for (const [key, f] of Object.entries(filters)) {
     if (!allowed.has(key) || !f) continue;
     if (Array.isArray(f)) {
@@ -405,6 +413,37 @@ adminRouter.delete('/registrations/:id', (req, res) => {
   audit({ actor: actorOf(req.user), action: 'delete', registrationId: id, oldValue: JSON.stringify(rec), note: `${rec.first_name} ${rec.last_name} (#${rec.seq_id || rec.id})` });
   requestSync();
   res.json({ ok: true });
+});
+
+adminRouter.post('/registrations/batch-delete', (req, res) => {
+  if (!req.perms.canDelete && !req.perms.superadmin) {
+    return res.status(403).json({ error: 'Nemáte právo mazat registrace.' });
+  }
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter((n) => Number.isFinite(n) && n > 0) : [];
+  if (!ids.length) {
+    return res.status(400).json({ error: 'Nebyli vybráni žádní účastníci ke smazání.' });
+  }
+
+  let deletedCount = 0;
+  tx(() => {
+    for (const id of ids) {
+      const rec = getRegistration(id);
+      if (rec) {
+        deleteRegistration(id);
+        audit({
+          actor: actorOf(req.user),
+          action: 'delete',
+          registrationId: id,
+          oldValue: JSON.stringify(rec),
+          note: `Hromadné smazání: ${rec.first_name} ${rec.last_name} (#${rec.seq_id || rec.id})`
+        });
+        deletedCount++;
+      }
+    }
+  });
+
+  requestSync();
+  res.json({ ok: true, count: deletedCount });
 });
 
 // ----------------------------------------------------------- formuláře ----

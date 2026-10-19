@@ -385,6 +385,29 @@
             </button>
           </div>
 
+          <!-- Manual Selection Action Bar -->
+          <div id="manualSelectionBar" style="display: none; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 4px 8px; background: #d0e2ff; border-bottom: 2px groove #dfdfdf; font-size: 11px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span style="font-weight: bold; color: #000080;">☑️ Ručně vybráno: <span id="manualSelectedCount">0</span></span>
+              <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 11px;" onclick="clearManualSelection()" title="Zruší ruční výběr všech označených řádků">❌ Zrušit výběr</button>
+              <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 11px;" id="btnToggleOnlySelected" onclick="toggleOnlySelectedFilter()" title="Zobrazí v tabulce pouze ručně vybrané řádky">👁️ Zobrazit jen vybrané</button>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <button type="button" class="win-btn btn-default" id="btnMailSelected" onclick="openMailForSelected()" style="font-weight: bold; padding: 1px 8px; font-size: 11px;" title="Otevřít poštovní modul a odeslat e-mail pouze ručně vybraným účastníkům">
+                ✉️ Napsat vybraným (<span class="manualSelectedCountText">0</span>)
+              </button>
+              <button type="button" class="win-btn" onclick="exportSelectedData('csv')" title="Exportovat pouze ručně vybrané řádky do CSV">
+                📄 CSV (<span class="manualSelectedCountText">0</span>)
+              </button>
+              <button type="button" class="win-btn" onclick="exportSelectedData('xlsx')" title="Exportovat pouze ručně vybrané řádky do Excelu">
+                📊 Excel (<span class="manualSelectedCountText">0</span>)
+              </button>
+              <button type="button" class="win-btn" id="btnDeleteSelected" onclick="deleteSelectedRegistrations()" style="color: #a00000; padding: 1px 8px; font-size: 11px;" title="Smazat všechny vybrané účastníky (lze vrátit v Audit logu)">
+                🗑️ Smazat vybrané (<span class="manualSelectedCountText">0</span>)
+              </button>
+            </div>
+          </div>
+
           <!-- Active Column Content Filters Bar -->
           <div id="activeColumnFiltersBar" style="display: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; background: #ffffe0; border-bottom: 1px solid #808080; font-size: 11px;">
           </div>
@@ -735,6 +758,10 @@
               <div style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; background: #ece9d8; padding: 5px 8px; border: 1px inset #fff;">
                 <div style="display: flex; align-items: center; gap: 10px; font-size: 11px;">
                   <b>Příjemci:</b>
+                  <label class="win-checkbox-label" style="cursor: pointer;">
+                    <input type="radio" name="emailTargetMode" value="selected" id="emailTargetModeSelected" onchange="updateEmailRecipientTargets()">
+                    <span>Ručně vybraní (<b id="emailTargetSelectedCount" style="color: #000080;">0</b>)</span>
+                  </label>
                   <label class="win-checkbox-label" style="cursor: pointer;">
                     <input type="radio" name="emailTargetMode" value="filtered" checked onchange="updateEmailRecipientTargets()">
                     <span>Vyfiltrovaní (<b id="emailTargetFilteredCount" style="color: #000080;">0</b>)</span>
@@ -1513,7 +1540,7 @@
           <div style="font-size: 38px; line-height: 1;">💻</div>
           <div style="flex: 1; font-size: 11px; line-height: 1.5;">
             <b style="font-size: 12px;">Systém registrací a správy dat MC 2026</b><br>
-            Verze 1.3.1 (Windows 98 Retro Edition)<br>
+            Verze 1.4.0 (Windows 98 Retro Edition)<br>
             Copyright © 2026 MC Team. Všechna práva vyhrazena.<br><br>
             Tento systém umožňuje bezpečnou správu účastníků s granulárními právy pro jednotlivé administrátory, historii databází a automatickou obousměrnou synchronizaci s Google Sheets.
           </div>
@@ -1525,6 +1552,6 @@
     </div>
   </div>
 
-  <script src="/js/admin.js?v=8"></script>
+  <script src="/js/admin.js?v=9"></script>
 </body>
 </html>
