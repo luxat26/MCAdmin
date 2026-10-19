@@ -28,6 +28,7 @@ import { requireActive, requireSuperadmin, requireAjax, publicUser, actorOf, des
 import { toCSV, toXLSX } from '../exporters.js';
 import { requestSync, runSync, forcePush, sheetsStatus, ensureCustomTab, exportViewToSheet, getExportSheetDefaults, removeSyncedViewByViewId } from '../sheets.js';
 import { createBackup, listBackups, backupFilePath } from '../backup.js';
+import { computeStats } from '../stats.js';
 
 export const adminRouter = express.Router();
 adminRouter.use(requireAjax, express.json({ limit: '200kb' }), requireActive);
@@ -586,17 +587,18 @@ su.patch('/:id', (req, res) => {
     can_sync: b.canSync === undefined ? (u.can_sync || 0) : b.canSync ? 1 : 0,
     can_backups: b.canBackups === undefined ? (u.can_backups || 0) : b.canBackups ? 1 : 0,
     can_audit: b.canAudit === undefined ? (u.can_audit || 0) : b.canAudit ? 1 : 0,
+    can_stats: b.canStats === undefined ? (u.can_stats || 0) : b.canStats ? 1 : 0,
   };
   db.prepare(`
     UPDATE users SET
       role = ?, status = ?, columns = ?,
       can_export = ?, can_edit = ?, can_delete = ?,
-      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?
+      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?
     WHERE id = ?
   `).run(
     next.role, next.status, next.columns,
     next.can_export, next.can_edit, next.can_delete,
-    next.can_create, next.can_sync, next.can_backups, next.can_audit,
+    next.can_create, next.can_sync, next.can_backups, next.can_audit, next.can_stats,
     id
   );
   if (status !== 'active') destroyUserSessions(id);
@@ -627,14 +629,15 @@ su.post('/:id/approve', (req, res) => {
   const canSync = b.canSync ? 1 : 0;
   const canBackups = b.canBackups ? 1 : 0;
   const canAudit = b.canAudit ? 1 : 0;
+  const canStats = b.canStats ? 1 : 0;
 
   db.prepare(`
     UPDATE users SET
       status = 'active', role = ?, columns = ?,
       can_export = ?, can_edit = ?, can_delete = ?,
-      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?
+      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?
     WHERE id = ?
-  `).run(role, JSON.stringify(columns), canExport, canEdit, canDelete, canCreate, canSync, canBackups, canAudit, id);
+  `).run(role, JSON.stringify(columns), canExport, canEdit, canDelete, canCreate, canSync, canBackups, canAudit, canStats, id);
 
   audit({ actor: actorOf(req.user), action: 'user_approved', note: `Schválen uživatel ${u.email} (${role}, ${columns.length} sloupců)` });
   res.json(publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
@@ -789,6 +792,40 @@ adminRouter.delete('/audit', (req, res) => {
   }
   db.prepare('DELETE FROM audit_log').run();
   res.json({ ok: true, cleared: true });
+});
+
+// ========================================================= STATISTIKY ====
+adminRouter.get('/stats', (req, res) => {
+  if (!req.perms?.canStats && !req.perms?.superadmin) {
+    return res.status(403).json({ error: 'Nemáte oprávnění k prohlížení statistik.' });
+  }
+
+  const formIdParam = req.query.formId || req.query.form_id;
+  const formId = formIdParam && formIdParam !== 'all' ? Number(formIdParam) : null;
+
+  // Načteme záznamy pro daný formulář nebo celou databázi
+  const records = formId ? allRegistrations(formId) : allRegistrations();
+
+  const stats = computeStats({
+    records,
+    allowedColumns: req.perms.columns,
+    customQuery: {
+      groupBy: req.query.groupBy,
+      ageMin: req.query.ageMin,
+      ageMax: req.query.ageMax,
+      gender: req.query.gender,
+      city: req.query.city,
+      search: req.query.q || req.query.search,
+    }
+  });
+
+  const forms = allForms();
+  res.json({
+    ok: true,
+    formId: formId || 'all',
+    forms,
+    stats
+  });
 });
 
 export { COLUMNS };
