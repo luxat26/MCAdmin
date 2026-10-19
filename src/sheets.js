@@ -323,6 +323,7 @@ async function syncFormTab(form, snaps, deletedGlobalIds, newSnaps, stats) {
           actor: ACTOR,
           action: 'delete',
           registrationId: rec.id,
+          oldValue: JSON.stringify(rec),
           note: `Řádek smazán v Google Sheets (${tabName} #${seqId}: ${rec.first_name} ${rec.last_name})`,
         });
         stats.deletedRows++;
@@ -706,6 +707,7 @@ async function readFromExportedViewSheet(sv, snaps, deletedGlobalIds, stats) {
             actor: ACTOR,
             action: 'delete',
             registrationId: rec.id,
+            oldValue: JSON.stringify(rec),
             note: `Řádek smazán v listu pohledu „${actualTabName}“ (#${snapSeq}: ${rec.first_name} ${rec.last_name})`,
           });
           stats.deletedRows++;

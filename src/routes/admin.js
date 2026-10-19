@@ -17,6 +17,8 @@ import {
   allCustomFields,
   createCustomField,
   deleteCustomField,
+  revertAuditAction,
+  rollbackAuditTo,
   kvGet,
   kvSet
 } from '../db.js';
@@ -748,6 +750,36 @@ adminRouter.delete('/audit/:id', (req, res) => {
     return res.status(404).json({ error: 'Záznam v audit logu nenalezen.' });
   }
   res.json({ ok: true, deletedId: id });
+});
+
+// Revert single audit log entry (canAudit || superadmin)
+adminRouter.post('/audit/:id/revert', (req, res) => {
+  if (!req.perms?.canAudit && !req.perms?.superadmin) {
+    return res.status(403).json({ error: 'Nemáte oprávnění k vracení změn v audit logu.' });
+  }
+  const id = Number(req.params.id);
+  try {
+    const result = revertAuditAction(id, actorOf(req.user));
+    requestSync();
+    res.json({ ok: true, result });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Rollback all actions from newest back to target audit id (canAudit || superadmin)
+adminRouter.post('/audit/:id/rollback-to', (req, res) => {
+  if (!req.perms?.canAudit && !req.perms?.superadmin) {
+    return res.status(403).json({ error: 'Nemáte oprávnění k hromadnému návratu v čase.' });
+  }
+  const id = Number(req.params.id);
+  try {
+    const result = rollbackAuditTo(id, actorOf(req.user));
+    requestSync();
+    res.json({ ok: true, result });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 // Clear all audit logs (superadmin only)
