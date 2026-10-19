@@ -163,6 +163,11 @@ export function reloadCustomFields() {
   if (!userCols.has('can_backups')) try { db.exec('ALTER TABLE users ADD COLUMN can_backups INTEGER NOT NULL DEFAULT 0'); } catch {}
   if (!userCols.has('can_audit')) try { db.exec('ALTER TABLE users ADD COLUMN can_audit INTEGER NOT NULL DEFAULT 0'); } catch {}
 
+  // Audit log - podpora návratu v čase (reverted_at, reverted_by)
+  const auditCols = new Set(db.prepare('PRAGMA table_info(audit_log)').all().map((r) => r.name));
+  if (!auditCols.has('reverted_at')) try { db.exec('ALTER TABLE audit_log ADD COLUMN reverted_at TEXT'); } catch {}
+  if (!auditCols.has('reverted_by')) try { db.exec('ALTER TABLE audit_log ADD COLUMN reverted_by TEXT'); } catch {}
+
   // Výchozí formulář
   const defForm = db.prepare('SELECT id FROM forms WHERE id = 1').get();
   if (!defForm) {
@@ -178,7 +183,7 @@ let txDepth = 0;
 export function tx(fn) {
   if (txDepth > 0) return fn();
   txDepth++;
-  db.exec('BEGIN');
+  db.exec('BEGIN IMMEDIATE');
   try {
     const r = fn();
     db.exec('COMMIT');
@@ -458,8 +463,8 @@ export function updateRegistrationField(id, key, value) {
 }
 
 export function deleteRegistration(id) {
-  tx(() => {
-    const rec = db.prepare('SELECT id, form_id, seq_id FROM registrations WHERE id = ?').get(id);
+  return tx(() => {
+    const rec = db.prepare('SELECT * FROM registrations WHERE id = ?').get(id);
     db.prepare('DELETE FROM registrations WHERE id = ?').run(id);
     db.prepare('DELETE FROM sync_snapshot WHERE registration_id = ?').run(id);
     db.prepare('INSERT OR REPLACE INTO deleted_registrations (id, deleted_at) VALUES (?, ?)').run(id, nowLocal());
@@ -472,6 +477,147 @@ export function deleteRegistration(id) {
         kvSet(key, list);
       }
     }
+    return rec;
+  });
+}
+
+/**
+ * Obnoví smazanou registraci v DB se všemi původními poli a ID.
+ */
+export function restoreRegistration(rec) {
+  if (!rec || !rec.id) throw new Error('Neplatná data pro obnovení registrace.');
+  return tx(() => {
+    const allCols = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((r) => r.name));
+    const insertKeys = [];
+    const insertVals = [];
+    for (const [k, v] of Object.entries(rec)) {
+      if (allCols.has(k)) {
+        insertKeys.push(`"${k}"`);
+        insertVals.push(v ?? '');
+      }
+    }
+    const colsSql = insertKeys.join(', ');
+    const qs = new Array(insertKeys.length).fill('?').join(', ');
+    db.prepare(`INSERT OR REPLACE INTO registrations (${colsSql}) VALUES (${qs})`).run(...insertVals);
+
+    // Odstraníme ze seznamu smazaných
+    db.prepare('DELETE FROM deleted_registrations WHERE id = ?').run(rec.id);
+    if (rec.seq_id) {
+      const key = `deleted_seq_form_${rec.form_id || 1}`;
+      const list = kvGet(key, []).filter((s) => Number(s) !== Number(rec.seq_id));
+      kvSet(key, list);
+    }
+    return getRegistration(rec.id);
+  });
+}
+
+/**
+ * Vrátí jednu konkrétní akci v audit logu (obnoví smazaného, vrátí editované pole, smaže vytvořeného).
+ */
+export function revertAuditAction(auditId, actor) {
+  const numId = Number(auditId);
+  if (!numId) throw new Error('Neplatné ID auditního záznamu.');
+
+  return tx(() => {
+    const entry = db.prepare('SELECT * FROM audit_log WHERE id = ?').get(numId);
+    if (!entry) throw new Error('Auditní záznam nebyl nalezen.');
+
+    let result = null;
+    const now = nowLocal();
+
+    if (entry.action === 'delete') {
+      if (!entry.old_value) throw new Error('Pro smazanou registraci chybí záloha dat v audit logu.');
+      let rec;
+      try {
+        rec = JSON.parse(entry.old_value);
+      } catch {
+        throw new Error('Nepodařilo se přečíst zálohu smazaných dat.');
+      }
+      restoreRegistration(rec);
+      result = { type: 'restore', id: rec.id, seqId: rec.seq_id || rec.id, name: `${rec.first_name} ${rec.last_name}` };
+      audit({
+        actor,
+        action: 'revert',
+        registrationId: rec.id,
+        note: `Obnoven smazaný účastník #${rec.seq_id || rec.id} (${rec.first_name} ${rec.last_name}) z auditu #${numId}`,
+      });
+    } else if (entry.action === 'update' || entry.action === 'conflict') {
+      if (!entry.field) throw new Error('Auditní záznam neobsahuje název pole.');
+      const rec = getRegistration(entry.registration_id);
+      if (!rec) throw new Error(`Registrace #${entry.registration_id} neexistuje (byla smazána). Nejprve obnovte její smazání.`);
+
+      const curVal = String(rec[entry.field] ?? '');
+      const restoreVal = entry.old_value ?? '';
+      updateRegistrationField(rec.id, entry.field, restoreVal);
+      result = { type: 'update', id: rec.id, field: entry.field, from: curVal, to: restoreVal };
+      audit({
+        actor,
+        action: 'revert',
+        registrationId: rec.id,
+        field: entry.field,
+        oldValue: curVal,
+        newValue: restoreVal,
+        note: `Vrácena změna pole „${entry.field}“ na hodnotu „${restoreVal}“ z auditu #${numId}`,
+      });
+    } else if (entry.action === 'create') {
+      const rec = getRegistration(entry.registration_id);
+      if (rec) {
+        deleteRegistration(rec.id);
+        result = { type: 'delete', id: rec.id, note: `Odstraněn vytvořený účastník #${rec.seq_id || rec.id}` };
+        audit({
+          actor,
+          action: 'revert',
+          registrationId: rec.id,
+          note: `Vráceno vytvoření účastníka #${rec.seq_id || rec.id} z auditu #${numId} (smazáno)`,
+        });
+      }
+    } else {
+      throw new Error(`Tento typ akce (${entry.action}) nelze automaticky vrátit.`);
+    }
+
+    // Označíme auditní záznam jako vrácený
+    db.prepare('UPDATE audit_log SET reverted_at = ?, reverted_by = ? WHERE id = ?').run(now, actor, numId);
+
+    return result;
+  });
+}
+
+/**
+ * Hromadný návrat v čase: vrátí všechny akce od nejnovější zpět až k zadanému targetAuditId.
+ */
+export function rollbackAuditTo(targetAuditId, actor) {
+  const targetId = Number(targetAuditId);
+  if (!targetId) throw new Error('Neplatné cílové ID v audit logu.');
+
+  return tx(() => {
+    // Všechny akce od nejnovější až po targetId (včetně targetId)
+    const entries = db.prepare(`
+      SELECT * FROM audit_log
+      WHERE id >= ? AND action IN ('update', 'conflict', 'delete', 'create') AND (reverted_at IS NULL OR reverted_at = '')
+      ORDER BY id DESC
+    `).all(targetId);
+
+    if (!entries.length) {
+      throw new Error('Žádné akce k vrácení nebyly nalezeny (nebo již byly vráceny).');
+    }
+
+    const results = [];
+    for (const entry of entries) {
+      try {
+        const r = revertAuditAction(entry.id, actor);
+        results.push({ auditId: entry.id, action: entry.action, ...r });
+      } catch (err) {
+        console.warn(`[rollback] Chyba při vrácení auditní akce #${entry.id}:`, err.message);
+      }
+    }
+
+    audit({
+      actor,
+      action: 'rollback_point',
+      note: `Hromadný návrat v čase k auditu #${targetId}: úspěšně vráceno ${results.length} akcí.`,
+    });
+
+    return { targetId, count: results.length, results };
   });
 }
 
