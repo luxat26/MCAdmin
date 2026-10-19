@@ -33,6 +33,7 @@ test('Autentizace a oprávnění: permissions()', async (t) => {
     assert.equal(perms.canSync, true);
     assert.equal(perms.canBackups, true);
     assert.equal(perms.canAudit, true);
+    assert.equal(perms.canEmail, true);
     assert.equal(perms.columns.length, COLUMN_KEYS.length);
   });
 
@@ -47,7 +48,8 @@ test('Autentizace a oprávnění: permissions()', async (t) => {
       can_create: 0,
       can_sync: 0,
       can_backups: 0,
-      can_audit: 0
+      can_audit: 0,
+      can_email: 0
     };
 
     const perms = permissions(limitedUser);
@@ -55,6 +57,7 @@ test('Autentizace a oprávnění: permissions()', async (t) => {
     assert.equal(perms.canEdit, true);
     assert.equal(perms.canDelete, false);
     assert.equal(perms.canExport, false);
+    assert.equal(perms.canEmail, false);
     assert.deepEqual(perms.columns, ['first_name', 'last_name', 'diet']);
   });
 });

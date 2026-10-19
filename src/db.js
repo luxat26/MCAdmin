@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   can_edit INTEGER NOT NULL DEFAULT 0,
   can_delete INTEGER NOT NULL DEFAULT 0,
   can_stats INTEGER NOT NULL DEFAULT 0,
+  can_email INTEGER NOT NULL DEFAULT 0,
   is_test INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   last_login_at TEXT
@@ -91,6 +92,16 @@ CREATE TABLE IF NOT EXISTS sync_issues (
 CREATE TABLE IF NOT EXISTS kv (
   key TEXT PRIMARY KEY,
   value TEXT
+);
+CREATE TABLE IF NOT EXISTS email_templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  is_system INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS custom_fields (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -164,6 +175,7 @@ export function reloadCustomFields() {
   if (!userCols.has('can_backups')) try { db.exec('ALTER TABLE users ADD COLUMN can_backups INTEGER NOT NULL DEFAULT 0'); } catch {}
   if (!userCols.has('can_audit')) try { db.exec('ALTER TABLE users ADD COLUMN can_audit INTEGER NOT NULL DEFAULT 0'); } catch {}
   if (!userCols.has('can_stats')) try { db.exec('ALTER TABLE users ADD COLUMN can_stats INTEGER NOT NULL DEFAULT 0'); } catch {}
+  if (!userCols.has('can_email')) try { db.exec('ALTER TABLE users ADD COLUMN can_email INTEGER NOT NULL DEFAULT 0'); } catch {}
 
   // Audit log - podpora návratu v čase (reverted_at, reverted_by)
   const auditCols = new Set(db.prepare('PRAGMA table_info(audit_log)').all().map((r) => r.name));
@@ -177,6 +189,40 @@ export function reloadCustomFields() {
       INSERT INTO forms (id, slug, title, description, sheet_tab, is_active, layout_mode, fields_config, created_at)
       VALUES (1, 'hlavni-2026', 'Hlavní registrace 2026', 'Oficiální registrace účastníků na akci MC-2026', 'Registrace', 1, 'single', '{}', ?)
     `).run(nowLocal());
+  }
+
+  // Výchozí šablony e-mailů
+  const emailTplCount = db.prepare('SELECT count(*) as cnt FROM email_templates').get()?.cnt || 0;
+  if (emailTplCount === 0) {
+    const now = nowLocal();
+    const insTpl = db.prepare(`
+      INSERT INTO email_templates (key, name, subject, body, is_system, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 1, ?, ?)
+    `);
+
+    insTpl.run(
+      'registration_confirm',
+      'Potvrzení registrace + QR platba',
+      'Potvrzení registrace na akci MC 2026 – {{first_name}} {{last_name}}',
+      `Ahoj {{first_name}},\n\nděkujeme za registraci na akci MC 2026!\nTvá přihláška byla úspěšně přijata a zaevidována pod číslem #{{seq_id}}.\n\nRekapitulace registrace:\n- Jméno a příjmení: {{first_name}} {{last_name}}\n- E-mail: {{email}}\n- Město: {{city}}\n- Typ vstupenky: {{ticket_type}}\n\nPlatební instrukce:\n- Částka k úhradě: {{amount}} Kč\n- Číslo účtu: {{account_number}}\n- Variabilní symbol: {{variable_symbol}}\n- Zpráva pro příjemce: {{first_name}} {{last_name}} - MC2026\n\nPro rychlou platbu v mobilním bankovnictví načtěte přiložený bankovní QR kód:\n{{qr_code}}\n\nTěšíme se na tebe!\nTým organizátorů MC 2026`,
+      now, now
+    );
+
+    insTpl.run(
+      'payment_reminder',
+      'Upomínka k platbě přihlášky',
+      'Připomenutí platby registrace – {{first_name}} {{last_name}}',
+      `Ahoj {{first_name}},\n\nrádi bychom ti připomněli dokončení úhrady registrace na akci MC 2026 (#{{seq_id}}).\n\nPlatební údaje:\n- Částka k úhradě: {{amount}} Kč\n- Číslo účtu: {{account_number}}\n- Variabilní symbol: {{variable_symbol}}\n\nBankovní QR kód pro okamžitou platbu:\n{{qr_code}}\n\nPokud jsi platbu již odeslal/a v posledních 24 hodinách, považuj prosím tuto zprávu za bezpředmětnou.\n\nS pozdravem,\nTým organizátorů MC 2026`,
+      now, now
+    );
+
+    insTpl.run(
+      'custom',
+      'Obecná zpráva / Organizační info',
+      'Důležité organizační informace k akci MC 2026',
+      `Ahoj {{first_name}},\n\nzasíláme ti důležité organizační informace k nadcházející akci MC 2026.\n\n[Zde doplňte text zprávy pro účastníky...]\n\nV případě dotazů se na nás neváhej obrátit.\n\nTěšíme se na tebe!\nTým organizátorů MC 2026`,
+      now, now
+    );
   }
 }
 
@@ -639,4 +685,95 @@ export function kvSet(key, value) {
     JSON.stringify(value)
   );
 }
+
+// -------------------------------------------------------- E-mail a šablony ----
+export const DEFAULT_EMAIL_CONFIG = {
+  smtpHost: 'smtp.gmail.com',
+  smtpPort: 465,
+  smtpSecure: true,
+  smtpUser: '',
+  smtpPass: '',
+  senderName: 'MC 2026 Tým',
+  senderEmail: '',
+  bankAccount: '123456789/0100',
+  bankIban: '',
+  bankCurrency: 'CZK',
+  defaultAmount: 800,
+  ticketPricing: {
+    Standard: 800,
+    Student: 500,
+    VIP: 1500
+  },
+  autoConfirmEnabled: true,
+  simulationMode: true
+};
+
+export function getEmailConfig() {
+  const stored = kvGet('email_config', {});
+  const merged = {
+    ...DEFAULT_EMAIL_CONFIG,
+    ...stored,
+    ticketPricing: { ...DEFAULT_EMAIL_CONFIG.ticketPricing, ...(stored.ticketPricing || {}) }
+  };
+  if (!merged.smtpUser && process.env.SMTP_USER) merged.smtpUser = process.env.SMTP_USER;
+  if (!merged.smtpPass && process.env.SMTP_PASS) merged.smtpPass = process.env.SMTP_PASS;
+  if (!merged.senderEmail) merged.senderEmail = merged.smtpUser || process.env.SMTP_FROM || '';
+  if (!merged.bankAccount && process.env.BANK_ACCOUNT) merged.bankAccount = process.env.BANK_ACCOUNT;
+  if (!merged.smtpUser || !merged.smtpPass) {
+    merged.simulationMode = true;
+  }
+  return merged;
+}
+
+export function saveEmailConfig(cfg) {
+  const current = getEmailConfig();
+  const next = {
+    ...current,
+    ...cfg,
+    ticketPricing: {
+      ...current.ticketPricing,
+      ...(cfg.ticketPricing || {})
+    }
+  };
+  kvSet('email_config', next);
+  return getEmailConfig();
+}
+
+export function allEmailTemplates() {
+  return db.prepare('SELECT * FROM email_templates ORDER BY id ASC').all();
+}
+
+export function getEmailTemplate(idOrKey) {
+  if (typeof idOrKey === 'number' || /^\d+$/.test(String(idOrKey))) {
+    return db.prepare('SELECT * FROM email_templates WHERE id = ?').get(Number(idOrKey));
+  }
+  return db.prepare('SELECT * FROM email_templates WHERE key = ?').get(String(idOrKey));
+}
+
+export function saveEmailTemplate({ id, key, name, subject, body }) {
+  const now = nowLocal();
+  if (id) {
+    db.prepare(`
+      UPDATE email_templates
+      SET name = ?, subject = ?, body = ?, updated_at = ?
+      WHERE id = ?
+    `).run(name, subject, body, now, id);
+    return getEmailTemplate(id);
+  }
+  const safeKey = key || 'tpl_' + Date.now();
+  const info = db.prepare(`
+    INSERT INTO email_templates (key, name, subject, body, is_system, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 0, ?, ?)
+  `).run(safeKey, name, subject, body, now, now);
+  return getEmailTemplate(info.lastInsertRowid);
+}
+
+export function deleteEmailTemplate(id) {
+  const tpl = getEmailTemplate(id);
+  if (!tpl) throw new Error('Šablona nenalezena.');
+  if (tpl.is_system) throw new Error('Systémové šablony nelze smazat.');
+  db.prepare('DELETE FROM email_templates WHERE id = ?').run(id);
+  return tpl;
+}
+
 

@@ -1,0 +1,387 @@
+import nodemailer from 'nodemailer';
+import QRCode from 'qrcode';
+import {
+  getEmailConfig,
+  getEmailTemplate,
+  getRegistration,
+  audit
+} from './db.js';
+import { nowLocal } from './validate.js';
+
+/**
+ * Převede české číslo účtu (např. 123456789/0100 nebo 19-123456789/0100) na validní IBAN.
+ * Pokud je již zadán IBAN, vrátí jej očištěný.
+ */
+export function accountToIban(accountStr) {
+  if (!accountStr || typeof accountStr !== 'string') return '';
+  const clean = accountStr.trim().replace(/\s+/g, '').toUpperCase();
+  if (clean.startsWith('CZ') && clean.length === 24) return clean;
+
+  const match = clean.match(/^(?:(\d{1,6})-)?(\d{1,10})\/(\d{4})$/);
+  if (!match) return clean;
+
+  const prefix = (match[1] || '').padStart(6, '0');
+  const number = match[2].padStart(10, '0');
+  const bankCode = match[3];
+
+  // Výpočet kontrolních číslic ISO 7064 mod 97-10 pro ČR (CZ = 12 35)
+  const bban = `${bankCode}${prefix}${number}`;
+  const numericStr = `${bban}123500`;
+  const checksum = 98n - (BigInt(numericStr) % 97n);
+  const checkDigits = String(checksum).padStart(2, '0');
+
+  return `CZ${checkDigits}${bban}`;
+}
+
+/**
+ * Vygeneruje platební řetězec standardu SPAYD (Short Payment Descriptor).
+ */
+export function generateSpaydString({ account, amount, vs, message = 'MC-2026' }) {
+  const iban = accountToIban(account);
+  const amt = Number(amount) || 0;
+  // Očištění zprávy na ASCII
+  const cleanMsg = String(message || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9 _-]/g, '')
+    .slice(0, 60);
+
+  let spayd = `SPD*1.0*ACC:${iban}*AM:${amt.toFixed(2)}*CC:CZK`;
+  if (vs) spayd += `*X-VS:${vs}`;
+  if (cleanMsg) spayd += `*MSG:${cleanMsg}`;
+  spayd += '*';
+
+  return spayd;
+}
+
+/**
+ * Vygeneruje Data URL (PNG base64) QR kódu ze SPAYD řetězce.
+ */
+export async function generateQrCodeDataUrl(spaydString) {
+  try {
+    return await QRCode.toDataURL(spaydString, {
+      errorCorrectionLevel: 'M',
+      margin: 2,
+      width: 220,
+      color: {
+        dark: '#000000',
+        light: '#ffffff'
+      }
+    });
+  } catch (err) {
+    console.error('Chyba při generování QR kódu:', err);
+    return null;
+  }
+}
+
+/**
+ * Určí částku k úhradě pro konkrétní přihlášku podle typu vstupenky a ceníku.
+ */
+export function getPaymentAmount(registration, cfg = null) {
+  const config = cfg || getEmailConfig();
+  const ticket = String(registration?.ticket_type || '').trim();
+  if (ticket && config.ticketPricing && config.ticketPricing[ticket] !== undefined) {
+    return Number(config.ticketPricing[ticket]);
+  }
+  return Number(config.defaultAmount || 800);
+}
+
+/**
+ * Vygeneruje variabilní symbol pro účastníka (např. 2026 + seq_id).
+ */
+export function getVariableSymbol(registration) {
+  const year = new Date().getFullYear();
+  const seq = Number(registration?.seq_id || registration?.id || 1);
+  return `${year}${String(seq).padStart(3, '0')}`;
+}
+
+/**
+ * Zkompiluje šablonu e-mailu dosazením všech proměnných pro daného účastníka.
+ */
+export async function compileEmail({ template, registration, config = null }) {
+  const cfg = config || getEmailConfig();
+  const reg = registration || {};
+
+  const amount = getPaymentAmount(reg, cfg);
+  const vs = getVariableSymbol(reg);
+  const account = cfg.bankAccount || '123456789/0100';
+
+  const spayd = generateSpaydString({
+    account,
+    amount,
+    vs,
+    message: `${reg.first_name || ''} ${reg.last_name || ''} - MC`.trim()
+  });
+
+  const qrDataUrl = await generateQrCodeDataUrl(spayd);
+
+  const vars = {
+    ...reg,
+    first_name: reg.first_name || '',
+    last_name: reg.last_name || '',
+    email: reg.email || '',
+    phone: reg.phone || '',
+    city: reg.city || '',
+    diet: reg.diet || '',
+    allergies: reg.allergies || '',
+    accommodation: reg.accommodation || '',
+    transport: reg.transport || '',
+    tshirt_size: reg.tshirt_size || '',
+    ticket_type: reg.ticket_type || 'Standard',
+    id: String(reg.id || ''),
+    seq_id: String(reg.seq_id || reg.id || ''),
+    amount: String(amount),
+    variable_symbol: vs,
+    account_number: account,
+    bank_account: account,
+    event_name: 'MC 2026',
+    qr_code: qrDataUrl ? `<img src="${qrDataUrl}" alt="Platební QR kód" style="max-width: 200px; height: auto; border: 1px solid #ccc; display: block; margin: 12px 0;" />` : ''
+  };
+
+  const replaceTags = (text) => {
+    let out = String(text || '');
+    for (const [k, v] of Object.entries(vars)) {
+      const regExp = new RegExp(`\\{\\{\\s*${k}\\s*\\}\\}`, 'gi');
+      out = out.replace(regExp, v);
+    }
+    return out;
+  };
+
+  const subject = replaceTags(template.subject);
+  const rawBody = replaceTags(template.body);
+
+  // Čistý text
+  const plainText = rawBody.replace(/<img[^>]*>/gi, '[Platební QR kód]');
+
+  // Responzivní HTML e-mail s retro nádechem a maximální doručitelností
+  const htmlBody = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin: 0; padding: 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f4f4f4; color: #222222; line-height: 1.6;">
+  <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #d0d0d0; border-radius: 4px; overflow: hidden; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+    <div style="background-color: #000080; color: #ffffff; padding: 16px 20px;">
+      <h2 style="margin: 0; font-size: 18px; font-weight: bold; letter-spacing: 0.5px;">MC 2026 – Informační systém</h2>
+    </div>
+    <div style="padding: 24px 20px;">
+      <div style="font-size: 15px; white-space: pre-wrap; line-height: 1.6;">${escapeHtmlExceptBr(rawBody)}</div>
+    </div>
+    <div style="background-color: #f0f0f0; border-top: 1px solid #e0e0e0; padding: 12px 20px; font-size: 11px; color: #666666; text-align: center;">
+      Tento e-mail byl vygenerován systémem MC 2026 pro účastníka ${escapeHtml(reg.email || '')}.<br>
+      V případě dotazů odpovězte na tento e-mail nebo kontaktujte pořadatele na ${escapeHtml(cfg.senderEmail || '')}.
+    </div>
+  </div>
+</body>
+</html>
+  `.trim();
+
+  return {
+    subject,
+    text: plainText,
+    html: htmlBody,
+    qrDataUrl,
+    qrCodeDataUrl: qrDataUrl,
+    spayd,
+    amount,
+    vs
+  };
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeHtmlExceptBr(str) {
+  if (!str) return '';
+  // Převedeme <img ...> na zachování, zbytek escapujeme
+  const parts = str.split(/(<img[^>]*>)/i);
+  return parts.map((part) => {
+    if (/^<img[^>]*>$/i.test(part)) return part;
+    return escapeHtml(part);
+  }).join('');
+}
+
+/**
+ * Vytvoří nodemailer transporter nebo simulační mock.
+ */
+export function createTransporter(config = null) {
+  const cfg = config || getEmailConfig();
+
+  if (cfg.simulationMode || !cfg.smtpUser || !cfg.smtpPass) {
+    return {
+      isSimulation: true,
+      sendMail: async (mailOptions) => {
+        const msgId = `sim-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        console.log(`[EMAIL SIMULATION] Odesílám e-mail na: ${mailOptions.to} | Předmět: ${mailOptions.subject}`);
+        return {
+          messageId: msgId,
+          simulated: true,
+          accepted: [mailOptions.to],
+          rejected: []
+        };
+      },
+      verify: async () => true
+    };
+  }
+
+  const port = Number(cfg.smtpPort) || 465;
+  const isSecure = port === 465 || cfg.smtpSecure;
+
+  const transport = nodemailer.createTransport({
+    host: cfg.smtpHost || 'smtp.gmail.com',
+    port,
+    secure: isSecure,
+    auth: {
+      user: cfg.smtpUser,
+      pass: cfg.smtpPass
+    },
+    tls: {
+      rejectUnauthorized: false
+    }
+  });
+
+  return {
+    isSimulation: false,
+    sendMail: (opts) => transport.sendMail(opts),
+    verify: () => transport.verify()
+  };
+}
+
+/**
+ * Odešle jeden e-mail.
+ */
+export async function sendEmail({ to, subject, html, text, config = null }) {
+  const cfg = config || getEmailConfig();
+  const transporter = createTransporter(cfg);
+
+  const senderName = cfg.senderName || 'MC 2026';
+  const senderEmail = cfg.senderEmail || cfg.smtpUser || 'mc2026@gmail.com';
+  const fromHeader = `"${senderName}" <${senderEmail}>`;
+
+  const mailOptions = {
+    from: fromHeader,
+    to,
+    subject,
+    text,
+    html
+  };
+
+  const result = await transporter.sendMail(mailOptions);
+  return {
+    ok: true,
+    messageId: result.messageId,
+    simulated: !!result.simulated
+  };
+}
+
+/**
+ * Automatické odeslání potvrzovacího e-mailu po registraci na webu.
+ */
+export async function sendAutoConfirmEmail(registration) {
+  try {
+    const cfg = getEmailConfig();
+    if (!cfg.autoConfirmEnabled) return null;
+    if (!registration || !registration.email) return null;
+
+    const tpl = getEmailTemplate('registration_confirm');
+    if (!tpl) return null;
+
+    const compiled = await compileEmail({
+      template: tpl,
+      registration,
+      config: cfg
+    });
+
+    const res = await sendEmail({
+      to: registration.email,
+      subject: compiled.subject,
+      html: compiled.html,
+      text: compiled.text,
+      config: cfg
+    });
+
+    audit({
+      actor: 'Systém (Auto-e-mail)',
+      action: 'email_autoconfirm',
+      registrationId: registration.id,
+      note: `Potvrzovací e-mail odeslán na ${registration.email} (VS: ${compiled.vs}, ${compiled.amount} Kč)${res.simulated ? ' [Simulace]' : ''}`
+    });
+
+    return res;
+  } catch (err) {
+    console.error('Chyba při odesílání automatického potvrzení registrace:', err);
+    return null;
+  }
+}
+
+/**
+ * Hromadné odeslání e-mailů vybraným účastníkům s throttlingem (dávkováním).
+ */
+export async function sendBulkEmails({ recipients, template, customSubject, customBody, actor = 'admin' }) {
+  const cfg = getEmailConfig();
+  const results = {
+    total: recipients.length,
+    sent: 0,
+    failed: 0,
+    simulated: !!cfg.simulationMode,
+    errors: []
+  };
+
+  for (let i = 0; i < recipients.length; i++) {
+    const rec = recipients[i];
+    if (!rec.email) {
+      results.failed++;
+      continue;
+    }
+
+    try {
+      const tpl = template ? { ...template } : {
+        subject: customSubject || 'Zpráva z MC 2026',
+        body: customBody || ''
+      };
+
+      const compiled = await compileEmail({
+        template: tpl,
+        registration: rec,
+        config: cfg
+      });
+
+      await sendEmail({
+        to: rec.email,
+        subject: compiled.subject,
+        html: compiled.html,
+        text: compiled.text,
+        config: cfg
+      });
+
+      results.sent++;
+
+      // Throttling: malá pauza mezi odesláním jednotlivých e-mailů pro dodržení limitů (pouze při reálném SMTP)
+      if (!cfg.simulationMode && i < recipients.length - 1) {
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    } catch (err) {
+      results.failed++;
+      results.errors.push({ email: rec.email, error: err.message });
+      console.warn(`[Bulk email] Chyba při odesílání na ${rec.email}:`, err.message);
+    }
+  }
+
+  audit({
+    actor,
+    action: 'email_bulk',
+    note: `Hromadný e-mail: úspěšně odesláno ${results.sent} z ${results.total} příjemců${results.simulated ? ' [Simulace]' : ''}`
+  });
+
+  return results;
+}

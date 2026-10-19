@@ -86,6 +86,7 @@ export function permissions(user) {
       canBackups: false,
       canAudit: false,
       canStats: false,
+      canEmail: false,
       superadmin: false
     };
   }
@@ -100,6 +101,7 @@ export function permissions(user) {
       canBackups: true,
       canAudit: true,
       canStats: true,
+      canEmail: true,
       superadmin: true
     };
   }
@@ -118,6 +120,7 @@ export function permissions(user) {
     canBackups: !!user.can_backups,
     canAudit: !!user.can_audit,
     canStats: !!user.can_stats,
+    canEmail: !!user.can_email,
     superadmin: false,
   };
 }
@@ -150,6 +153,7 @@ export function publicUser(u) {
     canBackups: !!u.can_backups,
     canAudit: !!u.can_audit,
     canStats: !!u.can_stats,
+    canEmail: !!u.can_email,
   };
 }
 
