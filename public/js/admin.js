@@ -255,6 +255,7 @@ async function checkAuth() {
     await loadSavedViews();
     await loadRegistrations();
     updateVisibleColBadge();
+    updateManualSelectionUI();
 
   } catch (err) {
     console.error('checkAuth error:', err);
@@ -1074,6 +1075,25 @@ function updateManualSelectionUI() {
     bar.style.display = count > 0 ? 'flex' : 'none';
   }
 
+  // Modulární oprávnění pro zobrazení akčních tlačítek nad vybranými účastníky
+  const perms = currentUser?.permissions || {};
+  const isSuper = !!perms.superadmin;
+  const canDelete = isSuper || !!perms.canDelete;
+  const canExport = isSuper || !!perms.canExport;
+  const canEmail = isSuper || !!perms.canEmail;
+
+  const btnDelete = document.getElementById('btnDeleteSelected');
+  if (btnDelete) btnDelete.style.display = canDelete ? 'inline-block' : 'none';
+
+  const btnCsv = document.getElementById('btnExportSelectedCsv');
+  if (btnCsv) btnCsv.style.display = canExport ? 'inline-block' : 'none';
+
+  const btnXlsx = document.getElementById('btnExportSelectedXlsx');
+  if (btnXlsx) btnXlsx.style.display = canExport ? 'inline-block' : 'none';
+
+  const btnMail = document.getElementById('btnMailSelected');
+  if (btnMail) btnMail.style.display = canEmail ? 'inline-block' : 'none';
+
   // Update target radio count in Pošta
   const emailSelectedCountEl = document.getElementById('emailTargetSelectedCount');
   if (emailSelectedCountEl) {
@@ -1099,6 +1119,12 @@ function updateManualSelectionUI() {
 }
 
 function openMailForSelected() {
+  const canEmail = !!currentUser?.permissions?.superadmin || !!currentUser?.permissions?.canEmail;
+  if (!canEmail) {
+    showActionToast('Nemáte oprávnění k odesílání pošty', 'error');
+    return;
+  }
+
   if (selectedRegistrationIds.size === 0) {
     showActionToast('Nejprve vyberte alespoň jednoho účastníka', 'error');
     return;
@@ -1115,6 +1141,12 @@ function openMailForSelected() {
 }
 
 function exportSelectedData(format) {
+  const canExport = !!currentUser?.permissions?.superadmin || !!currentUser?.permissions?.canExport;
+  if (!canExport) {
+    showActionToast('Nemáte oprávnění k exportu dat', 'error');
+    return;
+  }
+
   if (selectedRegistrationIds.size === 0) {
     showActionToast('Nejprve vyberte alespoň jednoho účastníka', 'error');
     return;
@@ -1134,6 +1166,12 @@ function exportSelectedData(format) {
 }
 
 async function deleteSelectedRegistrations() {
+  const canDelete = !!currentUser?.permissions?.superadmin || !!currentUser?.permissions?.canDelete;
+  if (!canDelete) {
+    showActionToast('Nemáte oprávnění k mazání registrací', 'error');
+    return;
+  }
+
   if (selectedRegistrationIds.size === 0) {
     showActionToast('Nejprve vyberte účastníky ke smazání', 'error');
     return;

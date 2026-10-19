@@ -98,6 +98,16 @@ test('Ruční výběr účastníků a dávkové akce (v1.4.0)', async (t) => {
     assert.ok(!csv.includes('Ctirad'));
   });
 
+  await t.test('GET /api/admin/export?format=csv&ids=X bez oprávnění canExport vrátí 403', async () => {
+    const res = await fetch(`${BASE}/api/admin/export?format=csv&ids=${id2}`, {
+      headers: {
+        'X-Requested-With': 'fetch',
+        Cookie: pepikCookie
+      }
+    });
+    assert.equal(res.status, 403);
+  });
+
   await t.test('POST /api/admin/registrations/batch-delete bez oprávnění canDelete vrátí 403', async () => {
     const res = await fetch(`${BASE}/api/admin/registrations/batch-delete`, {
       method: 'POST',
@@ -156,6 +166,23 @@ test('Ruční výběr účastníků a dávkové akce (v1.4.0)', async (t) => {
     assert.equal(data.ok, true);
     assert.equal(data.total, 1);
     assert.equal(data.sent, 1);
+  });
+
+  await t.test('POST /api/admin/email/send-bulk bez oprávnění canEmail vrátí 403', async () => {
+    const res = await fetch(`${BASE}/api/admin/email/send-bulk`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'fetch',
+        Cookie: pepikCookie
+      },
+      body: JSON.stringify({
+        recipientIds: [id3],
+        customSubject: 'Zkouška neoprávněného',
+        customBody: 'Text'
+      })
+    });
+    assert.equal(res.status, 403);
   });
 
   await t.test('Úklid: smazání zbylého účastníka', () => {
