@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS users (
   can_export INTEGER NOT NULL DEFAULT 0,
   can_edit INTEGER NOT NULL DEFAULT 0,
   can_delete INTEGER NOT NULL DEFAULT 0,
+  can_stats INTEGER NOT NULL DEFAULT 0,
   is_test INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   last_login_at TEXT
@@ -162,6 +163,7 @@ export function reloadCustomFields() {
   if (!userCols.has('can_sync')) try { db.exec('ALTER TABLE users ADD COLUMN can_sync INTEGER NOT NULL DEFAULT 0'); } catch {}
   if (!userCols.has('can_backups')) try { db.exec('ALTER TABLE users ADD COLUMN can_backups INTEGER NOT NULL DEFAULT 0'); } catch {}
   if (!userCols.has('can_audit')) try { db.exec('ALTER TABLE users ADD COLUMN can_audit INTEGER NOT NULL DEFAULT 0'); } catch {}
+  if (!userCols.has('can_stats')) try { db.exec('ALTER TABLE users ADD COLUMN can_stats INTEGER NOT NULL DEFAULT 0'); } catch {}
 
   // Audit log - podpora návratu v čase (reverted_at, reverted_by)
   const auditCols = new Set(db.prepare('PRAGMA table_info(audit_log)').all().map((r) => r.name));

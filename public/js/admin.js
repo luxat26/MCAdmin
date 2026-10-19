@@ -177,6 +177,7 @@ async function checkAuth() {
     const canSync = isSuper || !!perms.canSync;
     const canBackups = isSuper || !!perms.canBackups;
     const canAudit = isSuper || !!perms.canAudit;
+    const canStats = isSuper || !!perms.canStats;
 
     // Export buttons visibility
     const exportGroup = document.getElementById('exportBtnGroup');
@@ -222,6 +223,9 @@ async function checkAuth() {
 
     const tabAudit = document.querySelector('#adminTabs [data-view="audit"]');
     if (tabAudit) tabAudit.style.display = canAudit ? 'inline-block' : 'none';
+
+    const tabStats = document.querySelector('#adminTabs [data-view="stats"]');
+    if (tabStats) tabStats.style.display = canStats ? 'inline-block' : 'none';
 
     // Start menu items
     document.querySelectorAll('#startMenu .super-only').forEach((el) => {
@@ -381,6 +385,7 @@ function initTabs() {
       if (view === 'sync') loadSyncStatus();
       if (view === 'backups') loadBackups();
       if (view === 'audit') loadAuditLog();
+      if (view === 'stats') loadStats();
     });
   });
 }
@@ -1909,8 +1914,9 @@ async function loadUsers(isManual = false) {
             ${isSuper ? '<span class="badge-tag badge-blue">Všechny moduly</span>' : `
               ${u.canSync ? '<span class="badge-tag badge-green" title="Google Sheets Sync">🔄 Sync</span> ' : ''}
               ${u.canBackups ? '<span class="badge-tag" title="Zálohy">💾 Zálohy</span> ' : ''}
-              ${u.canAudit ? '<span class="badge-tag" title="Audit log">📜 Audit</span>' : ''}
-              ${!u.canSync && !u.canBackups && !u.canAudit ? '<span style="color:#888;">Pouze data</span>' : ''}
+              ${u.canAudit ? '<span class="badge-tag" title="Audit log">📜 Audit</span> ' : ''}
+              ${u.canStats ? '<span class="badge-tag" title="Statistika">📈 Statistika</span>' : ''}
+              ${!u.canSync && !u.canBackups && !u.canAudit && !u.canStats ? '<span style="color:#888;">Pouze data</span>' : ''}
             `}
           </td>
           <td style="white-space: nowrap;">
@@ -1966,6 +1972,7 @@ async function openUserPermModal(userId, isApproving = false) {
     document.getElementById('permUserCanSync').checked = !!u.canSync;
     document.getElementById('permUserCanBackups').checked = !!u.canBackups;
     document.getElementById('permUserCanAudit').checked = !!u.canAudit;
+    document.getElementById('permUserCanStats').checked = isApproving ? true : !!u.canStats;
 
     const rawCols = new Set(u.rawColumns || []);
     const grid = document.getElementById('permUserColsGrid');
@@ -2025,6 +2032,7 @@ async function saveUserPermChanges() {
     canSync: document.getElementById('permUserCanSync').checked,
     canBackups: document.getElementById('permUserCanBackups').checked,
     canAudit: document.getElementById('permUserCanAudit').checked,
+    canStats: document.getElementById('permUserCanStats').checked,
     columns: cols,
   };
 
@@ -2383,6 +2391,185 @@ async function clearAllAuditLog() {
   }
 }
 
+// ========================================================= STATISTIKY ====
+let statsFormId = 'all';
+let customStatsDebounceTimer = null;
+
+async function loadStats(isManual = false) {
+  try {
+    const groupBy = document.getElementById('customStatsGroupBy')?.value || '';
+    const ageMin = document.getElementById('customStatsAgeMin')?.value || '';
+    const ageMax = document.getElementById('customStatsAgeMax')?.value || '';
+    const gender = document.getElementById('customStatsGender')?.value || '';
+    const search = document.getElementById('customStatsSearch')?.value || '';
+
+    const params = new URLSearchParams();
+    if (statsFormId && statsFormId !== 'all') params.set('formId', statsFormId);
+    if (groupBy) params.set('groupBy', groupBy);
+    if (ageMin) params.set('ageMin', ageMin);
+    if (ageMax) params.set('ageMax', ageMax);
+    if (gender) params.set('gender', gender);
+    if (search) params.set('q', search);
+
+    const res = await apiFetch(`/api/admin/stats?${params.toString()}`);
+    if (!res.ok) {
+      if (res.status === 403) throw new Error('Nemáte oprávnění k prohlížení statistik.');
+      const err = await res.json();
+      throw new Error(err.error || 'Chyba při načítání statistik.');
+    }
+
+    const data = await res.json();
+    if (isManual) showActionToast('Statistiky aktualizovány');
+
+    renderStatsUI(data);
+  } catch (err) {
+    console.error('loadStats error:', err);
+    showActionToast('Chyba statistik: ' + err.message, 'error');
+  }
+}
+
+function renderBarListHtml(items, emptyMsg = 'Žádná data k zobrazení', teal = false) {
+  if (!items || !items.length) {
+    return `<div style="color: #666; font-size: 11px; padding: 6px; text-align: center;">${emptyMsg}</div>`;
+  }
+  return items.map((it) => `
+    <div class="stats-bar-row">
+      <div class="stats-bar-label" title="${escapeHtml(it.label)}">${escapeHtml(it.label)}</div>
+      <div class="stats-bar-track">
+        <div class="stats-bar-fill ${teal ? 'teal' : ''}" style="width: ${Math.min(100, Math.max(0, it.pct))}%;"></div>
+      </div>
+      <div class="stats-bar-val">${it.count} (${it.pct} %)</div>
+    </div>
+  `).join('');
+}
+
+function renderStatsUI(data) {
+  const { formId, forms, stats } = data;
+
+  // 1. Aktualizace selectu formulářů
+  const formSel = document.getElementById('statsFormSelect');
+  if (formSel && forms && forms.length) {
+    const curVal = String(formId || 'all');
+    formSel.innerHTML = `
+      <option value="all" ${curVal === 'all' ? 'selected' : ''}>📁 Všechny databáze dohromady</option>
+      ${forms.map((f) => `<option value="${f.id}" ${curVal === String(f.id) ? 'selected' : ''}>${f.is_active ? '🟢' : '⚪'} #${f.id}: ${escapeHtml(f.title)}</option>`).join('')}
+    `;
+  }
+
+  // 2. KPI Karty
+  const totalEl = document.getElementById('kpiTotalCount');
+  if (totalEl) totalEl.textContent = Number(stats.totalCount || 0).toLocaleString('cs-CZ');
+
+  const avgAgeEl = document.getElementById('kpiAvgAge');
+  const ageRangeEl = document.getElementById('kpiAgeRange');
+  if (avgAgeEl && ageRangeEl) {
+    if (stats.ageStats && stats.ageStats.avg !== null) {
+      avgAgeEl.textContent = `${stats.ageStats.avg} let`;
+      ageRangeEl.textContent = `rozsah: ${stats.ageStats.min}–${stats.ageStats.max} let (medián ${stats.ageStats.median})`;
+    } else {
+      avgAgeEl.textContent = '—';
+      ageRangeEl.textContent = stats.ageStats ? 'datum narození nezadáno' : 'sloupec nepovolen';
+    }
+  }
+
+  const topCityEl = document.getElementById('kpiTopCity');
+  const topCitySub = document.getElementById('kpiTopCityCount');
+  if (topCityEl && topCitySub) {
+    if (stats.cities && stats.cities.length) {
+      const top = stats.cities[0];
+      topCityEl.textContent = top.label;
+      topCitySub.textContent = `${top.count} účastníků (${top.pct} %)`;
+    } else {
+      topCityEl.textContent = '—';
+      topCitySub.textContent = stats.cities ? 'žádná data' : 'sloupec nepovolen';
+    }
+  }
+
+  const genderEl = document.getElementById('kpiGenderRatio');
+  const genderSub = document.getElementById('kpiGenderSub');
+  if (genderEl && genderSub) {
+    if (stats.gender && stats.gender.length) {
+      const female = stats.gender.find((g) => g.label.toLowerCase() === 'žena') || { count: 0, pct: 0 };
+      const male = stats.gender.find((g) => g.label.toLowerCase() === 'muž') || { count: 0, pct: 0 };
+      genderEl.textContent = `♀ ${female.pct} % / ♂ ${male.pct} %`;
+      genderSub.textContent = `ženy: ${female.count} | muži: ${male.count}`;
+    } else {
+      genderEl.textContent = '—';
+      genderSub.textContent = stats.gender ? 'žádná data' : 'sloupec nepovolen';
+    }
+  }
+
+  // 3. Standardní přehledy (skryjeme ty, ke kterým uživatel nemá práva)
+  const setBox = (boxId, chartId, items, maxItems = 10, teal = false) => {
+    const box = document.getElementById(boxId);
+    const chart = document.getElementById(chartId);
+    if (!box || !chart) return;
+    if (items === null) {
+      box.style.display = 'none';
+      return;
+    }
+    box.style.display = '';
+    const slice = maxItems ? items.slice(0, maxItems) : items;
+    chart.innerHTML = renderBarListHtml(slice, 'Žádná data pro zobrazení', teal);
+  };
+
+  setBox('boxStatsAge', 'chartStatsAge', stats.ageStats?.brackets || null, 0, true);
+  setBox('boxStatsCities', 'chartStatsCities', stats.cities, 10, false);
+  setBox('boxStatsTshirt', 'chartStatsTshirt', stats.tshirt, 0, false);
+  setBox('boxStatsDiet', 'chartStatsDiet', stats.diet, 0, true);
+  setBox('boxStatsTicket', 'chartStatsTicket', stats.ticketType, 0, false);
+  setBox('boxStatsTransport', 'chartStatsTransport', stats.transport, 0, true);
+
+  // 4. Custom Builder (Vlastní analýza)
+  const customGroupSelect = document.getElementById('customStatsGroupBy');
+  if (customGroupSelect && stats.availableColumns) {
+    const currentSel = customGroupSelect.value || stats.custom?.groupBy;
+    customGroupSelect.innerHTML = stats.availableColumns.map((col) => `
+      <option value="${col.key}" ${col.key === currentSel ? 'selected' : ''}>${escapeHtml(col.label)}</option>
+    `).join('');
+  }
+
+  const customResultArea = document.getElementById('customStatsResultArea');
+  if (customResultArea) {
+    if (!stats.custom) {
+      customResultArea.innerHTML = `<div style="color: #666; font-size: 11px; padding: 10px; text-align: center;">Vyberte sloupec pro zobrazení vlastní analýzy.</div>`;
+    } else {
+      const c = stats.custom;
+      customResultArea.innerHTML = `
+        <div style="font-size: 11px; margin-bottom: 8px; color: #333; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #808080; padding-bottom: 4px;">
+          <span>Výsledky pro: <b>${escapeHtml(c.groupByLabel)}</b> | Vyhovuje filtru: <b>${c.totalFiltered}</b> účastníků (z celkem ${stats.totalCount})</span>
+        </div>
+        ${renderBarListHtml(c.items, 'Žádný účastník nevyhovuje zadaným filtračním podmínkám.', true)}
+      `;
+    }
+  }
+}
+
+function onStatsFormChange() {
+  const sel = document.getElementById('statsFormSelect');
+  if (sel) statsFormId = sel.value;
+  loadStats();
+}
+
+function onCustomStatsFilterChange() {
+  clearTimeout(customStatsDebounceTimer);
+  customStatsDebounceTimer = setTimeout(() => {
+    loadStats();
+  }, 250);
+}
+
+function resetCustomStatsFilters() {
+  const ageMin = document.getElementById('customStatsAgeMin');
+  const ageMax = document.getElementById('customStatsAgeMax');
+  const gender = document.getElementById('customStatsGender');
+  const search = document.getElementById('customStatsSearch');
+  if (ageMin) ageMin.value = '';
+  if (ageMax) ageMax.value = '';
+  if (gender) gender.value = '';
+  if (search) search.value = '';
+  loadStats();
+}
+
 // ------------------------------------------------------------- Helpers ----
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -2567,6 +2754,10 @@ window.clearDraftColFilter = clearDraftColFilter;
 window.openExportSheetsModal = openExportSheetsModal;
 window.closeExportSheetsModal = closeExportSheetsModal;
 window.submitExportSheets = submitExportSheets;
+window.loadStats = loadStats;
+window.onStatsFormChange = onStatsFormChange;
+window.onCustomStatsFilterChange = onCustomStatsFilterChange;
+window.resetCustomStatsFilters = resetCustomStatsFilters;
 
 // Automatické tiché obnovování tabulky na pozadí (každých 15 s), aby změny z Google Sheets byly hned vidět
 setInterval(() => {

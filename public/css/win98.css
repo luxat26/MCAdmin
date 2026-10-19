@@ -674,4 +674,50 @@ input, select, textarea, button {
   white-space: nowrap;
 }
 
+/* Statistický modul (Win98 retro pruhy a KPI karty) */
+.stats-kpi-card {
+  border: 2px groove #dfdfdf;
+  padding: 8px 10px;
+  background: var(--w98-gray);
+  text-align: center;
+  box-shadow: inset 1px 1px 0px #fff;
+}
+.stats-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+.stats-bar-label {
+  width: 110px;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats-bar-track {
+  flex: 1;
+  height: 15px;
+  background: #fff;
+  box-shadow: inset 1px 1px #808080, inset -1px -1px #dfdfdf;
+  position: relative;
+  overflow: hidden;
+}
+.stats-bar-fill {
+  height: 100%;
+  background: #000080;
+}
+.stats-bar-fill.teal {
+  background: #008080;
+}
+.stats-bar-val {
+  width: 75px;
+  text-align: right;
+  font-family: monospace;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+
 

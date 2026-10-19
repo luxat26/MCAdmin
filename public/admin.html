@@ -304,6 +304,7 @@
         <button class="win-tab super-only" data-view="sync" style="display: none;">🔄 Google Sheets Sync</button>
         <button class="win-tab super-only" data-view="backups" style="display: none;">💾 Zálohy</button>
         <button class="win-tab super-only" data-view="audit" style="display: none;">📜 Audit log</button>
+        <button class="win-tab super-only" data-view="stats" id="tabStats" style="display: none;">📈 Statistika</button>
       </div>
 
       <!-- Content Area -->
@@ -574,6 +575,130 @@
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+
+        <!-- ================= VIEW 6: STATISTIKA ================= -->
+        <div id="view-stats" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
+          <div style="padding: 10px;">
+            <!-- Horní nástrojová lišta -->
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; background: var(--w98-gray); padding: 6px 10px; border: 2px groove #dfdfdf;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-weight: bold; font-size: 13px;">📈 Statistika a analýza přihlášek</span>
+                <span style="color: #666; font-size: 11px;">| Databáze:</span>
+                <select id="statsFormSelect" class="win-select" style="min-width: 200px;" onchange="onStatsFormChange()">
+                  <option value="all">📁 Všechny databáze dohromady</option>
+                </select>
+              </div>
+              <div style="display: flex; gap: 6px;">
+                <button class="win-btn" onclick="loadStats(true)">🔄 Obnovit data</button>
+              </div>
+            </div>
+
+            <!-- Souhrnné KPI karty -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-bottom: 12px;">
+              <div class="stats-kpi-card">
+                <div style="font-size: 11px; color: #555; font-weight: bold; margin-bottom: 2px;">👥 CELKEM PŘIHLÁŠEK</div>
+                <div id="kpiTotalCount" style="font-size: 24px; font-weight: bold; color: #000080;">—</div>
+                <div id="kpiTotalSub" style="font-size: 10px; color: #666;">účastníků v databázi</div>
+              </div>
+              <div class="stats-kpi-card">
+                <div style="font-size: 11px; color: #555; font-weight: bold; margin-bottom: 2px;">🎂 VĚKOVÝ PRŮMĚR</div>
+                <div id="kpiAvgAge" style="font-size: 24px; font-weight: bold; color: #008080;">—</div>
+                <div id="kpiAgeRange" style="font-size: 10px; color: #666;">rozsah: — až — let</div>
+              </div>
+              <div class="stats-kpi-card">
+                <div style="font-size: 11px; color: #555; font-weight: bold; margin-bottom: 2px;">🏙️ NEJČASTĚJŠÍ MĚSTO</div>
+                <div id="kpiTopCity" style="font-size: 18px; font-weight: bold; color: #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">—</div>
+                <div id="kpiTopCityCount" style="font-size: 10px; color: #666;">—</div>
+              </div>
+              <div class="stats-kpi-card">
+                <div style="font-size: 11px; color: #555; font-weight: bold; margin-bottom: 2px;">⚧ POMĚR POHLAVÍ</div>
+                <div id="kpiGenderRatio" style="font-size: 17px; font-weight: bold; color: #333; margin-top: 3px;">—</div>
+                <div id="kpiGenderSub" style="font-size: 10px; color: #666;">—</div>
+              </div>
+            </div>
+
+            <!-- Interaktivní vlastní graf s podmínkami (Vlastní analýza) -->
+            <fieldset class="win-fieldset" style="margin-bottom: 14px;">
+              <legend class="win-legend" style="color: #000080;">🎯 Vlastní analýza a interaktivní graf</legend>
+              <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 10px; background: #ece9d8; padding: 6px 8px; border: 1px inset #fff;">
+                <div>
+                  <label style="font-size: 11px; font-weight: bold; display: block; margin-bottom: 2px;">Seskupit podle sloupce:</label>
+                  <select id="customStatsGroupBy" class="win-select" style="min-width: 170px;" onchange="onCustomStatsFilterChange()">
+                    <!-- Populated dynamically via JS -->
+                  </select>
+                </div>
+                <div>
+                  <label style="font-size: 11px; display: block; margin-bottom: 2px;">Věk od:</label>
+                  <input type="number" id="customStatsAgeMin" class="win-input" style="width: 55px;" min="0" max="120" placeholder="Min" oninput="onCustomStatsFilterChange()">
+                </div>
+                <div>
+                  <label style="font-size: 11px; display: block; margin-bottom: 2px;">Věk do:</label>
+                  <input type="number" id="customStatsAgeMax" class="win-input" style="width: 55px;" min="0" max="120" placeholder="Max" oninput="onCustomStatsFilterChange()">
+                </div>
+                <div>
+                  <label style="font-size: 11px; display: block; margin-bottom: 2px;">Pohlaví:</label>
+                  <select id="customStatsGender" class="win-select" style="width: 105px;" onchange="onCustomStatsFilterChange()">
+                    <option value="">(Vše)</option>
+                    <option value="žena">Jen ženy</option>
+                    <option value="muž">Jen muži</option>
+                  </select>
+                </div>
+                <div style="flex: 1; min-width: 140px;">
+                  <label style="font-size: 11px; display: block; margin-bottom: 2px;">Město / hledat text:</label>
+                  <input type="text" id="customStatsSearch" class="win-input" style="width: 100%;" placeholder="např. Brno, Praha..." oninput="onCustomStatsFilterChange()">
+                </div>
+                <div>
+                  <button class="win-btn" onclick="resetCustomStatsFilters()" title="Vymazat všechny zadané filtry">✖ Reset filtrů</button>
+                </div>
+              </div>
+
+              <!-- Výsledek vlastní analýzy -->
+              <div id="customStatsResultArea" style="min-height: 80px;">
+                <!-- Populated dynamically via JS -->
+              </div>
+            </fieldset>
+
+            <!-- Standardní přehledy (mřížka retro grafů) -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px;">
+              <!-- Věkové kategorie -->
+              <fieldset class="win-fieldset" id="boxStatsAge" style="margin-bottom: 0;">
+                <legend class="win-legend">🎂 Věkové kategorie</legend>
+                <div id="chartStatsAge"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+              </fieldset>
+
+              <!-- Města -->
+              <fieldset class="win-fieldset" id="boxStatsCities" style="margin-bottom: 0;">
+                <legend class="win-legend">🏙️ Města účastníků (Top 10)</legend>
+                <div id="chartStatsCities"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+              </fieldset>
+
+              <!-- Trička -->
+              <fieldset class="win-fieldset" id="boxStatsTshirt" style="margin-bottom: 0;">
+                <legend class="win-legend">👕 Velikosti triček</legend>
+                <div id="chartStatsTshirt"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+              </fieldset>
+
+              <!-- Strava -->
+              <fieldset class="win-fieldset" id="boxStatsDiet" style="margin-bottom: 0;">
+                <legend class="win-legend">🥗 Strava a diety</legend>
+                <div id="chartStatsDiet"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+              </fieldset>
+
+              <!-- Typ vstupenky -->
+              <fieldset class="win-fieldset" id="boxStatsTicket" style="margin-bottom: 0;">
+                <legend class="win-legend">🎫 Typy vstupenek</legend>
+                <div id="chartStatsTicket"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+              </fieldset>
+
+              <!-- Doprava -->
+              <fieldset class="win-fieldset" id="boxStatsTransport" style="margin-bottom: 0;">
+                <legend class="win-legend">🚗 Způsob dopravy</legend>
+                <div id="chartStatsTransport"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+              </fieldset>
+            </div>
+
           </div>
         </div>
 
@@ -933,6 +1058,10 @@
               <input type="checkbox" class="win-checkbox" id="permUserCanAudit">
               <span>📜 Audit log</span>
             </label>
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanStats">
+              <span>📈 Statistika</span>
+            </label>
           </div>
         </fieldset>
 
@@ -1083,7 +1212,7 @@
           <div style="font-size: 38px; line-height: 1;">💻</div>
           <div style="flex: 1; font-size: 11px; line-height: 1.5;">
             <b style="font-size: 12px;">Systém registrací a správy dat MC 2026</b><br>
-            Verze 1.1.0 (Windows 98 Retro Edition)<br>
+            Verze 1.2.0 (Windows 98 Retro Edition)<br>
             Copyright © 2026 MC Team. Všechna práva vyhrazena.<br><br>
             Tento systém umožňuje bezpečnou správu účastníků s granulárními právy pro jednotlivé administrátory, historii databází a automatickou obousměrnou synchronizaci s Google Sheets.
           </div>
@@ -1095,6 +1224,6 @@
     </div>
   </div>
 
-  <script src="/js/admin.js?v=5"></script>
+  <script src="/js/admin.js?v=6"></script>
 </body>
 </html>
