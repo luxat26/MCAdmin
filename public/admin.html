@@ -396,10 +396,10 @@
               <button type="button" class="win-btn btn-default" id="btnMailSelected" onclick="openMailForSelected()" style="font-weight: bold; padding: 1px 8px; font-size: 11px;" title="Otevřít poštovní modul a odeslat e-mail pouze ručně vybraným účastníkům">
                 ✉️ Napsat vybraným (<span class="manualSelectedCountText">0</span>)
               </button>
-              <button type="button" class="win-btn" onclick="exportSelectedData('csv')" title="Exportovat pouze ručně vybrané řádky do CSV">
+              <button type="button" class="win-btn" id="btnExportSelectedCsv" onclick="exportSelectedData('csv')" title="Exportovat pouze ručně vybrané řádky do CSV">
                 📄 CSV (<span class="manualSelectedCountText">0</span>)
               </button>
-              <button type="button" class="win-btn" onclick="exportSelectedData('xlsx')" title="Exportovat pouze ručně vybrané řádky do Excelu">
+              <button type="button" class="win-btn" id="btnExportSelectedXlsx" onclick="exportSelectedData('xlsx')" title="Exportovat pouze ručně vybrané řádky do Excelu">
                 📊 Excel (<span class="manualSelectedCountText">0</span>)
               </button>
               <button type="button" class="win-btn" id="btnDeleteSelected" onclick="deleteSelectedRegistrations()" style="color: #a00000; padding: 1px 8px; font-size: 11px;" title="Smazat všechny vybrané účastníky (lze vrátit v Audit logu)">
@@ -1544,7 +1544,7 @@
           <div style="font-size: 38px; line-height: 1;">💻</div>
           <div style="flex: 1; font-size: 11px; line-height: 1.5;">
             <b style="font-size: 12px;">Systém registrací a správy dat MC 2026</b><br>
-            Verze 1.5.0 (Windows 98 Retro Edition)<br>
+            Verze 1.5.1 (Windows 98 Retro Edition)<br>
             Copyright © 2026 MC Team. Všechna práva vyhrazena.<br><br>
             Tento systém umožňuje bezpečnou správu účastníků s granulárními právy pro jednotlivé administrátory, historii databází a automatickou obousměrnou synchronizaci s Google Sheets.
           </div>
@@ -1556,6 +1556,6 @@
     </div>
   </div>
 
-  <script src="/js/admin.js?v=10"></script>
+  <script src="/js/admin.js?v=11"></script>
 </body>
 </html>
