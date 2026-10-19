@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Správa registrací 98 - Administrace</title>
+  <link rel="stylesheet" href="/css/win98.css">
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    .desktop-area {
+      flex: 1;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+    .main-admin-window {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw !important;
+      height: 100vh !important;
+      margin: 0 !important;
+      display: flex;
+      flex-direction: column;
+      z-index: 60;
+    }
+    .win-start-menu {
+      position: fixed;
+      bottom: 28px;
+      left: 0;
+      width: 220px;
+      background: var(--w98-gray);
+      box-shadow: 3px 3px 10px rgba(0,0,0,0.5), inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+      display: none;
+      flex-direction: row;
+      z-index: 1200;
+    }
+    .start-menu-sidebar {
+      width: 26px;
+      background: linear-gradient(180deg, #000080, #1084d0);
+      display: flex;
+      align-items: flex-end;
+      padding: 8px 4px;
+      color: #fff;
+      font-weight: bold;
+      letter-spacing: 2px;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-size: 13px;
+    }
+    .start-menu-items {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 3px 2px;
+    }
+    .start-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 8px;
+      font-size: 11px;
+      cursor: pointer;
+      text-decoration: none;
+      color: inherit;
+    }
+    .start-menu-item:hover {
+      background: var(--w98-navy);
+      color: #fff;
+    }
+    .start-menu-divider {
+      height: 1px;
+      background: #808080;
+      border-bottom: 1px solid #fff;
+      margin: 3px 2px;
+    }
+    .admin-content-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--w98-gray);
+      padding: 4px;
+    }
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 6px;
+      background: var(--w98-gray);
+      border-bottom: 1px solid #808080;
+    }
+    .login-dialog-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      pointer-events: none;
+    }
+    .login-dialog {
+      width: 460px;
+      max-width: 95vw;
+      pointer-events: auto;
+    }
+    .dev-login-box {
+      margin-top: 14px;
+      padding: 10px;
+      background: #ffffdc;
+      border: 1px dashed #808080;
+    }
+    .perm-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+      background: #fff;
+      padding: 8px;
+    }
+    .sync-status-card {
+      background: #fff;
+      padding: 12px;
+      border: 1px solid #808080;
+      margin-bottom: 12px;
+    }
+    .inline-edit-input {
+      width: 100%;
+      height: 100%;
+      border: none;
+      outline: 2px solid var(--w98-navy);
+      font-family: inherit;
+      font-size: inherit;
+      padding: 2px;
+      background: #ffffcc;
+    }
+    /* Modal windows */
+    .win-modal-backdrop {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    .modal-content-window {
+      background: var(--w98-gray);
+      box-shadow: 4px 4px 14px rgba(0,0,0,0.5);
+      max-width: 90vw;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+    }
+    /* Role switcher bar in admin header */
+    .role-switcher-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #ffffcc;
+      border: 1px solid #998020;
+      padding: 1px 6px;
+      font-size: 11px;
+      margin-right: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Desktop Workspace Area -->
+  <div class="desktop-area" id="desktopArea">
+
+    <!-- Desktop Icons (visible only when authenticated as leader/admin) -->
+    <div class="desktop-icons" id="desktopIcons" style="display: none;">
+      <a href="/" class="desktop-icon" id="desktopIconReg" style="text-decoration:none;" title="Přejít do studia registračního formuláře">
+        <div class="icon-img">📝</div>
+        <span>Registrace</span>
+      </a>
+      <div class="desktop-icon" id="desktopIconForms" onclick="openFormsManagerModal()" title="Zobrazit historii formulářů a databází">
+        <div class="icon-img">📁</div>
+        <span>Databáze</span>
+      </div>
+      <div class="desktop-icon selected" id="desktopIconAdmin" onclick="openAdminWindow()" title="Spustit nebo přenést do popředí Administrativu">
+        <div class="icon-img">🔐</div>
+        <span>Administrativa</span>
+      </div>
+      <div class="desktop-icon" id="desktopIconAbout" onclick="showAboutDialog()" title="O programu Správa registrací 98">
+        <div class="icon-img">❓</div>
+        <span>O programu</span>
+      </div>
+    </div>
+
+    <!-- ================= LOGIN SCREEN (when not authenticated) ================= -->
+    <div id="loginScreen" class="login-dialog-wrap" style="display: none; position: relative; z-index: 50;">
+      <div class="win-window login-dialog">
+        <div class="win-titlebar">
+          <div class="win-titlebar-title">
+            <span>🔐</span>
+            <span>Přihlášení vedoucích – Interní systém MC 98</span>
+          </div>
+        </div>
+
+        <div style="padding: 16px; background: var(--w98-gray);">
+          <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 16px;">
+            <div style="font-size: 38px;">💻</div>
+            <div style="font-size: 12px; line-height: 1.4;">
+              Interní rozhraní pro vedoucí a organizátory (správa registrací, databází a editor formulářů). Přihlaste se účtem Google nebo vyberte testovací účet.
+            </div>
+          </div>
+
+          <!-- Google Login button -->
+          <div id="googleLoginSection" style="text-align: center; margin-bottom: 12px;">
+            <a href="/auth/google" class="win-btn btn-default" style="padding: 8px 18px; font-size: 13px; text-decoration: none;">
+              <span style="font-size: 16px;">🌐</span>
+              <span>Přihlásit se přes Google (OAuth)</span>
+            </a>
+          </div>
+
+          <!-- Pending approval notice -->
+          <div id="pendingAlert" style="display: none; background: #ffe0e0; border: 1px solid #c00; padding: 10px; font-size: 12px; margin-bottom: 12px;">
+            ⏳ <b>Váš účet čeká na schválení superadminem.</b><br>
+            Jakmile vám superadmin schválí přístup a přiřadí sloupce, budete moci data prohlížet.
+            <div style="margin-top: 8px; display: flex; gap: 6px;">
+              <button class="win-btn" onclick="logout()">Odhlásit se</button>
+              <button class="win-btn" onclick="devSwitchTo('superadmin@test.local')">Přepnout na Superadmina</button>
+            </div>
+          </div>
+
+          <!-- Dev / Localhost Quick Login -->
+          <div class="dev-login-box" id="devLoginBox">
+            <div style="font-weight: bold; margin-bottom: 8px; font-size: 11px;">
+              🎭 Rychlé přihlášení (1 kliknutím otestujete různé úrovně oprávnění):
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 5px;" id="devLoginButtons">
+              <button class="win-btn" onclick="devSwitchTo('superadmin@test.local')">
+                👑 <b>Superadmin</b> (vidí všechny sloupce, edituje, maže, exportuje, řídí práva)
+              </button>
+              <button class="win-btn" onclick="devSwitchTo('pepik@test.local')">
+                👤 <b>Pepík Novák</b> (vidí POUZE 3 sloupce: Jméno, Příjmení, E-mail; nic víc)
+              </button>
+              <button class="win-btn" onclick="devSwitchTo('jana@test.local')">
+                📦 <b>Jana Dvořáková</b> (Logistika, strava, trička; smí exportovat, nesmí editovat)
+              </button>
+              <button class="win-btn" onclick="devSwitchTo('novacek@test.local')">
+                ⏳ <b>Nováček Čekající</b> (stav 'pending', čeká na schválení, nevidí nic)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= MAIN ADMIN WINDOW (when authenticated) ================= -->
+    <div id="adminWindow" class="win-window main-admin-window maximized" style="display: none;">
+
+      <!-- Titlebar -->
+      <div class="win-titlebar" id="adminTitlebar">
+        <div class="win-titlebar-title">
+          <span>📊</span>
+          <span id="adminTitle">Správa registrací 98</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeAdminWindow()" title="Zavřít okno">×</button>
+        </div>
+      </div>
+
+      <!-- Header Controls: Database Selector, Role Switcher, Logout -->
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; background: var(--w98-gray); border-bottom: 1px solid #808080;">
+        <div style="display: flex; align-items: center; gap: 4px;">
+          <label for="adminFormSelect" style="font-weight: bold; font-size: 11px;">📁 Databáze:</label>
+          <select id="adminFormSelect" class="win-select" style="font-size: 11px; max-width: 220px;" onchange="onAdminFormChange(this.value)">
+            <!-- Loaded dynamically from /api/admin/forms -->
+          </select>
+        </div>
+
+        <!-- Quick Role Switcher for instant testing -->
+        <div class="role-switcher-bar" style="margin-left: auto;">
+          <span>🎭 <b>Test role:</b></span>
+          <select id="roleSwitcherSelect" class="win-select" style="font-size: 11px; padding: 1px 3px;" onchange="onRoleSwitcherChange(this.value)">
+            <option value="">-- Přepnout uživatele --</option>
+            <option value="superadmin@test.local">👑 Superadmin (všechna práva)</option>
+            <option value="pepik@test.local">👤 Pepík (pouze 3 sloupce)</option>
+            <option value="jana@test.local">📦 Jana (Logistika &amp; Export)</option>
+            <option value="novacek@test.local">⏳ Nováček (Čekající)</option>
+          </select>
+        </div>
+
+        <button class="win-btn" id="logoutBtn" onclick="logout()" style="padding: 1px 8px; font-size: 11px; font-weight: bold; background: #e0e0e0;">
+          Odhlásit (<span id="userBadgeEmail">admin</span>) 🚪
+        </button>
+      </div>
+
+      <!-- Main Navigation Tabs -->
+      <div class="win-tabs" id="adminTabs">
+        <button class="win-tab active" data-view="registrations">📊 Registrace</button>
+        <button class="win-tab super-only" data-view="users" style="display: none;">👥 Uživatelé & Práva</button>
+        <button class="win-tab super-only" data-view="sync" style="display: none;">🔄 Google Sheets Sync</button>
+        <button class="win-tab super-only" data-view="backups" style="display: none;">💾 Zálohy</button>
+        <button class="win-tab super-only" data-view="audit" style="display: none;">📜 Audit log</button>
+      </div>
+
+      <!-- Content Area -->
+      <div class="admin-content-area win-tab-body">
+
+        <!-- ================= VIEW 1: REGISTRACE ================= -->
+        <div id="view-registrations" class="view-panel" style="display: flex; flex-direction: column; height: 100%;">
+
+          <!-- Filter & Action Toolbar -->
+          <div class="filter-bar">
+            <!-- Fulltext Search -->
+            <div style="display: flex; align-items: center; gap: 4px;">
+              <label for="searchInput" style="font-weight: bold;">🔍 Hledat:</label>
+              <input type="text" id="searchInput" class="win-input" placeholder="Jméno, město, ID..." style="width: 170px;" oninput="onSearchInput()">
+              <button class="win-btn" id="clearSearchBtn" onclick="clearSearch()" title="Vymazat hledání" style="padding: 1px 5px;">❌</button>
+            </div>
+
+            <!-- Column selector & content filter button -->
+            <button class="win-btn" id="colSelectorBtn" onclick="openColumnSelectorModal()" title="Zvolte, které sloupce a jaký obsah sloupců chcete v tabulce vidět">
+              <span>👁️ Sloupce (<span id="visibleColCount">0</span>)<span id="activeFiltersBadge" style="display:none; color:#000080; font-weight:bold;"></span></span>
+            </button>
+
+            <!-- Saved views dropdown -->
+            <div style="display: flex; align-items: center; gap: 4px;">
+              <label for="savedViewsSelect">📑 Pohled:</label>
+              <select id="savedViewsSelect" class="win-select" onchange="onSelectView(this.value)" style="max-width: 150px;">
+                <option value="">Výchozí pohled</option>
+              </select>
+              <button class="win-btn" id="openSaveViewBtn" onclick="openSaveViewModal()" title="Uložit aktuální výběr sloupců a filtrů obsahu pod názvem">💾 Uložit</button>
+              <button class="win-btn" id="delViewBtn" onclick="deleteCurrentView()" title="Smazat uložený pohled" style="display:none;">🗑️</button>
+            </div>
+
+            <div style="border-left: 1px solid #808080; border-right: 1px solid #fff; height: 20px; margin: 0 4px;"></div>
+
+            <!-- Form Edit Mode / Quick Add -->
+            <button class="win-btn" id="newRegToolbarBtn" onclick="openNewRegistrationModal()" style="display: none;" title="Přidat novou registraci přes formulář">
+              <span>➕ Nová registrace</span>
+            </button>
+
+            <!-- Toggle Fast Cell Edit Mode -->
+            <button class="win-btn" id="toggleFastEditBtn" onclick="toggleFastEditMode()" style="display: none;" title="Zapne/vypne klikací úpravy přímo v buňkách tabulky">
+              <span>✏️ Rychlé úpravy buněk: <b id="fastEditStatusText">VYP</b></span>
+            </button>
+
+            <div style="flex: 1;"></div>
+
+            <!-- Export buttons -->
+            <div id="exportBtnGroup" style="display: flex; gap: 4px;">
+              <button class="win-btn" onclick="exportData('csv')" id="exportCsvBtn" title="Exportovat aktuální pohled do CSV">
+                <span>📄 CSV</span>
+              </button>
+              <button class="win-btn" onclick="exportData('xlsx')" id="exportXlsxBtn" title="Exportovat aktuální pohled do Excelu">
+                <span>📊 Excel</span>
+              </button>
+              <button class="win-btn" onclick="openExportSheetsModal()" id="exportSheetsBtn" title="Exportovat aktuální pohled (sloupce a filtry) do Google Sheets">
+                <span>📗 Sheets</span>
+              </button>
+            </div>
+
+            <button class="win-btn" id="refreshBtn" onclick="loadRegistrations(true)" title="Znovu načíst data z databáze a Google Sheets">
+              <span id="refreshBtnIcon">🔄</span> <span id="refreshBtnText">Aktualizovat</span>
+            </button>
+          </div>
+
+          <!-- Active Column Content Filters Bar -->
+          <div id="activeColumnFiltersBar" style="display: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; background: #ffffe0; border-bottom: 1px solid #808080; font-size: 11px;">
+          </div>
+
+          <!-- Excel 97 Data Grid -->
+          <div class="win-table-container" id="tableContainer">
+            <table class="win-table" id="dataTable">
+              <thead id="tableHead">
+                <!-- Dynamically generated headers -->
+              </thead>
+              <tbody id="tableBody">
+                <!-- Dynamically generated rows -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Table Bottom Pagination & Info -->
+          <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px 6px; border-top: 1px solid #808080; background: var(--w98-gray); font-size: 11px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <span id="tableInfoText">Načítám registrace...</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <label for="pageSizeSelect">Na stránku:</label>
+              <select id="pageSizeSelect" class="win-select" onchange="changePageSize(this.value)">
+                <option value="25">25</option>
+                <option value="50" selected>50</option>
+                <option value="100">100</option>
+                <option value="250">250</option>
+              </select>
+              <button class="win-btn" id="prevPageBtn" onclick="prevPage()">◄ Předchozí</button>
+              <span id="pageNumberText">1 / 1</span>
+              <button class="win-btn" id="nextPageBtn" onclick="nextPage()">Další ►</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= VIEW 2: UŽIVATELÉ & PRÁVA (SUPERADMIN) ================= -->
+        <div id="view-users" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
+          <div style="padding: 8px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <div>
+                <h3>👥 Správa administrátorů a oprávnění</h3>
+                <p style="font-size: 11px; color: #333; margin-top: 2px;">
+                  Schvalujte nové žádosti o přístup a přidělujte konkrétním adminům práva na vybrané sloupce a akce.
+                </p>
+              </div>
+              <button class="win-btn" onclick="loadUsers(true)">🔄 Obnovit seznam</button>
+            </div>
+
+            <div class="win-table-container" style="max-height: calc(100vh - 220px);">
+              <table class="win-table" id="usersTable">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Jméno</th>
+                    <th>E-mail</th>
+                    <th>Role</th>
+                    <th>Stav</th>
+                    <th>Povolené sloupce</th>
+                    <th>Akce nad daty</th>
+                    <th>Povolené moduly</th>
+                    <th>Akce</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTableBody">
+                  <!-- Rendered via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= VIEW 3: GOOGLE SHEETS SYNC (SUPERADMIN) ================= -->
+        <div id="view-sync" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
+          <div style="padding: 10px;">
+            <h3 style="margin-bottom: 6px;">🔄 Obousměrná synchronizace Google Sheets</h3>
+            <p style="font-size: 11px; margin-bottom: 12px; color: #333;">
+              Změny z webu se posílají do tabulky ihned. Změny z Google Sheets se stahují na pozadí dle časovače.
+            </p>
+
+            <!-- Unified Sync Status Card -->
+            <div class="sync-status-card border-sunken" id="syncStatusBox">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                <div>
+                  <div style="font-size: 13px; font-weight: bold; margin-bottom: 6px;" id="syncStateTitle">
+                    Stav synchronizace: Načítám...
+                  </div>
+                  <div id="syncDetails" style="line-height: 1.6;">
+                    Zjišťuji stav propojení se službou Google Sheets...
+                  </div>
+                </div>
+                <div style="display: flex; gap: 6px; flex-shrink: 0;">
+                  <button class="win-btn btn-default" onclick="triggerSyncNow()" id="syncNowBtn">
+                    <span>⚡ Synchronizovat teď</span>
+                  </button>
+                  <button class="win-btn" onclick="triggerForcePush()" id="forcePushBtn" title="Přepíše Google Sheets kompletně podle databáze">
+                    <span>⚠️ Přepsat Sheets podle DB</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Live Countdown Progress Bar -->
+              <div style="margin-top: 12px; border-top: 1px solid #d4d0c8; padding-top: 8px;">
+                <div style="display: flex; justify-content: space-between; font-weight: bold;">
+                  <span>⏱️ Příští automatická kontrola Sheets:</span>
+                  <span id="syncCountdownText">za 60 sekund</span>
+                </div>
+                <div class="sync-progress-bar">
+                  <div class="sync-progress-fill" id="syncProgressFill"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sync Issues Table -->
+            <div style="display: flex; justify-content: space-between; align-items: center; margin: 14px 0 6px 0;">
+              <h4 style="margin: 0;">⚠️ Problémy se synchronizací (neplatné hodnoty ze Sheets)</h4>
+              <button class="win-btn" onclick="resolveAllIssues()">Označit vše za vyřešené</button>
+            </div>
+            <div class="win-table-container" style="max-height: 240px;">
+              <table class="win-table" id="issuesTable">
+                <thead>
+                  <tr>
+                    <th>Čas</th>
+                    <th>Druh problému</th>
+                    <th>Řádek v Sheets</th>
+                    <th>ID registrace</th>
+                    <th>Sloupec</th>
+                    <th>Hodnota</th>
+                    <th>Důvod zamítnutí</th>
+                    <th>Akce</th>
+                  </tr>
+                </thead>
+                <tbody id="issuesTableBody">
+                  <tr><td colspan="8" style="text-align: center; color: #666;">Žádné chyby synchronizace.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= VIEW 4: ZÁLOHY (SUPERADMIN) ================= -->
+        <div id="view-backups" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
+          <div style="padding: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+              <div>
+                <h3>💾 Bezpečnostní zálohy systému</h3>
+                <p style="font-size: 11px; color: #444;">Automatické zálohy probíhají každou noc ve 3:00. Ukládá se SQLite databáze, CSV a JSON.</p>
+              </div>
+              <button class="win-btn btn-default" onclick="createBackupNow()">
+                <span>📦 Vytvořit zálohu teď</span>
+              </button>
+            </div>
+
+            <div class="win-table-container" style="max-height: 400px;">
+              <table class="win-table" id="backupsTable">
+                <thead>
+                  <tr>
+                    <th>Název zálohy</th>
+                    <th>Celková velikost</th>
+                    <th>Konzistentní DB</th>
+                    <th>Normalizované CSV</th>
+                    <th>Strukturovaný JSON</th>
+                  </tr>
+                </thead>
+                <tbody id="backupsTableBody">
+                  <!-- Rendered via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= VIEW 5: AUDIT LOG (SUPERADMIN) ================= -->
+        <div id="view-audit" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
+          <div style="padding: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <h3>📜 Audit log (historie všech změn)</h3>
+              <div style="display: flex; gap: 6px;">
+                <button class="win-btn" id="clearAuditLogBtn" onclick="clearAllAuditLog()" style="display: none; color: #a00; font-weight: bold;" title="Trvale vymazat celou historii audit logu">🗑 Promazat celý audit log</button>
+                <button class="win-btn" onclick="loadAuditLog(true)">🔄 Obnovit</button>
+              </div>
+            </div>
+            <p style="font-size: 11px; margin-bottom: 10px; color: #444;">
+              Zaznamenává se každá vytvořená registrace, úprava buňky z webu nebo Google Sheets, smazání či export.
+            </p>
+
+            <div class="win-table-container" style="flex: 1; max-height: calc(100vh - 240px);">
+              <table class="win-table" id="auditTable">
+                <thead>
+                  <tr>
+                    <th>Čas</th>
+                    <th>Kdo provedl</th>
+                    <th>Akce</th>
+                    <th>ID registrace</th>
+                    <th>Sloupec</th>
+                    <th>Původní hodnota</th>
+                    <th>Nová hodnota</th>
+                    <th>Poznámka</th>
+                    <th id="auditActionTh" style="text-align: center; width: 75px; display: none;">Akce</th>
+                  </tr>
+                </thead>
+                <tbody id="auditTableBody">
+                  <!-- Rendered via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: EDITACE / NOVÁ REGISTRACE VE FORMULÁŘI ================= -->
+  <div class="win-modal-backdrop" id="formModalBackdrop">
+    <div class="win-window modal-content-window" style="width: 720px;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>📝</span>
+          <span id="formModalTitle">Formulář – Úprava registrace</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeFormModal()">×</button>
+        </div>
+      </div>
+
+      <form id="recordEditForm" onsubmit="saveRecordForm(event)">
+        <input type="hidden" id="editRecordId" value="">
+
+        <!-- Modal Form Tabs -->
+        <div class="win-tabs" id="modalFormTabs">
+          <button type="button" class="win-tab active" data-modaltab="modal-sec-personal">1. Osobní údaje</button>
+          <button type="button" class="win-tab" data-modaltab="modal-sec-address">2. Adresa & Akce</button>
+          <button type="button" class="win-tab" data-modaltab="modal-sec-logistics">3. Logistika & Strava</button>
+          <button type="button" class="win-tab" data-modaltab="modal-sec-emergency">4. Nouzový kontakt & Info</button>
+        </div>
+
+        <div class="win-tab-body" style="max-height: calc(85vh - 140px); overflow-y: auto; padding: 10px;">
+
+          <!-- Tab 1: Osobní -->
+          <div id="modal-sec-personal" class="modal-form-tab-panel" style="display: block;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <div class="form-group" data-col="first_name">
+                <label style="font-weight: bold; font-size: 11px;">Jméno:</label>
+                <input class="win-input" id="m_first_name" name="first_name" type="text" required>
+              </div>
+              <div class="form-group" data-col="last_name">
+                <label style="font-weight: bold; font-size: 11px;">Příjmení:</label>
+                <input class="win-input" id="m_last_name" name="last_name" type="text" required>
+              </div>
+              <div class="form-group" data-col="email">
+                <label style="font-weight: bold; font-size: 11px;">E-mail:</label>
+                <input class="win-input" id="m_email" name="email" type="email" required>
+              </div>
+              <div class="form-group" data-col="phone">
+                <label style="font-weight: bold; font-size: 11px;">Telefon:</label>
+                <input class="win-input" id="m_phone" name="phone" type="tel" required>
+              </div>
+              <div class="form-group" data-col="birth_date">
+                <label style="font-weight: bold; font-size: 11px;">Datum narození: ⚠</label>
+                <input class="win-input" id="m_birth_date" name="birth_date" type="date" required>
+              </div>
+              <div class="form-group" data-col="gender">
+                <label style="font-weight: bold; font-size: 11px;">Pohlaví:</label>
+                <select class="win-select" id="m_gender" name="gender" required>
+                  <option value="Muž">Muž</option>
+                  <option value="Žena">Žena</option>
+                  <option value="Jiné">Jiné</option>
+                  <option value="Neuvádím">Neuvádím</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Adresa & Akce -->
+          <div id="modal-sec-address" class="modal-form-tab-panel" style="display: none;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <div class="form-group" data-col="street">
+                <label style="font-weight: bold; font-size: 11px;">Ulice a č.p.:</label>
+                <input class="win-input" id="m_street" name="street" type="text" required>
+              </div>
+              <div class="form-group" data-col="city">
+                <label style="font-weight: bold; font-size: 11px;">Město:</label>
+                <input class="win-input" id="m_city" name="city" type="text" required>
+              </div>
+              <div class="form-group" data-col="zip">
+                <label style="font-weight: bold; font-size: 11px;">PSČ:</label>
+                <input class="win-input" id="m_zip" name="zip" type="text" required>
+              </div>
+              <div class="form-group" data-col="organization">
+                <label style="font-weight: bold; font-size: 11px;">Organizace / škola:</label>
+                <input class="win-input" id="m_organization" name="organization" type="text">
+              </div>
+              <div class="form-group" data-col="ticket_type" style="grid-column: 1 / -1;">
+                <label style="font-weight: bold; font-size: 11px;">Typ vstupenky:</label>
+                <select class="win-select" id="m_ticket_type" name="ticket_type" required>
+                  <option value="Standard">Standard</option>
+                  <option value="Student">Student</option>
+                  <option value="VIP">VIP</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Logistika & Strava -->
+          <div id="modal-sec-logistics" class="modal-form-tab-panel" style="display: none;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <div class="form-group" data-col="tshirt_size">
+                <label style="font-weight: bold; font-size: 11px;">Velikost trička:</label>
+                <select class="win-select" id="m_tshirt_size" name="tshirt_size" required>
+                  <option value="XS">XS</option>
+                  <option value="S">S</option>
+                  <option value="M">M</option>
+                  <option value="L">L</option>
+                  <option value="XL">XL</option>
+                  <option value="XXL">XXL</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="diet">
+                <label style="font-weight: bold; font-size: 11px;">Strava:</label>
+                <select class="win-select" id="m_diet" name="diet" required>
+                  <option value="Bez omezení">Bez omezení</option>
+                  <option value="Vegetarián">Vegetarián</option>
+                  <option value="Vegan">Vegan</option>
+                  <option value="Bezlepková">Bezlepková</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="allergies" style="grid-column: 1 / -1;">
+                <label style="font-weight: bold; font-size: 11px;">Alergie a zdravotní omezení: ⚠</label>
+                <textarea class="win-textarea" id="m_allergies" name="allergies" rows="2"></textarea>
+              </div>
+              <div class="form-group" data-col="transport">
+                <label style="font-weight: bold; font-size: 11px;">Doprava:</label>
+                <select class="win-select" id="m_transport" name="transport" required>
+                  <option value="Vlak">Vlak</option>
+                  <option value="Auto">Auto</option>
+                  <option value="Autobus">Autobus</option>
+                  <option value="Jiné">Jiné</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="accommodation" style="display: flex; align-items: center; margin-top: 14px;">
+                <label class="win-checkbox-label">
+                  <input type="checkbox" class="win-checkbox" id="m_accommodation" name="accommodation" value="Ano">
+                  <span>Mám zájem o ubytování</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: Nouzový kontakt & Info -->
+          <div id="modal-sec-emergency" class="modal-form-tab-panel" style="display: none;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <div class="form-group" data-col="emergency_name">
+                <label style="font-weight: bold; font-size: 11px;">Nouzový kontakt – jméno:</label>
+                <input class="win-input" id="m_emergency_name" name="emergency_name" type="text" required>
+              </div>
+              <div class="form-group" data-col="emergency_phone">
+                <label style="font-weight: bold; font-size: 11px;">Nouzový kontakt – telefon:</label>
+                <input class="win-input" id="m_emergency_phone" name="emergency_phone" type="tel" required>
+              </div>
+              <div class="form-group" data-col="referral" style="grid-column: 1 / -1;">
+                <label style="font-weight: bold; font-size: 11px;">Jak ses o akci dozvěděl/a:</label>
+                <select class="win-select" id="m_referral" name="referral">
+                  <option value="">-- Vyberte --</option>
+                  <option value="Sociální sítě">Sociální sítě</option>
+                  <option value="Od přátel">Od přátel</option>
+                  <option value="Web">Web</option>
+                  <option value="Newsletter">Newsletter</option>
+                  <option value="Škola / práce">Škola / práce</option>
+                  <option value="Plakát">Plakát</option>
+                  <option value="Jiné">Jiné</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="photo_consent" style="grid-column: 1 / -1;">
+                <label class="win-checkbox-label">
+                  <input type="checkbox" class="win-checkbox" id="m_photo_consent" name="photo_consent" value="Ano">
+                  <span>Souhlasím s pořizováním fotografií a videozáznamu</span>
+                </label>
+              </div>
+            </div>
+            <div id="modalCustomFieldsGrid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;"></div>
+          </div>
+
+        </div>
+
+        <div style="padding: 8px 10px; display: flex; justify-content: flex-end; gap: 8px; background: var(--w98-gray); border-top: 1px solid #808080;">
+          <button type="button" class="win-btn" onclick="closeFormModal()">Storno</button>
+          <button type="submit" class="win-btn btn-default" id="saveRecordBtn">
+            <span>💾 Uložit změny do DB a Sheets</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: VÝBĚR SLOUPCŮ A FILTROVÁNÍ OBSAHU ================= -->
+  <div class="win-modal-backdrop" id="colModalBackdrop">
+    <div class="win-window modal-content-window" style="width: 560px; max-width: 95vw;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">👁️ Výběr sloupců a filtrování obsahu</div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeColumnSelectorModal()">×</button>
+        </div>
+      </div>
+      <div style="padding: 6px 8px; background: var(--w98-gray); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-bottom: 1px solid #808080;">
+        <button class="win-btn" onclick="setColPreset('all')">Všechny sloupce</button>
+        <button class="win-btn" onclick="setColPreset('contacts')">Základní kontakty</button>
+        <button class="win-btn" onclick="setColPreset('logistics')">Logistika & Strava</button>
+        <button class="win-btn" onclick="setColPreset('none')">Zrušit sloupce</button>
+        <button class="win-btn" onclick="clearAllDraftColumnFilters()" style="margin-left: auto; color: #800000;" title="Zruší všechny nastavené filtry obsahu sloupců">🧹 Vymazat filtry</button>
+      </div>
+      <div style="padding: 4px 8px; background: #eef4ff; border-bottom: 1px solid #808080; font-size: 11px; color: #222;">
+        💡 Zaškrtnutím vlevo zvolíte <b>viditelné sloupce</b> v tabulce. Tlačítkem <b>🔍 Filtrovat obsah</b> vpravo u libovolného sloupce vyberete konkrétní hodnoty (např. Žena, Brno, Student, XL...).
+      </div>
+      <div class="border-sunken" id="colChecklistModal" style="padding: 6px; background: #fff; max-height: 390px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;">
+        <!-- Checkboxes & expandable value filters -->
+      </div>
+      <div style="padding: 6px 8px; background: var(--w98-gray); display: flex; justify-content: space-between; align-items: center; gap: 6px; border-top: 1px solid #fff;">
+        <span id="colModalSummaryText" style="font-size: 11px; color: #333;"></span>
+        <div style="display: flex; gap: 6px;">
+          <button class="win-btn" onclick="closeColumnSelectorModal()">Storno</button>
+          <button class="win-btn btn-default" onclick="applyColumnSelection()">✔ Použít sloupce a filtry</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: ULOŽIT POHLED ================= -->
+  <div class="win-modal-backdrop" id="saveViewModalBackdrop">
+    <div class="win-window modal-content-window" style="width: 400px;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">💾 Uložit pohled (sloupce a filtry)</div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeSaveViewModal()">×</button>
+        </div>
+      </div>
+      <div style="padding: 12px; background: var(--w98-gray);">
+        <div id="saveViewSummaryBox" class="border-sunken" style="background: #ffffe0; padding: 6px 8px; font-size: 11px; margin-bottom: 10px; line-height: 1.4;">
+        </div>
+        <label for="newViewNameInput" style="font-weight: bold; display: block; margin-bottom: 6px;">Název pohledu:</label>
+        <input type="text" id="newViewNameInput" class="win-input" placeholder="Např. Ženy z Brna / Studenti s ubytováním" style="width: 100%; margin-bottom: 12px;">
+        <div style="display: flex; justify-content: flex-end; gap: 6px;">
+          <button class="win-btn" onclick="closeSaveViewModal()">Storno</button>
+          <button class="win-btn btn-default" onclick="confirmSaveView()">💾 Uložit pohled</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: EXPORT POHLEDU DO GOOGLE SHEETS ================= -->
+  <div class="win-modal-backdrop" id="exportSheetsModalBackdrop">
+    <div class="win-window modal-content-window" style="width: 500px; max-width: 95vw;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">📗 Exportovat pohled do Google Sheets</div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeExportSheetsModal()">×</button>
+        </div>
+      </div>
+      <form onsubmit="submitExportSheets(event)" style="padding: 12px; background: var(--w98-gray);">
+        <div id="exportSheetsSummaryBox" class="border-sunken" style="background: #fff; padding: 8px; font-size: 11px; margin-bottom: 10px; line-height: 1.45;">
+        </div>
+
+        <div class="form-group" style="margin-bottom: 10px;">
+          <label for="exportSheetUrlInput" style="font-weight: bold; font-size: 11px; display: block; margin-bottom: 3px;">
+            🔗 Adresa (URL) Google Sheetu:
+          </label>
+          <input type="text" id="exportSheetUrlInput" class="win-input" required placeholder="https://docs.google.com/spreadsheets/d/..." style="width: 100%;">
+          <div style="font-size: 10px; color: #444; margin-top: 3px;">
+            Předvyplněn je váš hlavní Google Sheet. Můžete vložit adresu jakékoliv jiné tabulky (pokud do ní má přístup servisní účet <code id="exportServiceAccountCode" style="user-select: all; background: #eee; padding: 0 3px;">...</code>).
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="exportSheetTabInput" style="font-weight: bold; font-size: 11px; display: block; margin-bottom: 3px;">
+            📑 Název listu (záložky v tabulce):
+          </label>
+          <input type="text" id="exportSheetTabInput" class="win-input" required placeholder="Např. Ženy Brno / Export pohledu" style="width: 100%;">
+          <div style="font-size: 10px; color: #444; margin-top: 3px;">
+            Pokud tento list v Google Sheetu již existuje, data pohledu se zapíší do něj. Pokud neexistuje, automaticky se vytvoří nový list.
+          </div>
+        </div>
+
+        <div id="exportSheetsResultBox" style="display: none; background: #e6ffe6; border: 1px solid #008000; padding: 8px; font-size: 11px; margin-bottom: 10px;">
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 6px;">
+          <button type="button" class="win-btn" onclick="closeExportSheetsModal()">Zavřít</button>
+          <button type="submit" class="win-btn btn-default" id="submitExportSheetsBtn">📗 Vyexportovat do Sheets</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: SPRÁVA PRÁV UŽIVATELE / SCHVÁLENÍ ================= -->
+  <div class="win-modal-backdrop" id="userPermModalBackdrop">
+    <div class="win-window modal-content-window" style="width: 580px;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>⚙️</span>
+          <span id="userPermModalTitle">Nastavení oprávnění uživatele</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeUserPermModal()">×</button>
+        </div>
+      </div>
+      <div style="padding: 10px; background: var(--w98-gray);">
+        <input type="hidden" id="permUserId" value="">
+
+        <div style="display: flex; gap: 14px; margin-bottom: 10px;">
+          <div>
+            <label style="font-weight: bold; font-size: 11px;">Role uživatele:</label>
+            <select id="permUserRole" class="win-select" style="width: 160px;">
+              <option value="admin">Administrátor</option>
+              <option value="superadmin">Superadmin (plný přístup)</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-weight: bold; font-size: 11px;">Stav účtu:</label>
+            <select id="permUserStatus" class="win-select" style="width: 170px;">
+              <option value="active">Aktivní (má přístup)</option>
+              <option value="pending">Čeká na schválení</option>
+              <option value="disabled">Zablokován (bez přístupu)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Permissions: Data Actions -->
+        <fieldset class="win-fieldset" style="margin-bottom: 8px;">
+          <legend class="win-legend">⚡ Oprávnění pro akce nad daty</legend>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px;">
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanCreate">
+              <span>➕ Může vytvářet nové registrace</span>
+            </label>
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanEdit">
+              <span>✏️ Může upravovat data a buňky</span>
+            </label>
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanDelete">
+              <span>❌ Může trvale mazat záznamy</span>
+            </label>
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanExport">
+              <span>📄 Může exportovat (CSV / Excel)</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <!-- Permissions: Modules Visibility -->
+        <fieldset class="win-fieldset" style="margin-bottom: 8px;">
+          <legend class="win-legend">👁️ Přístup k modulům a záložkám</legend>
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; padding: 4px;">
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanSync">
+              <span>🔄 Google Sheets Sync</span>
+            </label>
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanBackups">
+              <span>💾 Zálohy systému</span>
+            </label>
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanAudit">
+              <span>📜 Audit log</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="win-fieldset" style="margin-bottom: 8px;">
+          <legend class="win-legend">Povolené sloupce (data která tento admin uvidí)</legend>
+          <div style="display: flex; gap: 4px; margin-bottom: 6px;">
+            <button type="button" class="win-btn" onclick="setUserColsPreset('all')">Všechny sloupce</button>
+            <button type="button" class="win-btn" onclick="setUserColsPreset('contacts')">Jen kontakty</button>
+            <button type="button" class="win-btn" onclick="setUserColsPreset('logistics')">Jen logistika</button>
+            <button type="button" class="win-btn" onclick="setUserColsPreset('none')">Vyčistit</button>
+          </div>
+          <div class="perm-grid border-sunken" id="permUserColsGrid">
+            <!-- Checkboxes generated by JS -->
+          </div>
+        </fieldset>
+
+        <div style="display: flex; justify-content: flex-end; gap: 6px;">
+          <button class="win-btn" onclick="closeUserPermModal()">Storno</button>
+          <button class="win-btn btn-default" onclick="saveUserPermChanges()">💾 Uložit oprávnění</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: NOVÝ FORMULÁŘ A DATABÁZE ================= -->
+  <div class="win-modal-backdrop" id="createFormModalBackdrop">
+    <div class="win-window modal-content-window" style="width: 480px;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>📁</span>
+          <span>Nový formulář a dedikovaná databáze</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeCreateFormModal()">×</button>
+        </div>
+      </div>
+      <form onsubmit="submitCreateForm(event)" style="padding: 12px; background: var(--w98-gray);">
+        <p style="font-size: 11px; margin-bottom: 10px; color: #222;">
+          Vytvoří novou samostatnou databázi registrací a automaticky pro ni založí <b>vlastní nový list v Google Sheets</b>.
+        </p>
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label style="font-weight: bold; font-size: 11px;">Název formuláře / akce:</label>
+          <input type="text" id="newFormTitle" class="win-input" required placeholder="Např. Letní kemp 2026" oninput="autoGenerateSlug(this.value)" style="width: 100%;">
+        </div>
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label style="font-weight: bold; font-size: 11px;">Kód (slug do URL):</label>
+          <input type="text" id="newFormSlug" class="win-input" required placeholder="letni-kemp-2026" style="width: 100%;">
+        </div>
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label style="font-weight: bold; font-size: 11px;">Název listu v Google Sheets:</label>
+          <input type="text" id="newFormSheetTab" class="win-input" required placeholder="Letní kemp 2026" style="width: 100%;">
+        </div>
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label style="font-weight: bold; font-size: 11px;">Popis (nepovinné):</label>
+          <textarea id="newFormDesc" class="win-textarea" rows="2" placeholder="Podrobnosti o události nebo formuláři..." style="width: 100%;"></textarea>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 6px;">
+          <button type="button" class="win-btn" onclick="closeCreateFormModal()">Storno</button>
+          <button type="submit" class="win-btn btn-default" id="submitCreateFormBtn">💾 Vytvořit formulář & Sheets tab</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: SPRÁVA DATABÁZÍ A FORMULÁŘŮ ================= -->
+  <div class="win-modal-backdrop" id="formsManagerModalBackdrop">
+    <div class="win-window modal-content-window" style="width: 740px;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>📁</span>
+          <span>Databáze a historie formulářů</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeFormsManagerModal()">×</button>
+        </div>
+      </div>
+      <div style="padding: 10px; background: var(--w98-gray);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <span style="font-size: 11px;">Každý formulář má vlastní oddělenou databázi (číslování od #1) a vlastní list v Google Sheets:</span>
+          <button class="win-btn btn-default" onclick="openCreateFormModal()" id="mgrNewFormBtn" style="font-size: 11px;">➕ Nový formulář</button>
+        </div>
+
+        <!-- Inline box pro přejmenování / úpravu databáze -->
+        <div id="renameFormBox" class="border-sunken" style="display: none; background: #ffffe0; padding: 8px; margin-bottom: 8px;">
+          <input type="hidden" id="renameFormId">
+          <div style="font-weight: bold; font-size: 11px; margin-bottom: 6px; color: #000080;">
+            ✏️ Přejmenovat a upravit databázi / formulář:
+          </div>
+          <div style="display: grid; grid-template-columns: 1.3fr 1fr 1fr auto; gap: 6px; align-items: end;">
+            <div>
+              <label style="font-size: 10px; display: block; font-weight: bold;">Název databáze / formuláře:</label>
+              <input type="text" id="renameFormTitle" class="win-input" style="width: 100%; font-size: 11px;">
+            </div>
+            <div>
+              <label style="font-size: 10px; display: block; font-weight: bold;">URL kód (/f/...):</label>
+              <input type="text" id="renameFormSlug" class="win-input" style="width: 100%; font-size: 11px;">
+            </div>
+            <div>
+              <label style="font-size: 10px; display: block; font-weight: bold;">List v Google Sheets:</label>
+              <input type="text" id="renameFormSheetTab" class="win-input" style="width: 100%; font-size: 11px;">
+            </div>
+            <div style="display: flex; gap: 4px;">
+              <button type="button" class="win-btn btn-default" style="padding: 3px 8px; font-size: 11px;" onclick="submitRenameForm()">💾 Uložit</button>
+              <button type="button" class="win-btn" style="padding: 3px 6px; font-size: 11px;" onclick="closeRenameFormBox()">Storno</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="win-table-container" style="max-height: 280px;">
+          <table class="win-table" id="formsManagerTable">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Název formuláře / DB</th>
+                <th>Odkaz pro účastníky</th>
+                <th>List v Sheets</th>
+                <th>Registrací</th>
+                <th>Stav</th>
+                <th>Akce</th>
+              </tr>
+            </thead>
+            <tbody id="formsManagerTableBody">
+              <!-- Rendered via JS -->
+            </tbody>
+          </table>
+        </div>
+        <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
+          <button class="win-btn" onclick="closeFormsManagerModal()">Zavřít</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: O PROGRAMU ================= -->
+  <div class="win-modal-backdrop" id="aboutModalBackdrop" style="display: none;">
+    <div class="win-window modal-content-window" style="width: 440px;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>❓</span>
+          <span>O programu – Správa registrací 98</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeAboutDialog()">×</button>
+        </div>
+      </div>
+      <div style="padding: 16px; background: var(--w98-gray);">
+        <div style="display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px;">
+          <div style="font-size: 38px; line-height: 1;">💻</div>
+          <div style="flex: 1; font-size: 11px; line-height: 1.5;">
+            <b style="font-size: 12px;">Systém registrací a správy dat MC 2026</b><br>
+            Verze 1.0.4 (Windows 98 Retro Edition)<br>
+            Copyright © 2026 MC Team. Všechna práva vyhrazena.<br><br>
+            Tento systém umožňuje bezpečnou správu účastníků s granulárními právy pro jednotlivé administrátory, historii databází a automatickou obousměrnou synchronizaci s Google Sheets.
+          </div>
+        </div>
+        <div style="display: flex; justify-content: flex-end; border-top: 1px solid #808080; padding-top: 8px;">
+          <button class="win-btn btn-default" style="min-width: 70px;" onclick="closeAboutDialog()">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/admin.js?v=4"></script>
+</body>
+</html>

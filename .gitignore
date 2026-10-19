@@ -1,0 +1,31 @@
+# Secrets & credentials (NEVER COMMIT!)
+.env
+.env.*
+!.env.example
+credentials/
+*.json.key
+
+# SQLite Database, data directory & backups
+data/
+backups/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Node.js dependencies
+node_modules/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS & Editor temporary files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.tmp
+scratch/

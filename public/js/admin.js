@@ -1,0 +1,2532 @@
+// ==========================================================================
+//  Client logic for Win98 Admin Interface (Rock-Solid & Authentic Retro)
+// ==========================================================================
+
+let currentUser = null;
+let allMetaColumns = [];
+let availableColumns = []; // Columns permitted for current user
+let selectedColumns = [];  // Columns currently visible in table
+let currentRegistrations = [];
+let currentFormId = null;
+let adminForms = [];
+let currentPage = 1;
+let totalPages = 1;
+let currentPageSize = 50;
+let currentSort = 'id';
+let currentDir = 'asc';
+let searchDebounce = null;
+let savedViews = [];
+let currentViewId = null;
+let fastCellEditActive = false;
+
+// Column content filters state: { [colKey]: { values: string[], text: string } }
+let columnFilters = {};
+let draftSelectedColumns = [];
+let draftColumnFilters = {};
+let columnDistinctValues = {};
+let expandedFilterColKey = null;
+let lastTotalMatchedRows = 0;
+let exportSheetsDefaults = null;
+
+// Window state
+let isAdminMinimized = false;
+let isAdminMaximized = true;
+
+// Google Sheets sync countdown state
+let syncIntervalSec = 60;
+let syncCountdownRemaining = 60;
+let syncTimerHandle = null;
+
+// ------------------------------------------------------------- Clock ----
+function updateTrayClock() {
+  const now = new Date();
+  const el = document.getElementById('trayClock');
+  if (el) el.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+setInterval(updateTrayClock, 1000);
+updateTrayClock();
+
+// Center Quick Action Confirmation Animation
+let toastTimeout = null;
+function showActionToast(text = 'Uloženo!', type = 'success') {
+  let toast = document.getElementById('winActionToast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'winActionToast';
+    toast.className = 'action-toast-overlay';
+    document.body.appendChild(toast);
+  }
+
+  if (toastTimeout) clearTimeout(toastTimeout);
+
+  // Phase 1: Fast loading spinner (~150ms)
+  toast.innerHTML = `
+    <div class="action-toast-spinner"></div>
+    <div class="action-toast-text">${escapeHtml(text)}</div>
+  `;
+  toast.classList.add('show');
+
+  // Phase 2: Rapid switch to green checkmark (or red X on error)
+  const isError = type === 'error';
+  toastTimeout = setTimeout(() => {
+    toast.innerHTML = `
+      <div class="action-toast-icon" style="color: ${isError ? '#b00000' : '#008000'};">${isError ? '❌' : '✔'}</div>
+      <div class="action-toast-text">${escapeHtml(text)}</div>
+    `;
+    // Phase 3: Fast smooth fade out
+    toastTimeout = setTimeout(() => {
+      toast.classList.remove('show');
+    }, isError ? 1100 : 450);
+  }, 180);
+}
+
+// ------------------------------------------------------------- API Wrapper ----
+async function apiFetch(url, options = {}) {
+  const sep = url.includes('?') ? '&' : '?';
+  const finalUrl = `${url}${sep}_t=${Date.now()}`;
+  const opts = {
+    ...options,
+    headers: {
+      'X-Requested-With': 'fetch',
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  };
+  const res = await fetch(finalUrl, opts);
+  if (res.status === 401) {
+    location.href = '/admin?unauthorized=1';
+    throw new Error('Nepřihlášen');
+  }
+  return res;
+}
+
+// ------------------------------------------------------------- Auth ----
+async function checkAuth() {
+  try {
+    const res = await fetch(`/api/me?_t=${Date.now()}`, {
+      headers: { 'X-Requested-With': 'fetch' }
+    });
+    const data = await res.json();
+    allMetaColumns = data.columns || [];
+    renderModalCustomFields();
+
+    const deskIcons = document.getElementById('desktopIcons');
+
+    if (!data.user) {
+      // Not logged in -> show login screen, hide desktop icons
+      if (deskIcons) deskIcons.style.display = 'none';
+      document.getElementById('loginScreen').style.display = 'flex';
+      document.getElementById('adminWindow').style.display = 'none';
+      const taskBtn = document.getElementById('taskbarAdminBtn');
+      if (taskBtn) taskBtn.style.display = 'none';
+      return;
+    }
+
+    currentUser = data.user;
+
+    // Pending approval state
+    if (currentUser.status === 'pending') {
+      if (deskIcons) deskIcons.style.display = 'none';
+      document.getElementById('loginScreen').style.display = 'flex';
+      document.getElementById('adminWindow').style.display = 'none';
+      document.getElementById('pendingAlert').style.display = 'block';
+      document.getElementById('googleLoginSection').style.display = 'none';
+      const taskBtn = document.getElementById('taskbarAdminBtn');
+      if (taskBtn) taskBtn.style.display = 'none';
+      return;
+    }
+
+    if (currentUser.status === 'disabled') {
+      showActionToast('Účet byl zablokován správcem', 'error');
+      logout();
+      return;
+    }
+
+    // Authenticated active session
+    if (deskIcons) deskIcons.style.display = 'flex';
+    document.getElementById('loginScreen').style.display = 'none';
+    const adminWin = document.getElementById('adminWindow');
+    adminWin.style.display = 'flex';
+    isAdminMinimized = false;
+
+    const taskBtn = document.getElementById('taskbarAdminBtn');
+    if (taskBtn) {
+      taskBtn.style.display = 'inline-flex';
+      taskBtn.classList.add('active');
+    }
+
+    // Title & user info
+    const roleLabel = currentUser.role === 'superadmin' ? 'SUPERADMIN' : 'ADMIN';
+    document.getElementById('adminTitle').textContent = `Správa registrací 98 [${currentUser.name || currentUser.email} – ${roleLabel}]`;
+    document.getElementById('userBadgeEmail').textContent = currentUser.name ? `${currentUser.name} (${currentUser.email})` : currentUser.email;
+
+    // Role switcher dropdown state
+    const roleSel = document.getElementById('roleSwitcherSelect');
+    if (roleSel) roleSel.value = currentUser.email;
+
+    // Permissions setup
+    availableColumns = currentUser.permissions.columns || [];
+    selectedColumns = [...availableColumns];
+
+    const perms = currentUser.permissions || {};
+    const isSuper = !!perms.superadmin;
+    const canCreate = isSuper || !!perms.canCreate;
+    const canEdit = isSuper || !!perms.canEdit;
+    const canDelete = isSuper || !!perms.canDelete;
+    const canExport = isSuper || !!perms.canExport;
+    const canSync = isSuper || !!perms.canSync;
+    const canBackups = isSuper || !!perms.canBackups;
+    const canAudit = isSuper || !!perms.canAudit;
+
+    // Export buttons visibility
+    const exportGroup = document.getElementById('exportBtnGroup');
+    if (exportGroup) {
+      exportGroup.style.display = canExport ? 'flex' : 'none';
+    }
+
+    // New registration button
+    const newRegBtn = document.getElementById('newRegToolbarBtn');
+    if (newRegBtn) {
+      newRegBtn.style.display = canCreate ? 'inline-block' : 'none';
+    }
+
+    // Fast cell edit button
+    const fastEditBtn = document.getElementById('toggleFastEditBtn');
+    if (fastEditBtn) {
+      fastEditBtn.style.display = canEdit ? 'inline-block' : 'none';
+    }
+    if (!canEdit) {
+      fastCellEditActive = false;
+      const tc = document.getElementById('tableContainer');
+      if (tc) tc.classList.remove('edit-mode-active');
+      const feText = document.getElementById('fastEditStatusText');
+      if (feText) feText.textContent = 'VYP';
+      if (fastEditBtn) fastEditBtn.classList.remove('btn-fast-edit-active');
+    }
+
+    // Forms management buttons
+    const newFormBtn = document.getElementById('adminNewFormBtn');
+    if (newFormBtn) newFormBtn.style.display = canCreate ? 'inline-block' : 'none';
+    const mgrNewFormBtn = document.getElementById('mgrNewFormBtn');
+    if (mgrNewFormBtn) mgrNewFormBtn.style.display = canCreate ? 'inline-block' : 'none';
+
+    // Tabs visibility based on granular permissions
+    const tabUsers = document.querySelector('#adminTabs [data-view="users"]');
+    if (tabUsers) tabUsers.style.display = isSuper ? 'inline-block' : 'none';
+
+    const tabSync = document.querySelector('#adminTabs [data-view="sync"]');
+    if (tabSync) tabSync.style.display = canSync ? 'inline-block' : 'none';
+
+    const tabBackups = document.querySelector('#adminTabs [data-view="backups"]');
+    if (tabBackups) tabBackups.style.display = canBackups ? 'inline-block' : 'none';
+
+    const tabAudit = document.querySelector('#adminTabs [data-view="audit"]');
+    if (tabAudit) tabAudit.style.display = canAudit ? 'inline-block' : 'none';
+
+    // Start menu items
+    document.querySelectorAll('#startMenu .super-only').forEach((el) => {
+      el.style.display = isSuper ? 'flex' : 'none';
+    });
+
+    // Statusbar text (if present)
+    const permInfoEl = document.getElementById('adminPermInfo');
+    if (permInfoEl) {
+      permInfoEl.textContent = isSuper
+        ? 'Práva: Plný přístup (Superadmin)'
+        : `Práva: ${availableColumns.length} sloupců | Nová: ${canCreate ? 'Ano' : 'Ne'} | Edit: ${canEdit ? 'Ano' : 'Ne'} | Mazání: ${canDelete ? 'Ano' : 'Ne'} | Export: ${canExport ? 'Ano' : 'Ne'}`;
+    }
+
+    // Load forms, saved views & table data
+    await loadAdminForms();
+    await loadSavedViews();
+    await loadRegistrations();
+    updateVisibleColBadge();
+
+  } catch (err) {
+    console.error('checkAuth error:', err);
+  }
+}
+
+// 1-Click Role Switcher
+async function devSwitchTo(email) {
+  try {
+    const res = await apiFetch('/auth/dev/switch', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+    if (res.ok) {
+      location.href = `/admin?_t=${Date.now()}`;
+    } else {
+      const err = await res.json();
+      showActionToast('Chyba přepnutí role: ' + (err.error || 'Neznámá'), 'error');
+    }
+  } catch (e) {
+    showActionToast('Chyba připojení: ' + e.message, 'error');
+  }
+}
+
+function onRoleSwitcherChange(email) {
+  if (email) devSwitchTo(email);
+}
+
+// Bulletproof Logout
+async function logout() {
+  currentUser = null;
+  document.cookie = 'mc_sid=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT;';
+  const adminWin = document.getElementById('adminWindow');
+  if (adminWin) adminWin.style.display = 'none';
+  const loginScr = document.getElementById('loginScreen');
+  if (loginScr) loginScr.style.display = 'flex';
+  const pendAlert = document.getElementById('pendingAlert');
+  if (pendAlert) pendAlert.style.display = 'none';
+  const googleSec = document.getElementById('googleLoginSection');
+  if (googleSec) googleSec.style.display = 'block';
+  const taskBtn = document.getElementById('taskbarAdminBtn');
+  if (taskBtn) taskBtn.style.display = 'none';
+
+  try {
+    await fetch(`/auth/logout?_t=${Date.now()}`, {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'fetch' }
+    });
+  } catch (e) {
+    console.warn('Logout fetch notice:', e);
+  }
+  // Hard navigation ensuring cookies are cleared on server redirect
+  window.location.href = `/auth/logout?redirect=1&_t=${Date.now()}`;
+}
+
+// ------------------------------------------------ Window Management ----
+function minimizeAdminWindow() {
+  const win = document.getElementById('adminWindow');
+  const taskBtn = document.getElementById('taskbarAdminBtn');
+  if (win) win.style.display = 'none';
+  if (taskBtn) taskBtn.classList.remove('active');
+  isAdminMinimized = true;
+}
+
+function restoreAdminWindow() {
+  const win = document.getElementById('adminWindow');
+  const taskBtn = document.getElementById('taskbarAdminBtn');
+  if (win) win.style.display = 'flex';
+  if (taskBtn) {
+    taskBtn.style.display = 'inline-flex';
+    taskBtn.classList.add('active');
+  }
+  isAdminMinimized = false;
+}
+
+function toggleAdminMinimize() {
+  const win = document.getElementById('adminWindow');
+  if (!win) return;
+  if (isAdminMinimized || win.style.display === 'none') {
+    restoreAdminWindow();
+  } else {
+    minimizeAdminWindow();
+  }
+}
+
+function toggleMaximizeAdminWindow() {
+  // Permanently maximized
+}
+
+function closeAdminWindow() {
+  const win = document.getElementById('adminWindow');
+  const taskBtn = document.getElementById('taskbarAdminBtn');
+  if (win) win.style.display = 'none';
+  if (taskBtn) taskBtn.style.display = 'none';
+  isAdminMinimized = true;
+}
+
+function openAdminWindow() {
+  restoreAdminWindow();
+}
+
+function dismissClosedDialog() {
+  const closedDlg = document.getElementById('appClosedDialog');
+  if (closedDlg) closedDlg.style.display = 'none';
+}
+
+function toggleStartMenu() {
+  const menu = document.getElementById('startMenu');
+  const btn = document.getElementById('startBtn');
+  if (!menu) return;
+  const isShown = menu.style.display === 'flex';
+  menu.style.display = isShown ? 'none' : 'flex';
+  if (btn) {
+    if (isShown) btn.classList.remove('active');
+    else btn.classList.add('active');
+  }
+}
+
+function switchToTab(view) {
+  restoreAdminWindow();
+  const tab = document.querySelector(`#adminTabs .win-tab[data-view="${view}"]`);
+  if (tab) tab.click();
+}
+
+// ------------------------------------------------------------- Tabs ----
+function initTabs() {
+  document.querySelectorAll('#adminTabs .win-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('#adminTabs .win-tab').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      const view = tab.dataset.view;
+      document.querySelectorAll('.view-panel').forEach((p) => (p.style.display = 'none'));
+      const panel = document.getElementById(`view-${view}`);
+      if (panel) panel.style.display = 'flex';
+
+      if (view === 'registrations') loadRegistrations();
+      if (view === 'users') loadUsers();
+      if (view === 'sync') loadSyncStatus();
+      if (view === 'backups') loadBackups();
+      if (view === 'audit') loadAuditLog();
+    });
+  });
+}
+
+function refreshCurrentTab() {
+  const activeTab = document.querySelector('#adminTabs .win-tab.active');
+  if (activeTab) activeTab.click();
+}
+
+// ------------------------------------------------ Form & Database Switcher ----
+async function loadAdminForms() {
+  try {
+    let forms = [];
+    if (currentUser) {
+      try {
+        const res = await fetch(`/api/admin/forms?_t=${Date.now()}`, {
+          headers: { 'X-Requested-With': 'fetch' }
+        });
+        if (res.ok) {
+          forms = await res.json();
+        }
+      } catch (e) {
+        console.warn('Admin forms fetch error, falling back:', e);
+      }
+    }
+    if (!forms || !forms.length) {
+      const pubRes = await fetch(`/api/forms?_t=${Date.now()}`);
+      if (pubRes.ok) {
+        forms = await pubRes.json();
+      }
+    }
+    adminForms = Array.isArray(forms) ? forms : [];
+
+    if (!currentFormId && adminForms.length) {
+      const active = adminForms.find((f) => f.is_active) || adminForms[0];
+      currentFormId = active ? active.id : null;
+    }
+
+    const select = document.getElementById('adminFormSelect');
+    if (select && adminForms.length) {
+      select.innerHTML = adminForms.map((f) => {
+        const cnt = f.registration_count ?? f.reg_count ?? 0;
+        return `
+          <option value="${f.id}" ${f.id === currentFormId ? 'selected' : ''}>
+            ${escapeHtml(f.title)} (${cnt} reg. ${f.is_active ? '🟢' : '🔴'})
+          </option>
+        `;
+      }).join('');
+    }
+
+    renderFormsManagerTable();
+  } catch (err) {
+    console.error('loadAdminForms error:', err);
+    renderFormsManagerTable();
+  }
+}
+
+function getCurrentAdminFormObj() {
+  return adminForms.find((f) => f.id === Number(currentFormId)) || adminForms[0] || null;
+}
+
+function openAdminFormStudio(customSlug) {
+  const f = customSlug ? adminForms.find((x) => x.slug === customSlug) : getCurrentAdminFormObj();
+  const slug = customSlug || f?.slug || 'hlavni-2026';
+  window.location.href = `/?form=${encodeURIComponent(slug)}&mode=builder`;
+}
+
+async function copyAdminParticipantLink(customSlug) {
+  const f = customSlug ? adminForms.find((x) => x.slug === customSlug) : getCurrentAdminFormObj();
+  const slug = customSlug || f?.slug || 'hlavni-2026';
+  const url = `${window.location.origin}/f/${slug}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    showActionToast('Odkaz pro účastníky zkopírován!');
+  } catch {
+    const temp = document.createElement('input');
+    temp.value = url;
+    document.body.appendChild(temp);
+    temp.select();
+    document.execCommand('copy');
+    document.body.removeChild(temp);
+    showActionToast('Odkaz pro účastníky zkopírován!');
+  }
+}
+
+function openAdminParticipantPreview(customSlug) {
+  const f = customSlug ? adminForms.find((x) => x.slug === customSlug) : getCurrentAdminFormObj();
+  const slug = customSlug || f?.slug || 'hlavni-2026';
+  window.open(`/f/${encodeURIComponent(slug)}`, '_blank');
+  showActionToast('Otevřen náhled účastnického webu');
+}
+
+function renderModalCustomFields() {
+  const grid = document.getElementById('modalCustomFieldsGrid');
+  if (!grid) return;
+  const customCols = (allMetaColumns || []).filter((c) => c.isCustom);
+  if (!customCols.length) {
+    grid.innerHTML = '';
+    return;
+  }
+  grid.innerHTML = customCols.map((c) => {
+    if (c.type === 'bool') {
+      return `
+        <div class="form-group" data-col="${escapeHtml(c.key)}" style="grid-column: 1 / -1;">
+          <label class="win-checkbox-label">
+            <input type="checkbox" class="win-checkbox" id="m_${escapeHtml(c.key)}" name="${escapeHtml(c.key)}" value="Ano">
+            <span>${escapeHtml(c.formLabel || c.label)}</span>
+          </label>
+        </div>
+      `;
+    }
+    if (c.type === 'select') {
+      const opts = (c.options || []).map((o) => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
+      return `
+        <div class="form-group" data-col="${escapeHtml(c.key)}">
+          <label style="font-weight: bold; font-size: 11px;">${escapeHtml(c.label)}:</label>
+          <select class="win-select" id="m_${escapeHtml(c.key)}" name="${escapeHtml(c.key)}">
+            <option value="">-- Vyberte --</option>
+            ${opts}
+          </select>
+        </div>
+      `;
+    }
+    if (c.type === 'textarea') {
+      return `
+        <div class="form-group" data-col="${escapeHtml(c.key)}" style="grid-column: 1 / -1;">
+          <label style="font-weight: bold; font-size: 11px;">${escapeHtml(c.label)}:</label>
+          <textarea class="win-textarea" id="m_${escapeHtml(c.key)}" name="${escapeHtml(c.key)}" rows="2"></textarea>
+        </div>
+      `;
+    }
+    const tAttr = c.type === 'date' ? 'date' : c.type === 'number' ? 'number' : 'text';
+    return `
+      <div class="form-group" data-col="${escapeHtml(c.key)}">
+        <label style="font-weight: bold; font-size: 11px;">${escapeHtml(c.label)}:</label>
+        <input class="win-input" id="m_${escapeHtml(c.key)}" name="${escapeHtml(c.key)}" type="${tAttr}">
+      </div>
+    `;
+  }).join('');
+}
+
+function onAdminFormChange(formId) {
+  currentFormId = formId ? Number(formId) : null;
+  currentPage = 1;
+  loadRegistrations();
+  showActionToast('Databáze přepnuta');
+}
+
+function openCreateFormModal() {
+  closeFormsManagerModal();
+  const tInput = document.getElementById('newFormTitle');
+  const sInput = document.getElementById('newFormSlug');
+  const tabInput = document.getElementById('newFormSheetTab');
+  const dInput = document.getElementById('newFormDesc');
+  if (tInput) tInput.value = '';
+  if (sInput) sInput.value = '';
+  if (tabInput) tabInput.value = '';
+  if (dInput) dInput.value = '';
+  document.getElementById('createFormModalBackdrop').style.display = 'flex';
+  if (tInput) tInput.focus();
+}
+
+function closeCreateFormModal(reopenManager = true) {
+  document.getElementById('createFormModalBackdrop').style.display = 'none';
+  if (reopenManager) {
+    openFormsManagerModal();
+  }
+}
+
+function autoGenerateSlug(title) {
+  const slugInput = document.getElementById('newFormSlug');
+  const tabInput = document.getElementById('newFormSheetTab');
+  if (!slugInput || !tabInput) return;
+  const slug = title
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  slugInput.value = slug;
+  if (!tabInput.value) {
+    tabInput.value = title.trim();
+  }
+}
+
+async function submitCreateForm(e) {
+  e.preventDefault();
+  const title = document.getElementById('newFormTitle').value.trim();
+  const slug = document.getElementById('newFormSlug').value.trim();
+  const sheetTab = document.getElementById('newFormSheetTab').value.trim();
+  const description = document.getElementById('newFormDesc').value.trim();
+
+  if (!title || !slug || !sheetTab) {
+    showActionToast('Vyplňte název, kód a list v Google Sheets', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('submitCreateFormBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Vytvářím DB a Sheets tab...';
+
+  try {
+    const res = await apiFetch('/api/admin/forms', {
+      method: 'POST',
+      body: JSON.stringify({ title, slug, sheetTab, description }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při vytváření formuláře');
+
+    showActionToast(`Formulář „${title}“ byl vytvořen`);
+    closeCreateFormModal(false);
+    await loadAdminForms();
+    currentFormId = data.form?.id || data.id;
+    const select = document.getElementById('adminFormSelect');
+    if (select) select.value = currentFormId;
+    await loadRegistrations();
+    openFormsManagerModal();
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '💾 Vytvořit formulář & Sheets tab';
+  }
+}
+
+function openFormsManagerModal() {
+  const modal = document.getElementById('formsManagerModalBackdrop');
+  if (modal) modal.style.display = 'flex';
+
+  const newBtn = document.getElementById('mgrNewFormBtn');
+  if (newBtn) {
+    const canCreate = currentUser && (currentUser.permissions?.canCreate || currentUser.permissions?.superadmin);
+    newBtn.style.display = canCreate ? 'inline-block' : 'none';
+  }
+
+  loadAdminForms();
+}
+
+function closeFormsManagerModal() {
+  closeRenameFormBox();
+  const modal = document.getElementById('formsManagerModalBackdrop');
+  if (modal) modal.style.display = 'none';
+}
+
+function renderFormsManagerTable() {
+  const tbody = document.getElementById('formsManagerTableBody');
+  if (!tbody) return;
+  if (!adminForms || !adminForms.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 14px; color: #666;">Žádné databáze k dispozici.</td></tr>';
+    return;
+  }
+  const canEditForm = currentUser && (currentUser.permissions?.canEdit || currentUser.permissions?.canCreate || currentUser.permissions?.superadmin);
+  const canDeleteForm = currentUser && (currentUser.permissions?.canDelete || currentUser.permissions?.superadmin);
+
+  tbody.innerHTML = adminForms.map((f) => {
+    const cnt = f.registration_count ?? f.reg_count ?? 0;
+    return `
+      <tr style="${f.id === currentFormId ? 'background: #ffffcc; font-weight: bold;' : ''}">
+        <td style="text-align: center;">${f.id}</td>
+        <td><b>${escapeHtml(f.title)}</b></td>
+        <td><code>/f/${escapeHtml(f.slug)}</code></td>
+        <td>📊 <b>${escapeHtml(f.sheet_tab)}</b></td>
+        <td style="text-align: center;"><span class="badge-tag badge-blue">${cnt}</span></td>
+        <td style="text-align: center;">
+          ${f.is_active ? '<span class="badge-tag badge-green">Otevřeno</span>' : '<span class="badge-tag badge-red">Uzavřeno</span>'}
+        </td>
+        <td style="white-space: nowrap; text-align: center;">
+          ${currentUser ? `
+            <button class="win-btn" style="padding: 1px 6px; font-size: 11px;" onclick="selectFormFromManager(${f.id})">
+              ${f.id === currentFormId ? '✔ Zvoleno' : 'Přepnout'}
+            </button>
+          ` : ''}
+          ${canEditForm ? `
+            <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px;" onclick="openRenameFormBox(${f.id})" title="Přejmenovat databázi, URL nebo list v Sheets">
+              ✏️ Přejmenovat
+            </button>
+          ` : ''}
+          ${canDeleteForm && f.id !== 1 ? `
+            <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px; color: #a00;" onclick="deleteAdminForm(${f.id})" title="Smazat tuto databázi a její formulář">
+              🗑️ Smazat
+            </button>
+          ` : ''}
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function openRenameFormBox(formId) {
+  const f = adminForms.find((x) => x.id === Number(formId));
+  if (!f) return;
+  document.getElementById('renameFormId').value = f.id;
+  document.getElementById('renameFormTitle').value = f.title || '';
+  document.getElementById('renameFormSlug').value = f.slug || '';
+  document.getElementById('renameFormSheetTab').value = f.sheet_tab || '';
+  const box = document.getElementById('renameFormBox');
+  if (box) box.style.display = 'block';
+  document.getElementById('renameFormTitle')?.focus();
+}
+
+function closeRenameFormBox() {
+  const box = document.getElementById('renameFormBox');
+  if (box) box.style.display = 'none';
+}
+
+async function submitRenameForm() {
+  const id = Number(document.getElementById('renameFormId').value);
+  const title = document.getElementById('renameFormTitle').value.trim();
+  const slug = document.getElementById('renameFormSlug').value.trim();
+  const sheetTab = document.getElementById('renameFormSheetTab').value.trim();
+  if (!id || !title || !slug || !sheetTab) {
+    showActionToast('Vyplňte název, URL kód i list v Sheets', 'error');
+    return;
+  }
+  try {
+    const res = await apiFetch(`/api/admin/forms/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title, slug, sheetTab }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při přejmenování databáze');
+    closeRenameFormBox();
+    await loadAdminForms();
+    showActionToast(`Databáze „${data.form.title}“ upravena`);
+  } catch (err) {
+    showActionToast(err.message, 'error');
+  }
+}
+
+async function deleteAdminForm(formId) {
+  const f = adminForms.find((x) => x.id === Number(formId));
+  if (!f) return;
+  const cnt = f.registration_count ?? f.reg_count ?? 0;
+  if (!confirm(`Opravdu chcete trvale smazat databázi a formulář „${f.title}“ (#${f.id}) včetně jejích ${cnt} registrací?`)) {
+    return;
+  }
+  try {
+    const res = await apiFetch(`/api/admin/forms/${f.id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při mazání databáze');
+    if (currentFormId === f.id) {
+      currentFormId = 1;
+    }
+    closeRenameFormBox();
+    await loadAdminForms();
+    await loadRegistrations();
+    showActionToast(`Databáze „${f.title}“ byla smazána`);
+  } catch (err) {
+    showActionToast(err.message, 'error');
+  }
+}
+
+function selectFormFromManager(formId) {
+  currentFormId = formId;
+  const select = document.getElementById('adminFormSelect');
+  if (select) select.value = formId;
+  closeFormsManagerModal();
+  openAdminWindow();
+  currentPage = 1;
+  loadRegistrations();
+  showActionToast('Databáze přepnuta');
+}
+
+function showAboutDialog() {
+  const modal = document.getElementById('aboutModalBackdrop');
+  if (modal) modal.style.display = 'flex';
+}
+
+function closeAboutDialog() {
+  const modal = document.getElementById('aboutModalBackdrop');
+  if (modal) modal.style.display = 'none';
+}
+
+// ------------------------------------------------ Registrations Grid ----
+function onSearchInput() {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(() => {
+    currentPage = 1;
+    loadRegistrations();
+  }, 250);
+}
+
+function clearSearch() {
+  const sInput = document.getElementById('searchInput');
+  if (sInput) sInput.value = '';
+  currentPage = 1;
+  loadRegistrations();
+  showActionToast('Hledání vymazáno');
+}
+
+async function loadRegistrations(isManualRefresh = false) {
+  const statusEl = document.getElementById('adminStatusText');
+  const refreshBtn = document.getElementById('refreshBtn');
+  const refreshText = document.getElementById('refreshBtnText');
+  const refreshIcon = document.getElementById('refreshBtnIcon');
+  const tableContainer = document.getElementById('tableContainer');
+
+  if (isManualRefresh) {
+    if (refreshBtn) refreshBtn.disabled = true;
+    if (refreshText) refreshText.textContent = 'Načítám...';
+    if (refreshIcon) refreshIcon.textContent = '⏳';
+    if (statusEl) statusEl.textContent = '⏳ Obnovuji data z databáze a synchronizuji...';
+  } else {
+    if (statusEl) statusEl.textContent = 'Načítám registrace...';
+  }
+
+  const qInput = document.getElementById('searchInput');
+  const q = qInput ? qInput.value.trim() : '';
+  const colsParam = selectedColumns.join(',');
+  const formParam = currentFormId ? `&formId=${currentFormId}` : '';
+  const filtersParam = encodeURIComponent(JSON.stringify(getActiveFiltersPayload()));
+  const syncParam = isManualRefresh ? '&sync=1' : '';
+
+  const url = `/api/admin/registrations?page=${currentPage}&pageSize=${currentPageSize}&sort=${currentSort}&dir=${currentDir}&q=${encodeURIComponent(q)}&columns=${encodeURIComponent(colsParam)}&filters=${filtersParam}${formParam}${syncParam}`;
+
+  try {
+    const res = await apiFetch(url);
+    const data = await res.json();
+
+    currentRegistrations = data.rows || [];
+    lastTotalMatchedRows = data.total || 0;
+    currentPage = data.page;
+    totalPages = data.pages;
+
+    renderTableHeaders(data.columns);
+    renderTableRows(data.rows, data.columns);
+    renderActiveColumnFiltersBar();
+    updateVisibleColBadge();
+
+    const infoEl = document.getElementById('tableInfoText');
+    if (infoEl) {
+      infoEl.textContent = `Zobrazeno ${data.rows.length} z celkem ${data.total} nalezených registrací (celkem v databázi: ${data.grandTotal})`;
+    }
+    const pageNumEl = document.getElementById('pageNumberText');
+    if (pageNumEl) pageNumEl.textContent = `${data.page} / ${data.pages}`;
+
+    const prevBtn = document.getElementById('prevPageBtn');
+    if (prevBtn) prevBtn.disabled = data.page <= 1;
+
+    const nextBtn = document.getElementById('nextPageBtn');
+    if (nextBtn) nextBtn.disabled = data.page >= data.pages;
+
+    const timeStr = new Date().toLocaleTimeString('cs-CZ');
+    if (isManualRefresh) {
+      if (statusEl) statusEl.textContent = `✔ Data byla úspěšně obnovena z databáze (${data.rows.length} zobrazeno, celkem ${data.grandTotal}) v ${timeStr}.`;
+      if (tableContainer) {
+        tableContainer.classList.add('flash-refresh');
+        setTimeout(() => tableContainer.classList.remove('flash-refresh'), 900);
+      }
+      showActionToast('Data aktualizována');
+    } else {
+      if (statusEl) statusEl.textContent = `Připraven. Zobrazeno ${data.rows.length} řádků v ${timeStr}.`;
+    }
+  } catch (err) {
+    if (statusEl) statusEl.textContent = 'Chyba načítání: ' + err.message;
+  } finally {
+    if (isManualRefresh) {
+      if (refreshBtn) refreshBtn.disabled = false;
+      if (refreshText) refreshText.textContent = 'Aktualizovat';
+      if (refreshIcon) refreshIcon.textContent = '🔄';
+    }
+  }
+}
+
+function renderTableHeaders(cols) {
+  const thead = document.getElementById('tableHead');
+  if (!thead) return;
+  const colsToShow = [{ key: 'id', label: 'ID' }, ...cols.map((k) => allMetaColumns.find((c) => c.key === k) || { key: k, label: k })];
+  const canEdit = !!currentUser?.permissions?.canEdit || !!currentUser?.permissions?.superadmin;
+  const canDelete = !!currentUser?.permissions?.canDelete || !!currentUser?.permissions?.superadmin;
+  const showActionsCol = canEdit || canDelete;
+
+  thead.innerHTML = `
+    <tr>
+      ${colsToShow.map((c) => `
+        <th data-sort-key="${c.key}" onclick="changeSort('${c.key}')" title="Klikněte pro seřazení">
+          ${escapeHtml(c.label)} ${currentSort === c.key ? (currentDir === 'asc' ? '▲' : '▼') : ''}
+        </th>
+      `).join('')}
+      ${showActionsCol ? `<th style="width: 140px; text-align: center;">Akce</th>` : ''}
+    </tr>
+  `;
+}
+
+function renderTableRows(rows, cols) {
+  const tbody = document.getElementById('tableBody');
+  if (!tbody) return;
+  const canEdit = !!currentUser?.permissions?.canEdit || !!currentUser?.permissions?.superadmin;
+  const canDelete = !!currentUser?.permissions?.canDelete || !!currentUser?.permissions?.superadmin;
+  const showActionsCol = canEdit || canDelete;
+
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="${cols.length + (showActionsCol ? 2 : 1)}" style="text-align: center; padding: 24px; color: #666; font-size: 13px;">🔍 Žádné registrace neodpovídají zadanému filtru.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map((r) => `
+    <tr id="row-${r.id}" data-id="${r.id}">
+      <td style="font-weight: bold; background: #f4f4f4; text-align: center;">${r.seq_id || r.id}</td>
+      ${cols.map((key) => {
+        const meta = allMetaColumns.find((c) => c.key === key);
+        const isReadonly = meta?.readonly;
+        const isEditable = canEdit && !isReadonly;
+        const val = r[key] ?? '';
+        return `
+          <td class="${isEditable ? 'cell-editable' : ''}"
+              data-field="${key}"
+              data-raw-val="${escapeHtml(String(val))}"
+              title="${isEditable && fastCellEditActive ? 'Kliknutím upravíte buňku' : ''}">
+            ${formatCellValue(key, val)}
+          </td>
+        `;
+      }).join('')}
+      ${showActionsCol ? `
+        <td style="text-align: center; white-space: nowrap;">
+          ${canEdit ? `
+            <button class="win-btn" style="padding: 1px 6px; font-size: 11px;" data-action="edit-record" data-id="${r.id}" onclick="openRecordEditModal(${r.id})" title="Otevřít celou registraci ve formuláři a upravit">
+              📝 Upravit
+            </button>
+          ` : ''}
+          ${canDelete ? `
+            <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px;" data-action="delete-record" data-id="${r.id}" onclick="deleteRow(${r.id})" title="Trvale smazat registraci">
+              ❌
+            </button>
+          ` : ''}
+        </td>
+      ` : ''}
+    </tr>
+  `).join('');
+}
+
+function formatCellValue(key, val) {
+  if (val === null || val === undefined || val === '') return '<span style="color:#aaa;">—</span>';
+  if (val === 'Ano') return '<span class="badge-tag badge-green">Ano</span>';
+  if (val === 'Ne') return '<span class="badge-tag badge-red">Ne</span>';
+  return escapeHtml(String(val));
+}
+
+function changeSort(colKey) {
+  if (currentSort === colKey) {
+    currentDir = currentDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    currentSort = colKey;
+    currentDir = 'asc';
+  }
+  loadRegistrations();
+}
+
+function changePageSize(size) {
+  currentPageSize = Number(size);
+  currentPage = 1;
+  loadRegistrations();
+}
+
+function prevPage() {
+  if (currentPage > 1) {
+    currentPage--;
+    loadRegistrations();
+  }
+}
+
+function nextPage() {
+  if (currentPage < totalPages) {
+    currentPage++;
+    loadRegistrations();
+  }
+}
+
+// ------------------------------------------------ Fast Cell Edit Mode ----
+function toggleFastEditMode() {
+  if (!currentUser?.permissions?.canEdit && !currentUser?.permissions?.superadmin) {
+    showActionToast('Nemáte oprávnění k úpravě buněk', 'error');
+    return;
+  }
+  fastCellEditActive = !fastCellEditActive;
+  const btn = document.getElementById('toggleFastEditBtn');
+  const btnText = document.getElementById('fastEditStatusText');
+  const tableContainer = document.getElementById('tableContainer');
+
+  if (btnText) btnText.textContent = fastCellEditActive ? 'ZAP' : 'VYP';
+
+  if (btn) {
+    if (fastCellEditActive) {
+      btn.classList.add('btn-fast-edit-active');
+    } else {
+      btn.classList.remove('btn-fast-edit-active');
+    }
+  }
+
+  if (tableContainer) {
+    const stEl = document.getElementById('adminStatusText');
+    if (fastCellEditActive) {
+      tableContainer.classList.add('edit-mode-active');
+      if (stEl) stEl.textContent = '✏️ Režim rychlých úprav buněk je AKTIVNÍ. Kliknutím na libovolnou buňku ji můžete okamžitě upravit.';
+    } else {
+      tableContainer.classList.remove('edit-mode-active');
+      if (stEl) stEl.textContent = 'Režim rychlých úprav vypnut.';
+    }
+  }
+
+  showActionToast(fastCellEditActive ? 'Rychlé úpravy: ZAP' : 'Rychlé úpravy: VYP');
+
+  // Update tooltips on existing cells
+  document.querySelectorAll('#dataTable td.cell-editable').forEach((td) => {
+    td.title = fastCellEditActive ? 'Kliknutím upravíte buňku' : '';
+  });
+}
+
+// Inline Cell Editor
+function startInlineEdit(id, field, tdElement) {
+  // Strictly require Fast Edit Mode to be ON and user to have edit permission
+  if (!fastCellEditActive) return;
+  if (!currentUser?.permissions?.canEdit && !currentUser?.permissions?.superadmin) return;
+  if (!tdElement || tdElement.querySelector('input') || tdElement.querySelector('select')) return;
+
+  const rec = currentRegistrations.find((r) => r.id === id);
+  const currentVal = rec ? (rec[field] ?? '') : (tdElement.dataset.rawVal || tdElement.textContent.trim());
+
+  const meta = allMetaColumns.find((c) => c.key === field);
+
+  // If boolean field, provide quick select or toggle
+  let input;
+  if (meta && meta.type === 'bool') {
+    input = document.createElement('select');
+    input.className = 'win-select inline-edit-input';
+    input.innerHTML = `
+      <option value="Ano" ${currentVal === 'Ano' ? 'selected' : ''}>Ano</option>
+      <option value="Ne" ${currentVal === 'Ne' ? 'selected' : ''}>Ne</option>
+    `;
+  } else if (meta && meta.options && meta.options.length) {
+    input = document.createElement('select');
+    input.className = 'win-select inline-edit-input';
+    input.innerHTML = meta.options.map((opt) => `
+      <option value="${escapeHtml(opt)}" ${currentVal === opt ? 'selected' : ''}>${escapeHtml(opt)}</option>
+    `).join('');
+  } else {
+    input = document.createElement('input');
+    input.type = meta?.type === 'date' ? 'date' : 'text';
+    input.className = 'inline-edit-input';
+    input.value = currentVal;
+  }
+
+  let saved = false;
+  const save = async () => {
+    if (saved) return;
+    saved = true;
+    const newVal = input.value.trim();
+    if (newVal === currentVal) {
+      tdElement.innerHTML = formatCellValue(field, currentVal);
+      tdElement.dataset.rawVal = currentVal;
+      return;
+    }
+    try {
+      const res = await apiFetch(`/api/admin/registrations/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ field, value: newVal }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Chyba ukládání');
+      if (rec) rec[field] = data.value;
+      tdElement.innerHTML = formatCellValue(field, data.value);
+      tdElement.dataset.rawVal = data.value;
+      const stEl = document.getElementById('adminStatusText');
+      if (stEl) stEl.textContent = `💾 Uloženo ID #${id}: ${field} = „${data.value}“ (odesláno do Google Sheets)`;
+      showActionToast(`Buňka uložena: ${data.value}`);
+    } catch (err) {
+      showActionToast('Chyba při ukládání: ' + err.message, 'error');
+      tdElement.innerHTML = formatCellValue(field, currentVal);
+      tdElement.dataset.rawVal = currentVal;
+    }
+  };
+
+  input.addEventListener('blur', save);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      input.blur();
+    }
+    if (e.key === 'Escape') {
+      saved = true;
+      tdElement.innerHTML = formatCellValue(field, currentVal);
+      tdElement.dataset.rawVal = currentVal;
+    }
+  });
+
+  tdElement.innerHTML = '';
+  tdElement.appendChild(input);
+  input.focus();
+  if (input.select) input.select();
+}
+
+async function deleteRow(id) {
+  const rec = currentRegistrations.find((r) => r.id === id);
+  const displayId = rec?.seq_id || id;
+  if (!confirm(`Opravdu si přejete trvale smazat registraci #${displayId}?\n\nZáznam bude smazán z databáze i z Google Sheets.`)) return;
+  try {
+    const res = await apiFetch(`/api/admin/registrations/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || 'Chyba při mazání');
+    }
+    const stEl = document.getElementById('adminStatusText');
+    if (stEl) stEl.textContent = `Registrace #${displayId} byla smazána.`;
+    showActionToast(`Registrace #${displayId} smazána`);
+    await loadAdminForms();
+    await loadRegistrations();
+  } catch (err) {
+    showActionToast('Chyba při mazání: ' + err.message, 'error');
+  }
+}
+
+// ------------------------------------------------ Column Selector & Content Filters Modal ----
+function normalizeFiltersState(rawFilters) {
+  const out = {};
+  if (!rawFilters || typeof rawFilters !== 'object') return out;
+  for (const [k, v] of Object.entries(rawFilters)) {
+    if (!availableColumns.includes(k) || !v) continue;
+    if (Array.isArray(v)) {
+      const vals = v.map((x) => String(x ?? '').trim()).filter(Boolean);
+      if (vals.length) out[k] = { values: vals, text: '' };
+    } else if (typeof v === 'object') {
+      const vals = Array.isArray(v.values) ? v.values.map((x) => String(x ?? '').trim()).filter(Boolean) : [];
+      const txt = String(v.text ?? (v.op === 'contains' ? v.value : '') ?? '').trim();
+      if (vals.length || txt) out[k] = { values: vals, text: txt };
+    }
+  }
+  return out;
+}
+
+function getActiveFiltersPayload(filtersSource = columnFilters) {
+  const payload = {};
+  for (const [key, f] of Object.entries(filtersSource || {})) {
+    if (!availableColumns.includes(key) || !f) continue;
+    const vals = Array.isArray(f.values) ? f.values.filter(Boolean) : [];
+    const txt = String(f.text || '').trim();
+    if (vals.length || txt) {
+      payload[key] = { values: vals, text: txt };
+    }
+  }
+  return payload;
+}
+
+function getColFilterSummary(key, filtersSource = columnFilters) {
+  const f = filtersSource?.[key];
+  if (!f) return '';
+  const parts = [];
+  if (Array.isArray(f.values) && f.values.length) {
+    if (f.values.length <= 2) parts.push(f.values.join(', '));
+    else parts.push(`${f.values.slice(0, 2).join(', ')} (+${f.values.length - 2})`);
+  }
+  if (f.text && String(f.text).trim()) {
+    parts.push(`„${String(f.text).trim()}“`);
+  }
+  return parts.join(' & ');
+}
+
+function renderActiveColumnFiltersBar() {
+  const bar = document.getElementById('activeColumnFiltersBar');
+  if (!bar) return;
+  const active = getActiveFiltersPayload(columnFilters);
+  const keys = Object.keys(active);
+  if (!keys.length) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+
+  bar.style.display = 'flex';
+  bar.innerHTML = `
+    <span style="font-weight: bold; color: #000080;">🔍 Aktivní filtry sloupců:</span>
+    ${keys.map((key) => {
+      const meta = allMetaColumns.find((c) => c.key === key) || { key, label: key };
+      const sum = getColFilterSummary(key, active);
+      const isHiddenCol = !selectedColumns.includes(key);
+      return `
+        <span style="display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #000080; padding: 1px 6px;">
+          <b>${escapeHtml(meta.label)}${isHiddenCol ? ' <span title="Sloupec je skrytý, ale filtr je aktivní" style="color:#666;font-weight:normal;">(skrytý)</span>' : ''}:</b>
+          <span>${escapeHtml(sum)}</span>
+          <button type="button" class="win-btn" style="padding: 0 4px; font-size: 10px; line-height: 1.2;" onclick="removeSingleColumnFilter('${key}')" title="Zrušit filtr tohoto sloupce">×</button>
+        </span>
+      `;
+    }).join('')}
+    <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px; margin-left: auto;" onclick="clearAllColumnFilters()">🧹 Zrušit všechny filtry</button>
+  `;
+}
+
+function removeSingleColumnFilter(key) {
+  delete columnFilters[key];
+  currentPage = 1;
+  updateVisibleColBadge();
+  renderActiveColumnFiltersBar();
+  loadRegistrations();
+  showActionToast('Filtr sloupce odebrán');
+}
+
+function clearAllColumnFilters() {
+  columnFilters = {};
+  currentPage = 1;
+  updateVisibleColBadge();
+  renderActiveColumnFiltersBar();
+  loadRegistrations();
+  showActionToast('Všechny filtry sloupců vymazány');
+}
+
+async function openColumnSelectorModal() {
+  draftSelectedColumns = [...selectedColumns];
+  draftColumnFilters = JSON.parse(JSON.stringify(getActiveFiltersPayload(columnFilters)));
+  expandedFilterColKey = null;
+
+  document.getElementById('colModalBackdrop').style.display = 'flex';
+  renderColumnSelectorChecklist();
+
+  try {
+    const formParam = currentFormId ? `?formId=${currentFormId}` : '';
+    const res = await apiFetch(`/api/admin/column-values${formParam}`);
+    if (res.ok) {
+      columnDistinctValues = await res.json();
+      renderColumnSelectorChecklist();
+    }
+  } catch (err) {
+    console.warn('Could not load column distinct values:', err);
+  }
+}
+
+function closeColumnSelectorModal() {
+  document.getElementById('colModalBackdrop').style.display = 'none';
+}
+
+function renderColumnSelectorChecklist() {
+  const checklist = document.getElementById('colChecklistModal');
+  if (!checklist) return;
+
+  checklist.innerHTML = availableColumns.map((key) => {
+    const meta = allMetaColumns.find((c) => c.key === key) || { key, label: key };
+    const checked = draftSelectedColumns.includes(key) ? 'checked' : '';
+    const summary = getColFilterSummary(key, draftColumnFilters);
+    const hasFilter = !!summary;
+    const isExpanded = expandedFilterColKey === key;
+
+    const distinctList = columnDistinctValues[key] || [];
+    const curFilter = draftColumnFilters[key] || { values: [], text: '' };
+    const selectedSet = new Set(curFilter.values || []);
+    const searchNeedle = (curFilter.searchBox || '').toLowerCase().trim();
+    const filteredDistinct = searchNeedle
+      ? distinctList.filter((item) => item.value.toLowerCase().includes(searchNeedle))
+      : distinctList;
+
+    return `
+      <div style="border: 1px solid ${hasFilter ? '#000080' : '#dcdcdc'}; background: ${hasFilter ? '#f0f6ff' : '#fff'}; padding: 4px 6px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+          <label class="win-checkbox-label" style="font-size: 11px; flex: 1; font-weight: ${checked ? 'bold' : 'normal'};">
+            <input type="checkbox" class="win-checkbox col-check-item" value="${key}" ${checked} onchange="onToggleDraftColVisible('${key}', this.checked)">
+            <span>${escapeHtml(meta.label)} ${meta.sensitive ? '<span style="color:#b56500;" title="Citlivý údaj">⚠</span>' : ''}</span>
+          </label>
+          <div style="display: flex; align-items: center; gap: 3px;">
+            <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px; ${hasFilter ? 'background: #dce8ff; font-weight: bold; color: #000080;' : ''}" onclick="toggleExpandColFilter('${key}')">
+              🔍 ${hasFilter ? `Filtr: ${escapeHtml(summary)}` : 'Filtrovat obsah'} ${isExpanded ? '▲' : '▼'}
+            </button>
+            ${hasFilter ? `
+              <button type="button" class="win-btn" style="padding: 1px 5px; font-size: 10px; color: #a00;" onclick="clearDraftColFilter('${key}')" title="Vymazat filtr tohoto sloupce">×</button>
+            ` : ''}
+          </div>
+        </div>
+
+        ${isExpanded ? `
+          <div style="margin-top: 6px; padding: 6px; background: var(--w98-gray); border-top: 1px dashed #808080;">
+            <div style="display: flex; gap: 4px; align-items: center; margin-bottom: 6px;">
+              <input type="text" class="win-input" id="colFilterText_${key}" placeholder="Hledat nebo filtrovat text ve sloupci ${escapeHtml(meta.label)}..." value="${escapeHtml(curFilter.text || '')}" oninput="onDraftColTextChange('${key}', this.value)" style="flex: 1; font-size: 11px;">
+              <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="selectAllDraftColValues('${key}')">Vše</button>
+              <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="clearDraftColFilter('${key}')">Žádné</button>
+            </div>
+            ${distinctList.length > 0 ? `
+              <div style="font-size: 10px; color: #333; margin-bottom: 3px;">
+                Zaškrtněte konkrétní hodnoty, které chcete v pohledu zobrazit (${selectedSet.size} vybráno):
+              </div>
+              <div class="border-sunken" id="colValuesList_${key}" style="background: #fff; max-height: 150px; overflow-y: auto; padding: 4px 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 3px;">
+                ${filteredDistinct.map((item) => {
+                  const isValChecked = selectedSet.has(item.value) ? 'checked' : '';
+                  const encodedVal = encodeURIComponent(item.value);
+                  return `
+                    <label class="win-checkbox-label" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.value)} (${item.count}×)">
+                      <input type="checkbox" class="win-checkbox" ${isValChecked} onchange="onToggleDraftColValue('${key}', decodeURIComponent('${encodedVal}'), this.checked)">
+                      <span>${escapeHtml(item.value)} <span style="color:#666; font-size:10px;">(${item.count})</span></span>
+                    </label>
+                  `;
+                }).join('')}
+              </div>
+            ` : `
+              <div style="font-size: 10px; color: #555;">V databázi zatím nejsou žádné hodnoty pro tento sloupec. Můžete zadat hledaný text výše.</div>
+            `}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }).join('');
+
+  updateColModalSummaryText();
+}
+
+function updateColModalSummaryText() {
+  const el = document.getElementById('colModalSummaryText');
+  if (!el) return;
+  const activeCount = Object.keys(getActiveFiltersPayload(draftColumnFilters)).length;
+  el.innerHTML = `Zobrazeno sloupců: <b>${draftSelectedColumns.length}</b> | Aktivní filtry obsahu: <b>${activeCount}</b>`;
+}
+
+function onToggleDraftColVisible(key, isChecked) {
+  if (isChecked) {
+    if (!draftSelectedColumns.includes(key)) {
+      // Preserve column order from availableColumns
+      draftSelectedColumns = availableColumns.filter((k) => k === key || draftSelectedColumns.includes(k));
+    }
+  } else {
+    draftSelectedColumns = draftSelectedColumns.filter((k) => k !== key);
+  }
+  updateColModalSummaryText();
+}
+
+function toggleExpandColFilter(key) {
+  expandedFilterColKey = expandedFilterColKey === key ? null : key;
+  renderColumnSelectorChecklist();
+}
+
+function onToggleDraftColValue(key, val, isChecked) {
+  if (!draftColumnFilters[key]) {
+    draftColumnFilters[key] = { values: [], text: '' };
+  }
+  const set = new Set(draftColumnFilters[key].values || []);
+  if (isChecked) set.add(val);
+  else set.delete(val);
+  draftColumnFilters[key].values = Array.from(set);
+  renderColumnSelectorChecklist();
+}
+
+function onDraftColTextChange(key, textVal) {
+  if (!draftColumnFilters[key]) {
+    draftColumnFilters[key] = { values: [], text: '' };
+  }
+  draftColumnFilters[key].text = textVal;
+  draftColumnFilters[key].searchBox = textVal;
+
+  // Filter visible checkboxes without losing focus in the text input
+  const distinctList = columnDistinctValues[key] || [];
+  const selectedSet = new Set(draftColumnFilters[key].values || []);
+  const needle = textVal.toLowerCase().trim();
+  const filteredDistinct = needle
+    ? distinctList.filter((item) => item.value.toLowerCase().includes(needle))
+    : distinctList;
+
+  const listEl = document.getElementById(`colValuesList_${key}`);
+  if (listEl) {
+    listEl.innerHTML = filteredDistinct.map((item) => {
+      const isValChecked = selectedSet.has(item.value) ? 'checked' : '';
+      const encodedVal = encodeURIComponent(item.value);
+      return `
+        <label class="win-checkbox-label" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.value)} (${item.count}×)">
+          <input type="checkbox" class="win-checkbox" ${isValChecked} onchange="onToggleDraftColValue('${key}', decodeURIComponent('${encodedVal}'), this.checked)">
+          <span>${escapeHtml(item.value)} <span style="color:#666; font-size:10px;">(${item.count})</span></span>
+        </label>
+      `;
+    }).join('');
+  }
+  updateColModalSummaryText();
+}
+
+function selectAllDraftColValues(key) {
+  const distinctList = columnDistinctValues[key] || [];
+  if (!draftColumnFilters[key]) {
+    draftColumnFilters[key] = { values: [], text: '' };
+  }
+  draftColumnFilters[key].values = distinctList.map((x) => x.value);
+  draftColumnFilters[key].text = '';
+  draftColumnFilters[key].searchBox = '';
+  renderColumnSelectorChecklist();
+}
+
+function clearDraftColFilter(key) {
+  delete draftColumnFilters[key];
+  renderColumnSelectorChecklist();
+}
+
+function clearAllDraftColumnFilters() {
+  draftColumnFilters = {};
+  renderColumnSelectorChecklist();
+  showActionToast('Filtry obsahu vymazány');
+}
+
+function setColPreset(preset) {
+  if (preset === 'all') {
+    draftSelectedColumns = [...availableColumns];
+  } else if (preset === 'none') {
+    draftSelectedColumns = [];
+  } else if (preset === 'contacts') {
+    const contactsSet = new Set(['first_name', 'last_name', 'email', 'phone', 'city']);
+    draftSelectedColumns = availableColumns.filter((k) => contactsSet.has(k));
+  } else if (preset === 'logistics') {
+    const logSet = new Set(['first_name', 'last_name', 'ticket_type', 'tshirt_size', 'diet', 'allergies', 'accommodation', 'transport']);
+    draftSelectedColumns = availableColumns.filter((k) => logSet.has(k));
+  }
+  renderColumnSelectorChecklist();
+  showActionToast('Předvolba sloupců nastavena');
+}
+
+function applyColumnSelection() {
+  if (!draftSelectedColumns.length) {
+    showActionToast('Vyberte alespoň jeden sloupec k zobrazení', 'error');
+    return;
+  }
+  selectedColumns = [...draftSelectedColumns];
+  columnFilters = getActiveFiltersPayload(draftColumnFilters);
+  currentPage = 1;
+  updateVisibleColBadge();
+  renderActiveColumnFiltersBar();
+  closeColumnSelectorModal();
+  loadRegistrations();
+  showActionToast('Sloupce a filtry použity');
+}
+
+function updateVisibleColBadge() {
+  const el = document.getElementById('visibleColCount');
+  if (el) el.textContent = selectedColumns.length;
+
+  const filterBadge = document.getElementById('activeFiltersBadge');
+  if (filterBadge) {
+    const activeCount = Object.keys(getActiveFiltersPayload(columnFilters)).length;
+    if (activeCount > 0) {
+      filterBadge.style.display = 'inline';
+      filterBadge.textContent = ` • 🔍 ${activeCount}`;
+    } else {
+      filterBadge.style.display = 'none';
+      filterBadge.textContent = '';
+    }
+  }
+}
+
+// ------------------------------------------------ Saved Views Modal ----
+async function loadSavedViews() {
+  try {
+    const res = await apiFetch('/api/admin/views');
+    savedViews = await res.json();
+    const sel = document.getElementById('savedViewsSelect');
+    if (!sel) return;
+    sel.innerHTML = '<option value="">Výchozí pohled</option>' +
+      savedViews.map((v) => `<option value="${v.id}" ${v.id === currentViewId ? 'selected' : ''}>${escapeHtml(v.name)}</option>`).join('');
+  } catch (err) {
+    console.error('loadSavedViews error:', err);
+  }
+}
+
+function onSelectView(viewId) {
+  currentViewId = viewId ? Number(viewId) : null;
+  const delBtn = document.getElementById('delViewBtn');
+  if (delBtn) delBtn.style.display = currentViewId ? 'inline-block' : 'none';
+
+  if (!currentViewId) {
+    selectedColumns = [...availableColumns];
+    columnFilters = {};
+    currentSort = 'id';
+    currentDir = 'asc';
+    currentPage = 1;
+    const sInput = document.getElementById('searchInput');
+    if (sInput) sInput.value = '';
+    updateVisibleColBadge();
+    renderActiveColumnFiltersBar();
+    loadRegistrations();
+    showActionToast('Výchozí pohled');
+    return;
+  }
+
+  const v = savedViews.find((x) => x.id === currentViewId);
+  if (v && v.config) {
+    if (v.config.columns && Array.isArray(v.config.columns) && v.config.columns.length) {
+      selectedColumns = v.config.columns.filter((k) => availableColumns.includes(k));
+    } else {
+      selectedColumns = [...availableColumns];
+    }
+    columnFilters = normalizeFiltersState(v.config.filters || {});
+    if (v.config.sortBy) {
+      currentSort = v.config.sortBy;
+      currentDir = v.config.sortDir || 'asc';
+    } else {
+      currentSort = 'id';
+      currentDir = 'asc';
+    }
+    const sInput = document.getElementById('searchInput');
+    if (sInput) sInput.value = v.config.q !== undefined ? v.config.q : '';
+
+    currentPage = 1;
+    updateVisibleColBadge();
+    renderActiveColumnFiltersBar();
+    loadRegistrations();
+    showActionToast(`Pohled: ${v.name}`);
+  }
+}
+
+function openSaveViewModal() {
+  const vInput = document.getElementById('newViewNameInput');
+  const currentView = savedViews.find((x) => x.id === currentViewId);
+  if (vInput) vInput.value = currentView ? currentView.name : '';
+
+  const summaryBox = document.getElementById('saveViewSummaryBox');
+  if (summaryBox) {
+    const colNames = selectedColumns.map((k) => {
+      const m = allMetaColumns.find((c) => c.key === k);
+      return m ? m.label : k;
+    });
+    const activeFilters = getActiveFiltersPayload(columnFilters);
+    const filterKeys = Object.keys(activeFilters);
+    const filterDesc = filterKeys.length
+      ? filterKeys.map((k) => {
+          const m = allMetaColumns.find((c) => c.key === k);
+          return `${escapeHtml(m ? m.label : k)}: <b>${escapeHtml(getColFilterSummary(k, activeFilters))}</b>`;
+        }).join(', ')
+      : '<i>žádné (všechny záznamy)</i>';
+
+    summaryBox.innerHTML = `
+      <div><b>Sloupce (${selectedColumns.length}):</b> ${escapeHtml(colNames.slice(0, 6).join(', '))}${colNames.length > 6 ? ` (+${colNames.length - 6} dalších)` : ''}</div>
+      <div style="margin-top: 3px;"><b>Filtry obsahu:</b> ${filterDesc}</div>
+    `;
+  }
+
+  document.getElementById('saveViewModalBackdrop').style.display = 'flex';
+  if (vInput) {
+    vInput.focus();
+    vInput.select();
+  }
+}
+
+function closeSaveViewModal() {
+  document.getElementById('saveViewModalBackdrop').style.display = 'none';
+}
+
+async function confirmSaveView() {
+  const nameInput = document.getElementById('newViewNameInput');
+  const name = nameInput ? nameInput.value.trim() : '';
+  if (!name) {
+    showActionToast('Zadejte název pohledu', 'error');
+    return;
+  }
+  const sInput = document.getElementById('searchInput');
+  const cfg = {
+    formId: currentFormId || 1,
+    columns: [...selectedColumns],
+    filters: getActiveFiltersPayload(columnFilters),
+    sortBy: currentSort || 'id',
+    sortDir: currentDir || 'asc',
+    q: sInput ? sInput.value.trim() : '',
+  };
+
+  try {
+    const res = await apiFetch('/api/admin/views', {
+      method: 'POST',
+      body: JSON.stringify({ name, config: cfg }),
+    });
+    if (!res.ok) throw new Error('Chyba při ukládání');
+    closeSaveViewModal();
+    await loadSavedViews();
+
+    const saved = savedViews.find((x) => x.name === name);
+    if (saved) {
+      currentViewId = saved.id;
+      const sel = document.getElementById('savedViewsSelect');
+      if (sel) sel.value = saved.id;
+      const delBtn = document.getElementById('delViewBtn');
+      if (delBtn) delBtn.style.display = 'inline-block';
+    }
+    showActionToast(`Pohled „${name}“ byl uložen`);
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  }
+}
+
+async function deleteCurrentView() {
+  if (!currentViewId) return;
+  if (!confirm('Opravdu chcete smazat tento uložený pohled?')) return;
+  try {
+    await apiFetch(`/api/admin/views/${currentViewId}`, { method: 'DELETE' });
+    currentViewId = null;
+    await loadSavedViews();
+    onSelectView('');
+    showActionToast('Pohled byl smazán');
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  }
+}
+
+// ------------------------------------------------ Data Export (CSV, XLSX, Google Sheets) ----
+function exportData(format) {
+  const sInput = document.getElementById('searchInput');
+  const q = sInput ? sInput.value.trim() : '';
+  const cols = selectedColumns.join(',');
+  const filtersParam = encodeURIComponent(JSON.stringify(getActiveFiltersPayload(columnFilters)));
+  const formParam = currentFormId ? `&formId=${currentFormId}` : '';
+  const url = `/api/admin/export?format=${format}&q=${encodeURIComponent(q)}&columns=${encodeURIComponent(cols)}&filters=${filtersParam}&sort=${currentSort}&dir=${currentDir}${formParam}`;
+
+  showActionToast(`Exportuji ${format.toUpperCase()}...`);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `registrace_${new Date().toISOString().slice(0, 10)}.${format}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+async function openExportSheetsModal() {
+  const modal = document.getElementById('exportSheetsModalBackdrop');
+  const resBox = document.getElementById('exportSheetsResultBox');
+  if (resBox) {
+    resBox.style.display = 'none';
+    resBox.innerHTML = '';
+  }
+
+  const summaryBox = document.getElementById('exportSheetsSummaryBox');
+  const curForm = getCurrentAdminFormObj();
+  const currentView = savedViews.find((x) => x.id === currentViewId);
+  const activeFilters = getActiveFiltersPayload(columnFilters);
+  const filterKeys = Object.keys(activeFilters);
+
+  const filterDesc = filterKeys.length
+    ? filterKeys.map((k) => {
+        const m = allMetaColumns.find((c) => c.key === k);
+        return `${escapeHtml(m ? m.label : k)}: <b>${escapeHtml(getColFilterSummary(k, activeFilters))}</b>`;
+      }).join(', ')
+    : '<i>žádné (všechny záznamy)</i>';
+
+  if (summaryBox) {
+    summaryBox.innerHTML = `
+      <div>📁 <b>Databáze:</b> ${escapeHtml(curForm?.title || 'Hlavní registrace')}</div>
+      <div>📑 <b>Pohled:</b> ${escapeHtml(currentView ? currentView.name : 'Aktuální vlastní pohled')}</div>
+      <div>👁️ <b>Sloupců k exportu:</b> ${selectedColumns.length} (+ sloupec ID)</div>
+      <div>🔍 <b>Filtry obsahu:</b> ${filterDesc}</div>
+      <div>📊 <b>Počet vyfiltrovaných účastníků:</b> <b>${lastTotalMatchedRows}</b></div>
+      <div style="margin-top: 4px; color: #006000;">🔄 <b>Obousměrný sync:</b> Změny v tomto listu i na webu se automaticky propisují oběma směry!</div>
+    `;
+  }
+
+  const tabInput = document.getElementById('exportSheetTabInput');
+  if (tabInput) {
+    if (currentView && currentView.name) {
+      tabInput.value = currentView.name;
+    } else if (filterKeys.length === 1) {
+      const k = filterKeys[0];
+      const m = allMetaColumns.find((c) => c.key === k);
+      tabInput.value = `${m ? m.label : k} - ${getColFilterSummary(k, activeFilters)}`.slice(0, 50);
+    } else if (!tabInput.value) {
+      tabInput.value = 'Export pohledu';
+    }
+  }
+
+  if (modal) modal.style.display = 'flex';
+
+  try {
+    if (!exportSheetsDefaults) {
+      const res = await apiFetch('/api/admin/export/sheets-info');
+      if (res.ok) exportSheetsDefaults = await res.json();
+    }
+    if (exportSheetsDefaults) {
+      const urlInput = document.getElementById('exportSheetUrlInput');
+      if (urlInput && !urlInput.value) {
+        urlInput.value = exportSheetsDefaults.defaultSheetUrl || '';
+      }
+      const saCode = document.getElementById('exportServiceAccountCode');
+      if (saCode) {
+        saCode.textContent = exportSheetsDefaults.serviceAccountEmail || 'nenastaveno';
+      }
+    }
+  } catch (e) {
+    console.warn('Could not fetch sheets export defaults:', e);
+  }
+
+  document.getElementById('exportSheetTabInput')?.focus();
+}
+
+function closeExportSheetsModal() {
+  const modal = document.getElementById('exportSheetsModalBackdrop');
+  if (modal) modal.style.display = 'none';
+}
+
+async function submitExportSheets(e) {
+  e.preventDefault();
+  const sheetUrl = document.getElementById('exportSheetUrlInput')?.value.trim() || '';
+  const tabName = document.getElementById('exportSheetTabInput')?.value.trim() || '';
+  if (!sheetUrl || !tabName) {
+    showActionToast('Zadejte adresu Google Sheetu i název listu', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('submitExportSheetsBtn');
+  const resBox = document.getElementById('exportSheetsResultBox');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Exportuji do Google Sheets...';
+  }
+  if (resBox) {
+    resBox.style.display = 'none';
+  }
+
+  const sInput = document.getElementById('searchInput');
+  const q = sInput ? sInput.value.trim() : '';
+
+  try {
+    const res = await apiFetch('/api/admin/export/sheets', {
+      method: 'POST',
+      body: JSON.stringify({
+        sheetUrl,
+        tabName,
+        viewId: currentViewId,
+        formId: currentFormId || 1,
+        columns: selectedColumns.join(','),
+        filters: getActiveFiltersPayload(columnFilters),
+        q,
+        sort: currentSort,
+        dir: currentDir,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Export do Google Sheets selhal');
+
+    showActionToast(`Vyexportováno a propojeno: „${data.tabName}“!`);
+    if (resBox) {
+      resBox.style.display = 'block';
+      resBox.innerHTML = `
+        ✔ <b>Hotovo!</b> Pohled (${data.rowsCount} řádků, ${data.colsCount} sloupců) byl zapsán do listu
+        <b>„${escapeHtml(data.tabName)}“</b> (${data.existed ? 'existující list aktualizován' : 'vytvořen nový list'}) a je <b>obousměrně synchronizován</b>.
+        <div style="margin-top: 6px;">
+          <a href="${escapeHtml(data.sheetUrl)}" target="_blank" rel="noopener" class="win-btn" style="text-decoration: none; display: inline-block; font-weight: bold;">
+            🌐 Otevřít tento list v Google Sheets ↗
+          </a>
+        </div>
+      `;
+    }
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '📗 Vyexportovat do Sheets';
+    }
+  }
+}
+
+// ================================================= FORM MODAL (EDIT & NEW) ====
+function initModalFormTabs() {
+  document.querySelectorAll('#modalFormTabs .win-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('#modalFormTabs .win-tab').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      const target = tab.dataset.modaltab;
+      document.querySelectorAll('.modal-form-tab-panel').forEach((p) => (p.style.display = 'none'));
+      const panel = document.getElementById(target);
+      if (panel) panel.style.display = 'block';
+    });
+  });
+}
+
+function openNewRegistrationModal() {
+  const form = document.getElementById('recordEditForm');
+  if (form) form.reset();
+
+  const curForm = getCurrentAdminFormObj();
+  document.getElementById('editRecordId').value = '';
+  document.getElementById('formModalTitle').textContent = `Formulář – Nová registrace účastníka [${curForm?.title || 'Hlavní registrace'}]`;
+  document.getElementById('saveRecordBtn').innerHTML = '<span>➕ Vytvořit registraci</span>';
+
+  // Show all permitted fields
+  document.querySelectorAll('#recordEditForm .form-group').forEach((fg) => {
+    const col = fg.dataset.col;
+    if (col && !availableColumns.includes(col)) {
+      fg.style.display = 'none';
+    } else {
+      fg.style.display = 'flex';
+      const input = fg.querySelector('input, select, textarea');
+      if (input) input.disabled = false;
+    }
+  });
+
+  // Switch to first tab in modal
+  const firstTab = document.querySelector('#modalFormTabs .win-tab');
+  if (firstTab) firstTab.click();
+
+  document.getElementById('formModalBackdrop').style.display = 'flex';
+
+  const firstInput = document.getElementById('m_first_name');
+  if (firstInput) setTimeout(() => firstInput.focus(), 50);
+}
+
+async function openRecordEditModal(recordId) {
+  try {
+    const res = await apiFetch(`/api/admin/registrations/${recordId}`);
+    if (!res.ok) throw new Error('Nelze načíst záznam');
+    const rec = await res.json();
+    const displayId = rec.seq_id || recordId;
+
+    document.getElementById('editRecordId').value = recordId;
+    document.getElementById('formModalTitle').textContent = `Formulář – Úprava registrace #${displayId} [${rec.first_name || ''} ${rec.last_name || ''}]`;
+    document.getElementById('saveRecordBtn').innerHTML = '<span>💾 Uložit změny do DB a Sheets</span>';
+
+    // Populate fields
+    for (const [key, val] of Object.entries(rec)) {
+      const input = document.getElementById(`m_${key}`);
+      if (input) {
+        if (input.type === 'checkbox') input.checked = val === 'Ano' || val === true;
+        else input.value = val ?? '';
+      }
+    }
+
+    // Permissions: hide or disable fields not allowed for this admin
+    const canEdit = currentUser?.permissions?.canEdit;
+    document.querySelectorAll('#recordEditForm .form-group').forEach((fg) => {
+      const col = fg.dataset.col;
+      const allowed = availableColumns.includes(col);
+      if (!allowed) {
+        fg.style.display = 'none';
+      } else {
+        fg.style.display = 'flex';
+        const input = fg.querySelector('input, select, textarea');
+        if (input) input.disabled = !canEdit;
+      }
+    });
+
+    const saveBtn = document.getElementById('saveRecordBtn');
+    if (saveBtn) saveBtn.disabled = !canEdit;
+
+    // Switch to first tab
+    const firstTab = document.querySelector('#modalFormTabs .win-tab');
+    if (firstTab) firstTab.click();
+
+    document.getElementById('formModalBackdrop').style.display = 'flex';
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  }
+}
+
+function closeFormModal() {
+  document.getElementById('formModalBackdrop').style.display = 'none';
+}
+
+async function saveRecordForm(e) {
+  if (e) e.preventDefault();
+  const recordId = document.getElementById('editRecordId').value;
+  const isNew = !recordId;
+
+  const data = {};
+  for (const c of allMetaColumns) {
+    if (!availableColumns.includes(c.key)) continue;
+    const input = document.getElementById(`m_${c.key}`);
+    if (input) {
+      if (input.type === 'checkbox') data[c.key] = input.checked ? 'Ano' : 'Ne';
+      else data[c.key] = input.value.trim();
+    }
+  }
+
+  const saveBtn = document.getElementById('saveRecordBtn');
+  if (saveBtn) saveBtn.disabled = true;
+
+  try {
+    if (isNew) {
+      const res = await apiFetch('/api/admin/registrations', {
+        method: 'POST',
+        body: JSON.stringify({ data, formId: currentFormId || 1 }),
+      });
+      const result = await res.json();
+      if (!res.ok) {
+        if (result.errors) throw new Error(Object.values(result.errors).join('\n'));
+        throw new Error(result.error || 'Chyba při vytváření');
+      }
+      showActionToast(`Registrace #${result.seq_id || result.id} vytvořena`);
+    } else {
+      const res = await apiFetch(`/api/admin/registrations/${recordId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ data }),
+      });
+      const result = await res.json();
+      if (!res.ok) {
+        if (result.errors) throw new Error(Object.values(result.errors).join('\n'));
+        throw new Error(result.error || 'Chyba při ukládání');
+      }
+      showActionToast(`Registrace #${result.registration?.seq_id || recordId} uložena`);
+    }
+
+    closeFormModal();
+    await loadAdminForms();
+    await loadRegistrations();
+  } catch (err) {
+    showActionToast('Chyba při ukládání: ' + err.message, 'error');
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
+}
+
+// ================================================= SUPERADMIN: USERS ====
+async function loadUsers(isManual = false) {
+  try {
+    const res = await apiFetch('/api/admin/users');
+    const users = await res.json();
+    const tbody = document.getElementById('usersTableBody');
+    if (!tbody) return;
+    if (isManual) showActionToast('Seznam uživatelů obnoven');
+
+    tbody.innerHTML = users.map((u) => {
+      const isPending = u.status === 'pending';
+      const isSuper = u.role === 'superadmin';
+
+      return `
+        <tr style="${isPending ? 'background: #fff8e0;' : ''}">
+          <td style="font-weight: bold; text-align: center;">${u.id}</td>
+          <td><b>${escapeHtml(u.name || '—')}</b></td>
+          <td>${escapeHtml(u.email)}</td>
+          <td><span class="badge-tag ${isSuper ? 'badge-blue' : ''}">${u.role}</span></td>
+          <td>
+            <span class="badge-tag ${u.status === 'active' ? 'badge-green' : isPending ? 'badge-yellow' : 'badge-red'}">
+              ${isPending ? '⏳ Čeká na schválení' : u.status}
+            </span>
+          </td>
+          <td style="font-size: 10px;">
+            ${isSuper ? '<i>Všechny (Superadmin)</i>' : `<b>${u.rawColumns?.length || 0}</b> sloupců`}
+          </td>
+          <td style="font-size: 11px;">
+            ${isSuper ? '<span class="badge-tag badge-blue">Plný přístup</span>' : `
+              ${u.canCreate ? '<span class="badge-tag badge-blue" title="Může vytvářet nové">➕ Nová</span> ' : ''}
+              ${u.canEdit ? '<span class="badge-tag badge-green" title="Může upravovat buňky">✏️ Edit</span> ' : ''}
+              ${u.canDelete ? '<span class="badge-tag badge-red" title="Může mazat řádky">❌ Smazat</span> ' : ''}
+              ${u.canExport ? '<span class="badge-tag" title="Může exportovat CSV/Excel">📄 Export</span>' : ''}
+              ${!u.canCreate && !u.canEdit && !u.canDelete && !u.canExport ? '<span style="color:#888;">—</span>' : ''}
+            `}
+          </td>
+          <td style="font-size: 11px;">
+            ${isSuper ? '<span class="badge-tag badge-blue">Všechny moduly</span>' : `
+              ${u.canSync ? '<span class="badge-tag badge-green" title="Google Sheets Sync">🔄 Sync</span> ' : ''}
+              ${u.canBackups ? '<span class="badge-tag" title="Zálohy">💾 Zálohy</span> ' : ''}
+              ${u.canAudit ? '<span class="badge-tag" title="Audit log">📜 Audit</span>' : ''}
+              ${!u.canSync && !u.canBackups && !u.canAudit ? '<span style="color:#888;">Pouze data</span>' : ''}
+            `}
+          </td>
+          <td style="white-space: nowrap;">
+            ${isPending ? `
+              <button class="win-btn btn-default" style="padding: 1px 6px; font-weight: bold; background: #c6efce;" data-action="approve-user" data-user-id="${u.id}" onclick="openUserPermModal(${u.id}, true)">
+                ✔ Schválit přístup
+              </button>
+              <button class="win-btn" style="padding: 1px 5px; margin-left: 2px;" data-action="delete-user" data-user-id="${u.id}" onclick="deleteUser(${u.id})" title="Zamítnout a smazat žádost">
+                ❌ Zamítnout
+              </button>
+            ` : `
+              <button class="win-btn" style="padding: 1px 6px;" data-action="edit-perm" data-user-id="${u.id}" onclick="openUserPermModal(${u.id}, false)">
+                ⚙️ Nastavit práva
+              </button>
+              ${u.id !== currentUser.id ? `
+                <button class="win-btn" style="padding: 1px 5px; margin-left: 2px;" data-action="delete-user" data-user-id="${u.id}" onclick="deleteUser(${u.id})" title="Smazat uživatele">
+                  🗑️
+                </button>
+              ` : ''}
+            `}
+          </td>
+        </tr>
+      `;
+    }).join('');
+  } catch (err) {
+    console.error('loadUsers error:', err);
+  }
+}
+
+let cachedUserForPerm = null;
+async function openUserPermModal(userId, isApproving = false) {
+  try {
+    const res = await apiFetch('/api/admin/users');
+    const users = await res.json();
+    const u = users.find((x) => x.id === userId);
+    if (!u) {
+      showActionToast('Uživatel s ID ' + userId + ' nebyl nalezen.', 'error');
+      return;
+    }
+
+    cachedUserForPerm = u;
+    document.getElementById('permUserId').value = userId;
+    document.getElementById('userPermModalTitle').textContent = isApproving
+      ? `✔ Schválení administrátora: ${u.name || u.email}`
+      : `⚙️ Oprávnění uživatele: ${u.name || u.email}`;
+
+    document.getElementById('permUserRole').value = u.role;
+    document.getElementById('permUserStatus').value = isApproving ? 'active' : u.status;
+    document.getElementById('permUserCanCreate').checked = isApproving ? true : !!u.canCreate;
+    document.getElementById('permUserCanEdit').checked = isApproving ? true : !!u.canEdit;
+    document.getElementById('permUserCanDelete').checked = !!u.canDelete;
+    document.getElementById('permUserCanExport').checked = isApproving ? true : !!u.canExport;
+    document.getElementById('permUserCanSync').checked = !!u.canSync;
+    document.getElementById('permUserCanBackups').checked = !!u.canBackups;
+    document.getElementById('permUserCanAudit').checked = !!u.canAudit;
+
+    const rawCols = new Set(u.rawColumns || []);
+    const grid = document.getElementById('permUserColsGrid');
+    grid.innerHTML = allMetaColumns.map((c) => `
+      <label class="win-checkbox-label" style="font-size: 11px;">
+        <input type="checkbox" class="win-checkbox user-perm-col-check" value="${c.key}" ${rawCols.has(c.key) ? 'checked' : ''}>
+        <span>${escapeHtml(c.label)} ${c.sensitive ? '<span style="color:#b56500;">⚠</span>' : ''}</span>
+      </label>
+    `).join('');
+
+    // If approving and no columns were assigned, default to all columns
+    if (isApproving && !rawCols.size) {
+      setUserColsPreset('all', true);
+    }
+
+    document.getElementById('userPermModalBackdrop').style.display = 'flex';
+  } catch (err) {
+    showActionToast('Chyba při otevírání oprávnění: ' + err.message, 'error');
+  }
+}
+
+function closeUserPermModal() {
+  document.getElementById('userPermModalBackdrop').style.display = 'none';
+  cachedUserForPerm = null;
+}
+
+function setUserColsPreset(preset, silent = false) {
+  const checks = document.querySelectorAll('.user-perm-col-check');
+  if (preset === 'all') {
+    checks.forEach((cb) => (cb.checked = true));
+  } else if (preset === 'none') {
+    checks.forEach((cb) => (cb.checked = false));
+  } else if (preset === 'contacts') {
+    const contactsSet = new Set(['first_name', 'last_name', 'email', 'phone', 'city']);
+    checks.forEach((cb) => (cb.checked = contactsSet.has(cb.value)));
+  } else if (preset === 'logistics') {
+    const logSet = new Set(['first_name', 'last_name', 'ticket_type', 'tshirt_size', 'diet', 'allergies', 'accommodation', 'transport']);
+    checks.forEach((cb) => (cb.checked = logSet.has(cb.value)));
+  }
+  if (!silent) showActionToast('Předvolba sloupců nastavena');
+}
+
+async function saveUserPermChanges() {
+  const userId = document.getElementById('permUserId').value;
+  if (!userId) return;
+
+  const cols = [];
+  document.querySelectorAll('.user-perm-col-check:checked').forEach((cb) => cols.push(cb.value));
+
+  const body = {
+    role: document.getElementById('permUserRole').value,
+    status: document.getElementById('permUserStatus').value,
+    canCreate: document.getElementById('permUserCanCreate').checked,
+    canEdit: document.getElementById('permUserCanEdit').checked,
+    canDelete: document.getElementById('permUserCanDelete').checked,
+    canExport: document.getElementById('permUserCanExport').checked,
+    canSync: document.getElementById('permUserCanSync').checked,
+    canBackups: document.getElementById('permUserCanBackups').checked,
+    canAudit: document.getElementById('permUserCanAudit').checked,
+    columns: cols,
+  };
+
+  try {
+    const res = await apiFetch(`/api/admin/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || 'Chyba při ukládání');
+    }
+    showActionToast('Oprávnění uživatele uložena');
+    closeUserPermModal();
+    loadUsers();
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  }
+}
+
+async function deleteUser(userId) {
+  if (!confirm('Opravdu si přejete smazat tohoto uživatele ze systému?')) return;
+  try {
+    const res = await apiFetch(`/api/admin/users/${userId}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || 'Chyba při mazání');
+    }
+    showActionToast('Uživatel byl smazán');
+    loadUsers();
+  } catch (err) {
+    showActionToast('Chyba při mazání: ' + err.message, 'error');
+  }
+}
+
+// ================================================= SUPERADMIN: SYNC ====
+async function loadSyncStatus() {
+  try {
+    const res = await apiFetch('/api/admin/sync/status');
+    const s = await res.json();
+
+    const titleEl = document.getElementById('syncStateTitle');
+    const detailsEl = document.getElementById('syncDetails');
+
+    syncIntervalSec = s.intervalSeconds || 60;
+
+    // Reset countdown timer
+    if (s.lastSyncTs) {
+      const elapsed = Math.floor((Date.now() - s.lastSyncTs) / 1000);
+      syncCountdownRemaining = Math.max(0, syncIntervalSec - (elapsed % syncIntervalSec));
+    } else {
+      syncCountdownRemaining = syncIntervalSec;
+    }
+    startCountdownTimer();
+
+    if (!s.configured) {
+      titleEl.innerHTML = '🔴 Google Sheets synchronizace: <span style="color:#b00; font-weight:bold;">NENASTAVENO</span>';
+      detailsEl.innerHTML = `
+        <div style="color: #666; margin-bottom: 4px;">Důvod: <b>${escapeHtml(s.reason || 'Neznámý')}</b></div>
+        <div>Pro aktivaci doplňte klíče do <code>.env</code> dle návodu v <code>docs/NAVOD-GOOGLE.md</code>.</div>
+      `;
+      document.getElementById('syncNowBtn').disabled = true;
+      document.getElementById('forcePushBtn').disabled = true;
+    } else {
+      titleEl.innerHTML = `🟢 Google Sheets synchronizace: <span style="color:#007500; font-weight:bold;">AKTIVNÍ</span>`;
+      detailsEl.innerHTML = `
+        <div style="margin-bottom: 2px;">• <b>Robotický účet (Service Account):</b> <code>${escapeHtml(s.serviceAccountEmail || '')}</code></div>
+        <div style="margin-bottom: 2px;">• <b>Cílová tabulka:</b> <a href="${s.sheetUrl}" target="_blank" style="color:var(--w98-navy); font-weight:bold;">Otevřít tabulku v Google Sheets ↗</a> (List: <b>${escapeHtml(s.tab)}</b>)</div>
+        <div style="margin-bottom: 2px;">• <b>Poslední proběhlá synchronizace:</b> <b>${s.lastSyncAt || 'Zatím neproběhla'}</b> (Stav: <span style="color:${s.lastResult === 'ok' ? '#007500' : '#b00'}; font-weight:bold;">${s.lastResult === 'ok' ? 'V pořádku ✔' : s.lastError}</span>)</div>
+        <div>• <b>Statistika posledního běhu:</b> Zapsáno do Sheets: <b>${s.lastStats?.appended || 0}</b> nových, <b>${s.lastStats?.toSheets || 0}</b> úprav | Načteno ze Sheets: <b>${s.lastStats?.fromSheets || 0}</b> změn, <b>${s.lastStats?.conflicts || 0}</b> konfliktů</div>
+      `;
+      document.getElementById('syncNowBtn').disabled = false;
+      document.getElementById('forcePushBtn').disabled = false;
+    }
+
+    loadSyncIssues();
+  } catch (err) {
+    console.error('loadSyncStatus error:', err);
+  }
+}
+
+function startCountdownTimer() {
+  clearInterval(syncTimerHandle);
+  updateCountdownDisplay();
+  syncTimerHandle = setInterval(() => {
+    syncCountdownRemaining--;
+    if (syncCountdownRemaining <= 0) {
+      syncCountdownRemaining = syncIntervalSec;
+      loadSyncStatus();
+    }
+    updateCountdownDisplay();
+  }, 1000);
+}
+
+function updateCountdownDisplay() {
+  const textEl = document.getElementById('syncCountdownText');
+  const barEl = document.getElementById('syncProgressFill');
+  if (textEl) textEl.textContent = `za ${syncCountdownRemaining} sekund`;
+  if (barEl) {
+    const pct = Math.max(0, Math.min(100, (syncCountdownRemaining / syncIntervalSec) * 100));
+    barEl.style.width = `${pct}%`;
+  }
+}
+
+async function triggerSyncNow() {
+  const btn = document.getElementById('syncNowBtn');
+  btn.disabled = true;
+  btn.textContent = 'Synchronizuji...';
+  try {
+    const res = await apiFetch('/api/admin/sync/run', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    showActionToast('Synchronizace dokončena');
+    await loadSyncStatus();
+    loadRegistrations();
+  } catch (err) {
+    showActionToast('Chyba synchronizace: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '⚡ Synchronizovat teď';
+  }
+}
+
+async function triggerForcePush() {
+  if (!confirm('VAROVÁNÍ: Tato akce kompletně přepíše obsah listu v Google Sheets podle aktuální databáze!\n\nPřejete si pokračovat?')) return;
+  const btn = document.getElementById('forcePushBtn');
+  btn.disabled = true;
+  btn.textContent = 'Přepisuji Sheets...';
+  try {
+    const res = await apiFetch('/api/admin/sync/force-push', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    showActionToast('Sheets přepsány podle DB');
+    loadSyncStatus();
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '⚠️ Přepsat Sheets podle DB';
+  }
+}
+
+async function loadSyncIssues() {
+  try {
+    const res = await apiFetch('/api/admin/sync/issues');
+    const issues = await res.json();
+    const tbody = document.getElementById('issuesTableBody');
+    if (!tbody) return;
+
+    if (!issues.length) {
+      tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #666; padding: 12px;">Žádné chyby synchronizace.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = issues.map((iss) => `
+      <tr>
+        <td>${iss.ts}</td>
+        <td><span class="badge-tag badge-yellow">${escapeHtml(iss.kind)}</span></td>
+        <td>${iss.sheet_row ?? '—'}</td>
+        <td>${iss.registration_id ?? '—'}</td>
+        <td><b>${escapeHtml(iss.field ?? '—')}</b></td>
+        <td style="font-family:monospace; max-width: 140px;">${escapeHtml(iss.value ?? '')}</td>
+        <td style="color:#a00;">${escapeHtml(iss.reason)}</td>
+        <td>
+          <button class="win-btn" onclick="resolveIssue(${iss.id})">✔ Vyřešeno</button>
+        </td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    console.error('loadSyncIssues error:', err);
+  }
+}
+
+async function resolveIssue(id) {
+  await apiFetch(`/api/admin/sync/issues/${id}/resolve`, { method: 'POST' });
+  showActionToast('Konflikt vyřešen');
+  loadSyncIssues();
+}
+
+async function resolveAllIssues() {
+  await apiFetch('/api/admin/sync/issues/resolve-all', { method: 'POST' });
+  showActionToast('Konflikty vyřešeny');
+  loadSyncIssues();
+}
+
+// ================================================= SUPERADMIN: BACKUPS ====
+async function loadBackups() {
+  try {
+    const res = await apiFetch('/api/admin/backups');
+    const backups = await res.json();
+    const tbody = document.getElementById('backupsTableBody');
+    if (!tbody) return;
+
+    if (!backups.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #666; padding: 12px;">Zatím nebyly vytvořeny žádné zálohy.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = backups.map((b) => `
+      <tr>
+        <td><b>${escapeHtml(b.name)}</b></td>
+        <td>${(b.size / 1024).toFixed(1)} KB</td>
+        <td><a href="/api/admin/backups/${b.name}/database.sqlite" class="win-btn" style="text-decoration:none;" onclick="showActionToast('Stahování SQLite...')">💾 Stáhnout SQLite</a></td>
+        <td><a href="/api/admin/backups/${b.name}/registrace.csv" class="win-btn" style="text-decoration:none;" onclick="showActionToast('Stahování CSV...')">📄 Stáhnout CSV</a></td>
+        <td><a href="/api/admin/backups/${b.name}/registrace.json" class="win-btn" style="text-decoration:none;" onclick="showActionToast('Stahování JSON...')">📋 Stáhnout JSON</a></td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    console.error('loadBackups error:', err);
+  }
+}
+
+async function createBackupNow() {
+  try {
+    const res = await apiFetch('/api/admin/backups', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    showActionToast(`Záloha ${data.name} vytvořena`);
+    loadBackups();
+  } catch (err) {
+    showActionToast('Chyba při vytváření zálohy: ' + err.message, 'error');
+  }
+}
+
+// ================================================= SUPERADMIN: AUDIT ====
+async function loadAuditLog(isManual = false) {
+  try {
+    const res = await apiFetch('/api/admin/audit');
+    const data = await res.json();
+    const tbody = document.getElementById('auditTableBody');
+    if (!tbody) return;
+    if (isManual) showActionToast('Audit log obnoven');
+
+    const isSuper = !!currentUser?.permissions?.superadmin;
+    const actionTh = document.getElementById('auditActionTh');
+    if (actionTh) actionTh.style.display = isSuper ? 'table-cell' : 'none';
+
+    const clearBtn = document.getElementById('clearAuditLogBtn');
+    if (clearBtn) clearBtn.style.display = isSuper ? 'inline-block' : 'none';
+
+    const colSpan = isSuper ? 9 : 8;
+
+    if (!data.rows || !data.rows.length) {
+      tbody.innerHTML = `<tr><td colspan="${colSpan}" style="text-align: center; color: #666; padding: 12px;">Audit log je prázdný.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = data.rows.map((a) => `
+      <tr>
+        <td>${a.ts}</td>
+        <td><b>${escapeHtml(a.actor)}</b></td>
+        <td><span class="badge-tag ${a.action === 'delete' ? 'badge-red' : a.action === 'create' ? 'badge-green' : 'badge-blue'}">${a.action}</span></td>
+        <td>${a.registration_id ?? '—'}</td>
+        <td>${escapeHtml(a.field ?? '—')}</td>
+        <td style="color:#777; max-width: 140px;">${escapeHtml(a.old_value ?? '—')}</td>
+        <td style="font-weight: bold; max-width: 140px;">${escapeHtml(a.new_value ?? '—')}</td>
+        <td style="font-size: 10px;">${escapeHtml(a.note ?? '')}</td>
+        ${isSuper ? `
+          <td style="text-align: center; white-space: nowrap;">
+            <button class="win-btn" style="padding: 1px 6px; font-size: 10px; color: #a00;" onclick="deleteAuditEntry(${a.id})" title="Smazat tento záznam audit logu">
+              🗑 Smazat
+            </button>
+          </td>
+        ` : ''}
+      </tr>
+    `).join('');
+  } catch (err) {
+    console.error('loadAuditLog error:', err);
+  }
+}
+
+async function deleteAuditEntry(id) {
+  if (!confirm(`Opravdu si přejete smazat auditní záznam #${id}?`)) return;
+  try {
+    const res = await apiFetch(`/api/admin/audit/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || 'Chyba při mazání záznamu');
+    }
+    showActionToast('Záznam byl smazán');
+    loadAuditLog();
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  }
+}
+
+async function clearAllAuditLog() {
+  if (!confirm('Opravdu si přejete smazat CELÝ audit log? Tato akce je nevratná.')) return;
+  try {
+    const res = await apiFetch('/api/admin/audit', { method: 'DELETE' });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || 'Chyba při mazání audit logu');
+    }
+    showActionToast('Audit log byl promazán');
+    loadAuditLog();
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  }
+}
+
+// ------------------------------------------------------------- Helpers ----
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// ------------------------------------------------ Event Listeners Wire-up ----
+function initEventListeners() {
+  initTabs();
+  initModalFormTabs();
+
+  // Search input Enter key
+  const searchInput = document.getElementById('searchInput');
+  if (searchInput) {
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        clearTimeout(searchDebounce);
+        currentPage = 1;
+        loadRegistrations();
+      }
+    });
+  }
+
+  // Data table event delegation for inline edit & row buttons
+  const dataTable = document.getElementById('dataTable');
+  if (dataTable) {
+    // 1-click in Fast Edit Mode
+    dataTable.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (btn) {
+        const action = btn.dataset.action;
+        const id = Number(btn.dataset.id);
+        if (action === 'edit-record') openRecordEditModal(id);
+        else if (action === 'delete-record') deleteRow(id);
+        return;
+      }
+
+      // 1-click inline editing ONLY if Fast Edit is ON and user has canEdit permission
+      if (!fastCellEditActive || (!currentUser?.permissions?.canEdit && !currentUser?.permissions?.superadmin)) return;
+
+      const td = e.target.closest('td.cell-editable');
+      if (td && !td.querySelector('input') && !td.querySelector('select')) {
+        const tr = td.closest('tr');
+        const id = Number(tr.dataset.id);
+        const field = td.dataset.field;
+        if (id && field) startInlineEdit(id, field, td);
+      }
+    });
+
+    // Double-click handler: ONLY allows editing when Fast Edit is ON and user has permission
+    dataTable.addEventListener('dblclick', (e) => {
+      if (!fastCellEditActive || (!currentUser?.permissions?.canEdit && !currentUser?.permissions?.superadmin)) return;
+
+      const td = e.target.closest('td.cell-editable');
+      if (td && !td.querySelector('input') && !td.querySelector('select')) {
+        const tr = td.closest('tr');
+        const id = Number(tr.dataset.id);
+        const field = td.dataset.field;
+        if (id && field) startInlineEdit(id, field, td);
+      }
+    });
+  }
+
+  // Users table event delegation
+  const usersTable = document.getElementById('usersTable');
+  if (usersTable) {
+    usersTable.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const uid = Number(btn.dataset.userId);
+      if (action === 'edit-perm') openUserPermModal(uid, false);
+      else if (action === 'approve-user') openUserPermModal(uid, true);
+      else if (action === 'delete-user') deleteUser(uid);
+    });
+  }
+
+  // Close start menu when clicking elsewhere
+  document.addEventListener('click', (e) => {
+    const menu = document.getElementById('startMenu');
+    const startB = document.getElementById('startBtn');
+    if (menu && menu.style.display === 'flex') {
+      if (!e.target.closest('#startMenu') && !e.target.closest('#startBtn')) {
+        menu.style.display = 'none';
+        if (startB) startB.classList.remove('active');
+      }
+    }
+  });
+}
+
+// ------------------------------------------------ Window Global Exports ----
+window.checkAuth = checkAuth;
+window.logout = logout;
+window.devSwitchTo = devSwitchTo;
+window.onRoleSwitcherChange = onRoleSwitcherChange;
+window.refreshCurrentTab = refreshCurrentTab;
+window.loadRegistrations = loadRegistrations;
+window.loadAdminForms = loadAdminForms;
+window.onAdminFormChange = onAdminFormChange;
+window.openCreateFormModal = openCreateFormModal;
+window.closeCreateFormModal = closeCreateFormModal;
+window.autoGenerateSlug = autoGenerateSlug;
+window.submitCreateForm = submitCreateForm;
+window.openFormsManagerModal = openFormsManagerModal;
+window.closeFormsManagerModal = closeFormsManagerModal;
+window.selectFormFromManager = selectFormFromManager;
+window.changeSort = changeSort;
+window.changePageSize = changePageSize;
+window.prevPage = prevPage;
+window.nextPage = nextPage;
+window.onSearchInput = onSearchInput;
+window.clearSearch = clearSearch;
+window.toggleFastEditMode = toggleFastEditMode;
+window.startInlineEdit = startInlineEdit;
+window.deleteRow = deleteRow;
+window.openRecordEditModal = openRecordEditModal;
+window.openNewRegistrationModal = openNewRegistrationModal;
+window.closeFormModal = closeFormModal;
+window.saveRecordForm = saveRecordForm;
+window.openColumnSelectorModal = openColumnSelectorModal;
+window.closeColumnSelectorModal = closeColumnSelectorModal;
+window.setColPreset = setColPreset;
+window.applyColumnSelection = applyColumnSelection;
+window.openSaveViewModal = openSaveViewModal;
+window.closeSaveViewModal = closeSaveViewModal;
+window.confirmSaveView = confirmSaveView;
+window.deleteCurrentView = deleteCurrentView;
+window.onSelectView = onSelectView;
+window.exportData = exportData;
+window.loadUsers = loadUsers;
+window.openUserPermModal = openUserPermModal;
+window.closeUserPermModal = closeUserPermModal;
+window.setUserColsPreset = setUserColsPreset;
+window.saveUserPermChanges = saveUserPermChanges;
+window.deleteUser = deleteUser;
+window.loadSyncStatus = loadSyncStatus;
+window.triggerSyncNow = triggerSyncNow;
+window.triggerForcePush = triggerForcePush;
+window.loadSyncIssues = loadSyncIssues;
+window.resolveIssue = resolveIssue;
+window.resolveAllIssues = resolveAllIssues;
+window.loadBackups = loadBackups;
+window.createBackupNow = createBackupNow;
+window.loadAuditLog = loadAuditLog;
+window.minimizeAdminWindow = minimizeAdminWindow;
+window.restoreAdminWindow = restoreAdminWindow;
+window.toggleAdminMinimize = toggleAdminMinimize;
+window.toggleMaximizeAdminWindow = toggleMaximizeAdminWindow;
+window.closeAdminWindow = closeAdminWindow;
+window.openAdminWindow = openAdminWindow;
+window.dismissClosedDialog = dismissClosedDialog;
+window.toggleStartMenu = toggleStartMenu;
+window.switchToTab = switchToTab;
+window.showAboutDialog = showAboutDialog;
+window.closeAboutDialog = closeAboutDialog;
+window.deleteAuditEntry = deleteAuditEntry;
+window.clearAllAuditLog = clearAllAuditLog;
+window.showActionToast = showActionToast;
+window.openAdminFormStudio = openAdminFormStudio;
+window.copyAdminParticipantLink = copyAdminParticipantLink;
+window.openAdminParticipantPreview = openAdminParticipantPreview;
+window.openRenameFormBox = openRenameFormBox;
+window.closeRenameFormBox = closeRenameFormBox;
+window.submitRenameForm = submitRenameForm;
+window.deleteAdminForm = deleteAdminForm;
+window.removeSingleColumnFilter = removeSingleColumnFilter;
+window.clearAllColumnFilters = clearAllColumnFilters;
+window.clearAllDraftColumnFilters = clearAllDraftColumnFilters;
+window.onToggleDraftColVisible = onToggleDraftColVisible;
+window.toggleExpandColFilter = toggleExpandColFilter;
+window.onToggleDraftColValue = onToggleDraftColValue;
+window.onDraftColTextChange = onDraftColTextChange;
+window.selectAllDraftColValues = selectAllDraftColValues;
+window.clearDraftColFilter = clearDraftColFilter;
+window.openExportSheetsModal = openExportSheetsModal;
+window.closeExportSheetsModal = closeExportSheetsModal;
+window.submitExportSheets = submitExportSheets;
+
+// Automatické tiché obnovování tabulky na pozadí (každých 15 s), aby změny z Google Sheets byly hned vidět
+setInterval(() => {
+  if (!currentUser || currentUser.status !== 'active') return;
+  const regView = document.getElementById('view-registrations');
+  if (!regView || regView.style.display === 'none') return;
+  // Nepřekreslovat, pokud uživatel zrovna upravuje buňku v tabulce
+  if (document.querySelector('#dataTable .inline-edit-input')) return;
+  loadRegistrations(false);
+}, 15000);
+
+// ------------------------------------------------ Boot Initialization ----
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', () => {
+    initEventListeners();
+    checkAuth();
+  });
+} else {
+  initEventListeners();
+  checkAuth();
+}

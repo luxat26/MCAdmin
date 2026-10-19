@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Studio formulářů & Registrace - Windows 98</title>
+  <link rel="stylesheet" href="/css/win98.css">
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    .desktop-area {
+      flex: 1;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+    .app-window {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw !important;
+      height: 100vh !important;
+      margin: 0 !important;
+      display: flex;
+      flex-direction: column;
+      z-index: 60;
+    }
+    #regForm, #builderModeView {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      overflow: hidden;
+    }
+    .form-scroll-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px;
+      background: var(--w98-gray);
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 14px;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .form-group.full-width {
+      grid-column: 1 / -1;
+    }
+    .form-label {
+      font-size: 11px;
+      font-weight: bold;
+      color: #000;
+    }
+    .form-label .req {
+      color: #b00;
+      margin-left: 2px;
+    }
+    .form-label .sensitive-tag {
+      font-size: 9px;
+      font-weight: normal;
+      background: #ffe3a0;
+      color: #704400;
+      padding: 0 4px;
+      border: 1px solid #c89c30;
+      margin-left: 4px;
+    }
+    .field-error {
+      color: #a00;
+      font-size: 10px;
+      font-weight: bold;
+      margin-top: 2px;
+      display: none;
+    }
+    .form-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-top: 1px solid #808080;
+      background: var(--w98-gray);
+    }
+    .share-strip {
+      background: #eef4ff;
+      border-bottom: 1px solid #808080;
+      padding: 5px 10px;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .share-url-box {
+      font-family: monospace;
+      font-size: 11px;
+      background: #fff;
+      border: 1px solid #7f9db9;
+      padding: 2px 8px;
+      color: #002b5c;
+      user-select: all;
+    }
+    @media (max-width: 600px) {
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Desktop Icons -->
+  <div class="desktop-icons">
+    <div class="desktop-icon selected" onclick="focusApp()" title="Přejít do studia registračního formuláře">
+      <div class="icon-img">📝</div>
+      <span>Registrace</span>
+    </div>
+    <div class="desktop-icon" onclick="openPublicFormsManager()" title="Zobrazit historii formulářů a databází">
+      <div class="icon-img">📁</div>
+      <span>Databáze</span>
+    </div>
+    <a href="/admin" class="desktop-icon" style="text-decoration:none;" title="Přejít do administrativy">
+      <div class="icon-img">🔐</div>
+      <span>Administrativa</span>
+    </a>
+    <div class="desktop-icon" onclick="showAboutDialog()" title="O programu">
+      <div class="icon-img">❓</div>
+      <span>O programu</span>
+    </div>
+  </div>
+
+  <!-- Desktop workspace area -->
+  <div class="desktop-area">
+    <div class="win-window app-window" id="appWindow">
+      <!-- Titlebar -->
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>📝</span>
+          <span id="windowTitle">Interní studio formuláře – Hlavní registrace 2026</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeApp()" title="Zavřít okno">×</button>
+        </div>
+      </div>
+
+      <!-- Menubar & Mode Switcher -->
+      <div class="win-menubar" style="align-items: center; flex-wrap: wrap; gap: 8px;">
+        <!-- 3-Mode Switcher for Leaders -->
+        <div style="display: flex; gap: 4px; align-items: center; background: #e0e0e0; padding: 2px 4px; border: 1px solid #808080;">
+          <button type="button" class="win-btn" id="modeFillBtn" onclick="switchFormMode('fill')" style="padding: 2px 8px; font-weight: bold; background: #ffffaa;" title="Otestovat formulář nanečisto nebo ručně zapsat účastníka">
+            📝 Testovací vyplnění
+          </button>
+          <button type="button" class="win-btn" id="modeBuilderBtn" onclick="switchFormMode('builder')" style="padding: 2px 8px;" title="Upravit otázky, povinná pole, vzhled a přidat vlastní otázky">
+            🎨 Upravit formulář &amp; otázky
+          </button>
+          <button type="button" class="win-btn" id="modeEditBtn" onclick="switchFormMode('edit')" style="padding: 2px 8px;" title="Načíst a upravit existující registraci podle ID">
+            🛠️ Upravit záznam dle ID
+          </button>
+        </div>
+
+        <!-- Form Selection Dropdown -->
+        <div style="display: flex; align-items: center; gap: 4px; margin-left: auto;">
+          <label for="formSelector" style="font-size: 11px; font-weight: bold;">📁 Formulář:</label>
+          <select id="formSelector" class="win-select" style="font-size: 11px; max-width: 220px;" onchange="onSelectPublicForm(this.value)">
+            <!-- Loaded dynamically from /api/forms -->
+          </select>
+        </div>
+      </div>
+
+      <!-- Sdílení nezávislého formuláře pro účastníky -->
+      <div class="share-strip" id="participantShareStrip">
+        <span>🌐 <b>Nezávislý web pro účastníky:</b></span>
+        <code class="share-url-box" id="participantShareUrl">/f/hlavni-2026</code>
+        <button type="button" class="win-btn btn-default" style="padding: 1px 8px; font-size: 11px;" onclick="copyParticipantLink()">
+          🔗 Kopírovat odkaz pro účastníky
+        </button>
+        <button type="button" class="win-btn" style="padding: 1px 8px; font-size: 11px;" onclick="openParticipantPreview()">
+          👁️ Náhled účastnického webu ↗
+        </button>
+        <button type="button" class="win-btn" id="quickStatusToggleBtn" style="padding: 1px 8px; font-size: 11px;" onclick="toggleFormActiveQuick()" title="Kliknutím otevřete nebo uzavřete formulář pro veřejnost">
+          🟢 Otevřeno pro veřejnost
+        </button>
+        <span style="margin-left: auto; color: #444;">
+          📊 List v Sheets: <b id="activeSheetTabLabel">Registrace</b>
+        </span>
+      </div>
+
+      <!-- Edit Mode Sub-bar (shown when in Edit Record by ID Mode) -->
+      <div id="editModeBar" style="display: none; background: #ffffd0; border-bottom: 1px solid #808080; padding: 5px 8px; font-size: 11px; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <span>🛠️ <b>Úprava existující registrace:</b></span>
+        <label for="editRecordIdInput">ID záznamu:</label>
+        <input type="number" id="editRecordIdInput" class="win-input" placeholder="např. 1" style="width: 70px;">
+        <button type="button" class="win-btn btn-default" onclick="loadRecordById()">🔍 Načíst záznam k úpravě</button>
+        <span id="editModeStatus" style="color: #666; font-style: italic;">Zadejte ID registrace z databáze</span>
+        <button type="button" class="win-btn" onclick="clearEditRecord(true)" style="margin-left: auto;">Resetovat formulář</button>
+      </div>
+
+      <!-- Form Tabs (shown in Fill / Edit Record Mode) -->
+      <div class="win-tabs" id="tabBar">
+        <button class="win-tab active" data-tab="tab-all">Všechna pole</button>
+        <button class="win-tab" data-tab="tab-personal">1. Osobní údaje</button>
+        <button class="win-tab" data-tab="tab-address">2. Adresa &amp; Účast</button>
+        <button class="win-tab" data-tab="tab-logistics">3. Logistika &amp; Strava</button>
+        <button class="win-tab" data-tab="tab-finish">4. Dokončení</button>
+      </div>
+
+      <!-- 1 & 3: Internal Test Fill / Edit Record Form Container -->
+      <form id="regForm" autocomplete="off" onsubmit="submitForm(event)">
+        <input type="text" name="website" style="display:none;" tabindex="-1" autocomplete="off">
+        <input type="hidden" name="form_id" id="formIdHidden" value="1">
+
+        <div class="form-scroll-content win-tab-body" id="dynamicFormBody">
+          <!-- Dynamically rendered sections based on active form schema & custom fields -->
+        </div>
+
+        <!-- Form action buttons -->
+        <div class="form-actions" style="justify-content: flex-end;">
+          <button type="submit" class="win-btn btn-default" id="submitBtn">
+            <span>💾 Odeslat registraci</span>
+          </button>
+        </div>
+      </form>
+
+      <!-- 2: Form Builder / Editor View (shown when mode === 'builder') -->
+      <div id="builderModeView" style="display: none;">
+        <div class="form-scroll-content" style="padding: 12px 16px;">
+          <!-- Základní nastavení a vzhled účastnického webu -->
+          <fieldset class="win-fieldset" style="margin-bottom: 12px;">
+            <legend class="win-legend">⚙️ Nastavení formuláře a nezávislého webu pro účastníky</legend>
+            <div class="form-grid" style="grid-template-columns: 1fr 1fr 1fr;">
+              <div class="form-group">
+                <label class="form-label" for="builderFormTitle">Název akce / formuláře (nadpis pro účastníky):</label>
+                <input type="text" id="builderFormTitle" class="win-input" maxlength="80">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="builderLayoutMode">Rozvržení formuláře pro účastníky:</label>
+                <select id="builderLayoutMode" class="win-select">
+                  <option value="single">📄 Jedna přehledná stránka pod sebou</option>
+                  <option value="steps">🧭 Krokový průvodce (po sekcích 1–4)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="builderIsActive">Stav přihlašování pro veřejnost:</label>
+                <select id="builderIsActive" class="win-select">
+                  <option value="1">🟢 Otevřeno – účastníci se mohou hlásit</option>
+                  <option value="0">🔴 Uzavřeno – zobrazí info o ukončení</option>
+                </select>
+              </div>
+              <div class="form-group full-width">
+                <label class="form-label" for="builderFormDesc">Úvodní text / pokyny pro účastníky (zobrazí se pod nadpisem):</label>
+                <textarea id="builderFormDesc" class="win-textarea" rows="2" maxlength="300" placeholder="Např. Vítejte u přihlášky na letní akci. Vyplňte prosím pečlivě všechny údaje..."></textarea>
+              </div>
+            </div>
+          </fieldset>
+
+          <!-- Správa polí a vlastních otázek -->
+          <fieldset class="win-fieldset">
+            <legend class="win-legend">📋 Pole formuláře a vlastní otázky (propojeno s DB a Google Sheets)</legend>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+              <span style="font-size: 11px; color: #333;">
+                Vyberte, která pole se v tomto formuláři zobrazí účastníkům, která jsou povinná, upravte jejich popisky nebo přidejte novou vlastní otázku:
+              </span>
+              <div style="display: flex; gap: 6px;">
+                <button type="button" class="win-btn" onclick="builderToggleAllFields(true)">☑ Zapnout vše</button>
+                <button type="button" class="win-btn btn-default" style="background: #d8f0d8; font-weight: bold;" onclick="openAddCustomFieldModal()">
+                  ➕ Přidat vlastní otázku (nový sloupec v DB &amp; Sheets)
+                </button>
+              </div>
+            </div>
+
+            <div class="win-table-container" style="max-height: 44vh;">
+              <table class="win-table" id="builderFieldsTable">
+                <thead>
+                  <tr>
+                    <th style="width: 65px; text-align: center;">Zobrazit</th>
+                    <th style="width: 65px; text-align: center;">Povinné*</th>
+                    <th style="width: 120px;">Sekce</th>
+                    <th style="width: 110px;">Typ pole</th>
+                    <th>Popisek otázky / pole pro účastníky</th>
+                    <th>Nápověda v poli (placeholder / možnosti)</th>
+                    <th style="width: 70px; text-align: center;">Smazat</th>
+                  </tr>
+                </thead>
+                <tbody id="builderFieldsTableBody">
+                  <!-- Rendered dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- Builder Footer -->
+        <div class="form-actions" style="justify-content: flex-end;">
+          <button type="button" class="win-btn btn-default" onclick="saveFormBuilderConfig()">
+            <span>💾 Uložit nastavení formuláře</span>
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Modal: Přidat vlastní otázku -->
+  <div class="win-modal-backdrop" id="addCustomFieldModalBackdrop" style="display: none;">
+    <div class="win-window modal-content-window" style="width: 480px;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>➕</span>
+          <span>Přidat vlastní otázku do formuláře a databáze</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeAddCustomFieldModal()">×</button>
+        </div>
+      </div>
+      <form onsubmit="submitAddCustomField(event)" style="padding: 12px; background: var(--w98-gray);">
+        <p style="font-size: 11px; margin-bottom: 10px; color: #222;">
+          Vlastní otázka automaticky vytvoří <b>nový sloupec v databázi, v Administrativě i v Google Sheets</b>.
+        </p>
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label class="form-label" for="cfLabel">Znění otázky / název sloupce:<span class="req">*</span></label>
+          <input type="text" id="cfLabel" class="win-input" required maxlength="80" placeholder="Např. Plavecká zdatnost">
+        </div>
+        <div class="form-grid" style="margin-bottom: 8px;">
+          <div class="form-group">
+            <label class="form-label" for="cfType">Typ odpovědi:</label>
+            <select id="cfType" class="win-select" onchange="onCustomFieldTypeChange(this.value)">
+              <option value="text">Krátký text</option>
+              <option value="textarea">Dlouhý text (odstavec)</option>
+              <option value="select">Výběr z možností (roletka)</option>
+              <option value="bool">Ano / Ne (zaškrtávací políčko)</option>
+              <option value="number">Číslo</option>
+              <option value="date">Datum</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="cfGroup">Zařadit do sekce:</label>
+            <select id="cfGroup" class="win-select">
+              <option value="personal">1. Osobní údaje</option>
+              <option value="event" selected>2. Adresa &amp; Účast</option>
+              <option value="logistics">3. Logistika &amp; Strava</option>
+              <option value="other">4. Nouzový kontakt &amp; Ostatní</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group" id="cfOptionsGroup" style="display: none; margin-bottom: 8px;">
+          <label class="form-label" for="cfOptions">Možnosti na výběr (oddělené čárkou):<span class="req">*</span></label>
+          <input type="text" id="cfOptions" class="win-input" placeholder="Např. Neplavec, Plavec začátečník, Zdatný plavec">
+        </div>
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label class="form-label" for="cfPlaceholder">Nápověda v poli (nepovinné):</label>
+          <input type="text" id="cfPlaceholder" class="win-input" maxlength="100" placeholder="Např. Uveďte doplňující informaci...">
+        </div>
+        <div style="display: flex; gap: 16px; margin-bottom: 12px;">
+          <label class="win-checkbox-label">
+            <input type="checkbox" class="win-checkbox" id="cfRequired">
+            <span><b>Povinná otázka (*)</b></span>
+          </label>
+          <label class="win-checkbox-label">
+            <input type="checkbox" class="win-checkbox" id="cfSensitive">
+            <span>Citlivý údaj (GDPR ⚠)</span>
+          </label>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 6px;">
+          <button type="button" class="win-btn" onclick="closeAddCustomFieldModal()">Storno</button>
+          <button type="submit" class="win-btn btn-default" id="cfSubmitBtn">💾 Vytvořit otázku &amp; sloupec</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal MessageBox (Win98 style) -->
+  <div class="win-modal-backdrop" id="modalBackdrop" style="display: none;">
+    <div class="win-window win-dialog" id="modalDialog">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span id="modalIcon">ℹ️</span>
+          <span id="modalTitle">Informace systému</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeModal()">×</button>
+        </div>
+      </div>
+      <div style="padding: 18px 16px; display: flex; gap: 14px; align-items: flex-start; background: var(--w98-gray);">
+        <div id="modalBigIcon" style="font-size: 32px; line-height: 1;">ℹ️</div>
+        <div style="flex: 1; font-size: 12px; line-height: 1.4;" id="modalBody">
+          Zpráva
+        </div>
+      </div>
+      <div style="padding: 8px 14px; display: flex; justify-content: flex-end; gap: 8px; background: var(--w98-gray); border-top: 1px solid #808080;">
+        <button class="win-btn btn-default" style="min-width: 70px;" onclick="closeModal()" id="modalOkBtn">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Databáze a historie formulářů -->
+  <div class="win-modal-backdrop" id="publicFormsModalBackdrop" style="display: none;">
+    <div class="win-window modal-content-window" style="width: 740px;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>📁</span>
+          <span>Databáze akcí a historie formulářů</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closePublicFormsManager()">×</button>
+        </div>
+      </div>
+      <div style="padding: 10px; background: var(--w98-gray);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <span style="font-size: 11px;">Každý formulář má samostatnou databázi (číslování od #1), vlastní list v Google Sheets a nezávislý web pro účastníky:</span>
+          <button class="win-btn btn-default" id="modalCreateNewFormBtn" onclick="openPublicCreateFormDialog()" style="display: none; font-size: 11px;">➕ Nový formulář</button>
+        </div>
+
+        <!-- Inline box pro přejmenování / úpravu databáze -->
+        <div id="pubRenameFormBox" class="border-sunken" style="display: none; background: #ffffe0; padding: 8px; margin-bottom: 8px;">
+          <input type="hidden" id="pubRenameFormId">
+          <div style="font-weight: bold; font-size: 11px; margin-bottom: 6px; color: #000080;">
+            ✏️ Přejmenovat a upravit databázi / formulář:
+          </div>
+          <div style="display: grid; grid-template-columns: 1.3fr 1fr 1fr auto; gap: 6px; align-items: end;">
+            <div>
+              <label style="font-size: 10px; display: block; font-weight: bold;">Název databáze / formuláře:</label>
+              <input type="text" id="pubRenameFormTitle" class="win-input" style="width: 100%; font-size: 11px;">
+            </div>
+            <div>
+              <label style="font-size: 10px; display: block; font-weight: bold;">URL kód (/f/...):</label>
+              <input type="text" id="pubRenameFormSlug" class="win-input" style="width: 100%; font-size: 11px;">
+            </div>
+            <div>
+              <label style="font-size: 10px; display: block; font-weight: bold;">List v Google Sheets:</label>
+              <input type="text" id="pubRenameFormSheetTab" class="win-input" style="width: 100%; font-size: 11px;">
+            </div>
+            <div style="display: flex; gap: 4px;">
+              <button type="button" class="win-btn btn-default" style="padding: 3px 8px; font-size: 11px;" onclick="submitPubRenameForm()">💾 Uložit</button>
+              <button type="button" class="win-btn" style="padding: 3px 6px; font-size: 11px;" onclick="closePubRenameFormBox()">Storno</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="win-table-container" style="max-height: 280px;">
+          <table class="win-table" id="publicFormsTable">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Název formuláře / DB</th>
+                <th>Odkaz pro účastníky</th>
+                <th>List v Sheets</th>
+                <th>Stav</th>
+                <th>Registrací</th>
+                <th>Akce</th>
+              </tr>
+            </thead>
+            <tbody id="publicFormsTableBody">
+              <!-- Rendered via JS -->
+            </tbody>
+          </table>
+        </div>
+        <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
+          <button class="win-btn" onclick="closePublicFormsManager()">Zavřít</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Nový formulář -->
+  <div class="win-modal-backdrop" id="publicCreateFormModalBackdrop" style="display: none;">
+    <div class="win-window modal-content-window" style="width: 480px;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>📁</span>
+          <span>Založit nový formulář a novou databázi</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closePublicCreateFormDialog()">×</button>
+        </div>
+      </div>
+      <form onsubmit="submitPublicCreateForm(event)" style="padding: 12px; background: var(--w98-gray);">
+        <p style="font-size: 11px; margin-bottom: 10px; color: #222;">
+          Založí nový nezávislý formulář se samostatnou databází, <b>novým listem v Google Sheets</b> a vlastní účastnickou adresou <code>/f/...</code>.
+        </p>
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label style="font-weight: bold; font-size: 11px;">Název akce / formuláře:</label>
+          <input type="text" id="pubNewFormTitle" class="win-input" required placeholder="Např. Podzimní setkání 2026" oninput="autoGenPubSlug(this.value)" style="width: 100%;">
+        </div>
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label style="font-weight: bold; font-size: 11px;">Kód URL pro účastníky (/f/...):</label>
+          <input type="text" id="pubNewFormSlug" class="win-input" required placeholder="podzimni-setkani-2026" style="width: 100%;">
+        </div>
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label style="font-weight: bold; font-size: 11px;">Název listu v Google Sheets:</label>
+          <input type="text" id="pubNewFormSheetTab" class="win-input" required placeholder="Podzim 2026" style="width: 100%;">
+        </div>
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label style="font-weight: bold; font-size: 11px;">Rozvržení účastnického formuláře:</label>
+          <select id="pubNewFormLayout" class="win-select" style="width: 100%;">
+            <option value="single">📄 Jedna přehledná stránka pod sebou</option>
+            <option value="steps">🧭 Krokový průvodce (po sekcích)</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label style="font-weight: bold; font-size: 11px;">Úvodní popis pro účastníky:</label>
+          <textarea id="pubNewFormDesc" class="win-textarea" rows="2" placeholder="Podrobnosti o akci..." style="width: 100%;"></textarea>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 6px;">
+          <button type="button" class="win-btn" onclick="closePublicCreateFormDialog()">Storno</button>
+          <button type="submit" class="win-btn btn-default" id="pubSubmitCreateBtn">💾 Vytvořit formulář &amp; Sheets list</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/form.js"></script>
+</body>
+</html>

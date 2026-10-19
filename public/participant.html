@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Registrace účastníka</title>
+  <link rel="stylesheet" href="/css/participant.css">
+</head>
+<body>
+  <div class="page-wrapper">
+    <main class="form-container" id="mainContainer">
+
+      <!-- Loading state -->
+      <div class="state-card" id="loadingCard">
+        <div class="state-text" style="margin-bottom:0;">Načítám registrační formulář…</div>
+      </div>
+
+      <!-- Closed / Not Found state -->
+      <div class="state-card" id="closedCard" style="display: none;">
+        <div class="state-icon closed" id="closedIcon">🔒</div>
+        <h1 class="state-title" id="closedTitle">Přihlašování je uzavřeno</h1>
+        <p class="state-text" id="closedText">Registrace na tuto akci již byly ukončeny nebo formulář není momentálně otevřen pro veřejnost.</p>
+      </div>
+
+      <!-- Active Form View -->
+      <div id="activeFormView" style="display: none;">
+        <header class="event-header">
+          <div class="event-eyebrow">Přihláška účastníka</div>
+          <h1 class="event-title" id="eventTitle">Registrace</h1>
+          <p class="event-description" id="eventDesc"></p>
+          <div class="required-legend">Pole označená hvězdičkou (<span class="required-star">*</span>) jsou povinná.</div>
+        </header>
+
+        <!-- Step Wizard Progress Bar (only visible if layout_mode === 'steps') -->
+        <nav class="steps-progress" id="stepsProgressBar" style="display: none;" aria-label="Postup vyplňování"></nav>
+
+        <!-- Error Banner -->
+        <div class="alert-banner" id="errorBanner" role="alert"></div>
+
+        <form id="participantForm" novalidate autocomplete="on" onsubmit="onSubmitParticipantForm(event)">
+          <!-- Honeypot -->
+          <input type="text" name="website" style="display:none;" tabindex="-1" autocomplete="off">
+
+          <!-- Dynamic Sections Container -->
+          <div id="sectionsContainer"></div>
+
+          <!-- Final Consents Section -->
+          <section class="form-section" id="consentSection" data-step-section="consent">
+            <h2 class="section-title">Potvrzení a souhlas se zpracováním údajů</h2>
+            <div class="fields-grid">
+              <div class="field-item full-width" id="extraConsentsContainer" style="display:none; gap: 12px;"></div>
+              <div class="field-item full-width">
+                <label class="checkbox-card" for="gdpr_consent">
+                  <input type="checkbox" id="gdpr_consent" name="gdpr_consent" required>
+                  <span class="checkbox-card-text">
+                    Souhlasím se zpracováním osobních údajů pro účely organizace a evidence této akce v souladu s GDPR.<span class="required-star">*</span>
+                  </span>
+                </label>
+                <div class="field-error-msg" id="err-gdpr_consent"></div>
+              </div>
+            </div>
+
+            <!-- Single-page Submit Footer -->
+            <div class="form-footer" id="singlePageFooter">
+              <div></div>
+              <button type="submit" class="btn btn-primary" id="submitBtnSingle">Odeslat přihlášku</button>
+            </div>
+          </section>
+
+          <!-- Step-mode Navigation Footer -->
+          <div class="form-footer" id="stepsFooter" style="display: none; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-card); padding: 16px 24px; box-shadow: var(--shadow-card);">
+            <button type="button" class="btn btn-secondary" id="prevStepBtn" onclick="changeWizardStep(-1)">← Zpět</button>
+            <div style="font-size: 13px; color: var(--text-muted);" id="stepCounterLabel">Krok 1</div>
+            <button type="button" class="btn btn-primary" id="nextStepBtn" onclick="changeWizardStep(1)">Pokračovat →</button>
+            <button type="submit" class="btn btn-primary" id="submitBtnSteps" style="display: none;">Odeslat přihlášku</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Confirmation View -->
+      <div class="state-card" id="successCard" style="display: none;">
+        <div class="state-icon success">✓</div>
+        <h1 class="state-title">Přihláška byla úspěšně odeslána</h1>
+        <p class="state-text" id="successSubtitle">Děkujeme za registraci. Vaše přihláška byla v pořádku přijata a zaevidována.</p>
+        <div class="reg-summary-box" id="regSummaryBox"></div>
+        <button type="button" class="btn btn-secondary" onclick="resetForAnotherRegistration()">Vyplnit další přihlášku</button>
+      </div>
+
+    </main>
+  </div>
+
+  <script src="/js/participant.js"></script>
+</body>
+</html>

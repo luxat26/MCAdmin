@@ -1,0 +1,1171 @@
+// ==========================================================================
+//  Client logic for Internal Win98 Form Studio (Test Fill, Builder, Edit by ID)
+// ==========================================================================
+
+let availableForms = [];
+let allSystemFields = [];
+let allGroups = {};
+let currentForm = null;
+let currentMode = 'fill'; // 'fill' | 'builder' | 'edit'
+let editModeId = null;
+let currentUser = null;
+
+// Center Quick Action Confirmation Animation
+let toastTimeout = null;
+function showActionToast(text = 'Uloženo!', type = 'success') {
+  let toast = document.getElementById('winActionToast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'winActionToast';
+    toast.className = 'action-toast-overlay';
+    document.body.appendChild(toast);
+  }
+
+  if (toastTimeout) clearTimeout(toastTimeout);
+
+  toast.innerHTML = `
+    <div class="action-toast-spinner"></div>
+    <div class="action-toast-text">${escapeHtml(text)}</div>
+  `;
+  toast.classList.add('show');
+
+  const isError = type === 'error';
+  toastTimeout = setTimeout(() => {
+    toast.innerHTML = `
+      <div class="action-toast-icon" style="color: ${isError ? '#b00000' : '#008000'};">${isError ? '❌' : '✔'}</div>
+      <div class="action-toast-text">${escapeHtml(text)}</div>
+    `;
+    toastTimeout = setTimeout(() => {
+      toast.classList.remove('show');
+    }, isError ? 1100 : 450);
+  }, 180);
+}
+window.showActionToast = showActionToast;
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ------------------------------------------------------- Window Controls ----
+function focusApp() {
+  const win = document.getElementById('appWindow');
+  if (win) win.style.display = 'flex';
+}
+
+function closeApp() {
+  const win = document.getElementById('appWindow');
+  if (win) win.style.display = 'none';
+}
+
+function minimizeApp() {
+  closeApp();
+}
+
+function toggleMaximizeApp() {
+  // Permanently maximized
+}
+
+// --------------------------------------------------- Property Sheet Tabs ----
+function bindTabEvents() {
+  document.querySelectorAll('#tabBar .win-tab').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      document.querySelectorAll('#tabBar .win-tab').forEach((b) => b.classList.remove('active'));
+      tabBtn.classList.add('active');
+      const target = tabBtn.dataset.tab;
+      const sections = document.querySelectorAll('.tab-section');
+
+      if (target === 'tab-all') {
+        sections.forEach((sec) => (sec.style.display = 'block'));
+      } else {
+        sections.forEach((sec) => {
+          sec.style.display = sec.dataset.section === target ? 'block' : 'none';
+        });
+      }
+    });
+  });
+}
+
+// ------------------------------------------------- Modal Dialog Helpers ----
+function showModal({ title = 'Informace', text = '', icon = 'ℹ️', bigIcon = 'ℹ️' }) {
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalIcon').textContent = icon;
+  document.getElementById('modalBigIcon').textContent = bigIcon;
+  document.getElementById('modalBody').innerHTML = text;
+  document.getElementById('modalBackdrop').style.display = 'flex';
+  const okBtn = document.getElementById('modalOkBtn');
+  if (okBtn) okBtn.focus();
+}
+
+function closeModal() {
+  document.getElementById('modalBackdrop').style.display = 'none';
+}
+
+function showAboutDialog() {
+  showModal({
+    title: 'O programu Registrace',
+    icon: '❓',
+    bigIcon: '🪟',
+    text: `<b>Interní studio formulářů &amp; Registrace MC 2026</b><br>
+           Verze 2.0 (Windows 98 Retro Edition pro vedoucí)<br><br>
+           Zde si s vedoucími připravíte, upravíte a otestujete registrační formuláře. Pro účastníky pak sdílíte čistý nezávislý web na adrese <code>/f/kod-akce</code>.<br><br>
+           Pro správu dat přejděte do <a href="/admin" style="color:var(--w98-navy); font-weight:bold;">Administrativy</a>.`
+  });
+}
+
+function clearErrors() {
+  document.querySelectorAll('.field-error').forEach((el) => {
+    el.style.display = 'none';
+    el.textContent = '';
+  });
+  document.querySelectorAll('.win-input, .win-select, .win-textarea').forEach((el) => {
+    el.style.border = '';
+  });
+}
+
+function displayErrors(errors) {
+  for (const [key, msg] of Object.entries(errors)) {
+    const errEl = document.getElementById(`err-${key}`);
+    const inputEl = document.getElementById(key);
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.style.display = 'block';
+    }
+    if (inputEl) {
+      inputEl.style.border = '1px solid #b00';
+    }
+  }
+}
+
+// ------------------------------------ Load Config & Multi-Form History ----
+async function loadBaseConfig() {
+  const res = await fetch(`/api/config?_t=${Date.now()}`);
+  const cfg = await res.json();
+  allSystemFields = cfg.fields || [];
+  allGroups = cfg.groups || {};
+}
+
+async function loadPublicForms() {
+  try {
+    await loadBaseConfig();
+    const res = await fetch(`/api/forms?_t=${Date.now()}`);
+    if (res.status === 403 || res.status === 401) {
+      window.location.href = '/admin';
+      return;
+    }
+    availableForms = await res.json();
+
+    const selector = document.getElementById('formSelector');
+    if (!selector) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const wantedSlug = params.get('form');
+    let matched = wantedSlug ? availableForms.find((f) => f.slug === wantedSlug) : null;
+    if (!matched && currentForm) matched = availableForms.find((f) => f.id === currentForm.id);
+    if (!matched && availableForms.length) matched = availableForms[0];
+
+    currentForm = matched;
+
+    selector.innerHTML = availableForms.map((f) => {
+      const cnt = f.registration_count ?? f.reg_count ?? 0;
+      return `
+        <option value="${escapeHtml(f.slug)}" ${f.id === currentForm?.id ? 'selected' : ''}>
+          ${escapeHtml(f.title)} (${cnt} reg.) ${f.is_active ? '' : '[Uzavřeno]'}
+        </option>
+      `;
+    }).join('');
+
+    updateFormHeaderInfo();
+    renderInternalDynamicForm();
+    if (currentMode === 'builder') renderFormBuilder();
+  } catch (e) {
+    console.error('loadPublicForms error:', e);
+  }
+}
+
+function getEffectiveFieldsForCurrentForm() {
+  const cfg = currentForm?.fieldsConfig || {};
+  return allSystemFields.map((f) => {
+    const ov = cfg[f.key] || {};
+    const enabled = ov.enabled !== undefined ? !!ov.enabled : true;
+    const required = ov.required !== undefined ? !!ov.required : !!f.required;
+    const label = ov.label && String(ov.label).trim() ? String(ov.label).trim() : f.label;
+    const formLabel = ov.formLabel && String(ov.formLabel).trim()
+      ? String(ov.formLabel).trim()
+      : (ov.label && String(ov.label).trim() ? String(ov.label).trim() : (f.formLabel || f.label));
+    const placeholder = ov.placeholder !== undefined ? String(ov.placeholder) : (f.placeholder || '');
+    return {
+      ...f,
+      label,
+      formLabel,
+      placeholder,
+      required,
+      enabled,
+    };
+  });
+}
+
+function renderInternalFieldHtml(f) {
+  const reqHtml = f.required ? '<span class="req">*</span>' : '';
+  const sensHtml = f.sensitive ? ' <span class="sensitive-tag">⚠ Citlivé</span>' : '';
+  const customBadge = f.isCustom ? ' <span style="font-size:9px; background:#e0f0ff; border:1px solid #7f9db9; padding:0 3px; color:#003366;">Vlastní</span>' : '';
+  const fullWidth = f.type === 'textarea' || f.type === 'bool';
+
+  if (f.type === 'bool') {
+    return `
+      <div class="form-group full-width" style="margin-top: 4px;">
+        <label class="win-checkbox-label">
+          <input type="checkbox" class="win-checkbox" id="${escapeHtml(f.key)}" name="${escapeHtml(f.key)}" value="Ano">
+          <span>${escapeHtml(f.formLabel || f.label)}${reqHtml}${customBadge}</span>
+        </label>
+        <div class="field-error" id="err-${escapeHtml(f.key)}"></div>
+      </div>
+    `;
+  }
+
+  let inputHtml = '';
+  if (f.type === 'select') {
+    const opts = (f.options || []).map((o) => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
+    inputHtml = `
+      <select class="win-select" id="${escapeHtml(f.key)}" name="${escapeHtml(f.key)}" ${f.required ? 'required' : ''}>
+        <option value="">-- Vyberte ${f.required ? '' : '(nepovinné) '}--</option>
+        ${opts}
+      </select>
+    `;
+  } else if (f.type === 'textarea') {
+    inputHtml = `
+      <textarea class="win-textarea" id="${escapeHtml(f.key)}" name="${escapeHtml(f.key)}" rows="2"
+        ${f.max ? `maxlength="${f.max}"` : ''}
+        ${f.required ? 'required' : ''}
+        placeholder="${escapeHtml(f.placeholder || '')}"></textarea>
+    `;
+  } else {
+    const typeAttr =
+      f.type === 'email' ? 'email' :
+      f.type === 'tel' ? 'tel' :
+      f.type === 'date' ? 'date' :
+      f.type === 'number' ? 'number' : 'text';
+    inputHtml = `
+      <input class="win-input" id="${escapeHtml(f.key)}" name="${escapeHtml(f.key)}"
+        type="${typeAttr}"
+        ${f.max ? `maxlength="${f.max}"` : ''}
+        ${f.required ? 'required' : ''}
+        placeholder="${escapeHtml(f.placeholder || '')}">
+    `;
+  }
+
+  return `
+    <div class="form-group ${fullWidth ? 'full-width' : ''}">
+      <label class="form-label" for="${escapeHtml(f.key)}">${escapeHtml(f.label)}${reqHtml}${sensHtml}${customBadge}</label>
+      ${inputHtml}
+      <div class="field-error" id="err-${escapeHtml(f.key)}"></div>
+    </div>
+  `;
+}
+
+function renderInternalDynamicForm() {
+  const container = document.getElementById('dynamicFormBody');
+  if (!container) return;
+
+  const effective = getEffectiveFieldsForCurrentForm().filter((f) => f.enabled);
+
+  const sections = [
+    { tab: 'tab-personal', legend: '📋 1. Osobní údaje', groups: ['personal'] },
+    { tab: 'tab-address', legend: '🏠 2. Adresa a účast', groups: ['address', 'event'] },
+    { tab: 'tab-logistics', legend: '⛺ 3. Logistika, strava a ubytování', groups: ['logistics'] },
+    { tab: 'tab-finish', legend: '🚑 4. Nouzový kontakt, ostatní a souhlasy', groups: ['emergency', 'other'] },
+  ];
+
+  let html = '';
+  for (const sec of sections) {
+    const secFields = effective.filter((f) => sec.groups.includes(f.group || 'other'));
+    const isFinish = sec.tab === 'tab-finish';
+    if (!secFields.length && !isFinish) continue;
+
+    html += `
+      <fieldset class="win-fieldset tab-section" data-section="${sec.tab}">
+        <legend class="win-legend">${sec.legend}</legend>
+        <div class="form-grid">
+          ${secFields.map(renderInternalFieldHtml).join('')}
+          ${isFinish ? `
+            <div class="form-group full-width" style="margin-top: 6px; padding-top: 6px; border-top: 1px dotted #808080;">
+              <label class="win-checkbox-label" style="font-weight: bold;">
+                <input type="checkbox" class="win-checkbox" id="gdpr_consent" name="gdpr_consent" value="Ano" required>
+                <span>Souhlasím se zpracováním osobních údajů pro účely organizace akce (GDPR)<span class="req">*</span></span>
+              </label>
+              <div class="field-error" id="err-gdpr_consent"></div>
+            </div>
+          ` : ''}
+        </div>
+      </fieldset>
+    `;
+  }
+
+  container.innerHTML = html;
+}
+
+function updateFormHeaderInfo() {
+  if (!currentForm) return;
+
+  const tabLabel = document.getElementById('activeSheetTabLabel');
+  if (tabLabel) tabLabel.textContent = currentForm.sheet_tab;
+
+  const hiddenId = document.getElementById('formIdHidden');
+  if (hiddenId) hiddenId.value = currentForm.id;
+
+  const shareUrlEl = document.getElementById('participantShareUrl');
+  if (shareUrlEl) {
+    shareUrlEl.textContent = `${window.location.origin}/f/${currentForm.slug}`;
+  }
+
+  const quickStatusBtn = document.getElementById('quickStatusToggleBtn');
+  if (quickStatusBtn) {
+    if (currentForm.is_active) {
+      quickStatusBtn.textContent = '🟢 Otevřeno pro veřejnost';
+      quickStatusBtn.style.background = '#d8f0d8';
+    } else {
+      quickStatusBtn.textContent = '🔴 Uzavřeno pro veřejnost';
+      quickStatusBtn.style.background = '#ffd8d8';
+    }
+  }
+
+  const titleEl = document.getElementById('windowTitle');
+  if (titleEl) {
+    if (currentMode === 'builder') {
+      titleEl.textContent = `🎨 Editor formuláře – ${currentForm.title} [List: ${currentForm.sheet_tab}]`;
+    } else if (currentMode === 'edit') {
+      titleEl.textContent = `🛠️ Úprava záznamu – ${currentForm.title}`;
+    } else {
+      titleEl.textContent = `Interní studio formuláře – ${currentForm.title} [List: ${currentForm.sheet_tab}]`;
+    }
+  }
+}
+
+function onSelectPublicForm(slug) {
+  const f = availableForms.find((x) => x.slug === slug);
+  if (!f) return;
+  currentForm = f;
+  updateFormHeaderInfo();
+  renderInternalDynamicForm();
+  if (currentMode === 'builder') renderFormBuilder();
+  clearEditRecord(false);
+  showActionToast(`Zvolen formulář: ${f.title}`);
+}
+
+// ----------------------------------------- Participant Link & Status Controls ----
+async function copyParticipantLink(customSlug) {
+  const slug = customSlug || currentForm?.slug || 'hlavni-2026';
+  const url = `${window.location.origin}/f/${slug}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    showActionToast('Odkaz pro účastníky zkopírován!');
+  } catch {
+    const temp = document.createElement('input');
+    temp.value = url;
+    document.body.appendChild(temp);
+    temp.select();
+    document.execCommand('copy');
+    document.body.removeChild(temp);
+    showActionToast('Odkaz pro účastníky zkopírován!');
+  }
+}
+
+function openParticipantPreview(customSlug) {
+  const slug = customSlug || currentForm?.slug || 'hlavni-2026';
+  window.open(`/f/${encodeURIComponent(slug)}`, '_blank');
+  showActionToast('Otevřen náhled účastnického webu');
+}
+
+async function toggleFormActiveQuick() {
+  if (!currentForm) return;
+  const nextActive = currentForm.is_active ? 0 : 1;
+  try {
+    const res = await fetch(`/api/admin/forms/${currentForm.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'fetch',
+      },
+      body: JSON.stringify({ isActive: !!nextActive }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při změně stavu');
+    currentForm = data.form;
+    const idx = availableForms.findIndex((f) => f.id === currentForm.id);
+    if (idx >= 0) availableForms[idx] = currentForm;
+    updateFormHeaderInfo();
+    if (currentMode === 'builder') {
+      const sel = document.getElementById('builderIsActive');
+      if (sel) sel.value = String(currentForm.is_active ? 1 : 0);
+    }
+    showActionToast(currentForm.is_active ? 'Formulář otevřen pro veřejnost' : 'Formulář uzavřen pro veřejnost');
+  } catch (err) {
+    showActionToast(err.message, 'error');
+  }
+}
+
+// Check if current session is an admin
+async function checkAdminSession() {
+  try {
+    const res = await fetch(`/api/me?_t=${Date.now()}`);
+    const data = await res.json();
+    currentUser = data.user;
+    if (!currentUser) {
+      window.location.href = '/admin';
+      return;
+    }
+
+    const canCreate = currentUser && (currentUser.permissions?.canCreate || currentUser.permissions?.superadmin);
+    const newBtn = document.getElementById('publicNewFormBtn');
+    if (newBtn) newBtn.style.display = canCreate ? 'inline-block' : 'none';
+
+    const modalNewBtn = document.getElementById('modalCreateNewFormBtn');
+    if (modalNewBtn) modalNewBtn.style.display = canCreate ? 'inline-block' : 'none';
+  } catch (e) {
+    currentUser = null;
+  }
+}
+
+// ---------------------------------------------------- Mode Switcher Logic ----
+function switchFormMode(mode) {
+  currentMode = mode;
+  const fillBtn = document.getElementById('modeFillBtn');
+  const builderBtn = document.getElementById('modeBuilderBtn');
+  const editBtn = document.getElementById('modeEditBtn');
+
+  const editBar = document.getElementById('editModeBar');
+  const tabBar = document.getElementById('tabBar');
+  const regForm = document.getElementById('regForm');
+  const builderView = document.getElementById('builderModeView');
+  const submitBtn = document.getElementById('submitBtn');
+
+  [fillBtn, builderBtn, editBtn].forEach((b) => {
+    if (!b) return;
+    b.style.background = '';
+    b.style.fontWeight = 'normal';
+  });
+
+  if (mode === 'builder') {
+    if (!currentUser || (!currentUser.permissions?.canEdit && !currentUser.permissions?.canCreate && !currentUser.permissions?.superadmin)) {
+      showActionToast('Nemáte oprávnění upravovat šablonu formuláře', 'error');
+      return;
+    }
+    if (builderBtn) {
+      builderBtn.style.background = '#ffffaa';
+      builderBtn.style.fontWeight = 'bold';
+    }
+    if (editBar) editBar.style.display = 'none';
+    if (tabBar) tabBar.style.display = 'none';
+    if (regForm) regForm.style.display = 'none';
+    if (builderView) builderView.style.display = 'flex';
+    renderFormBuilder();
+    updateFormHeaderInfo();
+    showActionToast('Editor formuláře aktivní');
+  } else if (mode === 'edit') {
+    if (!currentUser || (!currentUser.permissions?.canEdit && !currentUser.permissions?.superadmin)) {
+      showActionToast('Nemáte oprávnění upravovat záznamy', 'error');
+      return;
+    }
+    if (editBtn) {
+      editBtn.style.background = '#ffffaa';
+      editBtn.style.fontWeight = 'bold';
+    }
+    if (builderView) builderView.style.display = 'none';
+    if (tabBar) tabBar.style.display = 'flex';
+    if (regForm) regForm.style.display = 'flex';
+    if (editBar) editBar.style.display = 'flex';
+    const idInput = document.getElementById('editRecordIdInput');
+    if (idInput) idInput.focus();
+    if (submitBtn) submitBtn.innerHTML = '<span>💾 Uložit úpravy záznamu</span>';
+    updateFormHeaderInfo();
+    showActionToast('Režim úprav záznamu aktivní');
+  } else {
+    // 'fill' mode
+    if (fillBtn) {
+      fillBtn.style.background = '#ffffaa';
+      fillBtn.style.fontWeight = 'bold';
+    }
+    if (builderView) builderView.style.display = 'none';
+    if (editBar) editBar.style.display = 'none';
+    if (tabBar) tabBar.style.display = 'flex';
+    if (regForm) regForm.style.display = 'flex';
+    clearEditRecord(false);
+    if (submitBtn) submitBtn.innerHTML = '<span>💾 Odeslat registraci</span>';
+    updateFormHeaderInfo();
+    showActionToast('Testovací vyplňovací mód');
+  }
+}
+
+// ------------------------------------------------ Form Builder Logic ----
+const GROUP_LABELS = {
+  personal: '1. Osobní údaje',
+  address: '2. Adresa',
+  event: '2. Účast',
+  logistics: '3. Logistika & Strava',
+  emergency: '4. Nouzový kontakt',
+  other: '4. Ostatní',
+};
+
+const TYPE_LABELS = {
+  text: 'Krátký text',
+  textarea: 'Dlouhý text',
+  email: 'E-mail',
+  tel: 'Telefon',
+  zip: 'PSČ',
+  date: 'Datum',
+  number: 'Číslo',
+  select: 'Výběr z možností',
+  bool: 'Ano / Ne',
+};
+
+function renderFormBuilder() {
+  if (!currentForm) return;
+  document.getElementById('builderFormTitle').value = currentForm.title || '';
+  document.getElementById('builderFormDesc').value = currentForm.description || '';
+  document.getElementById('builderLayoutMode').value = currentForm.layout_mode || 'single';
+  document.getElementById('builderIsActive').value = String(currentForm.is_active ? 1 : 0);
+
+  const tbody = document.getElementById('builderFieldsTableBody');
+  const effectiveFields = getEffectiveFieldsForCurrentForm();
+
+  tbody.innerHTML = effectiveFields.map((f) => {
+    const isAlwaysOn = f.key === 'first_name' || f.key === 'last_name' || f.key === 'email';
+    return `
+      <tr data-field-key="${escapeHtml(f.key)}" style="${!f.enabled ? 'opacity: 0.6; background: #f2f2f2;' : ''}">
+        <td style="text-align: center;">
+          <input type="checkbox" class="win-checkbox b-enabled" ${f.enabled ? 'checked' : ''} ${isAlwaysOn ? 'disabled title="Základní identifikační pole je vždy zapnuté"' : ''} onchange="onBuilderRowToggle(this)">
+        </td>
+        <td style="text-align: center;">
+          <input type="checkbox" class="win-checkbox b-required" ${f.required ? 'checked' : ''} ${!f.enabled ? 'disabled' : ''}>
+        </td>
+        <td style="font-size: 11px;">${escapeHtml(GROUP_LABELS[f.group] || f.group)}</td>
+        <td>
+          <span class="badge-tag ${f.isCustom ? 'badge-blue' : ''}">${escapeHtml(TYPE_LABELS[f.type] || f.type)}</span>
+        </td>
+        <td>
+          <input type="text" class="win-input b-label" value="${escapeHtml(f.type === 'bool' ? (f.formLabel || f.label) : f.label)}" style="width: 100%; font-size: 11px;">
+        </td>
+        <td>
+          ${f.type === 'select'
+            ? `<span style="font-size:10px; color:#555;" title="${escapeHtml((f.options || []).join(', '))}">Možnosti: ${escapeHtml((f.options || []).join(', '))}</span>`
+            : `<input type="text" class="win-input b-placeholder" value="${escapeHtml(f.placeholder || '')}" placeholder="Volitelná nápověda..." style="width: 100%; font-size: 11px;">`
+          }
+        </td>
+        <td style="text-align: center;">
+          ${f.isCustom
+            ? `<button type="button" class="win-btn" style="padding: 1px 6px; color: #a00;" onclick="deleteCustomQuestion('${escapeHtml(f.key)}')" title="Trvale odstranit tuto vlastní otázku">🗑</button>`
+            : `<span style="color:#999; font-size:10px;">Standard</span>`
+          }
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function onBuilderRowToggle(cb) {
+  const tr = cb.closest('tr');
+  if (!tr) return;
+  const reqCb = tr.querySelector('.b-required');
+  if (!cb.checked) {
+    tr.style.opacity = '0.6';
+    tr.style.background = '#f2f2f2';
+    if (reqCb) {
+      reqCb.checked = false;
+      reqCb.disabled = true;
+    }
+  } else {
+    tr.style.opacity = '1';
+    tr.style.background = '';
+    if (reqCb) reqCb.disabled = false;
+  }
+}
+
+function builderToggleAllFields(state) {
+  document.querySelectorAll('#builderFieldsTableBody tr').forEach((tr) => {
+    const cb = tr.querySelector('.b-enabled');
+    if (cb && !cb.disabled) {
+      cb.checked = !!state;
+      onBuilderRowToggle(cb);
+    }
+  });
+  showActionToast(state ? 'Všechna pole zapnuta' : 'Volitelná pole vypnuta');
+}
+
+async function saveFormBuilderConfig() {
+  if (!currentForm) return;
+  const title = document.getElementById('builderFormTitle').value.trim();
+  const description = document.getElementById('builderFormDesc').value.trim();
+  const layoutMode = document.getElementById('builderLayoutMode').value;
+  const isActive = document.getElementById('builderIsActive').value === '1';
+
+  if (!title) {
+    showActionToast('Zadejte prosím název formuláře', 'error');
+    return;
+  }
+
+  const fieldsConfig = {};
+  document.querySelectorAll('#builderFieldsTableBody tr').forEach((tr) => {
+    const key = tr.dataset.fieldKey;
+    const baseField = allSystemFields.find((x) => x.key === key);
+    if (!key || !baseField) return;
+
+    const enabled = !!tr.querySelector('.b-enabled')?.checked;
+    const required = enabled ? !!tr.querySelector('.b-required')?.checked : false;
+    const labelVal = tr.querySelector('.b-label')?.value.trim() || baseField.label;
+    const placeholderEl = tr.querySelector('.b-placeholder');
+    const placeholderVal = placeholderEl ? placeholderEl.value.trim() : (baseField.placeholder || '');
+
+    fieldsConfig[key] = {
+      enabled,
+      required,
+      label: baseField.type === 'bool' ? baseField.label : labelVal,
+      formLabel: baseField.type === 'bool' ? labelVal : undefined,
+      placeholder: placeholderVal,
+    };
+  });
+
+  try {
+    const res = await fetch(`/api/admin/forms/${currentForm.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'fetch',
+      },
+      body: JSON.stringify({
+        title,
+        description,
+        layoutMode,
+        isActive,
+        fieldsConfig,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při ukládání nastavení formuláře');
+
+    currentForm = data.form;
+    const idx = availableForms.findIndex((f) => f.id === currentForm.id);
+    if (idx >= 0) availableForms[idx] = currentForm;
+
+    await loadPublicForms();
+    showActionToast('Nastavení formuláře uloženo!');
+  } catch (err) {
+    showActionToast(err.message, 'error');
+  }
+}
+
+// ------------------------------------------------ Custom Fields Modal ----
+function openAddCustomFieldModal() {
+  document.getElementById('cfLabel').value = '';
+  document.getElementById('cfType').value = 'text';
+  document.getElementById('cfGroup').value = 'event';
+  document.getElementById('cfOptions').value = '';
+  document.getElementById('cfPlaceholder').value = '';
+  document.getElementById('cfRequired').checked = false;
+  document.getElementById('cfSensitive').checked = false;
+  document.getElementById('cfOptionsGroup').style.display = 'none';
+  document.getElementById('addCustomFieldModalBackdrop').style.display = 'flex';
+  document.getElementById('cfLabel').focus();
+}
+
+function closeAddCustomFieldModal() {
+  document.getElementById('addCustomFieldModalBackdrop').style.display = 'none';
+}
+
+function onCustomFieldTypeChange(type) {
+  const grp = document.getElementById('cfOptionsGroup');
+  if (grp) grp.style.display = type === 'select' ? 'flex' : 'none';
+}
+
+async function submitAddCustomField(e) {
+  e.preventDefault();
+  const label = document.getElementById('cfLabel').value.trim();
+  const type = document.getElementById('cfType').value;
+  const group = document.getElementById('cfGroup').value;
+  const options = document.getElementById('cfOptions').value.trim();
+  const placeholder = document.getElementById('cfPlaceholder').value.trim();
+  const required = document.getElementById('cfRequired').checked;
+  const sensitive = document.getElementById('cfSensitive').checked;
+
+  if (!label) {
+    showActionToast('Zadejte název otázky', 'error');
+    return;
+  }
+  if (type === 'select' && !options) {
+    showActionToast('Zadejte možnosti výběru oddělené čárkou', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('cfSubmitBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Vytvářím sloupec...';
+
+  try {
+    const res = await fetch('/api/admin/custom-fields', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'fetch',
+      },
+      body: JSON.stringify({
+        label,
+        type,
+        group,
+        options,
+        placeholder,
+        required,
+        sensitive,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při vytváření vlastní otázky');
+
+    closeAddCustomFieldModal();
+    await loadPublicForms();
+    showActionToast(`Otázka „${label}“ přidána do DB i Sheets!`);
+  } catch (err) {
+    showActionToast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '💾 Vytvořit otázku & sloupec';
+  }
+}
+
+async function deleteCustomQuestion(key) {
+  if (!confirm('Opravdu chcete odstranit tuto vlastní otázku z formulářů?')) return;
+  try {
+    const res = await fetch(`/api/admin/custom-fields/${encodeURIComponent(key)}`, {
+      method: 'DELETE',
+      headers: { 'X-Requested-With': 'fetch' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při mazání otázky');
+    await loadPublicForms();
+    showActionToast('Vlastní otázka odstraněna');
+  } catch (err) {
+    showActionToast(err.message, 'error');
+  }
+}
+
+// ------------------------------------------------ Edit Record by ID Logic ----
+async function loadRecordById() {
+  const idInput = document.getElementById('editRecordIdInput');
+  const id = idInput ? Number(idInput.value.trim()) : null;
+  if (!id) {
+    showActionToast('Zadejte platné ID záznamu', 'error');
+    return;
+  }
+
+  const statusEl = document.getElementById('editModeStatus');
+  if (statusEl) statusEl.textContent = `Načítám záznam #${id}...`;
+
+  try {
+    const formIdParam = currentForm?.id ? `&formId=${currentForm.id}` : '';
+    const res = await fetch(`/api/admin/registrations/${id}?_t=${Date.now()}${formIdParam}`, {
+      headers: { 'X-Requested-With': 'fetch' }
+    });
+    if (!res.ok) {
+      throw new Error(`Záznam #${id} nebyl nalezen nebo k němu nemáte přístup.`);
+    }
+    const rec = await res.json();
+    editModeId = rec.id;
+    const displayId = rec.seq_id || rec.id;
+
+    const form = document.getElementById('regForm');
+    for (const [k, v] of Object.entries(rec)) {
+      const el = form.elements[k];
+      if (el) {
+        if (el.type === 'checkbox') el.checked = v === 'Ano' || v === true;
+        else el.value = v ?? '';
+      }
+    }
+
+    if (statusEl) {
+      statusEl.innerHTML = `✔ Editujete: <b>#${displayId} ${escapeHtml(rec.first_name || '')} ${escapeHtml(rec.last_name || '')}</b>`;
+    }
+    const submitBtn = document.getElementById('submitBtn');
+    if (submitBtn) {
+      submitBtn.innerHTML = `<span>💾 Uložit úpravy záznamu #${displayId}</span>`;
+    }
+    showActionToast(`Načten záznam #${displayId}`);
+  } catch (err) {
+    if (statusEl) statusEl.textContent = 'Chyba: ' + err.message;
+    showActionToast(err.message, 'error');
+  }
+}
+
+function clearEditRecord(showToast = false) {
+  editModeId = null;
+  const form = document.getElementById('regForm');
+  if (form) form.reset();
+  clearErrors();
+  const statusEl = document.getElementById('editModeStatus');
+  if (statusEl) statusEl.textContent = 'Zadejte ID registrace z databáze';
+  const idInput = document.getElementById('editRecordIdInput');
+  if (idInput) idInput.value = '';
+  const submitBtn = document.getElementById('submitBtn');
+  if (submitBtn) {
+    submitBtn.innerHTML = currentMode === 'edit'
+      ? '<span>💾 Uložit úpravy záznamu</span>'
+      : '<span>💾 Odeslat registraci</span>';
+  }
+  if (showToast) {
+    showActionToast('Formulář resetován');
+  }
+}
+
+// ------------------------------------------------ History / Forms Modal ----
+function renderPublicFormsTable() {
+  const tbody = document.getElementById('publicFormsTableBody');
+  if (!tbody) return;
+  if (!availableForms || !availableForms.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 12px; color: #666;">Žádné akce k dispozici.</td></tr>';
+    return;
+  }
+  const canEditForm = currentUser && (currentUser.permissions?.canEdit || currentUser.permissions?.canCreate || currentUser.permissions?.superadmin);
+  const canDeleteForm = currentUser && (currentUser.permissions?.canDelete || currentUser.permissions?.superadmin);
+
+  tbody.innerHTML = availableForms.map((f) => {
+    const cnt = f.registration_count ?? f.reg_count ?? 0;
+    return `
+      <tr style="${f.id === currentForm?.id ? 'background: #ffffcc; font-weight: bold;' : ''}">
+        <td style="text-align: center;">${f.id}</td>
+        <td><b>${escapeHtml(f.title)}</b></td>
+        <td><code>/f/${escapeHtml(f.slug)}</code></td>
+        <td>📊 <code>${escapeHtml(f.sheet_tab)}</code></td>
+        <td style="text-align: center;">
+          <span class="badge-tag ${f.is_active ? 'badge-green' : 'badge-red'}">${f.is_active ? 'Otevřeno' : 'Uzavřeno'}</span>
+        </td>
+        <td style="text-align: center;"><span class="badge-tag badge-blue">${cnt}</span></td>
+        <td style="text-align: center; white-space: nowrap;">
+          <button class="win-btn" style="padding: 1px 6px; font-size: 11px;" onclick="selectPublicFormFromModal('${escapeHtml(f.slug)}')">
+            ${f.id === currentForm?.id ? '✔ Aktivní' : 'Vybrat'}
+          </button>
+          ${canEditForm ? `
+            <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px;" onclick="openPubRenameFormBox(${f.id})" title="Přejmenovat databázi, URL nebo list v Sheets">
+              ✏️ Přejmenovat
+            </button>
+          ` : ''}
+          ${canDeleteForm && f.id !== 1 ? `
+            <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px; color: #a00;" onclick="deletePublicForm(${f.id})" title="Smazat tuto databázi a její formulář">
+              🗑️ Smazat
+            </button>
+          ` : ''}
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function openPublicFormsManager() {
+  const modal = document.getElementById('publicFormsModalBackdrop');
+  if (modal) modal.style.display = 'flex';
+
+  const tbody = document.getElementById('publicFormsTableBody');
+  if (tbody && (!availableForms || !availableForms.length)) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 12px; color: #666;">Načítám databáze...</td></tr>';
+  }
+
+  await loadPublicForms();
+  renderPublicFormsTable();
+}
+
+function closePublicFormsManager() {
+  closePubRenameFormBox();
+  document.getElementById('publicFormsModalBackdrop').style.display = 'none';
+}
+
+function openPubRenameFormBox(formId) {
+  const f = availableForms.find((x) => x.id === Number(formId));
+  if (!f) return;
+  document.getElementById('pubRenameFormId').value = f.id;
+  document.getElementById('pubRenameFormTitle').value = f.title || '';
+  document.getElementById('pubRenameFormSlug').value = f.slug || '';
+  document.getElementById('pubRenameFormSheetTab').value = f.sheet_tab || '';
+  const box = document.getElementById('pubRenameFormBox');
+  if (box) box.style.display = 'block';
+  document.getElementById('pubRenameFormTitle')?.focus();
+}
+
+function closePubRenameFormBox() {
+  const box = document.getElementById('pubRenameFormBox');
+  if (box) box.style.display = 'none';
+}
+
+async function submitPubRenameForm() {
+  const id = Number(document.getElementById('pubRenameFormId').value);
+  const title = document.getElementById('pubRenameFormTitle').value.trim();
+  const slug = document.getElementById('pubRenameFormSlug').value.trim();
+  const sheetTab = document.getElementById('pubRenameFormSheetTab').value.trim();
+  if (!id || !title || !slug || !sheetTab) {
+    showActionToast('Vyplňte název, URL kód i list v Sheets', 'error');
+    return;
+  }
+  try {
+    const res = await fetch(`/api/admin/forms/${id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'fetch',
+      },
+      body: JSON.stringify({ title, slug, sheetTab }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při přejmenování databáze');
+    closePubRenameFormBox();
+    await loadPublicForms();
+    renderPublicFormsTable();
+    showActionToast(`Databáze „${data.form.title}“ upravena`);
+  } catch (err) {
+    showActionToast(err.message, 'error');
+  }
+}
+
+async function deletePublicForm(formId) {
+  const f = availableForms.find((x) => x.id === Number(formId));
+  if (!f) return;
+  const cnt = f.registration_count ?? f.reg_count ?? 0;
+  if (!confirm(`Opravdu chcete trvale smazat databázi a formulář „${f.title}“ (#${f.id}) včetně jejích ${cnt} registrací?`)) {
+    return;
+  }
+  try {
+    const res = await fetch(`/api/admin/forms/${f.id}`, {
+      method: 'DELETE',
+      headers: { 'X-Requested-With': 'fetch' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při mazání databáze');
+    if (currentForm?.id === f.id) {
+      currentForm = null;
+    }
+    closePubRenameFormBox();
+    await loadPublicForms();
+    renderPublicFormsTable();
+    showActionToast(`Databáze „${f.title}“ byla smazána`);
+  } catch (err) {
+    showActionToast(err.message, 'error');
+  }
+}
+
+function selectPublicFormFromModal(slug) {
+  onSelectPublicForm(slug);
+  closePublicFormsManager();
+  focusApp();
+}
+
+function openPublicCreateFormDialog() {
+  if (!currentUser || (!currentUser.permissions?.canCreate && !currentUser.permissions?.superadmin)) {
+    showActionToast('Nemáte oprávnění zakládat nové formuláře', 'error');
+    return;
+  }
+  closePublicFormsManager();
+  document.getElementById('publicCreateFormModalBackdrop').style.display = 'flex';
+  const t = document.getElementById('pubNewFormTitle');
+  if (t) {
+    t.value = '';
+    t.focus();
+  }
+  document.getElementById('pubNewFormSlug').value = '';
+  document.getElementById('pubNewFormSheetTab').value = '';
+  document.getElementById('pubNewFormDesc').value = '';
+}
+
+function closePublicCreateFormDialog(reopenManager = true) {
+  document.getElementById('publicCreateFormModalBackdrop').style.display = 'none';
+  if (reopenManager) {
+    openPublicFormsManager();
+  }
+}
+
+function autoGenPubSlug(title) {
+  const slugInput = document.getElementById('pubNewFormSlug');
+  const tabInput = document.getElementById('pubNewFormSheetTab');
+  if (!slugInput || !tabInput) return;
+  const slug = title
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  slugInput.value = slug;
+  if (!tabInput.value) {
+    tabInput.value = title.trim().slice(0, 30);
+  }
+}
+
+async function submitPublicCreateForm(e) {
+  e.preventDefault();
+  const title = document.getElementById('pubNewFormTitle').value.trim();
+  const slug = document.getElementById('pubNewFormSlug').value.trim();
+  const sheetTab = document.getElementById('pubNewFormSheetTab').value.trim();
+  const layoutMode = document.getElementById('pubNewFormLayout')?.value || 'single';
+  const description = document.getElementById('pubNewFormDesc').value.trim();
+
+  if (!title || !slug || !sheetTab) {
+    showActionToast('Vyplňte název, kód a list v Google Sheets', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('pubSubmitCreateBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Vytvářím databázi a Sheets list...';
+
+  try {
+    const res = await fetch('/api/admin/forms', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'fetch',
+      },
+      body: JSON.stringify({ title, slug, sheetTab, layoutMode, description }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při vytváření formuláře');
+
+    showActionToast(`Formulář „${title}“ byl vytvořen`);
+    closePublicCreateFormDialog(false);
+    await loadPublicForms();
+    onSelectPublicForm(data.form?.slug || slug);
+    openPublicFormsManager();
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '💾 Vytvořit formulář & Sheets list';
+  }
+}
+
+// ------------------------------------------------ Form Submit Handling ----
+async function submitForm(e) {
+  e.preventDefault();
+  clearErrors();
+
+  const form = document.getElementById('regForm');
+  const data = {
+    form_id: currentForm?.id || 1,
+    slug: currentForm?.slug,
+    _internalTest: true,
+    gdpr_consent: !!form.elements.gdpr_consent?.checked,
+  };
+
+  for (const f of getEffectiveFieldsForCurrentForm()) {
+    if (!f.enabled) continue;
+    const el = form.elements[f.key];
+    if (!el) continue;
+    if (f.type === 'bool') {
+      data[f.key] = el.checked ? 'Ano' : 'Ne';
+    } else {
+      data[f.key] = String(el.value ?? '').trim();
+    }
+  }
+
+  const submitBtn = document.getElementById('submitBtn');
+  submitBtn.disabled = true;
+
+  try {
+    let res;
+    if (editModeId) {
+      res = await fetch(`/api/admin/registrations/${editModeId}?_t=${Date.now()}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'fetch',
+        },
+        body: JSON.stringify({ data }),
+      });
+    } else {
+      res = await fetch(`/api/register?_t=${Date.now()}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data),
+      });
+    }
+
+    const result = await res.json();
+
+    if (!res.ok) {
+      if (result.errors) {
+        displayErrors(result.errors);
+        showActionToast('Zkontrolujte označená pole ve formuláři', 'error');
+      } else {
+        throw new Error(result.error || 'Neznámá chyba serveru');
+      }
+      return;
+    }
+
+    if (editModeId) {
+      const seqNum = result.registration?.seq_id || editModeId;
+      showActionToast(`Registrace #${seqNum} uložena`);
+    } else {
+      showActionToast(`Registrace #${result.id} zapsána do DB!`);
+      form.reset();
+      await loadPublicForms();
+    }
+  } catch (err) {
+    showActionToast(err.message, 'error');
+  } finally {
+    submitBtn.disabled = false;
+  }
+}
+
+// ------------------------------------------------ Boot Initialization ----
+window.addEventListener('DOMContentLoaded', async () => {
+  bindTabEvents();
+  await checkAdminSession();
+  await loadPublicForms();
+
+  const params = new URLSearchParams(window.location.search);
+  const editId = params.get('edit');
+  const modeParam = params.get('mode');
+  if (editId) {
+    switchFormMode('edit');
+    const idInput = document.getElementById('editRecordIdInput');
+    if (idInput) {
+      idInput.value = editId;
+      loadRecordById();
+    }
+  } else if (modeParam === 'builder') {
+    switchFormMode('builder');
+  }
+});
+
+// Window Global Exports
+window.focusApp = focusApp;
+window.closeApp = closeApp;
+window.minimizeApp = minimizeApp;
+window.toggleMaximizeApp = toggleMaximizeApp;
+window.showAboutDialog = showAboutDialog;
+window.showModal = showModal;
+window.closeModal = closeModal;
+window.switchFormMode = switchFormMode;
+window.onSelectPublicForm = onSelectPublicForm;
+window.copyParticipantLink = copyParticipantLink;
+window.openParticipantPreview = openParticipantPreview;
+window.toggleFormActiveQuick = toggleFormActiveQuick;
+window.onBuilderRowToggle = onBuilderRowToggle;
+window.builderToggleAllFields = builderToggleAllFields;
+window.saveFormBuilderConfig = saveFormBuilderConfig;
+window.openAddCustomFieldModal = openAddCustomFieldModal;
+window.closeAddCustomFieldModal = closeAddCustomFieldModal;
+window.onCustomFieldTypeChange = onCustomFieldTypeChange;
+window.submitAddCustomField = submitAddCustomField;
+window.deleteCustomQuestion = deleteCustomQuestion;
+window.loadRecordById = loadRecordById;
+window.clearEditRecord = clearEditRecord;
+window.openPublicFormsManager = openPublicFormsManager;
+window.closePublicFormsManager = closePublicFormsManager;
+window.openPubRenameFormBox = openPubRenameFormBox;
+window.closePubRenameFormBox = closePubRenameFormBox;
+window.submitPubRenameForm = submitPubRenameForm;
+window.deletePublicForm = deletePublicForm;
+window.selectPublicFormFromModal = selectPublicFormFromModal;
+window.openPublicCreateFormDialog = openPublicCreateFormDialog;
+window.closePublicCreateFormDialog = closePublicCreateFormDialog;
+window.autoGenPubSlug = autoGenPubSlug;
+window.submitPublicCreateForm = submitPublicCreateForm;
+window.submitForm = submitForm;

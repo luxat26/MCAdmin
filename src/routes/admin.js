@@ -1,0 +1,762 @@
+import express from 'express';
+import {
+  db,
+  tx,
+  audit,
+  allRegistrations,
+  getRegistration,
+  getRegistrationBySeq,
+  insertRegistration,
+  updateRegistrationField,
+  deleteRegistration,
+  allForms,
+  getForm,
+  createForm,
+  updateForm,
+  deleteForm,
+  allCustomFields,
+  createCustomField,
+  deleteCustomField,
+  kvGet,
+  kvSet
+} from '../db.js';
+import { COLUMNS, COLUMN_BY_KEY, COLUMN_KEYS, FIELDS } from '../fields.js';
+import { normalizeValue, validateRegistration, fold, nowLocal } from '../validate.js';
+import { requireActive, requireSuperadmin, requireAjax, publicUser, actorOf, destroyUserSessions } from '../auth.js';
+import { toCSV, toXLSX } from '../exporters.js';
+import { requestSync, runSync, forcePush, sheetsStatus, ensureCustomTab, exportViewToSheet, getExportSheetDefaults, removeSyncedViewByViewId } from '../sheets.js';
+import { createBackup, listBackups, backupFilePath } from '../backup.js';
+
+export const adminRouter = express.Router();
+adminRouter.use(requireAjax, express.json({ limit: '200kb' }), requireActive);
+
+// ------------------------------------------------- dotaz nad registracemi ----
+/**
+ * Vrátí registrace omezené na sloupce, které uživatel smí vidět.
+ * Filtry/hledání/řazení nad nepovolenými sloupci se tiše ignorují.
+ * Vyhledávání je inteligentně váhováno, aby shody ve jméně a e-mailu měly přednost.
+ */
+function queryRegistrations(perms, params) {
+  const allowed = new Set(perms.columns);
+  let cols = String(params.columns ?? '')
+    .split(',')
+    .filter((k) => allowed.has(k));
+  if (!cols.length) cols = [...perms.columns];
+
+  let filters = {};
+  try {
+    filters = typeof params.filters === 'string' ? JSON.parse(params.filters || '{}') : params.filters ?? {};
+  } catch {}
+
+  const formId = params.formId || params.form_id;
+  let rows = allRegistrations(formId);
+
+  for (const [key, f] of Object.entries(filters)) {
+    if (!allowed.has(key) || !f) continue;
+    if (Array.isArray(f)) {
+      if (f.length) {
+        const set = new Set(f.map((v) => String(v ?? '').trim()));
+        rows = rows.filter((r) => set.has(String(r[key] ?? '').trim()));
+      }
+      continue;
+    }
+    if (Array.isArray(f.values) && f.values.length) {
+      const set = new Set(f.values.map((v) => String(v ?? '').trim()));
+      rows = rows.filter((r) => set.has(String(r[key] ?? '').trim()));
+    }
+    if (f.text && String(f.text).trim() !== '') {
+      const needle = fold(String(f.text).trim());
+      rows = rows.filter((r) => fold(r[key] ?? '').includes(needle));
+    }
+    if (f.op === 'contains' && f.value) {
+      const needle = fold(f.value);
+      rows = rows.filter((r) => fold(r[key]).includes(needle));
+    } else if (f.op === 'eq' && f.value !== undefined && f.value !== '') {
+      rows = rows.filter((r) => r[key] === f.value);
+    } else if (f.op === 'between' && (f.from || f.to)) {
+      const len = 10;
+      rows = rows.filter((r) => {
+        const v = String(r[key] ?? '').slice(0, len);
+        if (!v) return false;
+        return (!f.from || v >= f.from) && (!f.to || v <= f.to);
+      });
+    } else if (f.op === 'empty') {
+      rows = rows.filter((r) => (f.value ? !r[key] : !!r[key]));
+    }
+  }
+
+  const qtext = String(params.q ?? '').trim();
+  if (qtext) {
+    const needle = fold(qtext);
+    const scored = [];
+
+    for (const r of rows) {
+      let score = 0;
+      if (String(r.seq_id || r.id) === qtext || String(r.id) === qtext) {
+        score = 1000;
+      } else {
+        const fn = fold(r.first_name || '');
+        const ln = fold(r.last_name || '');
+        const em = fold(r.email || '');
+        const ph = fold(r.phone || '');
+        const ci = fold(r.city || '');
+        const org = fold(r.organization || '');
+
+        // Priorita 1: Jméno a příjmení
+        if (fn === needle || ln === needle) score = Math.max(score, 600);
+        else if (fn.startsWith(needle) || ln.startsWith(needle)) score = Math.max(score, 450);
+        else if (`${fn} ${ln}`.includes(needle)) score = Math.max(score, 300);
+        // Priorita 2: E-mail
+        else if (em.startsWith(needle)) score = Math.max(score, 250);
+        else if (em.includes(needle)) score = Math.max(score, 180);
+        // Priorita 3: Město a organizace a telefon
+        else if (ci.startsWith(needle)) score = Math.max(score, 120);
+        else if (ci.includes(needle) || org.includes(needle) || ph.includes(needle)) score = Math.max(score, 70);
+        else {
+          // Ostatní povolené sloupce (pouze nižší skóre)
+          for (const k of perms.columns) {
+            if (['first_name', 'last_name', 'email', 'phone', 'city', 'organization'].includes(k)) continue;
+            if (fold(r[k] || '').includes(needle)) {
+              score = Math.max(score, 15);
+              break;
+            }
+          }
+        }
+      }
+      if (score > 0) scored.push({ r, score });
+    }
+
+    if (!params.sort || params.sort === 'id') {
+      // Při vyhledávání bez explicitního řazení řadíme podle relevance (skóre sestupně)
+      scored.sort((a, b) => b.score - a.score || (a.r.seq_id || a.r.id) - (b.r.seq_id || b.r.id));
+      rows = scored.map((s) => s.r);
+    } else {
+      rows = scored.map((s) => s.r);
+    }
+  }
+
+  const sort = params.sort === 'id' || allowed.has(params.sort) ? params.sort : (qtext ? '' : 'id');
+  if (sort) {
+    const dir = params.dir === 'desc' ? -1 : 1;
+    const colMeta = COLUMN_BY_KEY[sort];
+    const coll = new Intl.Collator('cs', { numeric: true, sensitivity: 'base' });
+
+    rows.sort((a, b) => {
+      const aSeq = a.seq_id || a.id;
+      const bSeq = b.seq_id || b.id;
+      if (sort === 'id') return (aSeq - bSeq) * dir;
+      const va = a[sort] ?? '';
+      const vb = b[sort] ?? '';
+
+      // Datum chronologicky
+      if (colMeta?.type === 'date' || colMeta?.type === 'datetime') {
+        if (!va && !vb) return 0;
+        if (!va) return 1;
+        if (!vb) return -1;
+        return va.localeCompare(vb) * dir;
+      }
+
+      // PSČ číselně
+      if (colMeta?.type === 'zip') {
+        const na = parseInt(String(va).replace(/\s/g, ''), 10) || 0;
+        const nb = parseInt(String(vb).replace(/\s/g, ''), 10) || 0;
+        return (na - nb || aSeq - bSeq) * dir;
+      }
+
+      // Standardní textové info abecedně dle české lokalizace
+      const c = coll.compare(String(va), String(vb));
+      return (c || aSeq - bSeq) * dir;
+    });
+  }
+
+  return { cols, rows };
+}
+
+const project = (rows, cols) =>
+  rows.map((r) =>
+    Object.fromEntries([
+      ['id', r.id],
+      ['seq_id', r.seq_id || r.id],
+      ['form_id', r.form_id || 1],
+      ...cols.map((k) => [k, r[k]]),
+    ])
+  );
+
+adminRouter.get('/registrations', async (req, res) => {
+  if (req.query.sync === '1') {
+    await runSync().catch(() => {});
+  }
+  const { cols, rows } = queryRegistrations(req.perms, req.query);
+  const pageSize = Math.min(500, Math.max(5, Number(req.query.pageSize) || 50));
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const page = Math.min(pages, Math.max(1, Number(req.query.page) || 1));
+  const formId = req.query.formId || req.query.form_id;
+  const grandTotal = formId && formId !== 'all'
+    ? db.prepare('SELECT COUNT(*) AS n FROM registrations WHERE form_id = ?').get(Number(formId)).n
+    : db.prepare('SELECT COUNT(*) AS n FROM registrations').get().n;
+  res.json({
+    columns: cols,
+    total: rows.length,
+    grandTotal,
+    page,
+    pages,
+    pageSize,
+    rows: project(rows.slice((page - 1) * pageSize, page * pageSize), cols),
+  });
+});
+
+adminRouter.get('/export', async (req, res) => {
+  if (!req.perms.canExport) return res.status(403).json({ error: 'Nemáte právo exportovat data.' });
+  const { cols, rows } = queryRegistrations(req.perms, req.query);
+  const exportRows = rows.map((r) => ({ ...r, id: r.seq_id || r.id }));
+  const columns = [{ key: 'id', label: 'ID' }, ...cols.map((k) => COLUMN_BY_KEY[k])];
+  const stamp = nowLocal().replace(/[: ]/g, '-');
+  audit({ actor: actorOf(req.user), action: 'export', note: `${req.query.format === 'xlsx' ? 'XLSX' : 'CSV'}: ${exportRows.length} řádků, sloupce: ${cols.join(', ')}` });
+  if (req.query.format === 'xlsx') {
+    const buf = await toXLSX(columns, exportRows);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="registrace-${stamp}.xlsx"`);
+    return res.send(buf);
+  }
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="registrace-${stamp}.csv"`);
+  res.send(toCSV(columns, exportRows));
+});
+
+adminRouter.get('/column-values', (req, res) => {
+  const formId = req.query.formId || req.query.form_id;
+  const rows = allRegistrations(formId);
+  const coll = new Intl.Collator('cs', { numeric: true, sensitivity: 'base' });
+  const result = {};
+
+  for (const key of req.perms.columns) {
+    const col = COLUMN_BY_KEY[key];
+    if (!col) continue;
+    const counts = new Map();
+
+    // Předdefinované možnosti pro select / bool, aby šly vybrat i když v DB zatím nejsou
+    if (col.type === 'bool') {
+      counts.set('Ano', 0);
+      counts.set('Ne', 0);
+    } else if (Array.isArray(col.options)) {
+      for (const opt of col.options) {
+        counts.set(String(opt), 0);
+      }
+    }
+
+    for (const r of rows) {
+      const val = String(r[key] ?? '').trim();
+      if (!val) continue;
+      counts.set(val, (counts.get(val) || 0) + 1);
+    }
+
+    let entries = Array.from(counts.entries()).map(([value, count]) => ({ value, count }));
+    if (!col.options && col.type !== 'bool') {
+      // U textových sloupců (např. město, organizace) seřadíme podle četnosti sestupně a abecedně
+      entries.sort((a, b) => b.count - a.count || coll.compare(a.value, b.value));
+      entries = entries.slice(0, 120);
+    }
+    result[key] = entries;
+  }
+
+  res.json(result);
+});
+
+adminRouter.get('/export/sheets-info', (req, res) => {
+  if (!req.perms.canExport && !req.perms.superadmin) {
+    return res.status(403).json({ error: 'Nemáte právo exportovat data.' });
+  }
+  res.json(getExportSheetDefaults());
+});
+
+adminRouter.post('/export/sheets', async (req, res) => {
+  if (!req.perms.canExport && !req.perms.superadmin) {
+    return res.status(403).json({ error: 'Nemáte právo exportovat data.' });
+  }
+  try {
+    const body = req.body || {};
+    const { cols, rows } = queryRegistrations(req.perms, body);
+    const exportRows = rows.map((r) => ({ ...r, id: r.seq_id || r.id }));
+    const columns = [{ key: 'id', label: 'ID' }, ...cols.map((k) => COLUMN_BY_KEY[k]).filter(Boolean)];
+
+    const out = await exportViewToSheet({
+      sheetUrl: body.sheetUrl,
+      tabName: body.tabName,
+      columns,
+      rows: exportRows,
+      viewConfig: {
+        viewId: body.viewId || null,
+        formId: body.formId || 1,
+        filters: body.filters || {},
+        q: body.q || '',
+        sort: body.sort || 'id',
+        dir: body.dir || 'asc',
+      },
+    });
+
+    audit({
+      actor: actorOf(req.user),
+      action: 'export_sheets',
+      note: `Export pohledu do Google Sheets (list „${out.tabName}“, ${out.rowsCount} řádků, 2-way sync aktivní, sloupce: ${cols.join(', ')})`,
+    });
+
+    res.json(out);
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+adminRouter.get('/registrations/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const formId = Number(req.query.formId || req.query.form_id || 0);
+  let rec = null;
+  if (formId > 0) {
+    rec = getRegistrationBySeq(formId, id);
+  }
+  if (!rec) {
+    rec = getRegistration(id);
+  }
+  if (!rec) return res.status(404).json({ error: 'Registrace nenalezena.' });
+  const projected = { id: rec.id, seq_id: rec.seq_id || rec.id, form_id: rec.form_id || 1 };
+  for (const k of req.perms.columns) projected[k] = rec[k] ?? '';
+  res.json(projected);
+});
+
+adminRouter.post('/registrations', (req, res) => {
+  if (!req.perms.canCreate && !req.perms.superadmin) {
+    return res.status(403).json({ error: 'Nemáte oprávnění vytvářet nové registrace.' });
+  }
+  const input = req.body?.data || req.body || {};
+  const formId = Number(req.body?.formId || req.body?.form_id || input.form_id || 1);
+  const form = getForm(formId) || getForm(1);
+  const v = validateRegistration(input, form?.fieldsConfig);
+  if (!v.ok) return res.status(400).json({ error: 'Formulář obsahuje chyby', errors: v.errors });
+  const id = insertRegistration(v.data, { gdpr: 'Ano', formId: form.id });
+  const reg = getRegistration(id);
+  const seqId = reg?.seq_id || id;
+  audit({ actor: actorOf(req.user), action: 'create', registrationId: id, note: `Vytvořeno v adminu: ${v.data.first_name} ${v.data.last_name} (${form.title} #${seqId})` });
+  requestSync();
+  res.json({ ok: true, id, seq_id: seqId, registration: reg });
+});
+
+adminRouter.patch('/registrations/:id', (req, res) => {
+  if (!req.perms.canEdit && !req.perms.superadmin) return res.status(403).json({ error: 'Nemáte právo upravovat registrace.' });
+  const id = Number(req.params.id);
+  const rec = getRegistration(id);
+  if (!rec) return res.status(404).json({ error: 'Registrace nenalezena.' });
+
+  // Podpora jak jedné buňky { field, value }, tak celého formuláře { data: { first_name: '...', ... } }
+  const updates = {};
+  if (req.body?.data && typeof req.body.data === 'object') {
+    for (const [k, v] of Object.entries(req.body.data)) {
+      if (req.perms.columns.includes(k)) updates[k] = v;
+    }
+  } else if (req.body?.field) {
+    if (!req.perms.columns.includes(req.body.field)) return res.status(403).json({ error: 'K tomuto sloupci nemáte přístup.' });
+    updates[req.body.field] = req.body.value;
+  }
+
+  const errors = {};
+  const normalized = {};
+  const recForm = getForm(rec.form_id || 1);
+  const fCfg = recForm?.fieldsConfig || {};
+  for (const [key, val] of Object.entries(updates)) {
+    const col = COLUMN_BY_KEY[key];
+    if (!col || col.readonly) continue;
+    const ov = fCfg[key];
+    const effectiveCol = ov && ov.required !== undefined ? { ...col, required: !!ov.required } : col;
+    const n = normalizeValue(effectiveCol, val);
+    if (!n.ok) errors[key] = n.error;
+    else normalized[key] = n.value;
+  }
+
+  if (Object.keys(errors).length) return res.status(400).json({ error: 'Neplatná data', errors });
+
+  tx(() => {
+    for (const [k, v] of Object.entries(normalized)) {
+      if (v !== rec[k]) {
+        updateRegistrationField(id, k, v);
+        audit({ actor: actorOf(req.user), action: 'update', registrationId: id, field: k, oldValue: rec[k], newValue: v });
+      }
+    }
+  });
+
+  requestSync();
+  const updated = getRegistration(id);
+  res.json({ ok: true, registration: updated, value: req.body?.field ? normalized[req.body.field] : undefined });
+});
+
+adminRouter.delete('/registrations/:id', (req, res) => {
+  if (!req.perms.canDelete && !req.perms.superadmin) return res.status(403).json({ error: 'Nemáte právo mazat registrace.' });
+  const id = Number(req.params.id);
+  const rec = getRegistration(id);
+  if (!rec) return res.status(404).json({ error: 'Registrace nenalezena.' });
+  deleteRegistration(id);
+  audit({ actor: actorOf(req.user), action: 'delete', registrationId: id, oldValue: JSON.stringify(rec), note: `${rec.first_name} ${rec.last_name} (#${rec.seq_id || rec.id})` });
+  requestSync();
+  res.json({ ok: true });
+});
+
+// ----------------------------------------------------------- formuláře ----
+adminRouter.get('/forms', (_req, res) => {
+  res.json(allForms());
+});
+
+adminRouter.post('/forms', async (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canCreate) return res.status(403).json({ error: 'Nemáte oprávnění vytvářet nové formuláře.' });
+  const title = String(req.body?.title || '').trim().slice(0, 80);
+  if (!title) return res.status(400).json({ error: 'Zadejte název formuláře.' });
+  const description = String(req.body?.description || '').trim().slice(0, 200);
+  const sheetTab = String(req.body?.sheetTab || req.body?.sheet_tab || title).trim().slice(0, 30);
+  const slug = String(req.body?.slug || '').trim().slice(0, 60);
+  const layoutMode = req.body?.layoutMode === 'steps' ? 'steps' : 'single';
+  const fieldsConfig = req.body?.fieldsConfig || {};
+
+  const formId = createForm({ slug, title, description, sheetTab, layoutMode, fieldsConfig });
+  const created = getForm(formId);
+  audit({ actor: actorOf(req.user), action: 'form_create', note: `Nový formulář #${formId}: ${created.title} (List: ${created.sheet_tab})` });
+
+  // Vytvoříme záložku i v Google Sheets pokud jsou propojené
+  try {
+    await ensureCustomTab(created.sheet_tab);
+  } catch (e) {
+    console.warn('ensureCustomTab notice:', e.message);
+  }
+
+  res.json({ ok: true, form: created });
+});
+
+adminRouter.patch('/forms/:id', async (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canCreate && !req.perms.canEdit) {
+    return res.status(403).json({ error: 'Nemáte oprávnění upravovat nastavení formulářů.' });
+  }
+  const id = Number(req.params.id);
+  const body = req.body || {};
+  const prev = getForm(id);
+  if (!prev) return res.status(404).json({ error: 'Formulář nenalezen.' });
+
+  try {
+    const f = updateForm(id, {
+      title: body.title,
+      description: body.description,
+      slug: body.slug,
+      sheetTab: body.sheetTab ?? body.sheet_tab,
+      isActive: body.isActive !== undefined ? body.isActive : body.is_active,
+      layoutMode: body.layoutMode ?? body.layout_mode,
+      fieldsConfig: body.fieldsConfig ?? body.fields_config,
+    });
+    if (f.sheet_tab && f.sheet_tab !== prev.sheet_tab) {
+      try {
+        await ensureCustomTab(f.sheet_tab);
+        requestSync();
+      } catch {}
+    }
+    audit({ actor: actorOf(req.user), action: 'form_update', note: `Upraven formulář #${id}: ${f.title} (List: ${f.sheet_tab}, Stav: ${f.is_active ? 'Otevřeno' : 'Uzavřeno'})` });
+    res.json({ ok: true, form: f });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+adminRouter.delete('/forms/:id', (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canDelete) {
+    return res.status(403).json({ error: 'Nemáte oprávnění mazat databáze a formuláře.' });
+  }
+  try {
+    const deleted = deleteForm(Number(req.params.id));
+    audit({ actor: actorOf(req.user), action: 'form_delete', note: `Smazána databáze/formulář #${deleted.id}: ${deleted.title} (${deleted.reg_count || 0} záznamů)` });
+    res.json({ ok: true, deleted, forms: allForms() });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+// -------------------------------------------------------- vlastní pole ----
+adminRouter.get('/custom-fields', (_req, res) => {
+  res.json({ customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
+});
+
+adminRouter.post('/custom-fields', (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canCreate && !req.perms.canEdit) {
+    return res.status(403).json({ error: 'Nemáte oprávnění přidávat vlastní otázky.' });
+  }
+  try {
+    const key = createCustomField(req.body || {});
+    audit({ actor: actorOf(req.user), action: 'custom_field_create', field: key, note: `Přidána vlastní otázka: ${req.body?.label || key} (${req.body?.type || 'text'})` });
+    requestSync();
+    res.json({ ok: true, key, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+adminRouter.delete('/custom-fields/:key', (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canCreate && !req.perms.canEdit) {
+    return res.status(403).json({ error: 'Nemáte oprávnění mazat vlastní otázky.' });
+  }
+  try {
+    deleteCustomField(req.params.key);
+    audit({ actor: actorOf(req.user), action: 'custom_field_delete', field: req.params.key, note: `Smazána vlastní otázka: ${req.params.key}` });
+    res.json({ ok: true, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+// ----------------------------------------------------------- pohledy ----
+adminRouter.get('/views', (req, res) => {
+  const views = db.prepare('SELECT id, name, config FROM saved_views WHERE user_id = ? ORDER BY name').all(req.user.id);
+  res.json(views.map((v) => ({ ...v, config: JSON.parse(v.config) })));
+});
+
+adminRouter.post('/views', (req, res) => {
+  const name = String(req.body?.name ?? '').trim().slice(0, 60);
+  if (!name) return res.status(400).json({ error: 'Zadejte název pohledu.' });
+  const cfg = req.body?.config ?? {};
+  const existing = db.prepare('SELECT id FROM saved_views WHERE user_id = ? AND name = ?').get(req.user.id, name);
+  let viewId;
+  if (existing) {
+    db.prepare('UPDATE saved_views SET config = ? WHERE id = ?').run(JSON.stringify(cfg), existing.id);
+    viewId = existing.id;
+  } else {
+    const info = db.prepare('INSERT INTO saved_views (user_id, name, config, created_at) VALUES (?, ?, ?, ?)').run(req.user.id, name, JSON.stringify(cfg), nowLocal());
+    viewId = Number(info.lastInsertRowid);
+  }
+
+  // Pokud je s tímto pohledem propojený list v Google Sheets, aktualizujeme jeho pravidla a spustíme sync
+  const syncedViews = kvGet('synced_view_sheets', []);
+  let updatedSync = false;
+  for (const sv of syncedViews) {
+    if (Number(sv.viewId) === Number(viewId) || String(sv.tabName || '').toLowerCase() === name.toLowerCase()) {
+      sv.viewId = viewId;
+      if (cfg.formId) sv.formId = Number(cfg.formId);
+      if (Array.isArray(cfg.columns) && cfg.columns.length) sv.columns = cfg.columns;
+      if (cfg.filters !== undefined) sv.filters = cfg.filters;
+      if (cfg.q !== undefined) sv.q = cfg.q;
+      if (cfg.sortBy) sv.sort = cfg.sortBy;
+      if (cfg.sortDir) sv.dir = cfg.sortDir;
+      updatedSync = true;
+    }
+  }
+  if (updatedSync) {
+    kvSet('synced_view_sheets', syncedViews);
+    requestSync(500);
+  }
+
+  res.json({ ok: true, id: viewId });
+});
+
+adminRouter.delete('/views/:id', (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare('DELETE FROM saved_views WHERE id = ? AND user_id = ?').run(id, req.user.id);
+  removeSyncedViewByViewId(id);
+  res.json({ ok: true });
+});
+
+// ======================================================= SUPERADMIN: USERS ====
+const su = express.Router();
+su.use(requireSuperadmin);
+adminRouter.use('/users', su);
+
+su.get('/', (_req, res) => {
+  const users = db.prepare("SELECT * FROM users ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, email").all();
+  res.json(users.map(publicUser));
+});
+
+su.patch('/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  if (!u) return res.status(404).json({ error: 'Uživatel nenalezen.' });
+  const b = req.body ?? {};
+  const self = id === req.user.id;
+  const role = ['admin', 'superadmin'].includes(b.role) ? b.role : u.role;
+  const status = ['pending', 'active', 'disabled'].includes(b.status) ? b.status : u.status;
+  if (self && (role !== u.role || status !== u.status)) return res.status(400).json({ error: 'Vlastní roli ani stav nelze měnit.' });
+  const columns = Array.isArray(b.columns) ? b.columns.filter((k) => COLUMN_KEYS.includes(k)) : JSON.parse(u.columns);
+  const next = {
+    role,
+    status,
+    columns: JSON.stringify(columns),
+    can_export: b.canExport === undefined ? u.can_export : b.canExport ? 1 : 0,
+    can_edit: b.canEdit === undefined ? u.can_edit : b.canEdit ? 1 : 0,
+    can_delete: b.canDelete === undefined ? u.can_delete : b.canDelete ? 1 : 0,
+    can_create: b.canCreate === undefined ? (u.can_create || 0) : b.canCreate ? 1 : 0,
+    can_sync: b.canSync === undefined ? (u.can_sync || 0) : b.canSync ? 1 : 0,
+    can_backups: b.canBackups === undefined ? (u.can_backups || 0) : b.canBackups ? 1 : 0,
+    can_audit: b.canAudit === undefined ? (u.can_audit || 0) : b.canAudit ? 1 : 0,
+  };
+  db.prepare(`
+    UPDATE users SET
+      role = ?, status = ?, columns = ?,
+      can_export = ?, can_edit = ?, can_delete = ?,
+      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?
+    WHERE id = ?
+  `).run(
+    next.role, next.status, next.columns,
+    next.can_export, next.can_edit, next.can_delete,
+    next.can_create, next.can_sync, next.can_backups, next.can_audit,
+    id
+  );
+  if (status !== 'active') destroyUserSessions(id);
+  const changes = Object.keys(next).filter((k) => String(next[k]) !== String(u[k]));
+  if (changes.length) {
+    audit({
+      actor: actorOf(req.user),
+      action: 'user_permissions',
+      note: `${u.email}: ` + changes.map((k) => `${k}: ${u[k]} → ${next[k]}`).join('; '),
+    });
+  }
+  res.json(publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
+});
+
+su.post('/:id/approve', (req, res) => {
+  const id = Number(req.params.id);
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  if (!u) return res.status(404).json({ error: 'Uživatel nenalezen.' });
+  const b = req.body ?? {};
+  const role = ['admin', 'superadmin'].includes(b.role) ? b.role : 'admin';
+  const columns = Array.isArray(b.columns) && b.columns.length
+    ? b.columns.filter((k) => COLUMN_KEYS.includes(k))
+    : [...COLUMN_KEYS];
+  const canExport = b.canExport !== undefined ? (b.canExport ? 1 : 0) : 1;
+  const canEdit = b.canEdit !== undefined ? (b.canEdit ? 1 : 0) : 1;
+  const canDelete = b.canDelete ? 1 : 0;
+  const canCreate = b.canCreate !== undefined ? (b.canCreate ? 1 : 0) : 1;
+  const canSync = b.canSync ? 1 : 0;
+  const canBackups = b.canBackups ? 1 : 0;
+  const canAudit = b.canAudit ? 1 : 0;
+
+  db.prepare(`
+    UPDATE users SET
+      status = 'active', role = ?, columns = ?,
+      can_export = ?, can_edit = ?, can_delete = ?,
+      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?
+    WHERE id = ?
+  `).run(role, JSON.stringify(columns), canExport, canEdit, canDelete, canCreate, canSync, canBackups, canAudit, id);
+
+  audit({ actor: actorOf(req.user), action: 'user_approved', note: `Schválen uživatel ${u.email} (${role}, ${columns.length} sloupců)` });
+  res.json(publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
+});
+
+su.delete('/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (id === req.user.id) return res.status(400).json({ error: 'Nelze smazat vlastní účet.' });
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  if (!u) return res.status(404).json({ error: 'Uživatel nenalezen.' });
+  db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  destroyUserSessions(id);
+  audit({ actor: actorOf(req.user), action: 'user_deleted', note: `Smazán účet ${u.email}` });
+  res.json({ ok: true });
+});
+
+// ======================================================= MODULÁRNÍ OPRÁVNĚNÍ ====
+// Sync routes (přístup mají ti co mají canSync nebo superadmin)
+adminRouter.get('/sync/status', (req, res) => {
+  if (!req.perms?.canSync && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění k zobrazení synchronizace.' });
+  res.json(sheetsStatus());
+});
+
+adminRouter.post('/sync/run', async (req, res) => {
+  if (!req.perms?.canSync && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění spustit synchronizaci.' });
+  try {
+    const r = await runSync();
+    res.json({ ok: true, result: r, status: sheetsStatus() });
+  } catch (e) {
+    res.status(500).json({ error: e.message, status: sheetsStatus() });
+  }
+});
+
+adminRouter.post('/sync/force-push', async (req, res) => {
+  if (!req.perms?.canSync && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění k přepsání Sheets.' });
+  try {
+    await forcePush(actorOf(req.user));
+    res.json({ ok: true, status: sheetsStatus() });
+  } catch (e) {
+    res.status(500).json({ error: e.message, status: sheetsStatus() });
+  }
+});
+
+adminRouter.get('/sync/issues', (req, res) => {
+  if (!req.perms?.canSync && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění k chybám synchronizace.' });
+  const resolved = req.query.resolved === '1' ? 1 : 0;
+  res.json(db.prepare('SELECT * FROM sync_issues WHERE resolved = ? ORDER BY id DESC LIMIT 500').all(resolved));
+});
+
+adminRouter.post('/sync/issues/:id/resolve', (req, res) => {
+  if (!req.perms?.canSync && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění.' });
+  db.prepare('UPDATE sync_issues SET resolved = 1 WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
+adminRouter.post('/sync/issues/resolve-all', (req, res) => {
+  if (!req.perms?.canSync && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění.' });
+  db.prepare('UPDATE sync_issues SET resolved = 1 WHERE resolved = 0').run();
+  res.json({ ok: true });
+});
+
+// Backups routes
+adminRouter.get('/backups', (req, res) => {
+  if (!req.perms?.canBackups && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění k zobrazení záloh.' });
+  res.json(listBackups());
+});
+
+adminRouter.post('/backups', (req, res) => {
+  if (!req.perms?.canBackups && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění vytvářet zálohy.' });
+  try {
+    res.json({ ok: true, name: createBackup('manual') });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+adminRouter.get('/backups/:name/:file', (req, res) => {
+  if (!req.perms?.canBackups && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění ke stažení záloh.' });
+  const p = backupFilePath(req.params.name, req.params.file);
+  if (!p) return res.status(404).json({ error: 'Soubor nenalezen.' });
+  res.download(p, `${req.params.name}_${req.params.file}`);
+});
+
+// Audit routes
+adminRouter.get('/audit', (req, res) => {
+  if (!req.perms?.canAudit && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění k prohlížení audit logu.' });
+  const pageSize = 100;
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const where = [];
+  const args = [];
+  if (req.query.registrationId) {
+    where.push('registration_id = ?');
+    args.push(Number(req.query.registrationId));
+  }
+  if (req.query.actor) {
+    where.push('actor LIKE ?');
+    args.push(`%${req.query.actor}%`);
+  }
+  const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM audit_log ${w}`).get(...args).n;
+  const rows = db.prepare(`SELECT * FROM audit_log ${w} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, pageSize, (page - 1) * pageSize);
+  res.json({ total, page, pages: Math.max(1, Math.ceil(total / pageSize)), rows });
+});
+
+// Delete single audit log entry (superadmin only)
+adminRouter.delete('/audit/:id', (req, res) => {
+  if (!req.perms?.superadmin) {
+    return res.status(403).json({ error: 'Pouze superadmin smí mazat záznamy z audit logu.' });
+  }
+  const id = Number(req.params.id);
+  const info = db.prepare('DELETE FROM audit_log WHERE id = ?').run(id);
+  if (info.changes === 0) {
+    return res.status(404).json({ error: 'Záznam v audit logu nenalezen.' });
+  }
+  res.json({ ok: true, deletedId: id });
+});
+
+// Clear all audit logs (superadmin only)
+adminRouter.delete('/audit', (req, res) => {
+  if (!req.perms?.superadmin) {
+    return res.status(403).json({ error: 'Pouze superadmin smí promazat celý audit log.' });
+  }
+  db.prepare('DELETE FROM audit_log').run();
+  res.json({ ok: true, cleared: true });
+});
+
+export { COLUMNS };
