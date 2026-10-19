@@ -730,9 +730,9 @@
           <div class="win-tab-body" style="flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 6px;">
 
             <!-- SUBTAB 1: ROZESÍLKA A NOVÁ ZPRÁVA -->
-            <div id="email-subtab-compose" class="email-subtab-panel" style="display: flex; flex-direction: column; height: 100%; overflow-y: auto;">
+            <div id="email-subtab-compose" class="email-subtab-panel" style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;">
               <!-- Lišta příjemců -->
-              <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; background: #ece9d8; padding: 5px 8px; border: 1px inset #fff;">
+              <div style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; background: #ece9d8; padding: 5px 8px; border: 1px inset #fff;">
                 <div style="display: flex; align-items: center; gap: 10px; font-size: 11px;">
                   <b>Příjemci:</b>
                   <label class="win-checkbox-label" style="cursor: pointer;">
@@ -754,7 +754,7 @@
               </div>
 
               <!-- Výběr šablony a tlačítka proměnných -->
-              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px;">
+              <div style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px;">
                 <label for="emailTemplateSelect" style="font-weight: bold; font-size: 11px;">Šablona:</label>
                 <select id="emailTemplateSelect" class="win-select" style="min-width: 200px; font-size: 11px;" onchange="onEmailTemplateSelect(this.value)">
                   <!-- Dynamically loaded -->
@@ -773,36 +773,36 @@
               </div>
 
               <!-- Předmět zprávy -->
-              <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
+              <div style="flex-shrink: 0; display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
                 <label for="emailSubjectInput" style="font-weight: bold; font-size: 11px; width: 60px;">Předmět:</label>
                 <input type="text" id="emailSubjectInput" class="win-input" style="flex: 1;" placeholder="Předmět zprávy..." oninput="onEmailContentChanged()">
               </div>
 
               <!-- Dvouoknový editor (vlevo text, vpravo živý náhled) -->
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 1; min-height: 250px;">
-                <div style="display: flex; flex-direction: column;">
-                  <label for="emailBodyInput" style="font-weight: bold; font-size: 11px; margin-bottom: 2px;">
+              <div style="flex: 1; height: 100%; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; overflow: hidden;">
+                <div style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;">
+                  <label for="emailBodyInput" style="flex-shrink: 0; font-weight: bold; font-size: 11px; margin-bottom: 2px;">
                     Obsah zprávy (editovatelný text šablony):
                   </label>
-                  <textarea id="emailBodyInput" class="win-input" style="flex: 1; width: 100%; min-height: 220px; font-family: monospace; font-size: 12px; resize: none;" oninput="onEmailContentChanged()"></textarea>
+                  <textarea id="emailBodyInput" class="win-input" style="flex: 1; width: 100%; height: 100%; min-height: 0; font-family: monospace; font-size: 12px; resize: none; box-sizing: border-box;" oninput="onEmailContentChanged()"></textarea>
                 </div>
-                <div style="display: flex; flex-direction: column;">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+                <div style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;">
+                  <div style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
                     <span style="font-weight: bold; font-size: 11px;">Živý náhled příjemce (s QR kódem):</span>
                     <button type="button" class="win-btn" style="padding: 0 4px; font-size: 10px;" onclick="renderEmailPreview()">🔄 Obnovit</button>
                   </div>
-                  <div id="emailLivePreview" class="border-sunken" style="flex: 1; min-height: 220px; background: #fff; overflow-y: auto; padding: 10px; font-size: 12px; line-height: 1.45;">
+                  <div id="emailLivePreview" class="border-sunken" style="flex: 1; height: 100%; min-height: 0; background: #fff; overflow-y: auto; overflow-x: hidden; padding: 10px; font-size: 12px; line-height: 1.45; box-sizing: border-box;">
                     Načítám náhled...
                   </div>
                 </div>
               </div>
 
               <!-- Spodní akční lišta -->
-              <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 6px 8px; background: #ece9d8; border: 2px groove #dfdfdf;">
+              <div style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 8px; background: #ece9d8; border: 2px groove #dfdfdf;">
                 <div style="display: flex; align-items: center; gap: 6px;">
                   <span style="font-size: 11px;">Test na:</span>
                   <input type="email" id="emailTestTargetInput" class="win-input" style="width: 190px;" placeholder="vas-email@gmail.com">
-                  <button type="button" class="win-btn" onclick="sendTestEmailDirect()" title="Odešle 1 zkušební e-mail na zadanou adresu pro kontrolu vzhledu a QR kódu">
+                  <button type="button" class="win-btn" onclick="sendTestEmailDirect()" title="Odešle 1 zkušební e-mail na zadanou adresu pro kontrolu vzhledu a QR kódu (dosadí data prvního vyfiltrovaného účastníka)">
                     ✉️ Odeslat zkušební test
                   </button>
                 </div>
@@ -814,7 +814,7 @@
               </div>
 
               <!-- Stavový panel odesílání -->
-              <div id="emailSendingProgressBar" style="display: none; margin-top: 6px; padding: 8px; background: #ffffd0; border: 1px solid #808080; font-size: 11px;">
+              <div id="emailSendingProgressBar" style="flex-shrink: 0; display: none; margin-top: 4px; padding: 8px; background: #ffffd0; border: 1px solid #808080; font-size: 11px;">
                 <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                   <span id="emailProgressText" style="font-weight: bold;">Odesílám...</span>
                   <span id="emailProgressPercent">0 %</span>
@@ -881,6 +881,14 @@
                   <fieldset class="win-fieldset">
                     <legend class="win-legend">📡 Nastavení SMTP serveru (Gmail / Seznam)</legend>
                     <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
+                      <!-- Rychlé předvolby -->
+                      <div style="display: flex; align-items: center; gap: 6px; padding: 4px; background: #fff; border: 1px solid #999; margin-bottom: 2px;">
+                        <span style="font-weight: bold; color: #333; font-size: 10px;">Rychlá předvolba:</span>
+                        <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="setSmtpPreset('seznam')">⚡ Seznam.cz</button>
+                        <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="setSmtpPreset('gmail')">⚡ Gmail</button>
+                        <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="setSmtpPreset('custom')">⚡ Vlastní</button>
+                      </div>
+
                       <div style="display: flex; gap: 6px;">
                         <div style="flex: 3;">
                           <label style="font-weight: bold;">SMTP Host:</label>
@@ -893,15 +901,15 @@
                       </div>
 
                       <div>
-                        <label style="font-weight: bold;">Přihlašovací e-mail (Gmail):</label>
-                        <input type="email" id="cfgSmtpUser" class="win-input" style="width: 100%;" placeholder="napr. vasejmeno@gmail.com">
+                        <label style="font-weight: bold;">Přihlašovací e-mail (uživatel):</label>
+                        <input type="email" id="cfgSmtpUser" class="win-input" style="width: 100%;" placeholder="napr. vasejmeno@seznam.cz">
                       </div>
 
                       <div>
-                        <label style="font-weight: bold;">Heslo aplikace Google (16 znaků):</label>
-                        <input type="password" id="cfgSmtpPass" class="win-input" style="width: 100%;" placeholder="xxxx xxxx xxxx xxxx">
-                        <div style="font-size: 10px; color: #555; margin-top: 2px;">
-                          Vygenerujte v Google účtu &rarr; Zabezpečení &rarr; Hesla aplikací.
+                        <label style="font-weight: bold;">Heslo k SMTP / Heslo aplikace:</label>
+                        <input type="password" id="cfgSmtpPass" class="win-input" style="width: 100%;" placeholder="••••••••••••••••">
+                        <div id="smtpPassHint" style="font-size: 10px; color: #555; margin-top: 2px;">
+                          Seznam.cz: heslo k účtu nebo heslo aplikace. Gmail: 16místné heslo aplikace z Google účtu.
                         </div>
                       </div>
 
@@ -1505,7 +1513,7 @@
           <div style="font-size: 38px; line-height: 1;">💻</div>
           <div style="flex: 1; font-size: 11px; line-height: 1.5;">
             <b style="font-size: 12px;">Systém registrací a správy dat MC 2026</b><br>
-            Verze 1.3.0 (Windows 98 Retro Edition)<br>
+            Verze 1.3.1 (Windows 98 Retro Edition)<br>
             Copyright © 2026 MC Team. Všechna práva vyhrazena.<br><br>
             Tento systém umožňuje bezpečnou správu účastníků s granulárními právy pro jednotlivé administrátory, historii databází a automatickou obousměrnou synchronizaci s Google Sheets.
           </div>
@@ -1517,6 +1525,6 @@
     </div>
   </div>
 
-  <script src="/js/admin.js?v=7"></script>
+  <script src="/js/admin.js?v=8"></script>
 </body>
 </html>

@@ -35,7 +35,7 @@ import { toCSV, toXLSX } from '../exporters.js';
 import { requestSync, runSync, forcePush, sheetsStatus, ensureCustomTab, exportViewToSheet, getExportSheetDefaults, removeSyncedViewByViewId } from '../sheets.js';
 import { createBackup, listBackups, backupFilePath } from '../backup.js';
 import { computeStats } from '../stats.js';
-import { compileEmail, sendEmail, sendBulkEmails, createTransporter } from '../email.js';
+import { compileEmail, sendEmail, sendBulkEmails, createTransporter, verifySmtp } from '../email.js';
 
 export const adminRouter = express.Router();
 adminRouter.use(requireAjax, express.json({ limit: '200kb' }), requireActive);
@@ -1057,15 +1057,19 @@ adminRouter.post('/email/test', requireEmailPerm, async (req, res) => {
 // Ověření spojení se SMTP serverem
 adminRouter.post('/email/verify-smtp', requireEmailPerm, async (req, res) => {
   try {
-    const cfg = getEmailConfig();
-    const transporter = createTransporter(cfg);
-    await transporter.verify();
-    res.json({
-      ok: true,
-      simulated: !!transporter.isSimulation,
-      host: cfg.smtpHost,
-      user: cfg.smtpUser || '(neuveden)'
-    });
+    let cfg = getEmailConfig();
+    if (req.body && (req.body.smtpHost || req.body.smtpUser)) {
+      cfg = {
+        ...cfg,
+        smtpHost: req.body.smtpHost !== undefined ? req.body.smtpHost : cfg.smtpHost,
+        smtpPort: req.body.smtpPort !== undefined ? Number(req.body.smtpPort) : cfg.smtpPort,
+        smtpUser: req.body.smtpUser !== undefined ? req.body.smtpUser : cfg.smtpUser,
+        smtpPass: req.body.smtpPass !== undefined ? req.body.smtpPass : cfg.smtpPass,
+        simulationMode: req.body.simulationMode !== undefined ? Boolean(req.body.simulationMode) : cfg.simulationMode
+      };
+    }
+    const result = await verifySmtp(cfg);
+    res.json(result);
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }

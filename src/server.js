@@ -55,7 +55,7 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'Interní chyba serveru.' });
 });
 
-app.listen(config.port, () => {
+app.listen(config.port, '0.0.0.0', () => {
   const s = sheetsStatus();
   console.log('');
   console.log('  ╔══════════════════════════════════════════════╗');

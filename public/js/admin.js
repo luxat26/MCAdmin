@@ -2708,6 +2708,12 @@ function onEmailContentChanged() {
   }, 300);
 }
 
+function extractEmailBodyForPreview(html) {
+  if (!html) return '';
+  const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  return bodyMatch ? bodyMatch[1].trim() : html;
+}
+
 async function renderEmailPreview() {
   const previewBox = document.getElementById('emailLivePreview');
   if (!previewBox) return;
@@ -2732,8 +2738,9 @@ async function renderEmailPreview() {
     if (!res.ok) throw new Error('Chyba kompilace náhledu');
     const data = await res.json();
     if (data.ok && data.preview) {
+      const sanitized = extractEmailBodyForPreview(data.preview.html);
       previewBox.innerHTML = `
-        <div style="border-bottom: 1px solid #ccc; padding-bottom: 6px; margin-bottom: 8px;">
+        <div style="border-bottom: 1px solid #ccc; padding-bottom: 6px; margin-bottom: 8px; flex-shrink: 0;">
           <div><b>Předmět:</b> ${escapeHtml(data.preview.subject)}</div>
           <div style="font-size: 11px; color: #666; margin-top: 3px;">
             <b>Pro:</b> ${escapeHtml(data.preview.to || 'jan.novak@example.cz')} &nbsp;|&nbsp;
@@ -2741,7 +2748,7 @@ async function renderEmailPreview() {
             <b>Částka:</b> <span style="color:#008000; font-weight:bold;">${escapeHtml(String(data.preview.amount || '—'))} Kč</span>
           </div>
         </div>
-        <div>${data.preview.html}</div>
+        <div class="email-preview-rendered-body" style="background: #fdfdfd;">${sanitized}</div>
       `;
     }
   } catch (err) {
@@ -2780,13 +2787,31 @@ function openMailForFiltered() {
     radio.checked = true;
     updateEmailRecipientTargets();
   }
+  const filteredWithEmail = (currentRegistrations || []).filter((r) => r.email && r.email.trim());
+  if (filteredWithEmail.length > 0) {
+    const targetInput = document.getElementById('emailTestTargetInput');
+    if (targetInput && !targetInput.value) {
+      targetInput.placeholder = filteredWithEmail[0].email;
+    }
+  }
+  renderEmailPreview();
 }
 
 async function sendTestEmailDirect() {
-  const targetEmail = document.getElementById('emailTestTargetInput')?.value.trim();
+  const filteredWithEmail = (currentRegistrations || []).filter((r) => r.email && r.email.trim());
+  const activeReg = filteredWithEmail.length > 0 ? filteredWithEmail[0] : null;
+  const targetInput = document.getElementById('emailTestTargetInput');
+  let targetEmail = targetInput?.value.trim();
+
+  // Pokud je pole prázdné, zkusíme použít e-mail prvního vyfiltrovaného účastníka
+  if (!targetEmail && activeReg?.email) {
+    targetEmail = activeReg.email.trim();
+    if (targetInput) targetInput.value = targetEmail;
+  }
+
   if (!targetEmail || !targetEmail.includes('@')) {
     showActionToast('Zadejte platný testovací e-mail', 'error');
-    document.getElementById('emailTestTargetInput')?.focus();
+    targetInput?.focus();
     return;
   }
 
@@ -2803,7 +2828,8 @@ async function sendTestEmailDirect() {
         targetEmail,
         templateId: tplId,
         customSubject: subject,
-        customBody: body
+        customBody: body,
+        registrationId: activeReg ? activeReg.id : null
       })
     });
     const data = await res.json();
@@ -3072,20 +3098,60 @@ async function saveEmailSettingsForm(e) {
   }
 }
 
+function setSmtpPreset(provider) {
+  const hostEl = document.getElementById('cfgSmtpHost');
+  const portEl = document.getElementById('cfgSmtpPort');
+  const userEl = document.getElementById('cfgSmtpUser');
+  const hintEl = document.getElementById('smtpPassHint');
+
+  if (provider === 'seznam') {
+    if (hostEl) hostEl.value = 'smtp.seznam.cz';
+    if (portEl) portEl.value = 465;
+    if (hintEl) hintEl.textContent = 'Pro Seznam.cz: zadejte běžné heslo k e-mailu (pokud máte zapnuté 2FA, vygenerujte Heslo aplikace v Nastavení účtu na Seznam.cz).';
+    if (userEl && !userEl.value) userEl.placeholder = 'vas-ucet@seznam.cz';
+    showActionToast('Předvolba Seznam.cz nastavena (smtp.seznam.cz:465)');
+  } else if (provider === 'gmail') {
+    if (hostEl) hostEl.value = 'smtp.gmail.com';
+    if (portEl) portEl.value = 465;
+    if (hintEl) hintEl.textContent = 'Pro Gmail: nutné vygenerovat 16místné "Heslo aplikace" (Google účet -> Zabezpečení -> Dvoufázové ověření -> Hesla aplikací).';
+    if (userEl && !userEl.value) userEl.placeholder = 'vas-ucet@gmail.com';
+    showActionToast('Předvolba Gmail nastavena (smtp.gmail.com:465)');
+  } else {
+    if (hostEl) hostEl.value = '';
+    if (portEl) portEl.value = 465;
+    if (hintEl) hintEl.textContent = 'Zadejte parametry vašeho SMTP serveru.';
+  }
+}
+
 async function testSmtpConnection() {
   const statusEl = document.getElementById('smtpTestStatus');
   if (statusEl) {
     statusEl.innerHTML = '<span style="color:#666;">⏳ Testuji spojení se serverem...</span>';
   }
 
+  const host = document.getElementById('cfgSmtpHost')?.value.trim();
+  const port = document.getElementById('cfgSmtpPort')?.value.trim();
+  const user = document.getElementById('cfgSmtpUser')?.value.trim();
+  const pass = document.getElementById('cfgSmtpPass')?.value;
+  const simulationMode = document.getElementById('cfgSimulationMode')?.checked;
+
   try {
-    const res = await apiFetch('/api/admin/email/verify-smtp', { method: 'POST' });
+    const res = await apiFetch('/api/admin/email/verify-smtp', {
+      method: 'POST',
+      body: JSON.stringify({
+        smtpHost: host,
+        smtpPort: port,
+        smtpUser: user,
+        smtpPass: pass,
+        simulationMode
+      })
+    });
     const data = await res.json();
     if (res.ok && data.ok) {
       if (statusEl) {
         statusEl.innerHTML = data.simulated
-          ? '<span style="color:#b56500;">✔ Režim simulace (připraven pro bezpečný vývoj)</span>'
-          : `<span style="color:#007500;">✔ Spojení se SMTP (${data.host}) je funkční!</span>`;
+          ? '<span style="color:#b56500;">⚠️ Režim simulace (připraven pro bezpečný vývoj)</span>'
+          : `<span style="color:#007500;">✔ Spojení se SMTP (${escapeHtml(data.host)}) je funkční!</span>`;
       }
       showActionToast('Test SMTP proběhl v pořádku');
     } else {
@@ -3306,6 +3372,7 @@ window.deleteCurrentTpl = deleteCurrentTpl;
 window.loadEmailSettingsForm = loadEmailSettingsForm;
 window.saveEmailSettingsForm = saveEmailSettingsForm;
 window.testSmtpConnection = testSmtpConnection;
+window.setSmtpPreset = setSmtpPreset;
 
 // Automatické tiché obnovování tabulky na pozadí (každých 15 s), aby změny z Google Sheets byly hned vidět
 setInterval(() => {

@@ -258,6 +258,47 @@ export function createTransporter(config = null) {
 }
 
 /**
+ * Ověří připojení a přihlašovací údaje k SMTP serveru (i když je aktivní simulační režim pro rozesílku).
+ */
+export async function verifySmtp(config = null) {
+  const cfg = config || getEmailConfig();
+
+  if (!cfg.smtpUser || !cfg.smtpPass) {
+    return {
+      ok: true,
+      simulated: true,
+      host: cfg.smtpHost || 'smtp.gmail.com',
+      user: cfg.smtpUser || '(neuveden)',
+      message: 'SMTP přihlašovací údaje nejsou vyplněny. Aktivní je simulační režim.'
+    };
+  }
+
+  const port = Number(cfg.smtpPort) || 465;
+  const isSecure = port === 465 || cfg.smtpSecure;
+
+  const transport = nodemailer.createTransport({
+    host: cfg.smtpHost || 'smtp.gmail.com',
+    port,
+    secure: isSecure,
+    auth: {
+      user: cfg.smtpUser,
+      pass: cfg.smtpPass
+    },
+    tls: {
+      rejectUnauthorized: false
+    }
+  });
+
+  await transport.verify();
+  return {
+    ok: true,
+    simulated: false,
+    host: cfg.smtpHost || 'smtp.gmail.com',
+    user: cfg.smtpUser
+  };
+}
+
+/**
  * Odešle jeden e-mail.
  */
 export async function sendEmail({ to, subject, html, text, config = null }) {

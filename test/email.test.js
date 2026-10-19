@@ -8,7 +8,8 @@ import {
   sendEmail,
   sendBulkEmails,
   sendAutoConfirmEmail,
-  createTransporter
+  createTransporter,
+  verifySmtp
 } from '../src/email.js';
 import {
   getEmailConfig,
@@ -168,6 +169,12 @@ test('Email Modul: Kompilace šablon a proměnných', async (t) => {
 });
 
 test('Email Modul: Odesílání a simulace (Dry-Run)', async (t) => {
+  const previousConfig = getEmailConfig();
+  saveEmailConfig({ simulationMode: true });
+  t.after(() => {
+    saveEmailConfig(previousConfig);
+  });
+
   await t.test('sendEmail() v simulačním režimu vrátí simulovaný výsledek', async () => {
     const res = await sendEmail({
       to: 'ucastnik@test.cz',
@@ -319,6 +326,41 @@ test('API: E-mailové endpointy a zabezpečení', async (t) => {
     assert.equal(data.to, 'admin-test@example.com');
   });
 
+  await t.test('POST /api/admin/email/test s registrationId použije data konkrétního účastníka', async () => {
+    // Vytvoříme účastníka
+    const regId = insertRegistration({
+      form_id: 1,
+      first_name: 'Eliška',
+      last_name: 'Krásnohorská',
+      email: 'eliska@example.cz',
+      city: 'Plzeň',
+      ticket_type: 'Student',
+      diet: 'Vegetarián'
+    });
+
+    const res = await fetch(`${BASE}/api/admin/email/test`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'fetch',
+        Cookie: superCookie
+      },
+      body: JSON.stringify({
+        targetEmail: 'admin-preview@example.com',
+        registrationId: regId,
+        customSubject: 'Potvrzení pro {{first_name}} {{last_name}}',
+        customBody: 'Ahoj {{first_name}}, tvůj VS je {{variable_symbol}} a strava {{diet}}.'
+      })
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.to, 'admin-preview@example.com');
+
+    // Úklid
+    deleteRegistration(regId);
+  });
+
   await t.test('POST /api/admin/email/verify-smtp ověří SMTP transportér', async () => {
     const res = await fetch(`${BASE}/api/admin/email/verify-smtp`, {
       method: 'POST',
@@ -331,5 +373,39 @@ test('API: E-mailové endpointy a zabezpečení', async (t) => {
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.ok, true);
+  });
+
+  await t.test('POST /api/admin/email/verify-smtp ověří dynamické hodnoty v body', async () => {
+    const res = await fetch(`${BASE}/api/admin/email/verify-smtp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'fetch',
+        Cookie: superCookie
+      },
+      body: JSON.stringify({
+        smtpHost: 'smtp.seznam.cz',
+        smtpPort: 465,
+        smtpUser: '',
+        smtpPass: '',
+        simulationMode: true
+      })
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.simulated, true);
+    assert.equal(data.host, 'smtp.seznam.cz');
+  });
+
+  await t.test('verifySmtp() vrací simulated: true pokud chybí heslo', async () => {
+    const res = await verifySmtp({
+      smtpHost: 'smtp.seznam.cz',
+      smtpPort: 465,
+      smtpUser: 'test@seznam.cz',
+      smtpPass: ''
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.simulated, true);
   });
 });
