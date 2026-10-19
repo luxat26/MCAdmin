@@ -3,6 +3,7 @@ import { db, audit, insertRegistration, getRegistration, allForms, getForm, getF
 import { FIELDS, GROUPS, COLUMNS } from '../fields.js';
 import { validateRegistration } from '../validate.js';
 import { requestSync } from '../sheets.js';
+import { sendAutoConfirmEmail } from '../email.js';
 import { config } from '../config.js';
 
 export const publicRouter = express.Router();
@@ -117,6 +118,7 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
     note: `${nameNote} (${form.title} #${seqId})`
   });
   requestSync();
+  sendAutoConfirmEmail(rec).catch((err) => console.warn('[email] Chyba automatického potvrzení:', err));
   res.json({ ok: true, id: seqId, seqId, internalId, formId: form.id, formTitle: form.title });
 });
 

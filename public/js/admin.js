@@ -178,6 +178,7 @@ async function checkAuth() {
     const canBackups = isSuper || !!perms.canBackups;
     const canAudit = isSuper || !!perms.canAudit;
     const canStats = isSuper || !!perms.canStats;
+    const canEmail = isSuper || !!perms.canEmail;
 
     // Export buttons visibility
     const exportGroup = document.getElementById('exportBtnGroup');
@@ -226,6 +227,12 @@ async function checkAuth() {
 
     const tabStats = document.querySelector('#adminTabs [data-view="stats"]');
     if (tabStats) tabStats.style.display = canStats ? 'inline-block' : 'none';
+
+    const tabEmail = document.querySelector('#adminTabs [data-view="email"]');
+    if (tabEmail) tabEmail.style.display = canEmail ? 'inline-block' : 'none';
+
+    const btnMailFiltered = document.getElementById('btnMailFiltered');
+    if (btnMailFiltered) btnMailFiltered.style.display = canEmail ? 'inline-block' : 'none';
 
     // Start menu items
     document.querySelectorAll('#startMenu .super-only').forEach((el) => {
@@ -386,6 +393,7 @@ function initTabs() {
       if (view === 'backups') loadBackups();
       if (view === 'audit') loadAuditLog();
       if (view === 'stats') loadStats();
+      if (view === 'email') loadEmailModule();
     });
   });
 }
@@ -809,6 +817,15 @@ async function loadRegistrations(isManualRefresh = false) {
     lastTotalMatchedRows = data.total || 0;
     currentPage = data.page;
     totalPages = data.pages;
+
+    // Aktualizace počtů pro poštovní modul
+    const filteredWithEmailCount = (currentRegistrations || []).filter((r) => r.email && r.email.trim()).length;
+    const btnMailCountEl = document.getElementById('mailFilteredCount');
+    if (btnMailCountEl) btnMailCountEl.textContent = filteredWithEmailCount;
+    const targetFilteredEl = document.getElementById('emailTargetFilteredCount');
+    if (targetFilteredEl) targetFilteredEl.textContent = filteredWithEmailCount;
+    const targetAllEl = document.getElementById('emailTargetAllCount');
+    if (targetAllEl) targetAllEl.textContent = data.grandTotal || data.total || 0;
 
     renderTableHeaders(data.columns);
     renderTableRows(data.rows, data.columns);
@@ -1973,6 +1990,8 @@ async function openUserPermModal(userId, isApproving = false) {
     document.getElementById('permUserCanBackups').checked = !!u.canBackups;
     document.getElementById('permUserCanAudit').checked = !!u.canAudit;
     document.getElementById('permUserCanStats').checked = isApproving ? true : !!u.canStats;
+    const permEmailEl = document.getElementById('permUserCanEmail');
+    if (permEmailEl) permEmailEl.checked = isApproving ? true : !!u.canEmail;
 
     const rawCols = new Set(u.rawColumns || []);
     const grid = document.getElementById('permUserColsGrid');
@@ -2033,6 +2052,7 @@ async function saveUserPermChanges() {
     canBackups: document.getElementById('permUserCanBackups').checked,
     canAudit: document.getElementById('permUserCanAudit').checked,
     canStats: document.getElementById('permUserCanStats').checked,
+    canEmail: document.getElementById('permUserCanEmail')?.checked || false,
     columns: cols,
   };
 
@@ -2570,6 +2590,515 @@ function resetCustomStatsFilters() {
   loadStats();
 }
 
+// ========================================================= POŠTA A E-MAILY ====
+let emailConfig = null;
+let emailTemplates = [];
+let emailPreviewDebounce = null;
+let currentEditingTemplate = null;
+
+function initEmailSubTabs() {
+  document.querySelectorAll('#emailSubTabs .win-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('#emailSubTabs .win-tab').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      const target = tab.dataset.emailtab;
+      document.querySelectorAll('.email-subtab-panel').forEach((p) => (p.style.display = 'none'));
+      const p = document.getElementById(`email-subtab-${target}`);
+      if (p) p.style.display = 'flex';
+
+      if (target === 'compose') {
+        renderEmailPreview();
+      } else if (target === 'templates') {
+        renderEmailTemplatesList();
+      } else if (target === 'settings') {
+        loadEmailSettingsForm();
+      }
+    });
+  });
+}
+
+async function loadEmailModule() {
+  try {
+    const cfgRes = await apiFetch('/api/admin/email/config');
+    if (cfgRes.ok) {
+      const cfgData = await cfgRes.json();
+      emailConfig = cfgData.config || {};
+      updateEmailSimulationBadge();
+      loadEmailSettingsForm();
+    }
+
+    await loadEmailTemplates();
+    updateEmailRecipientTargets();
+
+    const testInput = document.getElementById('emailTestTargetInput');
+    if (testInput && !testInput.value && currentUser?.email) {
+      testInput.value = currentUser.email;
+    }
+
+    await renderEmailPreview();
+  } catch (err) {
+    console.error('loadEmailModule error:', err);
+    showActionToast('Chyba načítání pošty: ' + err.message, 'error');
+  }
+}
+
+function updateEmailSimulationBadge() {
+  const badge = document.getElementById('emailSimulationBadge');
+  if (!badge) return;
+  const isSim = !!emailConfig?.simulationMode;
+  badge.style.display = isSim ? 'inline-block' : 'none';
+  badge.textContent = '🧪 SIMULACE AKTIVNÍ (E-maily se fyzicky neodesílají)';
+}
+
+async function loadEmailTemplates() {
+  try {
+    const res = await apiFetch('/api/admin/email/templates');
+    if (!res.ok) throw new Error('Nelze načíst šablony');
+    const data = await res.json();
+    emailTemplates = data.templates || [];
+
+    const select = document.getElementById('emailTemplateSelect');
+    if (select) {
+      select.innerHTML = emailTemplates.map((t) => `
+        <option value="${t.id}">${escapeHtml(t.name)} ${t.is_system ? '🔒' : ''}</option>
+      `).join('');
+
+      if (emailTemplates.length) {
+        onEmailTemplateSelect(emailTemplates[0].id);
+      }
+    }
+
+    renderEmailTemplatesList();
+  } catch (err) {
+    console.error('loadEmailTemplates error:', err);
+  }
+}
+
+function onEmailTemplateSelect(id) {
+  const tpl = emailTemplates.find((t) => String(t.id) === String(id));
+  if (!tpl) return;
+  const subjInput = document.getElementById('emailSubjectInput');
+  const bodyInput = document.getElementById('emailBodyInput');
+  if (subjInput) subjInput.value = tpl.subject || '';
+  if (bodyInput) bodyInput.value = tpl.body || '';
+  renderEmailPreview();
+}
+
+function insertEmailVariable(varName) {
+  const bodyInput = document.getElementById('emailBodyInput');
+  if (!bodyInput) return;
+  const tag = `{{${varName}}}`;
+  const start = bodyInput.selectionStart;
+  const end = bodyInput.selectionEnd;
+  const val = bodyInput.value;
+  if (start !== undefined && end !== undefined) {
+    bodyInput.value = val.substring(0, start) + tag + val.substring(end);
+    bodyInput.selectionStart = bodyInput.selectionEnd = start + tag.length;
+  } else {
+    bodyInput.value += tag;
+  }
+  bodyInput.focus();
+  onEmailContentChanged();
+}
+
+function onEmailContentChanged() {
+  clearTimeout(emailPreviewDebounce);
+  emailPreviewDebounce = setTimeout(() => {
+    renderEmailPreview();
+  }, 300);
+}
+
+async function renderEmailPreview() {
+  const previewBox = document.getElementById('emailLivePreview');
+  if (!previewBox) return;
+
+  const subject = document.getElementById('emailSubjectInput')?.value || '';
+  const body = document.getElementById('emailBodyInput')?.value || '';
+  const select = document.getElementById('emailTemplateSelect');
+  const tplId = select ? select.value : null;
+
+  const sampleReg = (currentRegistrations || []).find((r) => r.email && r.email.trim());
+
+  try {
+    const res = await apiFetch('/api/admin/email/preview', {
+      method: 'POST',
+      body: JSON.stringify({
+        templateId: tplId,
+        customSubject: subject,
+        customBody: body,
+        registrationId: sampleReg ? sampleReg.id : null
+      })
+    });
+    if (!res.ok) throw new Error('Chyba kompilace náhledu');
+    const data = await res.json();
+    if (data.ok && data.preview) {
+      previewBox.innerHTML = `
+        <div style="border-bottom: 1px solid #ccc; padding-bottom: 6px; margin-bottom: 8px;">
+          <div><b>Předmět:</b> ${escapeHtml(data.preview.subject)}</div>
+          <div style="font-size: 11px; color: #666; margin-top: 3px;">
+            <b>Pro:</b> ${escapeHtml(data.preview.to || 'jan.novak@example.cz')} &nbsp;|&nbsp;
+            <b>Variabilní symbol:</b> <span style="color:#000080; font-weight:bold;">${escapeHtml(data.preview.vs || '—')}</span> &nbsp;|&nbsp;
+            <b>Částka:</b> <span style="color:#008000; font-weight:bold;">${escapeHtml(String(data.preview.amount || '—'))} Kč</span>
+          </div>
+        </div>
+        <div>${data.preview.html}</div>
+      `;
+    }
+  } catch (err) {
+    previewBox.innerHTML = `<span style="color:#b00;">Chyba náhledu: ${escapeHtml(err.message)}</span>`;
+  }
+}
+
+function updateEmailRecipientTargets() {
+  const mode = document.querySelector('input[name="emailTargetMode"]:checked')?.value || 'filtered';
+  const filteredWithEmail = (currentRegistrations || []).filter((r) => r.email && r.email.trim());
+  const btnCountBadge = document.getElementById('emailSendCountBadge');
+  const bulkBtn = document.getElementById('emailSendBulkBtn');
+
+  const filteredEl = document.getElementById('emailTargetFilteredCount');
+  if (filteredEl) filteredEl.textContent = filteredWithEmail.length;
+
+  let count = 0;
+  if (mode === 'filtered') {
+    count = filteredWithEmail.length;
+    if (bulkBtn) bulkBtn.textContent = `🚀 Odeslat zprávu vyfiltrovaným (${count})`;
+  } else if (mode === 'all') {
+    count = lastTotalMatchedRows || currentRegistrations.length;
+    if (bulkBtn) bulkBtn.textContent = `🚀 Odeslat zprávu všem v databázi (${count})`;
+  } else {
+    count = 1;
+    if (bulkBtn) bulkBtn.textContent = `✉️ Odeslat zkušební test (1)`;
+  }
+
+  if (btnCountBadge) btnCountBadge.textContent = count;
+}
+
+function openMailForFiltered() {
+  switchToTab('email');
+  const radio = document.querySelector('input[name="emailTargetMode"][value="filtered"]');
+  if (radio) {
+    radio.checked = true;
+    updateEmailRecipientTargets();
+  }
+}
+
+async function sendTestEmailDirect() {
+  const targetEmail = document.getElementById('emailTestTargetInput')?.value.trim();
+  if (!targetEmail || !targetEmail.includes('@')) {
+    showActionToast('Zadejte platný testovací e-mail', 'error');
+    document.getElementById('emailTestTargetInput')?.focus();
+    return;
+  }
+
+  const subject = document.getElementById('emailSubjectInput')?.value || '';
+  const body = document.getElementById('emailBodyInput')?.value || '';
+  const tplId = document.getElementById('emailTemplateSelect')?.value;
+
+  showActionToast('Odesílám testovací e-mail...');
+
+  try {
+    const res = await apiFetch('/api/admin/email/test', {
+      method: 'POST',
+      body: JSON.stringify({
+        targetEmail,
+        templateId: tplId,
+        customSubject: subject,
+        customBody: body
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při odesílání testu');
+
+    showActionToast(data.simulated
+      ? `Zkušební e-mail simulován pro ${targetEmail}`
+      : `Zkušební e-mail úspěšně odeslán na ${targetEmail}!`
+    );
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  }
+}
+
+async function triggerBulkSend() {
+  const mode = document.querySelector('input[name="emailTargetMode"]:checked')?.value || 'filtered';
+  if (mode === 'single') {
+    return sendTestEmailDirect();
+  }
+
+  let recipientIds = [];
+  if (mode === 'filtered') {
+    recipientIds = (currentRegistrations || [])
+      .filter((r) => r.email && r.email.trim())
+      .map((r) => r.id);
+  } else {
+    try {
+      const formParam = currentFormId ? `&formId=${currentFormId}` : '';
+      const res = await apiFetch(`/api/admin/registrations?pageSize=10000&columns=id,email${formParam}`);
+      if (res.ok) {
+        const d = await res.json();
+        recipientIds = (d.rows || []).filter((r) => r.email && r.email.trim()).map((r) => r.id);
+      }
+    } catch {
+      recipientIds = (currentRegistrations || []).filter((r) => r.email).map((r) => r.id);
+    }
+  }
+
+  if (!recipientIds.length) {
+    showActionToast('Žádní účastníci k odeslání e-mailu', 'error');
+    return;
+  }
+
+  const subject = document.getElementById('emailSubjectInput')?.value || '';
+  const body = document.getElementById('emailBodyInput')?.value || '';
+  const tplId = document.getElementById('emailTemplateSelect')?.value;
+
+  const btn = document.getElementById('emailSendBulkBtn');
+  const progBox = document.getElementById('emailSendingProgressBar');
+  const progText = document.getElementById('emailProgressText');
+  const progPct = document.getElementById('emailProgressPercent');
+  const progInner = document.getElementById('emailProgressInner');
+
+  if (btn) btn.disabled = true;
+  if (progBox) progBox.style.display = 'block';
+  if (progText) progText.textContent = `Odesílám e-maily příjemcům (${recipientIds.length})...`;
+  if (progInner) progInner.style.width = '30%';
+  if (progPct) progPct.textContent = '30 %';
+
+  try {
+    const res = await apiFetch('/api/admin/email/send-bulk', {
+      method: 'POST',
+      body: JSON.stringify({
+        recipientIds,
+        templateId: tplId,
+        customSubject: subject,
+        customBody: body
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při hromadném odesílání');
+
+    if (progInner) progInner.style.width = '100%';
+    if (progPct) progPct.textContent = '100 %';
+
+    const simNote = data.simulated ? ' [Simulace]' : '';
+    showActionToast(`Hromadná pošta: Úspěšně odesláno ${data.sent} z ${data.total} příjemců${simNote}`);
+    if (progText) progText.textContent = `Dokončeno: Odesláno ${data.sent} z ${data.total} zpráv${simNote}.`;
+
+    setTimeout(() => {
+      if (progBox) progBox.style.display = 'none';
+    }, 4000);
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+    if (progText) progText.textContent = 'Chyba: ' + err.message;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderEmailTemplatesList() {
+  const container = document.getElementById('emailTemplatesList');
+  if (!container) return;
+
+  if (!emailTemplates.length) {
+    container.innerHTML = '<div style="padding: 10px; color: #666; font-size: 11px;">Žádné šablony.</div>';
+    return;
+  }
+
+  container.innerHTML = emailTemplates.map((t) => `
+    <div class="template-item-row ${currentEditingTemplate?.id === t.id ? 'active' : ''}"
+         style="padding: 5px 8px; cursor: pointer; border-bottom: 1px solid #ddd; font-size: 11px; display: flex; justify-content: space-between; align-items: center;"
+         onclick="selectTemplateForEdit(${t.id})">
+      <div>
+        <b>${escapeHtml(t.name)}</b>
+        <div style="font-size: 10px; color: #666;">${escapeHtml(t.subject)}</div>
+      </div>
+      <div>${t.is_system ? '<span title="Systémová šablona" style="font-size: 10px;">🔒</span>' : ''}</div>
+    </div>
+  `).join('');
+
+  if (!currentEditingTemplate && emailTemplates.length) {
+    selectTemplateForEdit(emailTemplates[0].id);
+  }
+}
+
+function selectTemplateForEdit(id) {
+  const tpl = emailTemplates.find((t) => Number(t.id) === Number(id));
+  if (!tpl) return;
+  currentEditingTemplate = tpl;
+
+  const idEl = document.getElementById('editTplId');
+  const nameEl = document.getElementById('editTplName');
+  const keyEl = document.getElementById('editTplKey');
+  const subjEl = document.getElementById('editTplSubject');
+  const bodyEl = document.getElementById('editTplBody');
+
+  if (idEl) idEl.value = tpl.id;
+  if (nameEl) nameEl.value = tpl.name || '';
+  if (keyEl) keyEl.value = tpl.key || '';
+  if (subjEl) subjEl.value = tpl.subject || '';
+  if (bodyEl) bodyEl.value = tpl.body || '';
+
+  const delBtn = document.getElementById('btnDeleteTpl');
+  if (delBtn) {
+    delBtn.style.display = tpl.is_system ? 'none' : 'inline-block';
+  }
+
+  document.querySelectorAll('#emailTemplatesList .template-item-row').forEach((r) => r.classList.remove('active'));
+}
+
+function newEmailTemplate() {
+  currentEditingTemplate = { id: '', key: '', name: 'Nová šablona', subject: '', body: '', is_system: 0 };
+  const idEl = document.getElementById('editTplId');
+  const nameEl = document.getElementById('editTplName');
+  const keyEl = document.getElementById('editTplKey');
+  const subjEl = document.getElementById('editTplSubject');
+  const bodyEl = document.getElementById('editTplBody');
+
+  if (idEl) idEl.value = '';
+  if (nameEl) nameEl.value = 'Nová šablona';
+  if (keyEl) keyEl.value = 'tpl_' + Date.now().toString(36);
+  if (subjEl) subjEl.value = 'Předmět zprávy';
+  if (bodyEl) bodyEl.value = 'Dobrý den {{first_name}},\n\n...';
+
+  const delBtn = document.getElementById('btnDeleteTpl');
+  if (delBtn) delBtn.style.display = 'none';
+  document.getElementById('editTplName')?.focus();
+}
+
+async function saveCurrentTpl() {
+  const id = document.getElementById('editTplId')?.value || null;
+  const name = document.getElementById('editTplName')?.value.trim();
+  const key = document.getElementById('editTplKey')?.value.trim();
+  const subject = document.getElementById('editTplSubject')?.value.trim();
+  const body = document.getElementById('editTplBody')?.value || '';
+
+  if (!name || !subject) {
+    showActionToast('Vyplňte název i předmět šablony', 'error');
+    return;
+  }
+
+  try {
+    const res = await apiFetch('/api/admin/email/templates', {
+      method: 'POST',
+      body: JSON.stringify({ id: id ? Number(id) : undefined, key, name, subject, body })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při ukládání šablony');
+
+    showActionToast('Šablona uložena');
+    await loadEmailTemplates();
+    if (data.template) selectTemplateForEdit(data.template.id);
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  }
+}
+
+async function deleteCurrentTpl() {
+  const id = document.getElementById('editTplId')?.value;
+  if (!id) return;
+  try {
+    const res = await apiFetch(`/api/admin/email/templates/${id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Nelze smazat šablonu');
+
+    showActionToast('Šablona smazána');
+    currentEditingTemplate = null;
+    await loadEmailTemplates();
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  }
+}
+
+function loadEmailSettingsForm() {
+  if (!emailConfig) return;
+  const f = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val ?? '';
+  };
+  f('cfgSmtpHost', emailConfig.smtpHost);
+  f('cfgSmtpPort', emailConfig.smtpPort);
+  f('cfgSmtpUser', emailConfig.smtpUser);
+  f('cfgSmtpPass', emailConfig.smtpPass);
+  f('cfgSenderName', emailConfig.senderName);
+  f('cfgSenderEmail', emailConfig.senderEmail);
+  f('cfgBankAccount', emailConfig.bankAccount);
+  f('cfgDefaultAmount', emailConfig.defaultAmount);
+  f('cfgCurrency', emailConfig.bankCurrency || 'CZK');
+
+  const prices = emailConfig.ticketPricing || {};
+  f('cfgPriceStandard', prices.Standard ?? 800);
+  f('cfgPriceStudent', prices.Student ?? 500);
+  f('cfgPriceVip', prices.VIP ?? 1500);
+
+  const autoConf = document.getElementById('cfgAutoConfirm');
+  if (autoConf) autoConf.checked = emailConfig.autoConfirmEnabled !== false;
+
+  const simMode = document.getElementById('cfgSimulationMode');
+  if (simMode) simMode.checked = !!emailConfig.simulationMode;
+}
+
+async function saveEmailSettingsForm(e) {
+  if (e) e.preventDefault();
+  const body = {
+    smtpHost: document.getElementById('cfgSmtpHost')?.value.trim(),
+    smtpPort: Number(document.getElementById('cfgSmtpPort')?.value) || 465,
+    smtpUser: document.getElementById('cfgSmtpUser')?.value.trim(),
+    smtpPass: document.getElementById('cfgSmtpPass')?.value,
+    senderName: document.getElementById('cfgSenderName')?.value.trim(),
+    senderEmail: document.getElementById('cfgSenderEmail')?.value.trim(),
+    bankAccount: document.getElementById('cfgBankAccount')?.value.trim(),
+    defaultAmount: Number(document.getElementById('cfgDefaultAmount')?.value) || 800,
+    ticketPricing: {
+      Standard: Number(document.getElementById('cfgPriceStandard')?.value) || 800,
+      Student: Number(document.getElementById('cfgPriceStudent')?.value) || 500,
+      VIP: Number(document.getElementById('cfgPriceVip')?.value) || 1500
+    },
+    autoConfirmEnabled: document.getElementById('cfgAutoConfirm')?.checked ?? true,
+    simulationMode: document.getElementById('cfgSimulationMode')?.checked ?? true
+  };
+
+  try {
+    const res = await apiFetch('/api/admin/email/config', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při ukládání nastavení pošty');
+
+    emailConfig = data.config || {};
+    updateEmailSimulationBadge();
+    showActionToast('Nastavení pošty bylo uloženo');
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  }
+}
+
+async function testSmtpConnection() {
+  const statusEl = document.getElementById('smtpTestStatus');
+  if (statusEl) {
+    statusEl.innerHTML = '<span style="color:#666;">⏳ Testuji spojení se serverem...</span>';
+  }
+
+  try {
+    const res = await apiFetch('/api/admin/email/verify-smtp', { method: 'POST' });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      if (statusEl) {
+        statusEl.innerHTML = data.simulated
+          ? '<span style="color:#b56500;">✔ Režim simulace (připraven pro bezpečný vývoj)</span>'
+          : `<span style="color:#007500;">✔ Spojení se SMTP (${data.host}) je funkční!</span>`;
+      }
+      showActionToast('Test SMTP proběhl v pořádku');
+    } else {
+      throw new Error(data.error || 'Chyba ověření SMTP');
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.innerHTML = `<span style="color:#b00;">❌ Chyba: ${escapeHtml(err.message)}</span>`;
+    }
+    showActionToast('Chyba spojení SMTP: ' + err.message, 'error');
+  }
+}
+
 // ------------------------------------------------------------- Helpers ----
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -2585,6 +3114,7 @@ function escapeHtml(str) {
 function initEventListeners() {
   initTabs();
   initModalFormTabs();
+  initEmailSubTabs();
 
   // Search input Enter key
   const searchInput = document.getElementById('searchInput');
@@ -2758,6 +3288,24 @@ window.loadStats = loadStats;
 window.onStatsFormChange = onStatsFormChange;
 window.onCustomStatsFilterChange = onCustomStatsFilterChange;
 window.resetCustomStatsFilters = resetCustomStatsFilters;
+window.initEmailSubTabs = initEmailSubTabs;
+window.loadEmailModule = loadEmailModule;
+window.updateEmailRecipientTargets = updateEmailRecipientTargets;
+window.openMailForFiltered = openMailForFiltered;
+window.onEmailTemplateSelect = onEmailTemplateSelect;
+window.insertEmailVariable = insertEmailVariable;
+window.onEmailContentChanged = onEmailContentChanged;
+window.renderEmailPreview = renderEmailPreview;
+window.sendTestEmailDirect = sendTestEmailDirect;
+window.triggerBulkSend = triggerBulkSend;
+window.renderEmailTemplatesList = renderEmailTemplatesList;
+window.selectTemplateForEdit = selectTemplateForEdit;
+window.newEmailTemplate = newEmailTemplate;
+window.saveCurrentTpl = saveCurrentTpl;
+window.deleteCurrentTpl = deleteCurrentTpl;
+window.loadEmailSettingsForm = loadEmailSettingsForm;
+window.saveEmailSettingsForm = saveEmailSettingsForm;
+window.testSmtpConnection = testSmtpConnection;
 
 // Automatické tiché obnovování tabulky na pozadí (každých 15 s), aby změny z Google Sheets byly hned vidět
 setInterval(() => {

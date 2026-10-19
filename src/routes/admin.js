@@ -20,7 +20,13 @@ import {
   revertAuditAction,
   rollbackAuditTo,
   kvGet,
-  kvSet
+  kvSet,
+  getEmailConfig,
+  saveEmailConfig,
+  allEmailTemplates,
+  getEmailTemplate,
+  saveEmailTemplate,
+  deleteEmailTemplate
 } from '../db.js';
 import { COLUMNS, COLUMN_BY_KEY, COLUMN_KEYS, FIELDS } from '../fields.js';
 import { normalizeValue, validateRegistration, fold, nowLocal } from '../validate.js';
@@ -29,6 +35,7 @@ import { toCSV, toXLSX } from '../exporters.js';
 import { requestSync, runSync, forcePush, sheetsStatus, ensureCustomTab, exportViewToSheet, getExportSheetDefaults, removeSyncedViewByViewId } from '../sheets.js';
 import { createBackup, listBackups, backupFilePath } from '../backup.js';
 import { computeStats } from '../stats.js';
+import { compileEmail, sendEmail, sendBulkEmails, createTransporter } from '../email.js';
 
 export const adminRouter = express.Router();
 adminRouter.use(requireAjax, express.json({ limit: '200kb' }), requireActive);
@@ -588,17 +595,18 @@ su.patch('/:id', (req, res) => {
     can_backups: b.canBackups === undefined ? (u.can_backups || 0) : b.canBackups ? 1 : 0,
     can_audit: b.canAudit === undefined ? (u.can_audit || 0) : b.canAudit ? 1 : 0,
     can_stats: b.canStats === undefined ? (u.can_stats || 0) : b.canStats ? 1 : 0,
+    can_email: b.canEmail === undefined ? (u.can_email || 0) : b.canEmail ? 1 : 0,
   };
   db.prepare(`
     UPDATE users SET
       role = ?, status = ?, columns = ?,
       can_export = ?, can_edit = ?, can_delete = ?,
-      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?
+      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?
     WHERE id = ?
   `).run(
     next.role, next.status, next.columns,
     next.can_export, next.can_edit, next.can_delete,
-    next.can_create, next.can_sync, next.can_backups, next.can_audit, next.can_stats,
+    next.can_create, next.can_sync, next.can_backups, next.can_audit, next.can_stats, next.can_email,
     id
   );
   if (status !== 'active') destroyUserSessions(id);
@@ -630,14 +638,15 @@ su.post('/:id/approve', (req, res) => {
   const canBackups = b.canBackups ? 1 : 0;
   const canAudit = b.canAudit ? 1 : 0;
   const canStats = b.canStats ? 1 : 0;
+  const canEmail = b.canEmail ? 1 : 0;
 
   db.prepare(`
     UPDATE users SET
       status = 'active', role = ?, columns = ?,
       can_export = ?, can_edit = ?, can_delete = ?,
-      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?
+      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?
     WHERE id = ?
-  `).run(role, JSON.stringify(columns), canExport, canEdit, canDelete, canCreate, canSync, canBackups, canAudit, canStats, id);
+  `).run(role, JSON.stringify(columns), canExport, canEdit, canDelete, canCreate, canSync, canBackups, canAudit, canStats, canEmail, id);
 
   audit({ actor: actorOf(req.user), action: 'user_approved', note: `Schválen uživatel ${u.email} (${role}, ${columns.length} sloupců)` });
   res.json(publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
@@ -826,6 +835,286 @@ adminRouter.get('/stats', (req, res) => {
     forms,
     stats
   });
+});
+
+// ========================================================= POŠTA A E-MAILY ====
+function requireEmailPerm(req, res, next) {
+  if (!req.perms?.canEmail && !req.perms?.superadmin) {
+    return res.status(403).json({ error: 'Nemáte oprávnění k odesílání e-mailů ani správě pošty.' });
+  }
+  next();
+}
+
+// Konfigurace e-mailu (heslo je maskováno)
+adminRouter.get('/email/config', requireEmailPerm, (req, res) => {
+  const cfg = getEmailConfig();
+  res.json({
+    ok: true,
+    config: {
+      ...cfg,
+      smtpPass: cfg.smtpPass ? '********' : ''
+    }
+  });
+});
+
+// Uložení konfigurace e-mailu
+adminRouter.post('/email/config', requireEmailPerm, (req, res) => {
+  const cur = getEmailConfig();
+  const body = req.body || {};
+
+  // Pouze superadmin smí konfigurovat SMTP server
+  if (!req.perms?.superadmin && (body.smtpHost !== undefined || body.smtpPort !== undefined || body.smtpUser !== undefined || body.smtpPass !== undefined)) {
+    return res.status(403).json({ error: 'Pouze superadmin smí měnit nastavení SMTP serveru.' });
+  }
+
+  const update = { ...body };
+  if (update.smtpPass === '********') {
+    update.smtpPass = cur.smtpPass;
+  }
+
+  const saved = saveEmailConfig(update);
+  audit({
+    actor: actorOf(req.user),
+    action: 'email_config_update',
+    note: 'Úprava konfigurace e-mailového modulu'
+  });
+
+  res.json({
+    ok: true,
+    config: {
+      ...saved,
+      smtpPass: saved.smtpPass ? '********' : ''
+    }
+  });
+});
+
+// Seznam šablon
+adminRouter.get('/email/templates', requireEmailPerm, (req, res) => {
+  res.json({ ok: true, templates: allEmailTemplates() });
+});
+
+// Uložení šablony
+adminRouter.post('/email/templates', requireEmailPerm, (req, res) => {
+  const { id, key, name, subject, body } = req.body || {};
+  if (!name || !subject) {
+    return res.status(400).json({ error: 'Název i předmět šablony jsou povinné.' });
+  }
+  const tpl = saveEmailTemplate({ id, key, name, subject, body: body || '' });
+  audit({
+    actor: actorOf(req.user),
+    action: 'email_template_save',
+    note: `Uložení e-mailové šablony: ${tpl.name} (#${tpl.id})`
+  });
+  res.json({ ok: true, template: tpl });
+});
+
+// Smazání šablony
+adminRouter.delete('/email/templates/:id', requireEmailPerm, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const deleted = deleteEmailTemplate(id);
+    audit({
+      actor: actorOf(req.user),
+      action: 'email_template_delete',
+      note: `Smazání e-mailové šablony: ${deleted.name} (#${deleted.id})`
+    });
+    res.json({ ok: true, deleted: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Náhled e-mailu pro danou šablonu a účastníka
+adminRouter.post('/email/preview', requireEmailPerm, async (req, res) => {
+  const { templateId, templateKey, customSubject, customBody, registrationId } = req.body || {};
+  let tpl = null;
+  if (templateId || templateKey) {
+    tpl = getEmailTemplate(templateId || templateKey);
+  }
+  if (!tpl) {
+    tpl = {
+      subject: customSubject || 'Zpráva z MC 2026',
+      body: customBody || ''
+    };
+  } else if (customSubject !== undefined || customBody !== undefined) {
+    tpl = {
+      ...tpl,
+      subject: customSubject ?? tpl.subject,
+      body: customBody ?? tpl.body
+    };
+  }
+
+  let registration = null;
+  if (registrationId) {
+    registration = getRegistration(registrationId);
+  }
+  if (!registration) {
+    registration = {
+      id: 999,
+      seq_id: 1042,
+      form_id: 1,
+      first_name: 'Jan',
+      last_name: 'Novák',
+      email: 'jan.novak@example.cz',
+      phone: '+420 777 123 456',
+      city: 'Brno',
+      ticket_type: 'Standard',
+      diet: 'Bez laktózy',
+      created_at: nowLocal()
+    };
+  }
+
+  try {
+    const compiled = await compileEmail({
+      template: tpl,
+      registration,
+      config: getEmailConfig()
+    });
+    res.json({ ok: true, preview: compiled });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Zkušební testovací e-mail na zadanou adresu (např. administrátora)
+adminRouter.post('/email/test', requireEmailPerm, async (req, res) => {
+  const { targetEmail, templateId, templateKey, customSubject, customBody, registrationId } = req.body || {};
+  const to = String(targetEmail || req.user.email || '').trim();
+  if (!to || !to.includes('@')) {
+    return res.status(400).json({ error: 'Zadejte platnou cílovou e-mailovou adresu pro test.' });
+  }
+
+  let tpl = null;
+  if (templateId || templateKey) {
+    tpl = getEmailTemplate(templateId || templateKey);
+  }
+  if (!tpl) {
+    tpl = {
+      subject: customSubject || 'Zkušební testovací e-mail – MC 2026',
+      body: customBody || 'Toto je zkušební e-mail z administrativního systému MC 2026.'
+    };
+  } else if (customSubject !== undefined || customBody !== undefined) {
+    tpl = {
+      ...tpl,
+      subject: customSubject ?? tpl.subject,
+      body: customBody ?? tpl.body
+    };
+  }
+
+  let registration = null;
+  if (registrationId) {
+    registration = getRegistration(registrationId);
+  }
+  if (!registration) {
+    registration = {
+      id: 999,
+      seq_id: 1042,
+      form_id: 1,
+      first_name: 'Jan',
+      last_name: 'Novák (TEST)',
+      email: to,
+      phone: '+420 777 123 456',
+      city: 'Brno',
+      ticket_type: 'Standard',
+      diet: 'Standard',
+      created_at: nowLocal()
+    };
+  }
+
+  try {
+    const cfg = getEmailConfig();
+    const compiled = await compileEmail({
+      template: tpl,
+      registration,
+      config: cfg
+    });
+
+    const sendRes = await sendEmail({
+      to,
+      subject: `[TEST] ${compiled.subject}`,
+      html: compiled.html,
+      text: compiled.text,
+      config: cfg
+    });
+
+    audit({
+      actor: actorOf(req.user),
+      action: 'email_test',
+      note: `Testovací e-mail odeslán na ${to}${sendRes.simulated ? ' [Simulace]' : ''}`
+    });
+
+    res.json({
+      ok: true,
+      messageId: sendRes.messageId,
+      simulated: sendRes.simulated,
+      to
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Ověření spojení se SMTP serverem
+adminRouter.post('/email/verify-smtp', requireEmailPerm, async (req, res) => {
+  try {
+    const cfg = getEmailConfig();
+    const transporter = createTransporter(cfg);
+    await transporter.verify();
+    res.json({
+      ok: true,
+      simulated: !!transporter.isSimulation,
+      host: cfg.smtpHost,
+      user: cfg.smtpUser || '(neuveden)'
+    });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+// Hromadné rozeslání vybraným příjemcům
+adminRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
+  if (!req.perms?.superadmin && !req.perms?.columns.includes('email')) {
+    return res.status(403).json({ error: 'Nemáte oprávnění k prohlížení a používání e-mailových adres.' });
+  }
+
+  const { recipientIds, templateId, templateKey, customSubject, customBody } = req.body || {};
+  if (!Array.isArray(recipientIds) || recipientIds.length === 0) {
+    return res.status(400).json({ error: 'Nebyli vybráni žádní příjemci.' });
+  }
+
+  const recipients = [];
+  for (const id of recipientIds) {
+    const r = getRegistration(id);
+    if (r && r.email && r.email.trim()) {
+      recipients.push(r);
+    }
+  }
+
+  if (recipients.length === 0) {
+    return res.status(400).json({ error: 'Žádný z vybraných účastníků nemá platnou e-mailovou adresu.' });
+  }
+
+  let template = null;
+  if (templateId || templateKey) {
+    template = getEmailTemplate(templateId || templateKey);
+  }
+
+  try {
+    const result = await sendBulkEmails({
+      recipients,
+      template,
+      customSubject,
+      customBody,
+      actor: actorOf(req.user)
+    });
+
+    res.json({
+      ok: true,
+      ...result
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 export { COLUMNS };

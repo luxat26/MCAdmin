@@ -141,6 +141,16 @@
       padding: 2px;
       background: #ffffcc;
     }
+    .template-item-row:hover {
+      background: #f0f0f0;
+    }
+    .template-item-row.active {
+      background: var(--w98-navy) !important;
+      color: #fff !important;
+    }
+    .template-item-row.active div {
+      color: #fff !important;
+    }
     /* Modal windows */
     .win-modal-backdrop {
       position: fixed;
@@ -305,6 +315,7 @@
         <button class="win-tab super-only" data-view="backups" style="display: none;">💾 Zálohy</button>
         <button class="win-tab super-only" data-view="audit" style="display: none;">📜 Audit log</button>
         <button class="win-tab super-only" data-view="stats" id="tabStats" style="display: none;">📈 Statistika</button>
+        <button class="win-tab super-only" data-view="email" id="tabEmail" style="display: none;">✉️ Pošta</button>
       </div>
 
       <!-- Content Area -->
@@ -347,6 +358,11 @@
             <!-- Toggle Fast Cell Edit Mode -->
             <button class="win-btn" id="toggleFastEditBtn" onclick="toggleFastEditMode()" style="display: none;" title="Zapne/vypne klikací úpravy přímo v buňkách tabulky">
               <span>✏️ Rychlé úpravy buněk: <b id="fastEditStatusText">VYP</b></span>
+            </button>
+
+            <!-- Quick Mail to Filtered Participants -->
+            <button class="win-btn" id="btnMailFiltered" onclick="openMailForFiltered()" style="display: none;" title="Otevřít poštovní modul a poslat e-mail všem vyfiltrovaným účastníkům">
+              <span>✉️ Napsat vyfiltrovaným (<span id="mailFilteredCount">0</span>)</span>
             </button>
 
             <div style="flex: 1;"></div>
@@ -697,6 +713,279 @@
                 <legend class="win-legend">🚗 Způsob dopravy</legend>
                 <div id="chartStatsTransport"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
               </fieldset>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- ================= VIEW 7: POŠTA A E-MAILY (OUTLOOK EXPRESS 98) ================= -->
+        <div id="view-email" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: hidden;">
+          <!-- Podzáložky modulu Pošta -->
+          <div class="win-tabs" id="emailSubTabs" style="margin-bottom: 0;">
+            <button class="win-tab active" data-emailtab="compose">✉️ Rozesílka &amp; Zpráva</button>
+            <button class="win-tab" data-emailtab="templates">📋 Šablony zpráv</button>
+            <button class="win-tab" data-emailtab="settings">⚙️ Nastavení SMTP &amp; Banka</button>
+          </div>
+
+          <div class="win-tab-body" style="flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 6px;">
+
+            <!-- SUBTAB 1: ROZESÍLKA A NOVÁ ZPRÁVA -->
+            <div id="email-subtab-compose" class="email-subtab-panel" style="display: flex; flex-direction: column; height: 100%; overflow-y: auto;">
+              <!-- Lišta příjemců -->
+              <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; background: #ece9d8; padding: 5px 8px; border: 1px inset #fff;">
+                <div style="display: flex; align-items: center; gap: 10px; font-size: 11px;">
+                  <b>Příjemci:</b>
+                  <label class="win-checkbox-label" style="cursor: pointer;">
+                    <input type="radio" name="emailTargetMode" value="filtered" checked onchange="updateEmailRecipientTargets()">
+                    <span>Vyfiltrovaní (<b id="emailTargetFilteredCount" style="color: #000080;">0</b>)</span>
+                  </label>
+                  <label class="win-checkbox-label" style="cursor: pointer;">
+                    <input type="radio" name="emailTargetMode" value="all" onchange="updateEmailRecipientTargets()">
+                    <span>Celá databáze (<b id="emailTargetAllCount">0</b>)</span>
+                  </label>
+                  <label class="win-checkbox-label" style="cursor: pointer;">
+                    <input type="radio" name="emailTargetMode" value="single" onchange="updateEmailRecipientTargets()">
+                    <span>Pouze test</span>
+                  </label>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <span id="emailSimulationBadge" class="border-sunken" style="padding: 2px 6px; font-size: 10px; font-weight: bold; background: #ffffd0; color: #a05000;">🧪 SIMULACE AKTIVNÍ</span>
+                </div>
+              </div>
+
+              <!-- Výběr šablony a tlačítka proměnných -->
+              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px;">
+                <label for="emailTemplateSelect" style="font-weight: bold; font-size: 11px;">Šablona:</label>
+                <select id="emailTemplateSelect" class="win-select" style="min-width: 200px; font-size: 11px;" onchange="onEmailTemplateSelect(this.value)">
+                  <!-- Dynamically loaded -->
+                </select>
+                <div style="border-left: 1px solid #808080; border-right: 1px solid #fff; height: 18px; margin: 0 4px;"></div>
+                <span style="font-size: 11px; font-weight: bold;">Proměnné:</span>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('first_name')" title="Křestní jméno účastníka">👤 Jméno</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('last_name')" title="Příjmení účastníka">👥 Příjmení</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('variable_symbol')" title="Variabilní symbol platby (ID přihlášky)">🔢 VS</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('amount')" title="Částka k úhradě v Kč">💰 Částka</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('bank_account')" title="Číslo bankovního účtu">🏦 Účet</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px; font-weight: bold; color: #000080;" onclick="insertEmailVariable('qr_code')" title="Vloží platební QR kód pro české bankovnictví">📷 QR kód</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('ticket_type')" title="Typ vstupenky">🎫 Vstupenka</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('diet')" title="Specifikace stravy">🥗 Strava</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('city')" title="Město bydliště">🏙️ Město</button>
+              </div>
+
+              <!-- Předmět zprávy -->
+              <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
+                <label for="emailSubjectInput" style="font-weight: bold; font-size: 11px; width: 60px;">Předmět:</label>
+                <input type="text" id="emailSubjectInput" class="win-input" style="flex: 1;" placeholder="Předmět zprávy..." oninput="onEmailContentChanged()">
+              </div>
+
+              <!-- Dvouoknový editor (vlevo text, vpravo živý náhled) -->
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 1; min-height: 250px;">
+                <div style="display: flex; flex-direction: column;">
+                  <label for="emailBodyInput" style="font-weight: bold; font-size: 11px; margin-bottom: 2px;">
+                    Obsah zprávy (editovatelný text šablony):
+                  </label>
+                  <textarea id="emailBodyInput" class="win-input" style="flex: 1; width: 100%; min-height: 220px; font-family: monospace; font-size: 12px; resize: none;" oninput="onEmailContentChanged()"></textarea>
+                </div>
+                <div style="display: flex; flex-direction: column;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+                    <span style="font-weight: bold; font-size: 11px;">Živý náhled příjemce (s QR kódem):</span>
+                    <button type="button" class="win-btn" style="padding: 0 4px; font-size: 10px;" onclick="renderEmailPreview()">🔄 Obnovit</button>
+                  </div>
+                  <div id="emailLivePreview" class="border-sunken" style="flex: 1; min-height: 220px; background: #fff; overflow-y: auto; padding: 10px; font-size: 12px; line-height: 1.45;">
+                    Načítám náhled...
+                  </div>
+                </div>
+              </div>
+
+              <!-- Spodní akční lišta -->
+              <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 6px 8px; background: #ece9d8; border: 2px groove #dfdfdf;">
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <span style="font-size: 11px;">Test na:</span>
+                  <input type="email" id="emailTestTargetInput" class="win-input" style="width: 190px;" placeholder="vas-email@gmail.com">
+                  <button type="button" class="win-btn" onclick="sendTestEmailDirect()" title="Odešle 1 zkušební e-mail na zadanou adresu pro kontrolu vzhledu a QR kódu">
+                    ✉️ Odeslat zkušební test
+                  </button>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <button type="button" class="win-btn btn-default" id="emailSendBulkBtn" style="font-weight: bold; padding: 3px 16px; font-size: 12px;" onclick="triggerBulkSend()">
+                    🚀 Odeslat zprávu příjemcům (<span id="emailSendCountBadge">0</span>)
+                  </button>
+                </div>
+              </div>
+
+              <!-- Stavový panel odesílání -->
+              <div id="emailSendingProgressBar" style="display: none; margin-top: 6px; padding: 8px; background: #ffffd0; border: 1px solid #808080; font-size: 11px;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                  <span id="emailProgressText" style="font-weight: bold;">Odesílám...</span>
+                  <span id="emailProgressPercent">0 %</span>
+                </div>
+                <div class="border-sunken" style="background: #fff; height: 16px; width: 100%; position: relative;">
+                  <div id="emailProgressInner" style="background: #000080; height: 100%; width: 0%; transition: width 0.2s;"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUBTAB 2: SPRÁVA ŠABLON -->
+            <div id="email-subtab-templates" class="email-subtab-panel" style="display: none; flex-direction: column; height: 100%; overflow-y: auto;">
+              <div style="display: grid; grid-template-columns: 280px 1fr; gap: 10px; height: 100%;">
+                <!-- Seznam šablon -->
+                <div style="display: flex; flex-direction: column;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                    <span style="font-weight: bold; font-size: 11px;">Dostupné šablony:</span>
+                    <button class="win-btn" style="padding: 1px 6px; font-size: 11px;" onclick="newEmailTemplate()">➕ Nová</button>
+                  </div>
+                  <div class="border-sunken" style="flex: 1; background: #fff; overflow-y: auto; padding: 2px;">
+                    <div id="emailTemplatesList">
+                      <!-- Rendered by JS -->
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Editor vybrané šablony -->
+                <div style="display: flex; flex-direction: column; background: #ece9d8; padding: 8px; border: 1px inset #fff;">
+                  <input type="hidden" id="editTplId" value="">
+                  <div style="display: flex; gap: 8px; margin-bottom: 6px;">
+                    <div style="flex: 2;">
+                      <label style="font-size: 11px; font-weight: bold;">Název šablony:</label>
+                      <input type="text" id="editTplName" class="win-input" style="width: 100%;">
+                    </div>
+                    <div style="flex: 1;">
+                      <label style="font-size: 11px;">Klíč (identifikátor):</label>
+                      <input type="text" id="editTplKey" class="win-input" style="width: 100%;">
+                    </div>
+                  </div>
+                  <div style="margin-bottom: 6px;">
+                    <label style="font-size: 11px; font-weight: bold;">Předmět e-mailu:</label>
+                    <input type="text" id="editTplSubject" class="win-input" style="width: 100%;">
+                  </div>
+                  <div style="flex: 1; display: flex; flex-direction: column; margin-bottom: 8px;">
+                    <label style="font-size: 11px; font-weight: bold;">Text těla e-mailu:</label>
+                    <textarea id="editTplBody" class="win-input" style="flex: 1; width: 100%; min-height: 180px; font-family: monospace; font-size: 12px;"></textarea>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <button type="button" class="win-btn" id="btnDeleteTpl" onclick="deleteCurrentTpl()" style="color: #a00; display: none;">🗑️ Smazat šablonu</button>
+                    <div style="display: flex; gap: 6px; margin-left: auto;">
+                      <button type="button" class="win-btn btn-default" onclick="saveCurrentTpl()">💾 Uložit šablonu</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUBTAB 3: NASTAVENÍ SMTP A BANKA -->
+            <div id="email-subtab-settings" class="email-subtab-panel" style="display: none; flex-direction: column; height: 100%; overflow-y: auto;">
+              <form id="emailConfigForm" onsubmit="saveEmailSettingsForm(event)">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
+
+                  <!-- SMTP Nastavení -->
+                  <fieldset class="win-fieldset">
+                    <legend class="win-legend">📡 Nastavení SMTP serveru (Gmail / Seznam)</legend>
+                    <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
+                      <div style="display: flex; gap: 6px;">
+                        <div style="flex: 3;">
+                          <label style="font-weight: bold;">SMTP Host:</label>
+                          <input type="text" id="cfgSmtpHost" class="win-input" style="width: 100%;" placeholder="smtp.gmail.com">
+                        </div>
+                        <div style="flex: 1;">
+                          <label style="font-weight: bold;">Port:</label>
+                          <input type="number" id="cfgSmtpPort" class="win-input" style="width: 100%;" placeholder="465">
+                        </div>
+                      </div>
+
+                      <div>
+                        <label style="font-weight: bold;">Přihlašovací e-mail (Gmail):</label>
+                        <input type="email" id="cfgSmtpUser" class="win-input" style="width: 100%;" placeholder="napr. vasejmeno@gmail.com">
+                      </div>
+
+                      <div>
+                        <label style="font-weight: bold;">Heslo aplikace Google (16 znaků):</label>
+                        <input type="password" id="cfgSmtpPass" class="win-input" style="width: 100%;" placeholder="xxxx xxxx xxxx xxxx">
+                        <div style="font-size: 10px; color: #555; margin-top: 2px;">
+                          Vygenerujte v Google účtu &rarr; Zabezpečení &rarr; Hesla aplikací.
+                        </div>
+                      </div>
+
+                      <div style="display: flex; gap: 6px;">
+                        <div style="flex: 1;">
+                          <label>Jméno odesílatele:</label>
+                          <input type="text" id="cfgSenderName" class="win-input" style="width: 100%;" placeholder="MC 2026 Tým">
+                        </div>
+                        <div style="flex: 1;">
+                          <label>E-mail odesílatele (From):</label>
+                          <input type="email" id="cfgSenderEmail" class="win-input" style="width: 100%;" placeholder="info@mc2026.cz">
+                        </div>
+                      </div>
+
+                      <div style="margin-top: 6px;">
+                        <button type="button" class="win-btn" onclick="testSmtpConnection()">🔌 Otestovat spojení se SMTP</button>
+                        <span id="smtpTestStatus" style="margin-left: 8px; font-weight: bold;"></span>
+                      </div>
+                    </div>
+                  </fieldset>
+
+                  <!-- Banka a Platební údaje -->
+                  <fieldset class="win-fieldset">
+                    <legend class="win-legend">🏦 Bankovní spojení a QR platby</legend>
+                    <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
+                      <div>
+                        <label style="font-weight: bold;">Číslo bankovního účtu (ČR formát):</label>
+                        <input type="text" id="cfgBankAccount" class="win-input" style="width: 100%;" placeholder="123456789/0100">
+                        <div style="font-size: 10px; color: #555; margin-top: 2px;">
+                          Automaticky se převede na mezinárodní IBAN a vygeneruje standardní SPAYD QR platbu.
+                        </div>
+                      </div>
+
+                      <div style="display: flex; gap: 6px;">
+                        <div style="flex: 1;">
+                          <label style="font-weight: bold;">Výchozí částka (Kč):</label>
+                          <input type="number" id="cfgDefaultAmount" class="win-input" style="width: 100%;" placeholder="800">
+                        </div>
+                        <div style="flex: 1;">
+                          <label>Měna:</label>
+                          <input type="text" id="cfgCurrency" class="win-input" style="width: 100%;" value="CZK" readonly>
+                        </div>
+                      </div>
+
+                      <fieldset class="win-fieldset" style="margin-top: 4px; padding: 6px;">
+                        <legend class="win-legend">Ceny dle typu vstupenky (Kč)</legend>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;">
+                          <div>
+                            <label>Standard:</label>
+                            <input type="number" id="cfgPriceStandard" class="win-input" style="width: 100%;" placeholder="800">
+                          </div>
+                          <div>
+                            <label>Student:</label>
+                            <input type="number" id="cfgPriceStudent" class="win-input" style="width: 100%;" placeholder="500">
+                          </div>
+                          <div>
+                            <label>VIP:</label>
+                            <input type="number" id="cfgPriceVip" class="win-input" style="width: 100%;" placeholder="1500">
+                          </div>
+                        </div>
+                      </fieldset>
+                    </div>
+                  </fieldset>
+                </div>
+
+                <!-- Chování a režimy -->
+                <fieldset class="win-fieldset" style="margin-bottom: 10px;">
+                  <legend class="win-legend">⚡ Chování systému</legend>
+                  <div style="display: flex; flex-direction: column; gap: 8px; font-size: 11px; padding: 4px;">
+                    <label class="win-checkbox-label" style="cursor: pointer;">
+                      <input type="checkbox" class="win-checkbox" id="cfgAutoConfirm">
+                      <span><b>Automatické potvrzení registrace na webu:</b> Po odeslání přihlášky na veřejném webu systém ihned pošle účastníkovi e-mail s variabilním symbolem a QR kódem.</span>
+                    </label>
+                    <label class="win-checkbox-label" style="cursor: pointer; background: #ffffd0; padding: 4px; border: 1px dashed #808080;">
+                      <input type="checkbox" class="win-checkbox" id="cfgSimulationMode">
+                      <span><b>🧪 Režim simulace (Dry-run):</b> Žádné e-maily se fyzicky neodesílají přes internet, pouze se bezpečně simulují a zaznamenávají do audit logu. Vhodné pro bezpečné testování a vývoj.</span>
+                    </label>
+                  </div>
+                </fieldset>
+
+                <div style="display: flex; justify-content: flex-end; gap: 6px;">
+                  <button type="submit" class="win-btn btn-default" style="font-weight: bold; padding: 3px 14px;">💾 Uložit nastavení pošty</button>
+                </div>
+              </form>
             </div>
 
           </div>
@@ -1062,6 +1351,10 @@
               <input type="checkbox" class="win-checkbox" id="permUserCanStats">
               <span>📈 Statistika</span>
             </label>
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanEmail">
+              <span>✉️ Pošta</span>
+            </label>
           </div>
         </fieldset>
 
@@ -1212,7 +1505,7 @@
           <div style="font-size: 38px; line-height: 1;">💻</div>
           <div style="flex: 1; font-size: 11px; line-height: 1.5;">
             <b style="font-size: 12px;">Systém registrací a správy dat MC 2026</b><br>
-            Verze 1.2.0 (Windows 98 Retro Edition)<br>
+            Verze 1.3.0 (Windows 98 Retro Edition)<br>
             Copyright © 2026 MC Team. Všechna práva vyhrazena.<br><br>
             Tento systém umožňuje bezpečnou správu účastníků s granulárními právy pro jednotlivé administrátory, historii databází a automatickou obousměrnou synchronizaci s Google Sheets.
           </div>
@@ -1224,6 +1517,6 @@
     </div>
   </div>
 
-  <script src="/js/admin.js?v=6"></script>
+  <script src="/js/admin.js?v=7"></script>
 </body>
 </html>
