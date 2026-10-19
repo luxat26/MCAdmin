@@ -263,13 +263,13 @@ export function createTransporter(config = null) {
 export async function verifySmtp(config = null) {
   const cfg = config || getEmailConfig();
 
-  if (!cfg.smtpUser || !cfg.smtpPass) {
+  if (cfg.simulationMode || !cfg.smtpUser || !cfg.smtpPass) {
     return {
       ok: true,
       simulated: true,
       host: cfg.smtpHost || 'smtp.gmail.com',
       user: cfg.smtpUser || '(neuveden)',
-      message: 'SMTP přihlašovací údaje nejsou vyplněny. Aktivní je simulační režim.'
+      message: 'Aktivní je simulační režim nebo nejsou vyplněny přihlašovací údaje.'
     };
   }
 

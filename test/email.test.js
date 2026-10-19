@@ -230,6 +230,7 @@ test('Email Modul: Odesílání a simulace (Dry-Run)', async (t) => {
 const BASE = 'http://127.0.0.1:3000';
 
 test('API: E-mailové endpointy a zabezpečení', async (t) => {
+  saveEmailConfig({ simulationMode: true });
   await t.test('GET /api/admin/email/config bez přihlášení vrátí 401', async () => {
     const res = await fetch(`${BASE}/api/admin/email/config`);
     assert.equal(res.status, 401);
