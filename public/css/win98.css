@@ -239,6 +239,14 @@ input, select, textarea, button {
   font-weight: bold;
 }
 
+.win-btn.active-preset {
+  box-shadow: inset 1px 1px #000, inset -1px -1px #fff, inset 2px 2px #808080, inset -2px -2px #dfdfdf !important;
+  background: #d4d0c8 !important;
+  font-weight: bold !important;
+  color: #000080 !important;
+  padding: 5px 11px 3px 13px;
+}
+
 .win-btn:disabled {
   color: var(--w98-gray-dark);
   text-shadow: 1px 1px #fff;

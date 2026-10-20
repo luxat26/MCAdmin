@@ -31,6 +31,16 @@ let expandedFilterColKey = null;
 let lastTotalMatchedRows = 0;
 let exportSheetsDefaults = null;
 
+// Mission Camp 2026 Column Presets for quick switching
+const COLUMN_PRESETS = {
+  general: ['first_name', 'last_name', 'email', 'phone', 'participant_group', 'church_association', 'church_congregation', 'total_price', 'payment_status'],
+  catering: ['first_name', 'last_name', 'diet', 'lunch_friday', 'lunch_sunday', 'meals', 'sobotar_meals', 'allergies'],
+  accommodation: ['first_name', 'last_name', 'gender', 'accommodation_house', 'accommodation_bed', 'stay_dates'],
+  workshops: ['first_name', 'last_name', 'workshop_group', 'stay_afternoon_saturday', 'ws_block1', 'ws_block2', 'ws_block3', 'ws_block4', 'ws_block5', 'ws_block6', 'ws_block7', 'ws_block8', 'ws_block9'],
+  finance: ['first_name', 'last_name', 'team_role', 'discounts', 'tshirt_wanted', 'tshirt_size', 'tshirt_color', 'hall_donation', 'sponsor_support', 'total_price', 'payment_status', 'variable_symbol'],
+  all: null,
+};
+
 // Window state
 let isAdminMinimized = false;
 let isAdminMaximized = true;
@@ -169,7 +179,9 @@ async function checkAuth() {
 
     // Permissions setup
     availableColumns = currentUser.permissions.columns || [];
-    selectedColumns = [...availableColumns];
+    // Default to General preset if allowed, otherwise all available columns
+    const defaultCols = COLUMN_PRESETS.general.filter((k) => availableColumns.includes(k));
+    selectedColumns = defaultCols.length > 0 ? defaultCols : [...availableColumns];
 
     const perms = currentUser.permissions || {};
     const isSuper = !!perms.superadmin;
@@ -1698,6 +1710,73 @@ function updateVisibleColBadge() {
   }
 }
 
+// ------------------------------------------------ Column Presets & Quick Views ----
+function applyColumnPreset(presetKey, showToast = true) {
+  let cols;
+  if (presetKey === 'all' || !COLUMN_PRESETS[presetKey]) {
+    cols = [...availableColumns];
+  } else {
+    // Only include columns permitted for current user
+    cols = COLUMN_PRESETS[presetKey].filter((c) => availableColumns.includes(c));
+  }
+
+  if (!cols.length) {
+    if (showToast) showActionToast('Nemáte oprávnění k žádnému sloupci z této předvolby', 'error');
+    return;
+  }
+
+  selectedColumns = [...cols];
+  draftSelectedColumns = [...cols];
+
+  // Update button visual state
+  const presetBtnIds = {
+    general: 'presetBtnGeneral',
+    catering: 'presetBtnCatering',
+    accommodation: 'presetBtnAccommodation',
+    workshops: 'presetBtnWorkshops',
+    finance: 'presetBtnFinance',
+    all: 'presetBtnAll',
+  };
+
+  Object.entries(presetBtnIds).forEach(([key, btnId]) => {
+    const btn = document.getElementById(btnId);
+    if (btn) {
+      if (key === presetKey) {
+        btn.classList.add('active-preset');
+      } else {
+        btn.classList.remove('active-preset');
+      }
+    }
+  });
+
+  currentPage = 1;
+  updateVisibleColBadge();
+  renderActiveColumnFiltersBar();
+  renderTableHeaders(selectedColumns);
+  loadRegistrations();
+
+  if (showToast) {
+    const presetLabels = {
+      general: '🌟 Všeobecné',
+      catering: '🍽️ Strava & Kuchyně',
+      accommodation: '🛏️ Ubytování',
+      workshops: '📚 Workshopy',
+      finance: '💰 Finance & Slevy',
+      all: '🔍 Všechny sloupce',
+    };
+    showActionToast(`Pohled: ${presetLabels[presetKey] || presetKey}`);
+  }
+}
+
+function openSelectedRecordModal() {
+  if (selectedRegistrationIds.size === 0) {
+    showActionToast('Nejprve vyberte (zaškrtněte) účastníka v tabulce, nebo klikněte 2× přímo na řádek', 'error');
+    return;
+  }
+  const firstId = selectedRegistrationIds.values().next().value;
+  openRecordEditModal(firstId);
+}
+
 // ------------------------------------------------ Saved Views Modal ----
 async function loadSavedViews() {
   try {
@@ -2725,6 +2804,30 @@ function renderBarListHtml(items, emptyMsg = 'Žádná data k zobrazení', teal 
   `).join('');
 }
 
+function setChartContent(id, items, emptyMsg = 'Žádná data pro zobrazení', teal = false, maxItems = 0) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (!items) {
+    el.innerHTML = `<div style="color: #666; font-size: 11px; padding: 6px; text-align: center;">Sloupec nepovolen nebo žádná data</div>`;
+    return;
+  }
+  const slice = maxItems ? items.slice(0, maxItems) : items;
+  el.innerHTML = renderBarListHtml(slice, emptyMsg, teal);
+}
+
+function initStatsSubTabs() {
+  document.querySelectorAll('#statsSubTabs .win-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('#statsSubTabs .win-tab').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      const targetId = tab.dataset.statstab;
+      document.querySelectorAll('.stats-subtab-panel').forEach((p) => (p.style.display = 'none'));
+      const targetPanel = document.getElementById(targetId);
+      if (targetPanel) targetPanel.style.display = 'block';
+    });
+  });
+}
+
 function renderStatsUI(data) {
   const { formId, forms, stats } = data;
 
@@ -2738,71 +2841,108 @@ function renderStatsUI(data) {
     `;
   }
 
-  // 2. KPI Karty
+  // 2. PODZÁLOŽKA 1: PŘEHLED & FINANCE
   const totalEl = document.getElementById('kpiTotalCount');
   if (totalEl) totalEl.textContent = Number(stats.totalCount || 0).toLocaleString('cs-CZ');
 
+  const expEl = document.getElementById('kpiExpectedFinance');
+  if (expEl) expEl.textContent = stats.mc_finance ? `${Number(stats.mc_finance.totalExpected || 0).toLocaleString('cs-CZ')} Kč` : '—';
+
+  const paidEl = document.getElementById('kpiPaidFinance');
+  const paidSubEl = document.getElementById('kpiPaidSub');
+  if (paidEl) paidEl.textContent = stats.mc_finance ? `${Number(stats.mc_finance.totalPaid || 0).toLocaleString('cs-CZ')} Kč` : '—';
+  if (paidSubEl && stats.mc_finance && stats.mc_finance.totalExpected > 0) {
+    paidSubEl.textContent = `${Math.round((stats.mc_finance.totalPaid / stats.mc_finance.totalExpected) * 100)} % uhrazeno`;
+  }
+
+  const pendEl = document.getElementById('kpiPendingFinance');
+  if (pendEl) pendEl.textContent = stats.mc_finance ? `${Number(stats.mc_finance.totalPending || 0).toLocaleString('cs-CZ')} Kč` : '—';
+
+  const hallEl = document.getElementById('kpiHallDonations');
+  const hallSubEl = document.getElementById('kpiHallDonationsSub');
+  if (hallEl) hallEl.textContent = stats.mc_finance ? `${Number(stats.mc_finance.hallDonationsTotal || 0).toLocaleString('cs-CZ')} Kč` : '—';
+  if (hallSubEl && stats.mc_finance) hallSubEl.textContent = `${stats.mc_finance.hallDonorsCount} štědrých dárců`;
+
+  // Fallbacky pro staré KPI elementy
   const avgAgeEl = document.getElementById('kpiAvgAge');
-  const ageRangeEl = document.getElementById('kpiAgeRange');
-  if (avgAgeEl && ageRangeEl) {
-    if (stats.ageStats && stats.ageStats.avg !== null) {
-      avgAgeEl.textContent = `${stats.ageStats.avg} let`;
-      ageRangeEl.textContent = `rozsah: ${stats.ageStats.min}–${stats.ageStats.max} let (medián ${stats.ageStats.median})`;
-    } else {
-      avgAgeEl.textContent = '—';
-      ageRangeEl.textContent = stats.ageStats ? 'datum narození nezadáno' : 'sloupec nepovolen';
-    }
-  }
-
+  if (avgAgeEl && stats.ageStats?.avg !== null) avgAgeEl.textContent = `${stats.ageStats.avg} let`;
   const topCityEl = document.getElementById('kpiTopCity');
-  const topCitySub = document.getElementById('kpiTopCityCount');
-  if (topCityEl && topCitySub) {
-    if (stats.cities && stats.cities.length) {
-      const top = stats.cities[0];
-      topCityEl.textContent = top.label;
-      topCitySub.textContent = `${top.count} účastníků (${top.pct} %)`;
+  if (topCityEl && stats.cities?.length) topCityEl.textContent = stats.cities[0].label;
+
+  // Grafy Přehled & Finance
+  setChartContent('chartStatsPaymentStatus', stats.mc_finance?.paymentStatuses, 'Žádná data plateb', true);
+  setChartContent('chartStatsGroups', stats.mc_overview?.groups, 'Žádná data skupin');
+  setChartContent('chartStatsAssociations', stats.mc_overview?.associations, 'Žádná data sdružení CASD', true);
+  setChartContent('chartStatsAge', stats.ageStats?.brackets, 'Žádná data o věku');
+  setChartContent('chartStatsTeamDiscounts', stats.mc_finance?.teamDiscounts, 'Žádné týmové slevy', true);
+  setChartContent('chartStatsCongregations', stats.mc_overview?.congregations, 'Žádné sbory CASD');
+
+  // 3. PODZÁLOŽKA 2: KUCHYNĚ & STRAVA
+  setChartContent('chartStatsLunchFri', stats.mc_catering?.lunchFriday, 'Žádná volba pátečního oběda', true);
+  setChartContent('chartStatsLunchSun', stats.mc_catering?.lunchSunday, 'Žádná volba nedělního oběda');
+  setChartContent('chartStatsDiet', stats.mc_catering?.diet || stats.diet, 'Žádné diety', true);
+  setChartContent('chartStatsSobotarMeals', stats.mc_catering?.sobotarMeals, 'Žádní sobotáři se stravou');
+  setChartContent('chartStatsAllergies', stats.mc_catering?.allergies, 'Žádné nahlášené alergie ani dietní omezení', true);
+
+  // 4. PODZÁLOŽKA 3: UBYTOVÁNÍ & POKOJE
+  setChartContent('chartStatsHouses', stats.mc_accommodation?.houses, 'Žádná data ubytování', true);
+  setChartContent('chartStatsBeds', stats.mc_accommodation?.bedCounts, 'Žádné vybrané pokoje/postele');
+
+  // 5. PODZÁLOŽKA 4: WORKSHOPY (BLOKY 1–9)
+  setChartContent('chartStatsWsGroups', stats.mc_workshops?.group, 'Žádná data ke skupinám workshopů', true);
+  setChartContent('chartStatsStaySat', stats.mc_workshops?.staySaturdayAfternoon, 'Žádná data k pobytu v sobotu odpoledne');
+  for (let b = 1; b <= 9; b++) {
+    const items = stats.mc_workshops?.blocks?.[`blok${b}`];
+    setChartContent(`chartStatsBlok${b}`, items, `Žádná data pro Blok ${b}`, b % 2 === 1);
+  }
+
+  // 6. PODZÁLOŽKA 5: TRIČKA & MERCH
+  setChartContent('chartStatsTshirtWanted', stats.mc_merch?.wanted, 'Žádná data');
+  setChartContent('chartStatsTshirtColors', stats.mc_merch?.colors, 'Žádná data', true);
+  setChartContent('chartStatsTshirtSizes', stats.mc_merch?.sizes, 'Žádná data');
+
+  // Matice triček pro dodavatele (Velikost × Barva)
+  const tbodyMatrix = document.getElementById('tbodyMerchMatrix');
+  if (tbodyMatrix) {
+    if (!stats.mc_merch || !stats.mc_merch.matrix || !stats.mc_merch.matrix.length) {
+      tbodyMatrix.innerHTML = '<tr><td colspan="4" style="padding: 10px; color: #666; text-align: center;">Žádná data o objednaných tričkách nebo sloupec nepovolen.</td></tr>';
     } else {
-      topCityEl.textContent = '—';
-      topCitySub.textContent = stats.cities ? 'žádná data' : 'sloupec nepovolen';
+      let totGreen = 0;
+      let totWhite = 0;
+      let totAll = 0;
+      const rowsHtml = stats.mc_merch.matrix.map((r) => {
+        totGreen += r.green;
+        totWhite += r.white;
+        totAll += r.total;
+        return `
+          <tr>
+            <td style="text-align: left; font-weight: bold; padding: 4px 8px;">${escapeHtml(r.size)}</td>
+            <td style="background: #f0fff0; color: #006000; font-weight: bold;">${r.green} ks</td>
+            <td style="background: #fafafa; color: #333; font-weight: bold;">${r.white} ks</td>
+            <td style="background: #ffffd0; font-weight: bold; color: #000080;">${r.total} ks</td>
+          </tr>
+        `;
+      }).join('');
+
+      tbodyMatrix.innerHTML = `
+        ${rowsHtml}
+        <tr style="border-top: 2px solid #808080;">
+          <td style="text-align: left; font-weight: bold; background: #e0e0e0; padding: 5px 8px;">CELKEM</td>
+          <td style="background: #d4ebd4; font-weight: bold; color: #006000;">${totGreen} ks</td>
+          <td style="background: #e8e8e8; font-weight: bold; color: #333;">${totWhite} ks</td>
+          <td style="background: #ffffb0; font-weight: bold; font-size: 13px; color: #000080;">${totAll} ks</td>
+        </tr>
+      `;
     }
   }
 
-  const genderEl = document.getElementById('kpiGenderRatio');
-  const genderSub = document.getElementById('kpiGenderSub');
-  if (genderEl && genderSub) {
-    if (stats.gender && stats.gender.length) {
-      const female = stats.gender.find((g) => g.label.toLowerCase() === 'žena') || { count: 0, pct: 0 };
-      const male = stats.gender.find((g) => g.label.toLowerCase() === 'muž') || { count: 0, pct: 0 };
-      genderEl.textContent = `♀ ${female.pct} % / ♂ ${male.pct} %`;
-      genderSub.textContent = `ženy: ${female.count} | muži: ${male.count}`;
-    } else {
-      genderEl.textContent = '—';
-      genderSub.textContent = stats.gender ? 'žádná data' : 'sloupec nepovolen';
-    }
-  }
+  // 7. PODZÁLOŽKA 6: DOBROVOLNÍCI & POMOC
+  setChartContent('chartStatsVolunteerAreas', stats.mc_volunteers?.areas, 'Žádné vybrané oblasti pomoci', true);
+  setChartContent('chartStatsSmallGroups', stats.mc_volunteers?.smallGroupPref, 'Žádná data ke skupinkám');
+  setChartContent('chartStatsSponsors', stats.mc_volunteers?.sponsorSupport, 'Žádní sponzoři', true);
+  setChartContent('chartStatsTranslation', stats.mc_volunteers?.translation, 'Žádné požadavky na překlad');
 
-  // 3. Standardní přehledy (skryjeme ty, ke kterým uživatel nemá práva)
-  const setBox = (boxId, chartId, items, maxItems = 10, teal = false) => {
-    const box = document.getElementById(boxId);
-    const chart = document.getElementById(chartId);
-    if (!box || !chart) return;
-    if (items === null) {
-      box.style.display = 'none';
-      return;
-    }
-    box.style.display = '';
-    const slice = maxItems ? items.slice(0, maxItems) : items;
-    chart.innerHTML = renderBarListHtml(slice, 'Žádná data pro zobrazení', teal);
-  };
-
-  setBox('boxStatsAge', 'chartStatsAge', stats.ageStats?.brackets || null, 0, true);
-  setBox('boxStatsCities', 'chartStatsCities', stats.cities, 10, false);
-  setBox('boxStatsTshirt', 'chartStatsTshirt', stats.tshirt, 0, false);
-  setBox('boxStatsDiet', 'chartStatsDiet', stats.diet, 0, true);
-  setBox('boxStatsTicket', 'chartStatsTicket', stats.ticketType, 0, false);
-  setBox('boxStatsTransport', 'chartStatsTransport', stats.transport, 0, true);
-
-  // 4. Custom Builder (Vlastní analýza)
+  // 8. PODZÁLOŽKA 7: VLASTNÍ ANALÝZA & GRAF
   const customGroupSelect = document.getElementById('customStatsGroupBy');
   if (customGroupSelect && stats.availableColumns) {
     const currentSel = customGroupSelect.value || stats.custom?.groupBy;
@@ -3559,6 +3699,7 @@ function initEventListeners() {
   initTabs();
   initModalFormTabs();
   initEmailSubTabs();
+  initStatsSubTabs();
 
   // Search input Enter key
   const searchInput = document.getElementById('searchInput');
@@ -3598,16 +3739,23 @@ function initEventListeners() {
       }
     });
 
-    // Double-click handler: ONLY allows editing when Fast Edit is ON and user has permission
+    // Double-click handler:
+    // If Fast Edit is ON -> edit cell; otherwise double-click opens Karta účastníka!
     dataTable.addEventListener('dblclick', (e) => {
-      if (!fastCellEditActive || (!currentUser?.permissions?.canEdit && !currentUser?.permissions?.superadmin)) return;
+      if (fastCellEditActive && (currentUser?.permissions?.canEdit || currentUser?.permissions?.superadmin)) {
+        const td = e.target.closest('td.cell-editable');
+        if (td && !td.querySelector('input') && !td.querySelector('select')) {
+          const tr = td.closest('tr');
+          const id = Number(tr.dataset.id);
+          const field = td.dataset.field;
+          if (id && field) return startInlineEdit(id, field, td);
+        }
+      }
 
-      const td = e.target.closest('td.cell-editable');
-      if (td && !td.querySelector('input') && !td.querySelector('select')) {
-        const tr = td.closest('tr');
+      const tr = e.target.closest('tr[data-id]');
+      if (tr) {
         const id = Number(tr.dataset.id);
-        const field = td.dataset.field;
-        if (id && field) startInlineEdit(id, field, td);
+        if (id) openRecordEditModal(id);
       }
     });
   }
@@ -3761,6 +3909,9 @@ window.openMailForSelected = openMailForSelected;
 window.exportSelectedData = exportSelectedData;
 window.deleteSelectedRegistrations = deleteSelectedRegistrations;
 window.updateManualSelectionUI = updateManualSelectionUI;
+window.applyColumnPreset = applyColumnPreset;
+window.openSelectedRecordModal = openSelectedRecordModal;
+window.initStatsSubTabs = initStatsSubTabs;
 
 // Automatické tiché obnovování tabulky na pozadí (každých 15 s), aby změny z Google Sheets byly hned vidět
 setInterval(() => {

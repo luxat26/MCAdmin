@@ -1,14 +1,14 @@
-// Vygeneruje testovací data: 500 registrací + testovací admin účty.
+// Vygeneruje testovací data: 500 registrací Mission Camp 2026 + testovací admin účty.
 // Použití:  npm run seed            (500 registrací)
 //           npm run seed -- --count=1000
 import { db, tx, audit, insertRegistration } from '../src/db.js';
-import { FIELDS } from '../src/fields.js';
+import { FIELDS, WORKSHOPS, HOUSES } from '../src/fields.js';
 import { validateRegistration, nowLocal } from '../src/validate.js';
 
 const count = Number(process.argv.find((a) => a.startsWith('--count='))?.split('=')[1] ?? 500);
 
 // --- deterministický generátor (stejná data při každém spuštění) ---
-let seed = 20261015;
+let seed = 20261020;
 const rnd = () => {
   seed |= 0;
   seed = (seed + 0x6d2b79f5) | 0;
@@ -25,11 +25,12 @@ const weighted = (pairs) => {
   for (const [v, w] of pairs) if ((r -= w) < 0) return v;
   return pairs[pairs.length - 1][0];
 };
-const pad = (n) => String(n).padStart(2, '0');
+const pad = (n, len = 2) => String(n).padStart(len, '0');
 const deaccent = (s) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
-const MALE = ['Jan', 'Petr', 'Jakub', 'Tomáš', 'Martin', 'Lukáš', 'Ondřej', 'David', 'Michal', 'Filip', 'Vojtěch', 'Adam', 'Matěj', 'Jiří', 'Pavel', 'Josef', 'František', 'Marek', 'Daniel', 'Šimon', 'Štěpán', 'Radek', 'Vít', 'Roman', 'Karel', 'Dominik', 'Patrik', 'Zdeněk', 'Václav', 'Antonín', 'Kryštof', 'Miroslav'];
-const FEMALE = ['Jana', 'Tereza', 'Eliška', 'Anna', 'Lucie', 'Kateřina', 'Petra', 'Veronika', 'Barbora', 'Markéta', 'Klára', 'Adéla', 'Natálie', 'Kristýna', 'Michaela', 'Martina', 'Lenka', 'Zuzana', 'Hana', 'Eva', 'Karolína', 'Nikola', 'Simona', 'Monika', 'Denisa', 'Šárka', 'Aneta', 'Vendula', 'Linda', 'Božena', 'Dagmar', 'Alena'];
+const MALE = ['Jan', 'Petr', 'Jakub', 'Tomáš', 'Martin', 'Lukáš', 'Ondřej', 'David', 'Michal', 'Filip', 'Vojtěch', 'Adam', 'Matěj', 'Jiří', 'Pavel', 'Josef', 'František', 'Marek', 'Daniel', 'Šimon', 'Štěpán', 'Radek', 'Vít', 'Roman', 'Karel', 'Dominik', 'Patrik', 'Zdeněk', 'Václav', 'Antonín', 'Kryštof', 'Miroslav', 'Samuel', 'Matej', 'Juraj', 'Matúš'];
+const FEMALE = ['Jana', 'Tereza', 'Eliška', 'Anna', 'Lucie', 'Kateřina', 'Petra', 'Veronika', 'Barbora', 'Markéta', 'Klára', 'Adéla', 'Natálie', 'Kristýna', 'Michaela', 'Martina', 'Lenka', 'Zuzana', 'Hana', 'Eva', 'Karolína', 'Nikola', 'Simona', 'Monika', 'Denisa', 'Šárka', 'Aneta', 'Vendula', 'Linda', 'Dagmar', 'Alena', 'Viktória', 'Sofia', 'Nina'];
+
 const SURNAMES = [
   ['Novák', 'Nováková'], ['Svoboda', 'Svobodová'], ['Novotný', 'Novotná'], ['Dvořák', 'Dvořáková'], ['Černý', 'Černá'],
   ['Procházka', 'Procházková'], ['Kučera', 'Kučerová'], ['Veselý', 'Veselá'], ['Horák', 'Horáková'], ['Němec', 'Němcová'],
@@ -38,91 +39,330 @@ const SURNAMES = [
   ['Doležal', 'Doležalová'], ['Zeman', 'Zemanová'], ['Kolář', 'Kolářová'], ['Navrátil', 'Navrátilová'], ['Čermák', 'Čermáková'],
   ['Vaněk', 'Vaňková'], ['Urban', 'Urbanová'], ['Blažek', 'Blažková'], ['Kříž', 'Křížová'], ['Kovář', 'Kovářová'],
   ['Bartoš', 'Bartošová'], ['Vlček', 'Vlčková'], ['Polák', 'Poláková'], ['Musil', 'Musilová'], ['Kopecký', 'Kopecká'],
-  ['Šimek', 'Šimková'], ['Konečný', 'Konečná'], ['Malý', 'Malá'], ['Holub', 'Holubová'], ['Štěpánek', 'Štěpánková'],
+  ['Kováč', 'Kováčová'], ['Varga', 'Vargová'], ['Tóth', 'Tóthová'], ['Nagy', 'Nagyová'], ['Baláž', 'Balážová'],
 ];
+
 const CITIES = [
-  ['Praha', ['110 00', '120 00', '130 00', '140 00', '150 00', '160 00', '170 00', '100 00'], 30],
-  ['Brno', ['602 00', '612 00', '615 00', '625 00'], 14],
-  ['Ostrava', ['702 00', '708 00', '700 30'], 7],
-  ['Plzeň', ['301 00', '312 00', '326 00'], 5],
-  ['Liberec', ['460 01'], 3], ['Olomouc', ['779 00'], 4], ['České Budějovice', ['370 01'], 3],
-  ['Hradec Králové', ['500 02', '500 03'], 3], ['Ústí nad Labem', ['400 01'], 2], ['Pardubice', ['530 02'], 3],
-  ['Zlín', ['760 01'], 2], ['Kladno', ['272 01'], 2], ['Jihlava', ['586 01'], 2], ['Karlovy Vary', ['360 01'], 2],
-  ['Tábor', ['390 01'], 1], ['Třebíč', ['674 01'], 1], ['Opava', ['746 01'], 1], ['Teplice', ['415 01'], 1],
+  ['Ostrava', ['702 00', '708 00', '700 30'], 'Česká republika', 'MSS'],
+  ['Brno', ['602 00', '612 00', '615 00', '625 00'], 'Česká republika', 'MSS'],
+  ['Olomouc', ['779 00'], 'Česká republika', 'MSS'],
+  ['Frýdek-Místek', ['738 01'], 'Česká republika', 'MSS'],
+  ['Havířov', ['736 01'], 'Česká republika', 'MSS'],
+  ['Třinec', ['739 61'], 'Česká republika', 'MSS'],
+  ['Zlín', ['760 01'], 'Česká republika', 'MSS'],
+  ['Opava', ['746 01'], 'Česká republika', 'MSS'],
+  ['Praha', ['110 00', '120 00', '130 00', '140 00', '150 00', '160 00'], 'Česká republika', 'ČS'],
+  ['Plzeň', ['301 00', '312 00'], 'Česká republika', 'ČS'],
+  ['Hradec Králové', ['500 02'], 'Česká republika', 'ČS'],
+  ['Pardubice', ['530 02'], 'Česká republika', 'ČS'],
+  ['České Budějovice', ['370 01'], 'Česká republika', 'ČS'],
+  ['Liberec', ['460 01'], 'Česká republika', 'ČS'],
+  ['Bratislava', ['811 01', '821 01'], 'Slovensko', 'SZ'],
+  ['Košice', ['040 01'], 'Slovensko', 'SZ'],
+  ['Banská Bystrica', ['974 01'], 'Slovensko', 'SZ'],
+  ['Žilina', ['010 01'], 'Slovensko', 'SZ'],
 ];
-const STREETS = ['Husova', 'Masarykova', 'Palackého', 'Nádražní', 'Komenského', 'Školní', 'Riegrova', 'Havlíčkova', 'Smetanova', 'Jiráskova', 'Žižkova', 'Tyršova', 'Nerudova', 'Sokolská', 'Lidická', 'Polní', 'Zahradní', 'Krátká', 'Dlouhá', 'Revoluční', 'Štefánikova', 'Vinohradská', 'Mánesova', 'Karlova', 'Bezručova', 'U Parku', 'Na Výsluní', 'Pod Lesem'];
-const SCHOOLS = ['ČVUT v Praze', 'Univerzita Karlova', 'Masarykova univerzita', 'VUT v Brně', 'VŠE Praha', 'Mendelova univerzita', 'Univerzita Palackého', 'VŠB-TU Ostrava', 'Západočeská univerzita', 'Gymnázium Jana Nerudy', 'SPŠE Ječná', 'Gymnázium Brno, třída Kapitána Jaroše'];
-const COMPANIES = ['Seznam.cz', 'Škoda Auto', 'ČEZ', 'Kiwi.com', 'Rohlik.cz', 'Česká spořitelna', 'O2 Czech Republic', 'Avast / Gen Digital', 'Komerční banka', 'Junák – český skaut', 'Freelancer', 'Městský úřad', 'Nemocnice Na Homolce', 'JetBrains', 'Productboard', 'Alza.cz'];
-const ALLERGIES = ['Laktóza', 'Ořechy', 'Arašídy – silná alergie, mám u sebe adrenalin', 'Pyl, seno', 'Penicilin', 'Astma (mám inhalátor)', 'Diabetes 1. typu', 'Včelí a vosí bodnutí', 'Mořské plody', 'Kiwi, jahody', 'Vejce', 'Celer', 'Epilepsie – léky beru pravidelně'];
-const EMAIL_DOMAINS = [['gmail.com', 45], ['seznam.cz', 30], ['email.cz', 10], ['centrum.cz', 5], ['outlook.com', 6], ['icloud.com', 4]];
 
-const phone = () => `+420 ${pick(['6', '7'])}${int(0, 9)}${int(0, 9)} ${int(100, 999)} ${int(100, 999)}`;
-const EVENT = new Date(2026, 10, 14);
+const STREETS = ['Husova', 'Masarykova', 'Palackého', 'Nádražní', 'Komenského', 'Školní', 'Smetanova', 'Jiráskova', 'Sokolská', 'Lidická', 'Zahradní', 'Dlouhá', 'Mánesova', 'Bezručova', 'Pod Lesem', 'Hlavní', 'Květinová'];
 
-function makePerson(usedEmails) {
+const CONGREGATIONS = {
+  MSS: ['Ostrava-Centrum', 'Ostrava-Zábřeh', 'Ostrava-Svinov', 'Brno-Střední', 'Brno-Lesná', 'Olomouc', 'Frýdek-Místek', 'Havířov', 'Třinec', 'Opava', 'Zlín', 'Kroměříž', 'Valašské Meziříčí', 'Nový Jičín', 'Dětmarovice'],
+  ČS: ['Praha-Smíchov', 'Praha-Vinohrady', 'Praha-Bethany', 'Plzeň', 'Hradec Králové', 'Pardubice', 'České Budějovice', 'Liberec', 'Karlovy Vary', 'Teplice', 'Ústí nad Labem'],
+  SZ: ['Bratislava-Cukrová', 'Bratislava-Dúbravka', 'Banská Bystrica', 'Košice', 'Žilina', 'Poprad', 'Prešov', 'Martin'],
+  Jiné: ['Zahraničí', 'Návštěvník bez sboru'],
+};
+
+const phone = (prefix = '+420') => `${prefix} ${pick(['602', '603', '721', '724', '731', '737', '774', '777', '792'])} ${int(100, 999)} ${int(100, 999)}`;
+const EVENT_START = new Date(2026, 5, 2); // 2. června 2026
+
+// Ubytovací rozdělovník
+const roomsMatejcek = Array.from({ length: 34 }, (_, i) => `Pokoj ${pad(i + 1, 2)}`);
+const roomsRada = Array.from({ length: 19 }, (_, i) => `Pokoj ${pad(i + 1, 2)}`);
+let matejcekIdx = 0, matejcekBed = 1;
+let radaIdx = 0, radaBed = 1;
+
+function makePerson(usedEmails, index) {
   const female = chance(0.5);
   const first = female ? pick(FEMALE) : pick(MALE);
   const [sm, sf] = pick(SURNAMES);
   const last = female ? sf : sm;
 
-  const age = weighted([[int(16, 19), 15], [int(20, 26), 40], [int(27, 40), 30], [int(41, 55), 11], [int(56, 70), 4]]);
-  const birth = new Date(EVENT.getFullYear() - age, int(0, 11), int(1, 28));
-  if (birth > new Date(EVENT.getFullYear() - age, EVENT.getMonth(), EVENT.getDate())) birth.setFullYear(birth.getFullYear() - 1);
+  // Věková distribuce: 15 % mladší 18 let (15-17), 80 % (18-35), 5 % starší
+  const age = weighted([[int(15, 17), 15], [int(18, 26), 60], [int(27, 35), 20], [int(36, 60), 5]]);
+  const birth = new Date(EVENT_START.getFullYear() - age, int(0, 11), int(1, 28));
+  const isMinor = age < 18;
 
-  const [city, zips] = weighted(CITIES.map((c) => [c, c[2]]));
-  const student = age <= 26 && chance(0.75);
-  const ticket = student ? (chance(0.85) ? 'Student' : 'Standard') : weighted([['Standard', 80], ['VIP', 15], ['Student', 5]]);
+  const [city, zips, country, defAssoc] = weighted([
+    [CITIES[0], 12], [CITIES[1], 10], [CITIES[2], 6], [CITIES[3], 6], [CITIES[4], 5], [CITIES[5], 5], [CITIES[6], 4], [CITIES[7], 4], // MSS celkem cca 52%
+    [CITIES[8], 15], [CITIES[9], 4], [CITIES[10], 4], [CITIES[11], 3], [CITIES[12], 3], [CITIES[13], 3], // CS celkem cca 32%
+    [CITIES[14], 5], [CITIES[15], 3], [CITIES[16], 3], [CITIES[17], 3] // SZ celkem cca 14%
+  ]);
 
+  const assoc = defAssoc === 'MSS' ? 'MSS (Moravskoslezské)' : defAssoc === 'ČS' ? 'ČS (České)' : 'SZ (Slovenské)';
+  const sbor = pick(CONGREGATIONS[defAssoc] || CONGREGATIONS.MSS);
+
+  // Email
   let base = `${deaccent(first)}.${deaccent(last)}`;
-  if (chance(0.25)) base = `${deaccent(first)[0]}${deaccent(last)}`;
   if (chance(0.2)) base += int(1, 99);
-  let email = `${base}@${weighted(EMAIL_DOMAINS)}`;
-  for (let i = 2; usedEmails.has(email); i++) email = `${base}${i}@${weighted(EMAIL_DOMAINS)}`;
+  let email = `${base}@${pick(['gmail.com', 'seznam.cz', 'email.cz', 'icloud.com', 'outlook.cz'])}`;
+  for (let i = 2; usedEmails.has(email); i++) email = `${base}${i}@gmail.com`;
   usedEmails.add(email);
 
-  const diet = weighted([['Bez omezení', 70], ['Vegetarián', 17], ['Vegan', 7], ['Bezlepková', 6]]);
-  let allergies = chance(0.18) ? pick(ALLERGIES) : '';
-  if (diet === 'Bezlepková' && chance(0.7)) allergies = allergies ? `Celiakie; ${allergies}` : 'Celiakie';
+  const phonePrefix = country === 'Slovensko' ? '+421' : '+420';
+  const personPhone = phone(phonePrefix);
+  const parentPhone = isMinor ? phone(phonePrefix) : '';
 
-  const emFemale = chance(0.55);
-  const [esm, esf] = chance(age < 25 ? 0.75 : 0.35) ? [sm, sf] : pick(SURNAMES);
-  const emergencyName = `${emFemale ? pick(FEMALE) : pick(MALE)} ${emFemale ? esf : esm}`;
+  // Skupina účastníka
+  const group = weighted([
+    ['Jsem účastník MC (přijedu na celou dobu)', 88],
+    ['Jsem lektor workshopu (přijedu na omezenou dobu)', 5],
+    ['Přijedu jen na sobotu', 7]
+  ]);
+  const isSobotar = group === 'Přijedu jen na sobotu';
+  const isLektor = group === 'Jsem lektor workshopu (přijedu na omezenou dobu)';
+
+  // Tričko
+  const tshirtWanted = chance(0.7) ? 'Ano' : 'Ne';
+  const tshirtSize = tshirtWanted === 'Ano'
+    ? (female ? weighted([['XS', 15], ['S', 40], ['M', 30], ['L', 12], ['XL', 3]]) : weighted([['S', 5], ['M', 35], ['L', 40], ['XL', 15], ['XXL', 5]]))
+    : '';
+  const tshirtColor = tshirtWanted === 'Ano' ? weighted([['Zelené', 60], ['Bílé', 40]]) : '';
+
+  // Strava
+  const diet = weighted([['Vegetariánská/Veganská', 88], ['Bez omezení', 12]]);
+  let mealsStr = '';
+  let lunchFri = '';
+  let lunchSun = '';
+  let sobotarMeals = '';
+
+  if (!isSobotar) {
+    lunchFri = weighted([['Mac and cheese', 52], ['Švédské kuličky, bramborová kaše, hrášek', 48]]);
+    lunchSun = weighted([['Irský stew (bramborový guláš)', 45], ['Lasagne s boloňskou omáčkou, salát', 55]]);
+    // 85 % lidí má plnou stravu, 15 % vynechá snídaně
+    if (chance(0.85)) {
+      mealsStr = 'Pátek (S, O, V), Sobota (S, O, V), Neděle (S, O, V), Pondělí (S)';
+    } else {
+      mealsStr = 'Pátek (O, V), Sobota (O, V), Neděle (O, V)';
+    }
+  } else {
+    sobotarMeals = weighted([['Ano, oběd (150 Kč)', 45], ['Ano, večeře (150 Kč)', 15], ['Ano, oběd i večeře', 30], ['Ne', 10]]);
+  }
+
+  // Ubytování
+  let house = '';
+  let bed = '';
+  let stayDates = '';
+
+  if (isSobotar) {
+    house = 'Nepotřebuji ubytování';
+    bed = 'Bez ubytování';
+  } else if (chance(0.65) && matejcekIdx < roomsMatejcek.length) {
+    house = 'Domov mládeže – SŠ prof. Zdeňka Matějčka';
+    bed = `${roomsMatejcek[matejcekIdx]} / Lůžko ${matejcekBed}`;
+    matejcekBed++;
+    if (matejcekBed > 3) { matejcekBed = 1; matejcekIdx++; }
+    stayDates = '3. 6. 2026 – 6. 6. 2026';
+  } else if (chance(0.5) && radaIdx < roomsRada.length) {
+    house = 'Hotel Rada';
+    bed = `${roomsRada[radaIdx]} / Lůžko ${radaBed}`;
+    radaBed++;
+    if (radaBed > 2) { radaBed = 1; radaIdx++; }
+    stayDates = '3. 6. 2026 – 6. 6. 2026';
+  } else {
+    house = female ? 'Sbory - ženy' : 'Sbory';
+    bed = `Sál ${pick(['A', 'B', 'C'])}`;
+    stayDates = '3. 6. 2026 – 6. 6. 2026';
+  }
+
+  // Skupinky
+  const smallGroupPref = isSobotar ? 'Ne' : weighted([
+    ['Ano - skupinku si vyberu sám', 45],
+    ['Ano - chci být náhodně přiřazen', 45],
+    ['Ne', 10]
+  ]);
+  const smallGroupLeader = smallGroupPref !== 'Ne' && chance(0.08) ? 'Ano' : 'Ne';
+
+  // Workshopy
+  const wsGroup = isSobotar ? 'Skupina 1' : weighted([['Skupina 1', 48], ['Skupina 2', 48], ['Jsem organizátor (CORE team)', 4]]);
+  const ws1 = pick(WORKSHOPS.ws_block1);
+  const ws2 = pick(WORKSHOPS.ws_block2);
+  const ws3 = pick(WORKSHOPS.ws_block3);
+  const ws4 = pick(WORKSHOPS.ws_block4);
+  const ws5 = pick(WORKSHOPS.ws_block5);
+  const ws6 = pick(WORKSHOPS.ws_block6);
+  const ws7 = pick(WORKSHOPS.ws_block7);
+  const ws8 = pick(WORKSHOPS.ws_block8);
+  const ws9 = pick(WORKSHOPS.ws_block9);
+
+  // Dobrovolníci
+  const volAreas = [];
+  if (chance(0.12)) volAreas.push('Rád/a pomůžu v čajovně s úklidem');
+  if (chance(0.06)) volAreas.push('Tlumočení workshopu z Aj do Čj/Sj');
+  if (chance(0.04)) volAreas.push('Simultánní tlumočení do Aj');
+  if (chance(0.08)) volAreas.push('Moderování / koordinace');
+  if (chance(0.15)) volAreas.push('Úklid');
+  if (chance(0.20)) volAreas.push('Modlitební podpora');
+  const volunteerAreasStr = volAreas.join(', ');
+
+  const sponsorSupport = chance(0.12) ? weighted([['Ano, 1-2 lidem', 60], ['Upřednostňuji osobní domluvu', 30], ['Ano, 3-4 lidem', 10]]) : 'Ne';
+  const hallDonation = weighted([['0 Kč', 55], ['100 Kč', 20], ['200 Kč', 15], ['500 Kč', 8], ['1000 Kč', 2]]);
+  const translationNeeded = chance(0.05) ? 'Ano, do angličtiny' : 'Ne díky';
+
+  // Tým a slevy
+  let isTeam = 'Ne';
+  let teamRole = 'Žádný';
+  let teamDesc = '';
+  if (wsGroup === 'Jsem organizátor (CORE team)') {
+    isTeam = 'Ano';
+    teamRole = 'Core team (-100%)';
+    teamDesc = 'Koordinace programu MC';
+  } else if (isLektor) {
+    isTeam = 'Ano';
+    teamRole = 'Mám workshop (-200 Kč)';
+    teamDesc = 'Lektor workshopu';
+  } else if (chance(0.10)) {
+    isTeam = 'Ano';
+    teamRole = weighted([
+      ['Kapela (-50%)', 25],
+      ['Technický tým, zvukař (-100%)', 15],
+      ['Misijní tým (-200 Kč)', 15],
+      ['RealParťák tým (-200 Kč)', 15],
+      ['Komunikační tým (-200 Kč)', 15],
+      ['Organizační tým (-200 Kč)', 15]
+    ]);
+    teamDesc = 'Služba v MC týmu';
+  }
+
+  // Kombinovatelné slevy
+  const discountsArr = [];
+  if (age <= 26 && chance(0.55)) discountsArr.push('Žák, student (-200 Kč)');
+  if (chance(0.15)) discountsArr.push('Sourozenec (-100 Kč)');
+  if (chance(0.08)) discountsArr.push('Propagátor (-100 Kč)');
+  const discountsStr = discountsArr.join(', ') || 'Žádná';
+  const promoterName = discountsArr.includes('Propagátor (-100 Kč)') ? `${pick(MALE)} ${pick(SURNAMES)[0]}` : '';
+
+  // Výpočet celkové částky
+  let price = 1100; // Základní cena
+  if (isSobotar) {
+    price = 0; // Sobotár neplatí základ
+    if (sobotarMeals.includes('oběd i večeře')) price += 300;
+    else if (sobotarMeals.includes('oběd')) price += 150;
+    else if (sobotarMeals.includes('večeře')) price += 150;
+  } else if (isLektor) {
+    price = 0; // Lektor má plnou slevu na základ
+  }
+
+  // Tričko
+  if (tshirtWanted === 'Ano') price += 200;
+
+  // Příspěvek na halu
+  if (hallDonation === '100 Kč') price += 100;
+  else if (hallDonation === '200 Kč') price += 200;
+  else if (hallDonation === '500 Kč') price += 500;
+  else if (hallDonation === '1000 Kč') price += 1000;
+
+  // Týmové slevy
+  if (teamRole.includes('-100%')) price = Math.max(0, price - 1100);
+  else if (teamRole.includes('-50%')) price = Math.max(0, price - 550);
+  else if (teamRole.includes('-200 Kč')) price = Math.max(0, price - 200);
+
+  // Další slevy
+  if (discountsArr.includes('Žák, student (-200 Kč)')) price = Math.max(0, price - 200);
+  if (discountsArr.includes('Sourozenec (-100 Kč)')) price = Math.max(0, price - 100);
+  if (discountsArr.includes('Propagátor (-100 Kč)')) price = Math.max(0, price - 100);
+
+  // Stav platby
+  const paymentStatus = weighted([['Zaplaceno', 80], ['Čeká na platbu', 16], ['Částečně uhrazeno', 4]]);
+  const varSymbol = `2902026${pad(index + 1, 4)}`;
 
   return {
     first_name: first,
     last_name: last,
     email,
-    phone: phone(),
+    phone: personPhone,
+    parent_phone: parentPhone,
     birth_date: `${birth.getFullYear()}-${pad(birth.getMonth() + 1)}-${pad(birth.getDate())}`,
-    gender: chance(0.03) ? pick(['Jiné', 'Neuvádím']) : female ? 'Žena' : 'Muž',
-    street: `${pick(STREETS)} ${int(1, 250)}${chance(0.3) ? '/' + int(1, 40) : ''}`,
+    gender: female ? 'Žena' : 'Muž',
+    street: `${pick(STREETS)} ${int(1, 150)}`,
+    street_number: `${int(1, 120)}`,
     city,
     zip: pick(zips),
-    organization: chance(0.12) ? '' : student ? pick(SCHOOLS) : pick(COMPANIES),
-    ticket_type: ticket,
-    tshirt_size: female
-      ? weighted([['XS', 15], ['S', 35], ['M', 33], ['L', 13], ['XL', 4]])
-      : weighted([['S', 6], ['M', 30], ['L', 34], ['XL', 20], ['XXL', 10]]),
+    country,
+    church_association: assoc,
+    church_congregation: sbor,
+    participant_group: group,
+    ticket_type: isSobotar ? 'Sobotár' : isLektor ? 'Lektor' : (age <= 26 ? 'Student' : 'Standard'),
+    tshirt_wanted: tshirtWanted,
+    tshirt_size: tshirtSize,
+    tshirt_color: tshirtColor,
     diet,
-    allergies,
-    accommodation: chance(age < 27 ? 0.55 : 0.35) ? 'Ano' : 'Ne',
-    transport: weighted([['Vlak', 38], ['Auto', 32], ['Autobus', 22], ['Jiné', 8]]),
-    emergency_name: emergencyName,
-    emergency_phone: phone(),
-    referral: chance(0.1) ? '' : weighted([['Sociální sítě', 32], ['Od přátel', 28], ['Web', 12], ['Newsletter', 8], ['Škola / práce', 12], ['Plakát', 4], ['Jiné', 4]]),
-    photo_consent: chance(0.86) ? 'Ano' : 'Ne',
+    meals: mealsStr,
+    lunch_friday: lunchFri,
+    lunch_sunday: lunchSun,
+    sobotar_meals: sobotarMeals,
+    accommodation: house !== 'Nepotřebuji ubytování' ? 'Ano' : 'Ne',
+    accommodation_house: house,
+    accommodation_bed: bed,
+    stay_dates: stayDates,
+    transport: weighted([['Vlak', 40], ['Auto', 35], ['Autobus', 20], ['Jiné', 5]]),
+    small_group_pref: smallGroupPref,
+    small_group_leader: smallGroupLeader,
+    workshop_group: wsGroup,
+    stay_afternoon_saturday: isSobotar ? (chance(0.75) ? 'Ano' : 'Ne') : '',
+    ws_block1: ws1,
+    ws_block2: ws2,
+    ws_block3: ws3,
+    ws_block4: ws4,
+    ws_block5: ws5,
+    ws_block6: ws6,
+    ws_block7: ws7,
+    ws_block8: ws8,
+    ws_block9: ws9,
+    volunteer_areas: volunteerAreasStr,
+    sponsor_support: sponsorSupport,
+    hall_donation: hallDonation,
+    translation_needed: translationNeeded,
+    is_team_or_workshop: isTeam,
+    team_role: teamRole,
+    team_role_desc: teamDesc,
+    discounts: discountsStr,
+    promoter_name: promoterName,
+    total_price: String(price),
+    payment_status: paymentStatus,
+    variable_symbol: varSymbol,
+    emergency_name: parentPhone ? `${female ? pick(MALE) : pick(FEMALE)} ${last}` : `${pick(MALE)} ${last}`,
+    emergency_phone: phone(phonePrefix),
+    photo_consent: chance(0.92) ? 'Ano' : 'Ne',
+    organization: sbor,
+    allergies: chance(0.12) ? pick(['Laktóza', 'Celiakie / Lepek', 'Ořechy', 'Pyl', 'Astma']) : '',
+    referral_source: weighted([
+      ['Jezdím na MC už dlouho', 45],
+      ['Od kamaráda/rodina', 30],
+      ['Ze sociálních sítí', 15],
+      ['Viděl jsem plakát ve sboru', 8],
+      ['Jiné', 2]
+    ]),
+    referral: 'Od přátel',
+    feedback_note: chance(0.2) ? pick([
+      'Těším se na společenství a chvály!',
+      'Moc děkuji za organizaci celé akce.',
+      'Rád se zapojím do čehokoliv bude potřeba.',
+      'Prosím o vegetariánskou stravu bez laktózy, pokud to bude možné.',
+      'Přijedu společně se skupinou mládeže ze sboru.',
+      'Můžu pomoct v pátek se stavbou aparatury.'
+    ]) : '',
   };
 }
 
-// --- časy registrací: 15. 8. – 15. 10. 2026, ke konci hustší ---
-const start = new Date(2026, 7, 15, 8).getTime();
-const end = new Date(2026, 9, 15, 18).getTime();
+// --- Časové rozložení registrací: únor až květen 2026 ---
+const start = new Date(2026, 1, 1, 8).getTime();
+const end = new Date(2026, 4, 25, 20).getTime();
 const times = Array.from({ length: count }, () => new Date(start + (end - start) * Math.sqrt(rnd()))).sort((a, b) => a - b);
 
 const used = new Set();
-const people = times.map(() => makePerson(used));
+const people = times.map((_, i) => makePerson(used, i));
 
-// sanity check – všechna data musí projít stejnou validací jako formulář
+// Sanity check validace
 for (const [i, p] of people.entries()) {
   const v = validateRegistration(p);
   if (!v.ok) throw new Error(`Vygenerovaný záznam #${i} je neplatný: ${JSON.stringify(v.errors)}`);
@@ -130,10 +370,10 @@ for (const [i, p] of people.entries()) {
 }
 
 const TEST_USERS = [
-  { email: 'superadmin@test.local', name: 'Test Superadmin', role: 'superadmin', status: 'active', columns: [], e: 1, ed: 1, d: 1 },
-  { email: 'pepik@test.local', name: 'Pepík Novák', role: 'admin', status: 'active', columns: ['first_name', 'last_name', 'email'], e: 0, ed: 0, d: 0 },
-  { email: 'jana@test.local', name: 'Jana Dvořáková', role: 'admin', status: 'active', columns: ['first_name', 'last_name', 'ticket_type', 'tshirt_size', 'diet', 'allergies', 'accommodation', 'transport'], e: 1, ed: 0, d: 0 },
-  { email: 'novacek@test.local', name: 'Nováček Čekající', role: 'admin', status: 'pending', columns: [], e: 0, ed: 0, d: 0 },
+  { email: 'superadmin@test.local', name: 'Test Superadmin', role: 'superadmin', status: 'active', columns: [], e: 1, ed: 1, d: 1, stats: 1, em: 1 },
+  { email: 'pepik@test.local', name: 'Pepík Novák', role: 'admin', status: 'active', columns: ['first_name', 'last_name', 'email', 'phone', 'church_association', 'participant_group'], e: 0, ed: 1, d: 0, stats: 0, em: 0 },
+  { email: 'jana@test.local', name: 'Jana Dvořáková (Kuchyně)', role: 'admin', status: 'active', columns: ['first_name', 'last_name', 'diet', 'meals', 'lunch_friday', 'lunch_sunday', 'sobotar_meals', 'allergies'], e: 1, ed: 0, d: 0, stats: 1, em: 0 },
+  { email: 'novacek@test.local', name: 'Nováček Čekající', role: 'admin', status: 'pending', columns: [], e: 0, ed: 0, d: 0, stats: 0, em: 0 },
 ];
 
 tx(() => {
@@ -145,20 +385,25 @@ tx(() => {
     DELETE FROM audit_log;
     DELETE FROM sqlite_sequence WHERE name IN ('registrations', 'audit_log', 'sync_issues');
   `);
-  for (const [i, p] of people.entries()) insertRegistration(p, { createdAt: nowLocal(times[i]) });
+
+  for (const [i, p] of people.entries()) {
+    insertRegistration(p, { createdAt: nowLocal(times[i]) });
+  }
 
   for (const u of TEST_USERS) {
     db.prepare(
-      `INSERT INTO users (email, name, role, status, columns, can_export, can_edit, can_delete, is_test, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+      `INSERT INTO users (email, name, role, status, columns, can_export, can_edit, can_delete, can_stats, can_email, is_test, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
        ON CONFLICT(email) DO UPDATE SET name = excluded.name, role = excluded.role, status = excluded.status,
          columns = excluded.columns, can_export = excluded.can_export, can_edit = excluded.can_edit,
-         can_delete = excluded.can_delete, is_test = 1`
-    ).run(u.email, u.name, u.role, u.status, JSON.stringify(u.columns), u.e, u.ed, u.d, nowLocal());
+         can_delete = excluded.can_delete, can_stats = excluded.can_stats, can_email = excluded.can_email, is_test = 1`
+    ).run(u.email, u.name, u.role, u.status, JSON.stringify(u.columns), u.e, u.ed, u.d, u.stats, u.em, nowLocal());
   }
-  audit({ actor: 'Systém', action: 'seed', note: `Vygenerováno ${count} testovacích registrací` });
+
+  audit({ actor: 'Systém', action: 'seed', note: `Vygenerováno ${count} testovacích registrací Mission Camp 2026` });
 });
 
-console.log(`✔ Vygenerováno ${count} registrací (${FIELDS.length} polí + systémové sloupce).`);
-console.log('✔ Testovací účty: ' + TEST_USERS.map((u) => u.email).join(', '));
-console.log('  Pokud už máš napojené Google Sheets, dej v adminu „Přepsat Sheets podle databáze“.');
+
+console.log(`✔ Úspěšně vygenerováno ${count} reálných registrací Mission Camp 2026 (${FIELDS.length} polí).`);
+console.log('✔ Testovací administrátorské účty: ' + TEST_USERS.map((u) => u.email).join(', '));
+console.log('  Databáze byla inicializována s reálnými ubytovacími kapacitami, workshopy a stravou.');
