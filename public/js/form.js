@@ -6,7 +6,7 @@ let availableForms = [];
 let allSystemFields = [];
 let allGroups = {};
 let currentForm = null;
-let currentMode = 'fill'; // 'fill' | 'builder' | 'edit'
+let currentMode = 'builder'; // 'builder' | 'fill' | 'edit'
 let editModeId = null;
 let currentUser = null;
 
@@ -503,11 +503,19 @@ function switchFormMode(mode) {
 // ------------------------------------------------ Form Builder Logic ----
 const GROUP_LABELS = {
   personal: '1. Osobní údaje',
-  address: '2. Adresa',
-  event: '2. Účast',
-  logistics: '3. Logistika & Strava',
-  emergency: '4. Nouzový kontakt',
-  other: '4. Ostatní',
+  address: '1. Adresa bydliště',
+  casd: '1. Církev CASD',
+  event: '1. Účast & Skupina',
+  accommodation: '2. Ubytování & Pokoje',
+  catering: '3. Strava & Jídelníček',
+  groups: '4. Skupinky',
+  workshops: '4. Workshopy',
+  merch: '5. Tričko',
+  volunteer: '5. Dobrovolnictví & Podpora',
+  discounts: '5. Tým & Slevy',
+  finance: '5. Finance & Platby',
+  emergency: '6. Nouzový kontakt',
+  other: '6. Ostatní / Doplňující',
 };
 
 const TYPE_LABELS = {
@@ -522,6 +530,49 @@ const TYPE_LABELS = {
   bool: 'Ano / Ne',
 };
 
+let builderActiveCategory = 'all';
+
+function filterBuilderByCategory(cat) {
+  builderActiveCategory = cat;
+  document.querySelectorAll('#builderCategoryTabs .win-tab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.bcategory === cat);
+  });
+  filterBuilderFields();
+}
+
+function filterBuilderFields() {
+  const query = (document.getElementById('builderSearchInput')?.value || '').trim().toLowerCase();
+  const rows = document.querySelectorAll('#builderFieldsTableBody tr');
+
+  const catMap = {
+    personal: ['personal', 'address', 'casd', 'event'],
+    accommodation: ['accommodation', 'logistics'],
+    catering: ['catering'],
+    workshops: ['workshops', 'groups'],
+    finance: ['merch', 'discounts', 'volunteer', 'finance'],
+    other: ['emergency', 'other'],
+  };
+
+  rows.forEach((tr) => {
+    const grp = tr.dataset.fieldGroup || 'other';
+    const label = tr.dataset.fieldLabel || '';
+    const key = tr.dataset.fieldKey || '';
+
+    let catMatch = true;
+    if (builderActiveCategory !== 'all') {
+      const allowed = catMap[builderActiveCategory] || [];
+      catMatch = allowed.includes(grp);
+    }
+
+    let queryMatch = true;
+    if (query) {
+      queryMatch = label.includes(query) || key.includes(query) || grp.includes(query);
+    }
+
+    tr.style.display = (catMatch && queryMatch) ? '' : 'none';
+  });
+}
+
 function renderFormBuilder() {
   if (!currentForm) return;
   document.getElementById('builderFormTitle').value = currentForm.title || '';
@@ -535,7 +586,7 @@ function renderFormBuilder() {
   tbody.innerHTML = effectiveFields.map((f) => {
     const isAlwaysOn = f.key === 'first_name' || f.key === 'last_name' || f.key === 'email';
     return `
-      <tr data-field-key="${escapeHtml(f.key)}" style="${!f.enabled ? 'opacity: 0.6; background: #f2f2f2;' : ''}">
+      <tr data-field-key="${escapeHtml(f.key)}" data-field-group="${escapeHtml(f.group || 'other')}" data-field-label="${escapeHtml(f.label || '').toLowerCase()}" style="${!f.enabled ? 'opacity: 0.6; background: #f2f2f2;' : ''}">
         <td style="text-align: center;">
           <input type="checkbox" class="win-checkbox b-enabled" ${f.enabled ? 'checked' : ''} ${isAlwaysOn ? 'disabled title="Základní identifikační pole je vždy zapnuté"' : ''} onchange="onBuilderRowToggle(this)">
         </td>
@@ -564,6 +615,8 @@ function renderFormBuilder() {
       </tr>
     `;
   }).join('');
+
+  filterBuilderFields();
 }
 
 function onBuilderRowToggle(cb) {
@@ -1129,7 +1182,10 @@ window.addEventListener('DOMContentLoaded', async () => {
       idInput.value = editId;
       loadRecordById();
     }
-  } else if (modeParam === 'builder') {
+  } else if (modeParam === 'fill') {
+    switchFormMode('fill');
+  } else {
+    // Default to 'builder' as primary mode in Form Studio
     switchFormMode('builder');
   }
 });
@@ -1149,6 +1205,8 @@ window.openParticipantPreview = openParticipantPreview;
 window.toggleFormActiveQuick = toggleFormActiveQuick;
 window.onBuilderRowToggle = onBuilderRowToggle;
 window.builderToggleAllFields = builderToggleAllFields;
+window.filterBuilderByCategory = filterBuilderByCategory;
+window.filterBuilderFields = filterBuilderFields;
 window.saveFormBuilderConfig = saveFormBuilderConfig;
 window.openAddCustomFieldModal = openAddCustomFieldModal;
 window.closeAddCustomFieldModal = closeAddCustomFieldModal;

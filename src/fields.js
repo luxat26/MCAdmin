@@ -119,6 +119,116 @@ export const HOUSES = [
   'Nepotřebuji ubytování',
 ];
 
+export const ACCOMMODATION_CONFIG = [
+  {
+    id: 'matejcka',
+    name: 'Domov mládeže – SŠ prof. Zdeňka Matějčka',
+    shortName: 'DM Matějčka',
+    subtitle: 'Internát pro účastníky',
+    priceCzk: 1700,
+    priceEur: 68,
+    rooms: [
+      'Pokoj - 01', 'Pokoj - 02', 'Pokoj - 03', 'Pokoj - 04', 'Pokoj - 05',
+      'Pokoj - 06', 'Pokoj - 07', 'Pokoj - 08', 'Pokoj - 09', 'Pokoj - 10',
+      'Pokoj - 11', 'Pokoj - 12', 'Pokoj - 13', 'Pokoj - 14', 'Pokoj - 15',
+      'Pokoj - 16', 'Pokoj - 17', 'Pokoj - 18', 'Pokoj - 19', 'Pokoj - 20',
+      'Pokoj - 21', 'Pokoj - 22', 'Pokoj - 23', 'Pokoj - 24', 'Pokoj - 25',
+      'Pokoj - 26', 'Pokoj - 29', 'Pokoj - 30', 'Pokoj - 31', 'Pokoj - 32',
+      'Pokoj - 33', 'Pokoj - 36', 'Pokoj - 37', 'Pokoj - 38'
+    ].map((name) => ({ name, bedsCount: 3, priceCzk: 1700, priceEur: 68 }))
+  },
+  {
+    id: 'rada',
+    name: 'Hotel Rada',
+    shortName: 'Hotel Rada',
+    subtitle: 'Pokoje pro účastníky',
+    priceCzk: 1700,
+    priceEur: 68,
+    rooms: Array.from({ length: 19 }, (_, i) => {
+      const num = String(i + 1).padStart(2, '0');
+      return { name: `Pokoj ${num}`, bedsCount: 2, priceCzk: 1700, priceEur: 68 };
+    })
+  },
+  {
+    id: 'sbory_zeny',
+    name: 'Sbory - ženy',
+    shortName: 'Sbory (ženy)',
+    subtitle: 'Nocleh ve sboru – pouze ženy',
+    priceCzk: 800,
+    priceEur: 32,
+    rooms: [
+      {
+        name: 'Ostrava-Zábřeh',
+        badge: 'POUZE ŽENY',
+        badgeColor: '#e53935',
+        bedsCount: 30,
+        priceCzk: 800,
+        priceEur: 32,
+      }
+    ]
+  },
+  {
+    id: 'sbory',
+    name: 'Sbory',
+    shortName: 'Sbory (ostatní)',
+    subtitle: 'Nocleh ve sboru – rodiny a muži',
+    priceCzk: 800,
+    priceEur: 32,
+    rooms: [
+      {
+        name: 'Dětmarovice',
+        badge: 'VYHRAZENO PRO RODINY',
+        badgeColor: '#5e35b1',
+        bedsCount: 15,
+        priceCzk: 720,
+        priceEur: 28.8,
+      },
+      {
+        name: 'Ostrava-Svinov',
+        badge: 'POUZE MUŽI',
+        badgeColor: '#039be5',
+        bedsCount: 30,
+        priceCzk: 800,
+        priceEur: 32,
+      }
+    ]
+  },
+  {
+    id: 'vlastni',
+    name: 'Vlastní ubytování',
+    shortName: 'Vlastní ubytování',
+    subtitle: 'Pokud máš vlastní ubytování, zvol tuto možnost',
+    priceCzk: 0,
+    priceEur: 0,
+    unlimited: true,
+    rooms: [
+      {
+        name: 'Vlastní ubytování',
+        bedsCount: 150,
+        priceCzk: 0,
+        priceEur: 0,
+      }
+    ]
+  },
+  {
+    id: 'nepotrebuji',
+    name: 'Nepotřebuji ubytování',
+    shortName: 'Nepotřebuji ubytování',
+    subtitle: 'Přijedu na otočku nebo nepotřebuji lůžko',
+    priceCzk: 0,
+    priceEur: 0,
+    unlimited: true,
+    rooms: [
+      {
+        name: 'Bez ubytování',
+        bedsCount: 200,
+        priceCzk: 0,
+        priceEur: 0,
+      }
+    ]
+  }
+];
+
 /**
  * Základní sada polí pro Mission Camp 2026.
  */
