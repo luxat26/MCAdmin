@@ -561,6 +561,7 @@ function switchFormMode(mode) {
 let internalAccommodationHouses = [];
 let selectedInternalHouseId = null;
 let selectedInternalBed = null; // { houseName, bedLabel, roomName, priceCzk, priceEur }
+let editOriginalBed = null; // { houseName, bedLabel, roomName } for edit mode
 
 async function loadInternalAccommodation(slug) {
   const formSlug = slug || currentForm?.slug || 'hlavni-2026';
@@ -720,11 +721,14 @@ function renderInternalAccommodationPicker(targetRootId = 'internalAccommodation
   // 3. Canvas pokojů
   let canvasHtml = '';
   if (curHouse.unlimited) {
-    const isChosen = selectedInternalBed && selectedInternalBed.houseName === curHouse.name;
+    const isChosen = selectedInternalBed && (selectedInternalBed.houseName === curHouse.name || selectedInternalBed.houseName === curHouse.shortName);
     canvasHtml = `
       <div class="acc-rooms-canvas">
-        <div class="acc-room-card card-unlimited" style="text-align: center; padding: 16px 12px; background: #fff;">
-          <h3 style="margin: 0 0 6px 0; font-size: 13px; font-weight: bold; color: #1e293b;">${escapeHtml(curHouse.name)}</h3>
+        <div class="acc-room-card card-unlimited ${isChosen ? 'card-selected-red' : ''}" style="text-align: center; padding: 16px 12px; background: #fff;">
+          <h3 style="margin: 0 0 6px 0; font-size: 13px; font-weight: bold; color: ${isChosen ? '#b30000' : '#1e293b'};">
+            ${escapeHtml(curHouse.name)}
+            ${isChosen ? ' <span class="acc-room-badge badge-selected-red" style="font-size:10px; vertical-align:middle;">📍 Označeno</span>' : ''}
+          </h3>
           <p style="margin: 0 0 10px 0; font-size: 11px; color: #475569; max-width: 440px; margin-inline: auto;">
             ${escapeHtml(curHouse.subtitle || 'Pokud si účastník zajišťuje nocleh sám nebo na akci dojíždí, zvolí tuto možnost.')}
           </p>
@@ -741,7 +745,54 @@ function renderInternalAccommodationPicker(targetRootId = 'internalAccommodation
       else if (r.badgeColor === '#039be5') cardClass += ' card-male';
       else if (r.badgeColor === '#5e35b1') cardClass += ' card-family';
 
+      // Zjistíme, zda je v tomto pokoji vybrané lůžko účastníka
+      const isRoomSelected = !!(selectedInternalBed &&
+        (selectedInternalBed.houseName === curHouse.name ||
+         selectedInternalBed.houseName === curHouse.shortName ||
+         selectedInternalBed.houseName === curHouse.id) &&
+        (
+          (selectedInternalBed.roomName && (selectedInternalBed.roomName === r.name || r.name.includes(selectedInternalBed.roomName) || selectedInternalBed.roomName.includes(r.name))) ||
+          (selectedInternalBed.bedLabel && (selectedInternalBed.bedLabel.startsWith(r.name) || selectedInternalBed.bedLabel.includes(r.name) || r.name.includes(selectedInternalBed.bedLabel.split('/')[0]?.trim()))) ||
+          (r.beds && r.beds.some((b) => b.bedLabel === selectedInternalBed.bedLabel || (selectedInternalBed.bedLabel && b.bedLabel.toLowerCase() === selectedInternalBed.bedLabel.toLowerCase())))
+        )
+      );
+
+      if (isRoomSelected) {
+        cardClass += ' card-selected-red';
+      }
+
       const bedsHtml = (r.beds || []).map((b) => {
+        const isThisSelected = selectedInternalBed &&
+          (selectedInternalBed.houseName === curHouse.name || selectedInternalBed.houseName === curHouse.shortName) &&
+          (selectedInternalBed.bedLabel && selectedInternalBed.bedLabel.toLowerCase() === b.bedLabel.toLowerCase());
+
+        if (isThisSelected) {
+          return `
+            <div class="acc-bed-item" title="Aktuálně vybrané lůžko ${b.bedLabel}">
+              <div class="acc-bed-arch selected selected-red" title="Aktuálně vybrané lůžko">
+                <span class="acc-bed-check">✓</span>
+              </div>
+              <span class="acc-bed-label" style="font-weight: bold; color: #b30000;">Lůžko ${b.bedIndex}</span>
+            </div>
+          `;
+        }
+
+        // Původní lůžko účastníka v edit módu (pokud bylo opuštěno kvůli vyzkoušení jiného, umožníme se na něj vrátit)
+        const isOwnOriginalBed = editOriginalBed &&
+          (editOriginalBed.houseName === curHouse.name || editOriginalBed.houseName === curHouse.shortName) &&
+          (editOriginalBed.bedLabel && editOriginalBed.bedLabel.toLowerCase() === b.bedLabel.toLowerCase());
+
+        if (isOwnOriginalBed && !isThisSelected) {
+          return `
+            <div class="acc-bed-item" onclick="selectInternalBed('${escapeHtml(curHouse.name)}', '${escapeHtml(b.bedLabel)}', ${r.priceCzk}, ${r.priceEur}, '${escapeHtml(r.name)}', '${targetRootId}', ${isBuilderMode})" title="Původní lůžko účastníka (kliknutím vrátit)">
+              <div class="acc-bed-arch available" style="border-color: #cc0000; background: #ffe6e6;" title="Původní lůžko účastníka">
+                <span class="acc-bed-plus" style="color: #cc0000;">↩</span>
+              </div>
+              <span class="acc-bed-label" style="color: #b30000; font-weight: bold;">Lůžko ${b.bedIndex}</span>
+            </div>
+          `;
+        }
+
         if (b.isOccupied) {
           const genderIcon = b.gender === 'Žena' ? ' ♀' : (b.gender === 'Muž' ? ' ♂' : '');
           const tooltipText = `${b.occupant}${genderIcon}`;
@@ -749,18 +800,6 @@ function renderInternalAccommodationPicker(targetRootId = 'internalAccommodation
             <div class="acc-bed-item is-occupied" title="${escapeHtml(tooltipText)} (${escapeHtml(b.bedLabel)})">
               <div class="acc-bed-arch occupied" title="${escapeHtml(tooltipText)}"></div>
               <span class="acc-bed-label">${escapeHtml(b.occupant)}</span>
-            </div>
-          `;
-        }
-
-        const isThisSelected = selectedInternalBed && selectedInternalBed.houseName === curHouse.name && selectedInternalBed.bedLabel === b.bedLabel;
-        if (isThisSelected) {
-          return `
-            <div class="acc-bed-item" title="Vybrané lůžko ${b.bedLabel}">
-              <div class="acc-bed-arch selected" title="Vybrané lůžko">
-                <span class="acc-bed-check">✓</span>
-              </div>
-              <span class="acc-bed-label" style="font-weight: bold; color: #047857;">Lůžko ${b.bedIndex}</span>
             </div>
           `;
         }
@@ -780,9 +819,12 @@ function renderInternalAccommodationPicker(targetRootId = 'internalAccommodation
           <div class="acc-room-header">
             <div style="display: flex; align-items: center; gap: 6px;">
               <span class="acc-room-title">${escapeHtml(r.name)}</span>
+              ${isRoomSelected ? `<span class="acc-room-badge badge-selected-red">📍 Označený pokoj</span>` : ''}
               ${r.badge ? `<span class="acc-room-badge">${escapeHtml(r.badge)}</span>` : ''}
             </div>
-            <span class="acc-room-price" style="font-size: 10px; color: #555;">${r.priceCzk} Kč &bull; ${r.freeCount} / ${r.bedsCount} volno</span>
+            <span class="acc-room-price" style="font-size: 10px; color: ${isRoomSelected ? '#b30000' : '#555'}; font-weight: ${isRoomSelected ? 'bold' : 'normal'};">
+              ${r.priceCzk} Kč &bull; ${r.freeCount} / ${r.bedsCount} volno
+            </span>
           </div>
           <div class="acc-beds-row">
             ${bedsHtml}
@@ -805,6 +847,14 @@ function renderInternalAccommodationPicker(targetRootId = 'internalAccommodation
     </div>
     ${canvasHtml}
   `;
+
+  // Auto-scroll ke zvolenému červenému pokoji, aby byl ihned v zorném poli
+  const redCard = root.querySelector('.card-selected-red');
+  if (redCard) {
+    setTimeout(() => {
+      redCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 40);
+  }
 }
 
 // ------------------------------------------------ Form Builder Logic ----
@@ -1340,18 +1390,35 @@ async function loadRecordById() {
     }
 
     if (rec.accommodation_house || rec.accommodation_bed) {
+      const hStr = String(rec.accommodation_house || '').trim().toLowerCase();
+      const matchHouse = internalAccommodationHouses.find((h) =>
+        h.name.toLowerCase() === hStr ||
+        (h.shortName && h.shortName.toLowerCase() === hStr) ||
+        h.id.toLowerCase() === hStr ||
+        h.name.toLowerCase().includes(hStr) ||
+        hStr.includes(h.name.toLowerCase())
+      );
+
+      let roomName = '';
+      if (rec.accommodation_bed) {
+        const parts = rec.accommodation_bed.split('/');
+        roomName = parts[0].trim();
+      }
+
       selectedInternalBed = {
-        houseName: rec.accommodation_house || '',
+        houseName: matchHouse ? matchHouse.name : (rec.accommodation_house || ''),
         bedLabel: rec.accommodation_bed || '',
-        roomName: rec.accommodation_bed || '',
+        roomName,
         priceCzk: 0,
         priceEur: 0,
       };
-      const matchHouse = internalAccommodationHouses.find((h) => h.name === rec.accommodation_house);
+      editOriginalBed = { ...selectedInternalBed };
+
       if (matchHouse) selectedInternalHouseId = matchHouse.id;
       renderInternalAccommodationPicker('internalAccommodationPickerRoot', false);
     } else {
       selectedInternalBed = null;
+      editOriginalBed = null;
       renderInternalAccommodationPicker('internalAccommodationPickerRoot', false);
     }
 
@@ -1371,10 +1438,11 @@ async function loadRecordById() {
 
 function clearEditRecord(showToast = false) {
   editModeId = null;
+  editOriginalBed = null;
+  selectedInternalBed = null;
   const form = document.getElementById('regForm');
   if (form) form.reset();
   clearErrors();
-  selectedInternalBed = null;
   renderInternalAccommodationPicker('internalAccommodationPickerRoot', false);
   const statusEl = document.getElementById('editModeStatus');
   if (statusEl) statusEl.textContent = 'Zadejte ID registrace z databáze';

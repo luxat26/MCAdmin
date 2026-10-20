@@ -906,5 +906,34 @@ input, select, textarea, button {
   white-space: nowrap;
 }
 
+/* Označený pokoj (červené zvýraznění pro vybraný pokoj účastníka) */
+.acc-room-card.card-selected-red {
+  background: #fff2f2 !important;
+  border: 2px solid #cc0000 !important;
+  box-shadow: 0 0 6px rgba(204, 0, 0, 0.45) !important;
+  position: relative;
+}
+.acc-room-card.card-selected-red .acc-room-header {
+  background: #ffd6d6 !important;
+  border-bottom: 1px solid #cc0000 !important;
+  padding: 3px 6px !important;
+}
+.acc-room-card.card-selected-red .acc-room-title {
+  color: #b30000 !important;
+  font-weight: bold !important;
+}
+.acc-room-badge.badge-selected-red {
+  background: #cc0000 !important;
+  color: #ffffff !important;
+  border-color: #880000 !important;
+  font-weight: bold !important;
+}
+.acc-bed-arch.selected.selected-red {
+  background: #cc0000 !important;
+  border-color: #880000 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 4px rgba(204, 0, 0, 0.5) !important;
+}
+
 
 
