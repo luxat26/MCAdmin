@@ -315,7 +315,6 @@ export const BASE_FIELDS = [
   { key: 'emergency_name', label: 'Nouzový kontakt – jméno', type: 'text', required: false, group: 'emergency', max: 120 },
   { key: 'emergency_phone', label: 'Nouzový kontakt – telefon', type: 'tel', required: false, group: 'emergency' },
   { key: 'photo_consent', label: 'Souhlas s focením', type: 'bool', group: 'other', formLabel: 'Souhlasím s pořizováním fotografií a videa během akce' },
-  { key: 'organization', label: 'Organizace / škola', type: 'text', required: false, group: 'personal', max: 120 },
   { key: 'allergies', label: 'Alergie a zdravotní omezení', type: 'textarea', required: false, group: 'catering', max: 500, sensitive: true },
 
   // --- Závěr ---

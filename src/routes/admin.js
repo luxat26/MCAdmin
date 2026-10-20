@@ -118,7 +118,6 @@ function queryRegistrations(perms, params) {
         const em = fold(r.email || '');
         const ph = fold(r.phone || '');
         const ci = fold(r.city || '');
-        const org = fold(r.organization || '');
 
         // Priorita 1: Jméno a příjmení
         if (fn === needle || ln === needle) score = Math.max(score, 600);
@@ -127,13 +126,13 @@ function queryRegistrations(perms, params) {
         // Priorita 2: E-mail
         else if (em.startsWith(needle)) score = Math.max(score, 250);
         else if (em.includes(needle)) score = Math.max(score, 180);
-        // Priorita 3: Město a organizace a telefon
+        // Priorita 3: Město a telefon
         else if (ci.startsWith(needle)) score = Math.max(score, 120);
-        else if (ci.includes(needle) || org.includes(needle) || ph.includes(needle)) score = Math.max(score, 70);
+        else if (ci.includes(needle) || ph.includes(needle)) score = Math.max(score, 70);
         else {
           // Ostatní povolené sloupce (pouze nižší skóre)
           for (const k of perms.columns) {
-            if (['first_name', 'last_name', 'email', 'phone', 'city', 'organization'].includes(k)) continue;
+            if (['first_name', 'last_name', 'email', 'phone', 'city'].includes(k)) continue;
             if (fold(r[k] || '').includes(needle)) {
               score = Math.max(score, 15);
               break;
