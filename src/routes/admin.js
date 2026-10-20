@@ -456,8 +456,7 @@ adminRouter.post('/forms', async (req, res) => {
   if (!title) return res.status(400).json({ error: 'Zadejte název formuláře.' });
   const description = String(req.body?.description || '').trim().slice(0, 200);
   const sheetTab = String(req.body?.sheetTab || req.body?.sheet_tab || title).trim().slice(0, 30);
-  const slug = String(req.body?.slug || '').trim().slice(0, 60);
-  const layoutMode = req.body?.layoutMode === 'steps' ? 'steps' : 'single';
+  const layoutMode = 'steps';
   const fieldsConfig = req.body?.fieldsConfig || {};
 
   const formId = createForm({ slug, title, description, sheetTab, layoutMode, fieldsConfig });
@@ -490,7 +489,7 @@ adminRouter.patch('/forms/:id', async (req, res) => {
       slug: body.slug,
       sheetTab: body.sheetTab ?? body.sheet_tab,
       isActive: body.isActive !== undefined ? body.isActive : body.is_active,
-      layoutMode: body.layoutMode ?? body.layout_mode,
+      layoutMode: 'steps',
       fieldsConfig: body.fieldsConfig ?? body.fields_config,
     });
     if (f.sheet_tab && f.sheet_tab !== prev.sheet_tab) {

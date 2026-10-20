@@ -388,7 +388,7 @@ function makeSlug(str) {
     .replace(/^-|-$/g, '');
 }
 
-export function createForm({ slug, title, description = '', sheetTab = '', layoutMode = 'single', fieldsConfig = {} }) {
+export function createForm({ slug, title, description = '', sheetTab = '', layoutMode = 'steps', fieldsConfig = {} }) {
   const baseSlug = makeSlug(slug || title) || `form-${Date.now()}`;
   let finalSlug = baseSlug;
   let slugSuffix = 2;
@@ -403,7 +403,7 @@ export function createForm({ slug, title, description = '', sheetTab = '', layou
     finalTab = `${baseTab} (${tabSuffix++})`;
   }
 
-  const finalLayout = layoutMode === 'steps' ? 'steps' : 'single';
+  const finalLayout = 'steps';
   const finalCfg = typeof fieldsConfig === 'string' ? fieldsConfig : JSON.stringify(fieldsConfig || {});
   const r = db.prepare(`
     INSERT INTO forms (slug, title, description, sheet_tab, is_active, layout_mode, fields_config, created_at)
@@ -415,7 +415,7 @@ export function createForm({ slug, title, description = '', sheetTab = '', layou
 export function updateForm(id, { title, description, slug, sheetTab, isActive, layoutMode, fieldsConfig }) {
   const f = getForm(id);
   if (!f) return null;
-  const nextLayout = layoutMode !== undefined ? (layoutMode === 'steps' ? 'steps' : 'single') : (f.layout_mode || 'single');
+  const nextLayout = 'steps';
   const nextCfg = fieldsConfig !== undefined
     ? (typeof fieldsConfig === 'string' ? fieldsConfig : JSON.stringify(fieldsConfig || {}))
     : f.fields_config || '{}';

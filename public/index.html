@@ -237,17 +237,10 @@
           <!-- Základní nastavení a vzhled účastnického webu -->
           <fieldset class="win-fieldset" style="margin-bottom: 12px;">
             <legend class="win-legend">⚙️ Nastavení formuláře a nezávislého webu pro účastníky: <span id="builderActiveFormBadge" style="font-weight: bold; color: #000080;"></span></legend>
-            <div class="form-grid" style="grid-template-columns: 1fr 1fr 1fr;">
+            <div class="form-grid" style="grid-template-columns: 1.5fr 1fr;">
               <div class="form-group">
                 <label class="form-label" for="builderFormTitle">Název akce / formuláře (nadpis pro účastníky):</label>
                 <input type="text" id="builderFormTitle" class="win-input" maxlength="80">
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="builderLayoutMode">Rozvržení formuláře pro účastníky:</label>
-                <select id="builderLayoutMode" class="win-select">
-                  <option value="single">📄 Jedna přehledná stránka pod sebou</option>
-                  <option value="steps">🧭 Krokový průvodce (po sekcích 1–4)</option>
-                </select>
               </div>
               <div class="form-group">
                 <label class="form-label" for="builderIsActive">Stav přihlašování pro veřejnost:</label>
@@ -304,7 +297,7 @@
                     <th style="width: 110px;">Typ pole</th>
                     <th>Popisek otázky / pole pro účastníky</th>
                     <th>Nápověda v poli (placeholder / možnosti)</th>
-                    <th style="width: 70px; text-align: center;">Smazat</th>
+                    <th style="width: 110px; text-align: center;">Akce</th>
                   </tr>
                 </thead>
                 <tbody id="builderFieldsTableBody">
@@ -361,10 +354,12 @@
           <div class="form-group">
             <label class="form-label" for="cfGroup">Zařadit do sekce:</label>
             <select id="cfGroup" class="win-select">
-              <option value="personal">1. Osobní údaje</option>
-              <option value="event" selected>2. Adresa &amp; Účast</option>
-              <option value="logistics">3. Logistika &amp; Strava</option>
-              <option value="other">4. Nouzový kontakt &amp; Ostatní</option>
+              <option value="personal">1. Osobní &amp; CASD</option>
+              <option value="accommodation">2. Ubytování</option>
+              <option value="catering">3. Strava</option>
+              <option value="workshops">4. Workshopy &amp; Skupinky</option>
+              <option value="finance">5. Finance &amp; Slevy</option>
+              <option value="other" selected>6. Ostatní</option>
             </select>
           </div>
         </div>
@@ -389,6 +384,90 @@
         <div style="display: flex; justify-content: flex-end; gap: 6px;">
           <button type="button" class="win-btn" onclick="closeAddCustomFieldModal()">Storno</button>
           <button type="submit" class="win-btn btn-default" id="cfSubmitBtn">💾 Vytvořit otázku &amp; sloupec</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Detailní úprava otázky / pole formuláře -->
+  <div class="win-modal-backdrop" id="editFieldModalBackdrop" style="display: none;">
+    <div class="win-window modal-content-window" style="width: 520px;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>✏️</span>
+          <span>Úprava otázky / pole formuláře</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" onclick="closeEditFieldModal()">×</button>
+        </div>
+      </div>
+      <form onsubmit="submitEditFieldModal(event)" style="padding: 12px; background: var(--w98-gray);">
+        <input type="hidden" id="editFieldKey">
+        <div style="font-size: 11px; margin-bottom: 10px; color: #333; display: flex; justify-content: space-between; align-items: center;">
+          <span>Klíč v DB: <code id="editFieldKeyBadge" style="background: #fff; padding: 2px 6px; border: 1px solid #7f9db9; font-weight: bold;"></code></span>
+          <span id="editFieldOriginBadge" class="badge-tag"></span>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label class="form-label" for="editFieldLabel">Popisek otázky / text pole pro účastníky:<span class="req">*</span></label>
+          <input type="text" id="editFieldLabel" class="win-input" required style="width: 100%;">
+        </div>
+
+        <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+          <div class="form-group">
+            <label class="form-label" for="editFieldGroup">Sekce / Zařazení:</label>
+            <select id="editFieldGroup" class="win-select" style="width: 100%;">
+              <option value="personal">1. Osobní &amp; CASD</option>
+              <option value="accommodation">2. Ubytování</option>
+              <option value="catering">3. Strava</option>
+              <option value="workshops">4. Workshopy &amp; Skupinky</option>
+              <option value="finance">5. Finance &amp; Slevy</option>
+              <option value="other">6. Ostatní</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="editFieldType">Typ pole:</label>
+            <select id="editFieldType" class="win-select" style="width: 100%;" onchange="onEditFieldTypeChange(this.value)">
+              <option value="text">Krátký text</option>
+              <option value="textarea">Dlouhý text (odstavec)</option>
+              <option value="select">Výběr z možností (roletka)</option>
+              <option value="bool">Ano / Ne (zaškrtávátko)</option>
+              <option value="date">Datum (RRRR-MM-DD)</option>
+              <option value="number">Číslo</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group" id="editFieldOptionsGroup" style="margin-bottom: 8px; display: none;">
+          <label class="form-label" for="editFieldOptions">Možnosti výběru (oddělené čárkou):</label>
+          <textarea id="editFieldOptions" class="win-textarea" rows="2" placeholder="Možnost 1, Možnost 2, Možnost 3" style="width: 100%;"></textarea>
+          <span style="font-size: 10px; color: #666;">Zadejte jednotlivé položky, které bude mít účastník na výběr.</span>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label class="form-label" for="editFieldPlaceholder">Nápověda v poli (placeholder):</label>
+          <input type="text" id="editFieldPlaceholder" class="win-input" placeholder="Volitelná nápověda pro účastníka..." style="width: 100%;">
+        </div>
+
+        <div style="display: flex; gap: 16px; margin-bottom: 12px; background: #e8e8e8; padding: 6px 10px; border: 1px solid #808080;">
+          <label style="font-size: 11px; display: flex; align-items: center; gap: 4px; cursor: pointer;">
+            <input type="checkbox" id="editFieldEnabled" class="win-checkbox">
+            <span>Zobrazit ve formuláři</span>
+          </label>
+          <label style="font-size: 11px; display: flex; align-items: center; gap: 4px; cursor: pointer;">
+            <input type="checkbox" id="editFieldRequired" class="win-checkbox">
+            <span>Povinná otázka (*)</span>
+          </label>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #808080; padding-top: 8px;">
+          <button type="button" class="win-btn" id="editFieldDeleteBtn" style="color: #a00; font-weight: bold;" onclick="onModalDeleteFieldClick()">
+            🗑️ Smazat otázku
+          </button>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="win-btn" onclick="closeEditFieldModal()">Storno</button>
+            <button type="submit" class="win-btn btn-default">💾 Uložit úpravy otázky</button>
+          </div>
         </div>
       </form>
     </div>
@@ -515,13 +594,6 @@
           <label style="font-weight: bold; font-size: 11px;">Název listu v Google Sheets:</label>
           <input type="text" id="pubNewFormSheetTab" class="win-input" required placeholder="Podzim 2026" style="width: 100%;">
         </div>
-        <div class="form-group" style="margin-bottom: 8px;">
-          <label style="font-weight: bold; font-size: 11px;">Rozvržení účastnického formuláře:</label>
-          <select id="pubNewFormLayout" class="win-select" style="width: 100%;">
-            <option value="single">📄 Jedna přehledná stránka pod sebou</option>
-            <option value="steps">🧭 Krokový průvodce (po sekcích)</option>
-          </select>
-        </div>
         <div class="form-group" style="margin-bottom: 12px;">
           <label style="font-weight: bold; font-size: 11px;">Úvodní popis pro účastníky:</label>
           <textarea id="pubNewFormDesc" class="win-textarea" rows="2" placeholder="Podrobnosti o akci..." style="width: 100%;"></textarea>
@@ -534,6 +606,6 @@
     </div>
   </div>
 
-  <script src="/js/form.js?v=15"></script>
+  <script src="/js/form.js?v=16"></script>
 </body>
 </html>

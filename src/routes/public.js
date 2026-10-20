@@ -39,24 +39,29 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
   const cfg = f.fieldsConfig || {};
   const resolvedFields = FIELDS.map((field) => {
     const ov = cfg[field.key] || {};
-    const enabled = ov.enabled !== undefined ? !!ov.enabled : true;
+    const deleted = !!ov.deleted;
+    const enabled = deleted ? false : (ov.enabled !== undefined ? !!ov.enabled : true);
     const required = ov.required !== undefined ? !!ov.required : !!field.required;
     const label = ov.label && String(ov.label).trim() ? String(ov.label).trim() : field.label;
     const formLabel = ov.formLabel && String(ov.formLabel).trim()
       ? String(ov.formLabel).trim()
       : (ov.label && String(ov.label).trim() ? String(ov.label).trim() : (field.formLabel || field.label));
     const placeholder = ov.placeholder !== undefined ? String(ov.placeholder) : (field.placeholder || '');
+    const group = ov.group && String(ov.group).trim() ? String(ov.group).trim() : field.group;
+    const type = ov.type && String(ov.type).trim() ? String(ov.type).trim() : field.type;
+    const options = Array.isArray(ov.options) ? ov.options : (field.options || []);
     return {
       key: field.key,
       label,
       formLabel,
-      type: field.type,
-      group: field.group,
-      options: field.options || [],
+      type,
+      group,
+      options,
       max: field.max,
       placeholder,
       required,
       enabled,
+      deleted,
       isCustom: !!field.isCustom,
     };
   });

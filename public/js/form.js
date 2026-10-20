@@ -191,20 +191,28 @@ function getEffectiveFieldsForCurrentForm() {
   const cfg = currentForm?.fieldsConfig || {};
   return allSystemFields.map((f) => {
     const ov = cfg[f.key] || {};
-    const enabled = ov.enabled !== undefined ? !!ov.enabled : true;
+    const deleted = !!ov.deleted;
+    const enabled = deleted ? false : (ov.enabled !== undefined ? !!ov.enabled : true);
     const required = ov.required !== undefined ? !!ov.required : !!f.required;
     const label = ov.label && String(ov.label).trim() ? String(ov.label).trim() : f.label;
     const formLabel = ov.formLabel && String(ov.formLabel).trim()
       ? String(ov.formLabel).trim()
       : (ov.label && String(ov.label).trim() ? String(ov.label).trim() : (f.formLabel || f.label));
     const placeholder = ov.placeholder !== undefined ? String(ov.placeholder) : (f.placeholder || '');
+    const group = ov.group && String(ov.group).trim() ? String(ov.group).trim() : f.group;
+    const type = ov.type && String(ov.type).trim() ? String(ov.type).trim() : f.type;
+    const options = Array.isArray(ov.options) ? ov.options : (f.options || []);
     return {
       ...f,
       label,
       formLabel,
       placeholder,
+      group,
+      type,
+      options,
       required,
       enabled,
+      deleted,
     };
   });
 }
@@ -592,18 +600,22 @@ function renderFormBuilder() {
   const badge = document.getElementById('builderActiveFormBadge');
   if (badge) badge.textContent = `[${currentForm.title} (#${currentForm.id}) – List: ${currentForm.sheet_tab || 'Registrace'}]`;
 
-  document.getElementById('builderFormTitle').value = currentForm.title || '';
-  document.getElementById('builderFormDesc').value = currentForm.description || '';
-  document.getElementById('builderLayoutMode').value = currentForm.layout_mode || 'single';
-  document.getElementById('builderIsActive').value = String(currentForm.is_active ? 1 : 0);
+  const titleInput = document.getElementById('builderFormTitle');
+  if (titleInput) titleInput.value = currentForm.title || '';
+  const descInput = document.getElementById('builderFormDesc');
+  if (descInput) descInput.value = currentForm.description || '';
+  const layoutInput = document.getElementById('builderLayoutMode');
+  if (layoutInput) layoutInput.value = 'steps';
+  const activeInput = document.getElementById('builderIsActive');
+  if (activeInput) activeInput.value = String(currentForm.is_active ? 1 : 0);
 
   const tbody = document.getElementById('builderFieldsTableBody');
-  const effectiveFields = getEffectiveFieldsForCurrentForm();
+  const effectiveFields = getEffectiveFieldsForCurrentForm().filter((f) => !f.deleted);
 
   tbody.innerHTML = effectiveFields.map((f) => {
     const isAlwaysOn = f.key === 'first_name' || f.key === 'last_name' || f.key === 'email';
     return `
-      <tr data-field-key="${escapeHtml(f.key)}" data-field-group="${escapeHtml(f.group || 'other')}" data-field-label="${escapeHtml(f.label || '').toLowerCase()}" style="${!f.enabled ? 'opacity: 0.6; background: #f2f2f2;' : ''}">
+      <tr data-field-key="${escapeHtml(f.key)}" data-field-group="${escapeHtml(f.group || 'other')}" data-field-label="${escapeHtml(f.label || '').toLowerCase()}" style="${!f.enabled ? 'opacity: 0.6; background: #f2f2f2;' : ''}" ondblclick="openEditFieldModal('${escapeHtml(f.key)}')">
         <td style="text-align: center;">
           <input type="checkbox" class="win-checkbox b-enabled" ${f.enabled ? 'checked' : ''} ${isAlwaysOn ? 'disabled title="Základní identifikační pole je vždy zapnuté"' : ''} onchange="onBuilderRowToggle(this)">
         </td>
@@ -623,10 +635,11 @@ function renderFormBuilder() {
             : `<input type="text" class="win-input b-placeholder" value="${escapeHtml(f.placeholder || '')}" placeholder="Volitelná nápověda..." style="width: 100%; font-size: 11px;">`
           }
         </td>
-        <td style="text-align: center;">
-          ${f.isCustom
-            ? `<button type="button" class="win-btn" style="padding: 1px 6px; color: #a00;" onclick="deleteCustomQuestion('${escapeHtml(f.key)}')" title="Trvale odstranit tuto vlastní otázku">🗑</button>`
-            : `<span style="color:#999; font-size:10px;">Standard</span>`
+        <td style="text-align: center; white-space: nowrap;">
+          <button type="button" class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-right: 3px;" onclick="openEditFieldModal('${escapeHtml(f.key)}')" title="Upravit otázku a nastavení">✏️</button>
+          ${isAlwaysOn
+            ? `<button type="button" class="win-btn" style="padding: 1px 5px; font-size: 11px; opacity: 0.4;" disabled title="Základní identifikační pole nelze smazat">🗑️</button>`
+            : `<button type="button" class="win-btn" style="padding: 1px 5px; font-size: 11px; color: #a00;" onclick="deleteFieldFromBuilder('${escapeHtml(f.key)}')" title="Smazat tuto otázku z formuláře">🗑️</button>`
           }
         </td>
       </tr>
@@ -667,34 +680,37 @@ function builderToggleAllFields(state) {
 
 async function saveFormBuilderConfig() {
   if (!currentForm) return;
-  const title = document.getElementById('builderFormTitle').value.trim();
-  const description = document.getElementById('builderFormDesc').value.trim();
-  const layoutMode = document.getElementById('builderLayoutMode').value;
-  const isActive = document.getElementById('builderIsActive').value === '1';
+  const title = document.getElementById('builderFormTitle')?.value.trim();
+  const description = document.getElementById('builderFormDesc')?.value.trim() || '';
+  const layoutMode = 'steps';
+  const isActive = document.getElementById('builderIsActive')?.value === '1';
 
   if (!title) {
     showActionToast('Zadejte prosím název formuláře', 'error');
     return;
   }
 
-  const fieldsConfig = {};
+  const fieldsConfig = { ...(currentForm.fieldsConfig || {}) };
   document.querySelectorAll('#builderFieldsTableBody tr').forEach((tr) => {
     const key = tr.dataset.fieldKey;
     const baseField = allSystemFields.find((x) => x.key === key);
     if (!key || !baseField) return;
 
+    const existingCfg = fieldsConfig[key] || {};
     const enabled = !!tr.querySelector('.b-enabled')?.checked;
     const required = enabled ? !!tr.querySelector('.b-required')?.checked : false;
-    const labelVal = tr.querySelector('.b-label')?.value.trim() || baseField.label;
+    const labelVal = tr.querySelector('.b-label')?.value.trim() || existingCfg.label || baseField.label;
     const placeholderEl = tr.querySelector('.b-placeholder');
-    const placeholderVal = placeholderEl ? placeholderEl.value.trim() : (baseField.placeholder || '');
+    const placeholderVal = placeholderEl ? placeholderEl.value.trim() : (existingCfg.placeholder !== undefined ? existingCfg.placeholder : (baseField.placeholder || ''));
 
     fieldsConfig[key] = {
+      ...existingCfg,
       enabled,
       required,
-      label: baseField.type === 'bool' ? baseField.label : labelVal,
-      formLabel: baseField.type === 'bool' ? labelVal : undefined,
+      label: baseField.type === 'bool' ? (existingCfg.label || baseField.label) : labelVal,
+      formLabel: baseField.type === 'bool' ? labelVal : existingCfg.formLabel,
       placeholder: placeholderVal,
+      deleted: !!existingCfg.deleted,
     };
   });
 
@@ -725,6 +741,170 @@ async function saveFormBuilderConfig() {
   } catch (err) {
     showActionToast(err.message, 'error');
   }
+}
+
+// ------------------------------------------------ Edit Field Modal & Delete ----
+function openEditFieldModal(key) {
+  const fields = getEffectiveFieldsForCurrentForm();
+  const f = fields.find((x) => x.key === key);
+  if (!f) return;
+
+  const keyInput = document.getElementById('editFieldKey');
+  if (keyInput) keyInput.value = f.key;
+  const keyBadge = document.getElementById('editFieldKeyBadge');
+  if (keyBadge) keyBadge.textContent = f.key;
+
+  const originBadge = document.getElementById('editFieldOriginBadge');
+  if (originBadge) {
+    originBadge.textContent = f.isCustom ? 'Vlastní otázka' : 'Standardní pole';
+    originBadge.className = `badge-tag ${f.isCustom ? 'badge-blue' : ''}`;
+  }
+
+  const labelInput = document.getElementById('editFieldLabel');
+  if (labelInput) labelInput.value = f.type === 'bool' ? (f.formLabel || f.label) : f.label;
+
+  let grp = f.group || 'other';
+  if (['personal', 'address', 'casd', 'event'].includes(grp)) grp = 'personal';
+  else if (grp === 'accommodation') grp = 'accommodation';
+  else if (grp === 'catering') grp = 'catering';
+  else if (['workshops', 'groups'].includes(grp)) grp = 'workshops';
+  else if (['finance', 'discounts', 'merch', 'volunteer'].includes(grp)) grp = 'finance';
+  else grp = 'other';
+
+  const groupSelect = document.getElementById('editFieldGroup');
+  if (groupSelect) groupSelect.value = grp;
+
+  const typeEl = document.getElementById('editFieldType');
+  const validTypes = ['text', 'textarea', 'select', 'bool', 'date', 'number'];
+  if (typeEl) {
+    typeEl.value = validTypes.includes(f.type) ? f.type : 'text';
+    onEditFieldTypeChange(typeEl.value);
+  }
+
+  const optsEl = document.getElementById('editFieldOptions');
+  if (optsEl) {
+    optsEl.value = (f.options || []).join(', ');
+  }
+
+  const phInput = document.getElementById('editFieldPlaceholder');
+  if (phInput) phInput.value = f.placeholder || '';
+
+  const enCb = document.getElementById('editFieldEnabled');
+  if (enCb) enCb.checked = !!f.enabled;
+
+  const reqCb = document.getElementById('editFieldRequired');
+  if (reqCb) reqCb.checked = !!f.required;
+
+  const isCore = ['first_name', 'last_name', 'email'].includes(f.key);
+  const delBtn = document.getElementById('editFieldDeleteBtn');
+  if (delBtn) {
+    delBtn.disabled = isCore;
+    delBtn.title = isCore ? 'Základní identifikační pole nelze smazat' : 'Smazat tuto otázku z formuláře';
+    delBtn.style.opacity = isCore ? '0.4' : '1';
+    delBtn.style.cursor = isCore ? 'not-allowed' : 'pointer';
+  }
+  if (enCb) enCb.disabled = isCore;
+  if (reqCb) reqCb.disabled = isCore;
+
+  const modal = document.getElementById('editFieldModalBackdrop');
+  if (modal) modal.style.display = 'flex';
+  if (labelInput) labelInput.focus();
+}
+
+function closeEditFieldModal() {
+  const modal = document.getElementById('editFieldModalBackdrop');
+  if (modal) modal.style.display = 'none';
+}
+
+function onEditFieldTypeChange(type) {
+  const grp = document.getElementById('editFieldOptionsGroup');
+  if (grp) grp.style.display = type === 'select' ? 'block' : 'none';
+}
+
+function onModalDeleteFieldClick() {
+  const key = document.getElementById('editFieldKey')?.value;
+  if (key) deleteFieldFromBuilder(key);
+}
+
+async function submitEditFieldModal(e) {
+  e.preventDefault();
+  const key = document.getElementById('editFieldKey')?.value;
+  if (!key) return;
+
+  const label = document.getElementById('editFieldLabel')?.value.trim();
+  const group = document.getElementById('editFieldGroup')?.value || 'other';
+  const type = document.getElementById('editFieldType')?.value || 'text';
+  const placeholder = document.getElementById('editFieldPlaceholder')?.value.trim() || '';
+  const enabled = !!document.getElementById('editFieldEnabled')?.checked;
+  const required = enabled ? !!document.getElementById('editFieldRequired')?.checked : false;
+  const rawOpts = document.getElementById('editFieldOptions')?.value || '';
+  const options = type === 'select'
+    ? rawOpts.split(',').map((x) => x.trim()).filter(Boolean)
+    : [];
+
+  if (!label) {
+    showActionToast('Zadejte prosím popisek otázky', 'error');
+    return;
+  }
+  if (type === 'select' && options.length === 0) {
+    showActionToast('Zadejte alespoň jednu možnost výběru', 'error');
+    return;
+  }
+
+  if (!currentForm.fieldsConfig) currentForm.fieldsConfig = {};
+  currentForm.fieldsConfig[key] = {
+    ...(currentForm.fieldsConfig[key] || {}),
+    label,
+    formLabel: type === 'bool' ? label : undefined,
+    group,
+    type,
+    options,
+    placeholder,
+    enabled,
+    required,
+    deleted: false,
+  };
+
+  closeEditFieldModal();
+  renderFormBuilder();
+  await saveFormBuilderConfig();
+  showActionToast(`Otázka „${label}“ byla upravena.`);
+}
+
+async function deleteFieldFromBuilder(key) {
+  if (['first_name', 'last_name', 'email'].includes(key)) {
+    showActionToast('Základní identifikační pole nelze smazat', 'error');
+    return;
+  }
+  const f = getEffectiveFieldsForCurrentForm().find((x) => x.key === key);
+  const label = f?.label || key;
+
+  if (f?.isCustom) {
+    try {
+      const res = await fetch(`/api/admin/custom-fields/${encodeURIComponent(key)}`, {
+        method: 'DELETE',
+        headers: { 'X-Requested-With': 'fetch' },
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || 'Chyba při mazání vlastní otázky');
+      }
+    } catch (err) {
+      showActionToast(err.message, 'error');
+      return;
+    }
+  }
+
+  if (!currentForm.fieldsConfig) currentForm.fieldsConfig = {};
+  currentForm.fieldsConfig[key] = {
+    ...(currentForm.fieldsConfig[key] || {}),
+    deleted: true,
+    enabled: false,
+  };
+
+  closeEditFieldModal();
+  renderFormBuilder();
+  await saveFormBuilderConfig();
 }
 
 // ------------------------------------------------ Custom Fields Modal ----
@@ -1077,7 +1257,7 @@ async function submitPublicCreateForm(e) {
   const title = document.getElementById('pubNewFormTitle').value.trim();
   const slug = document.getElementById('pubNewFormSlug').value.trim();
   const sheetTab = document.getElementById('pubNewFormSheetTab').value.trim();
-  const layoutMode = document.getElementById('pubNewFormLayout')?.value || 'single';
+  const layoutMode = 'steps';
   const description = document.getElementById('pubNewFormDesc').value.trim();
 
   if (!title || !slug || !sheetTab) {
@@ -1235,6 +1415,12 @@ window.openAddCustomFieldModal = openAddCustomFieldModal;
 window.closeAddCustomFieldModal = closeAddCustomFieldModal;
 window.onCustomFieldTypeChange = onCustomFieldTypeChange;
 window.submitAddCustomField = submitAddCustomField;
+window.openEditFieldModal = openEditFieldModal;
+window.closeEditFieldModal = closeEditFieldModal;
+window.onEditFieldTypeChange = onEditFieldTypeChange;
+window.onModalDeleteFieldClick = onModalDeleteFieldClick;
+window.submitEditFieldModal = submitEditFieldModal;
+window.deleteFieldFromBuilder = deleteFieldFromBuilder;
 window.deleteCustomQuestion = deleteCustomQuestion;
 window.loadRecordById = loadRecordById;
 window.clearEditRecord = clearEditRecord;

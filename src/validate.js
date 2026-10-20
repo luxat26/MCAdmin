@@ -165,12 +165,18 @@ export function validateRegistration(input, fieldsConfig = null) {
   const errors = {};
   for (const f of FIELDS) {
     const fc = fieldsConfig && typeof fieldsConfig === 'object' ? fieldsConfig[f.key] : null;
-    const isEnabled = fc && fc.enabled !== undefined ? !!fc.enabled : true;
+    const isDeleted = fc && !!fc.deleted;
+    const isEnabled = isDeleted ? false : (fc && fc.enabled !== undefined ? !!fc.enabled : true);
     if (!isEnabled) {
       data[f.key] = f.type === 'bool' ? 'Ne' : '';
       continue;
     }
-    const effectiveCol = fc && fc.required !== undefined ? { ...f, required: !!fc.required } : f;
+    const effectiveCol = {
+      ...f,
+      required: fc && fc.required !== undefined ? !!fc.required : !!f.required,
+      type: fc && fc.type ? fc.type : f.type,
+      options: fc && Array.isArray(fc.options) ? fc.options : f.options,
+    };
     const r = normalizeValue(effectiveCol, input?.[f.key]);
     if (r.ok) data[f.key] = r.value;
     else errors[f.key] = r.error;
