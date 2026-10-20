@@ -1,5 +1,5 @@
 // =============================================================================
-//  JEDINÉ MÍSTO, KDE SE DEFINUJÍ POLE FORMULÁŘE.
+//  JEDINÉ MÍSTO, KDE SE DEFINUJÍ POLE FORMULÁŘE (Mission Camp 2026 Schéma).
 //  Změna zde se automaticky projeví ve formuláři, adminu, Google Sheets,
 //  exportech i zálohách. Nové pole = přidej objekt; DB sloupec se doplní sám.
 // =============================================================================
@@ -7,39 +7,211 @@
 export const GROUPS = {
   personal: 'Osobní údaje',
   address: 'Adresa',
-  event: 'Účast',
-  logistics: 'Logistika',
+  casd: 'Církev (CASD)',
+  event: 'Účast a skupina',
+  merch: 'Tričko',
+  catering: 'Strava a jídelníček',
+  accommodation: 'Ubytování',
+  groups: 'Skupinky',
+  workshops: 'Workshopy (Bloky 1–9)',
+  volunteer: 'Dobrovolnictví a podpora',
+  discounts: 'Tým a slevy',
+  finance: 'Finance a platby',
   emergency: 'Nouzový kontakt',
-  other: 'Ostatní',
+  other: 'Ostatní a vzkazy',
 };
 
+export const WORKSHOPS = {
+  ws_block1: [
+    'Jak přijmout Ducha svatého ve svém osobním životě (křest Duchem) - Jan Majer',
+    'Síla biblického příběhu - Jana Polehna',
+    'Ako slúžiť na sociálnych sieťach - Oliver Krajčovič',
+    'Co mi brání rozvíjet vztah s Bohem? - Dan Kašlík',
+    'Kniha - Proč je čtení důležité? - Sebastian Naumann',
+    'U paty kříže: Jak přivádět lidi k rozhodnutí - Jan Harry Cabungcal',
+    'Jak funguje církev - Justin Kim',
+    'Zapni kompas - Směr misie - Tomáš Špác',
+  ],
+  ws_block2: [
+    'Jak přijmout Ducha svatého ve svém osobním životě (křest Duchem) - Jan Majer',
+    'Tvůj příběh: Jedinečný jako otisk tvého prstu - Jana Polehna',
+    'AI ako osobný asistent pre prácu aj život - Oliver Krajčovič',
+    'Co mi brání rozvíjet vztah s Bohem? - Dan Kašlík',
+    'Škola hrou - Lukáš Jureček',
+    'Proměňující síla neurovědy zakotvená v Písmu - Jan Harry Cabungcal',
+    'Učednictví - Justin Kim',
+  ],
+  ws_block3: [
+    'Proč to pořád odkládám? - Jan Soviš',
+    'Evangelizační spirála aneb jak být aktivní ve svém sboře, část 1 - Leona Jiráňová',
+    'Od úzkosti k důvěře. Jak přestat tlačit a začít dýchat. - Peter Čík',
+    'Co mi brání rozvíjet vztah s Bohem? - Dan Kašlík',
+    'Jak funguje církev - Justin Kim',
+    'Vytvoř radost - Eliška Miklicová',
+    'REBELution 1.část - Joakim Hjortland',
+  ],
+  ws_block4: [
+    'Vidění v Otsego (1863) - zdravotní reforma - René Bil',
+    'Evangelizační spirála aneb jak být aktivní ve svém sboře, část 2 - Leona Jiráňová',
+    'Jak vystoupit z komfortní zóny - Miroslav Šipka',
+    'Škola hrou - Lukáš Jureček',
+    'Adventisté a nacistické Německo - poučení z dějin - Vítězslav Chán',
+    'Učednictví - Justin Kim',
+  ],
+  ws_block5: [
+    'Zdravotní reforma a trojandělské poselství - René Bil',
+    'Falošní proroci a Kristovia 2 - Marek Majtán-Černák',
+    'Nejlepší volby životního stylu pro navázání vztahu s Bohem - Gražyna Kelemenová',
+    'Od úzkosti k důvěřě. Jak přestat tlačit a začít dýchat. - Peter Čík',
+    'Na tomto světě, ale ne z tohoto světa, Jak? - Jan Harry Cabungcal',
+    'Kniha - proč je čtení důležité - Sebastian Naumann',
+    'EGW pro 21. století - Vítězslav Chán',
+    'Chci se pokřtít. Ale ne do církve. - Daniel Huvar',
+    'Naděje z papíru - Anička Žůrková',
+  ],
+  ws_block6: [
+    'Křesťan vs. povzbuzující prostředky a narkotika - René Bil',
+    'Evangelizační spirála aneb jak být aktivní ve svém sboře, část 1 - Leona Jiráňová',
+    'Co mi brání rozvíjet vztah s Bohem? - Dan Kašlík',
+    'Jak vyzrát na svoje geny? - Pavel Kostečka',
+    'Láska je víc než jen pocit - A+T Malafovi',
+    'Misijní školy na škále - Jakub Filípek',
+    'U paty kříže: Jak přivádět lidi k rozhodnutí - Jan Harry Cabungcal',
+    'Ezoterika / okultismus – jak nad tím jako Adventisté přemýšlíme? - Daniel Gomola',
+    'Hero on a mission - Ester Poláková',
+  ],
+  ws_block7: [
+    'Proč to pořád odkládám? - Jan Soviš',
+    'Evangelizační spirála aneb jak být aktivní ve svém sboře, část 2 - Leona Jiráňová',
+    'Dědičnost a zdravý životní styl - Pavel Kostečka',
+    'Jiní, ale ne horší: o lidech se speciálními potřebami mezi námi a kolem nás - Josef Slowík',
+    'Ezoterika / okultismus – jak nad tím jako Adventisté přemýšlíme? - Daniel Gomola',
+    'Proměňující síla neurovědy zakotvená v Písmu - Jan Harry Cabungcal',
+    'How to connect with Czech people - an outsiders perpsective - Rachel Novotná',
+  ],
+  ws_block8: [
+    'Co mi brání rozvíjet vztah s Bohem? - Dan Kašlík',
+    'Nezapomenu, ale... - David Kogut',
+    'Jak vyzrát na svoje geny? - Pavel Kostečka',
+    'Láska je více než jen pocit - A+T Malafovi',
+    'Jak být s lidmi v těžkých životních situacích - Filip Fürst',
+    'Jiní, ale ne horší: o lidech se speciálními potřebami mezi námi a kolem nás - Josef Slowík',
+    '1844, dějiny, matematika a evangelium - Oldřich Svoboda',
+    'Hero on a mission - Ester Poláková',
+    'The bush is burning again 1.část - Joakim Hjortland',
+  ],
+  ws_block9: [
+    'Co mi brání rozvíjet vztah s Bohem? - Dan Kašlík',
+    'Dědičnost a zdravý životní styl - Pavel Kostečka',
+    'Misijní školy na škále - Jakub Filípek',
+    'Lev a Beránek: evangelium v knize Zjevení - Oldřich Svoboda',
+    'The bush is burning again 2.část - Joakim Hjortland',
+    'Proč (ne)dat život Bohu do rukou - Pavel Novotný',
+  ],
+};
+
+export const HOUSES = [
+  'Domov mládeže – SŠ prof. Zdeňka Matějčka',
+  'Hotel Rada',
+  'Sbory - ženy',
+  'Sbory',
+  'Vlastní ubytování',
+  'Nepotřebuji ubytování',
+];
+
 /**
- * type: text | textarea | email | tel | zip | date | select | bool | datetime
- * required: povinné ve formuláři i při importu ze Sheets
- * sensitive: citlivý údaj (GDPR) – v adminu označen ⚠
- * readonly: nelze upravit v adminu ani v Sheets (změny v Sheets se vrátí)
+ * Základní sada polí pro Mission Camp 2026.
  */
 export const BASE_FIELDS = [
+  // --- Osobní údaje ---
   { key: 'first_name', label: 'Jméno', type: 'text', required: true, group: 'personal', max: 60 },
   { key: 'last_name', label: 'Příjmení', type: 'text', required: true, group: 'personal', max: 60 },
   { key: 'email', label: 'E-mail', type: 'email', required: true, group: 'personal', max: 120, placeholder: 'jan.novak@email.cz' },
-  { key: 'phone', label: 'Telefon', type: 'tel', required: true, group: 'personal', placeholder: '+420 777 123 456' },
-  { key: 'birth_date', label: 'Datum narození', type: 'date', required: true, group: 'personal', sensitive: true },
-  { key: 'gender', label: 'Pohlaví', type: 'select', required: true, group: 'personal', options: ['Muž', 'Žena', 'Jiné', 'Neuvádím'] },
-  { key: 'street', label: 'Ulice a č.p.', type: 'text', required: true, group: 'address', max: 100 },
-  { key: 'city', label: 'Město', type: 'text', required: true, group: 'address', max: 60 },
-  { key: 'zip', label: 'PSČ', type: 'zip', required: true, group: 'address', placeholder: '110 00' },
-  { key: 'organization', label: 'Organizace / škola', type: 'text', required: false, group: 'event', max: 120 },
-  { key: 'ticket_type', label: 'Typ vstupenky', type: 'select', required: true, group: 'event', options: ['Standard', 'Student', 'VIP'] },
-  { key: 'tshirt_size', label: 'Velikost trička', type: 'select', required: true, group: 'logistics', options: ['XS', 'S', 'M', 'L', 'XL', 'XXL'] },
-  { key: 'diet', label: 'Strava', type: 'select', required: true, group: 'logistics', options: ['Bez omezení', 'Vegetarián', 'Vegan', 'Bezlepková'] },
-  { key: 'allergies', label: 'Alergie a zdravotní omezení', type: 'textarea', required: false, group: 'logistics', max: 500, sensitive: true },
-  { key: 'accommodation', label: 'Ubytování', type: 'bool', group: 'logistics', formLabel: 'Mám zájem o ubytování' },
-  { key: 'transport', label: 'Doprava', type: 'select', required: true, group: 'logistics', options: ['Auto', 'Vlak', 'Autobus', 'Jiné'] },
-  { key: 'emergency_name', label: 'Nouzový kontakt – jméno', type: 'text', required: true, group: 'emergency', max: 120 },
-  { key: 'emergency_phone', label: 'Nouzový kontakt – telefon', type: 'tel', required: true, group: 'emergency' },
-  { key: 'referral', label: 'Jak ses o akci dozvěděl/a', type: 'select', required: false, group: 'other', options: ['Sociální sítě', 'Od přátel', 'Web', 'Newsletter', 'Škola / práce', 'Plakát', 'Jiné'] },
+  { key: 'phone', label: 'Telefonní číslo', type: 'tel', required: false, group: 'personal', placeholder: '+420 777 123 456' },
+  { key: 'parent_phone', label: 'Tel. zákonného zástupce (<18 let)', type: 'tel', required: false, group: 'personal', placeholder: '+420 777 123 456' },
+  { key: 'birth_date', label: 'Datum narození', type: 'date', required: false, group: 'personal', sensitive: true },
+  { key: 'gender', label: 'Pohlaví', type: 'select', required: false, group: 'personal', options: ['Muž', 'Žena'] },
+
+  // --- Adresa ---
+  { key: 'street', label: 'Ulice', type: 'text', required: false, group: 'address', max: 100 },
+  { key: 'street_number', label: 'Číslo popisné', type: 'text', required: false, group: 'address', max: 30 },
+  { key: 'city', label: 'Obec / Město', type: 'text', required: false, group: 'address', max: 60 },
+  { key: 'zip', label: 'PSČ', type: 'zip', required: false, group: 'address', placeholder: '110 00' },
+  { key: 'country', label: 'Stát', type: 'text', required: false, group: 'address', max: 50, placeholder: 'Česká republika' },
+
+  // --- Církev CASD ---
+  { key: 'church_association', label: 'Sdružení CASD', type: 'select', required: false, group: 'casd', options: ['MSS (Moravskoslezské)', 'ČS (České)', 'SZ (Slovenské)', 'Jiné'] },
+  { key: 'church_congregation', label: 'Sbor CASD', type: 'text', required: false, group: 'casd', max: 100 },
+
+  // --- Účast a skupina ---
+  { key: 'participant_group', label: 'Do jaké skupiny patříš?', type: 'select', required: false, group: 'event', options: ['Jsem účastník MC (přijedu na celou dobu)', 'Jsem lektor workshopu (přijedu na omezenou dobu)', 'Přijedu jen na sobotu'] },
+  { key: 'ticket_type', label: 'Typ vstupenky', type: 'select', required: false, group: 'event', options: ['Standard', 'Student', 'VIP', 'Lektor', 'Sobotár'] },
+
+  // --- Tričko ---
+  { key: 'tshirt_wanted', label: 'Máš zájem o tričko?', type: 'select', required: false, group: 'merch', options: ['Ano', 'Ne'] },
+  { key: 'tshirt_size', label: 'Velikost trička', type: 'select', required: false, group: 'merch', options: ['XS', 'S', 'M', 'L', 'XL', 'XXL'] },
+  { key: 'tshirt_color', label: 'Barva trička', type: 'select', required: false, group: 'merch', options: ['Zelené', 'Bílé'] },
+
+  // --- Strava a jídelníček ---
+  { key: 'diet', label: 'Strava', type: 'select', required: false, group: 'catering', options: ['Vegetariánská/Veganská', 'Bez omezení', 'Bezlepková'] },
+  { key: 'meals', label: 'Objednaná jídla', type: 'text', required: false, group: 'catering' },
+  { key: 'lunch_friday', label: 'Oběd pátek', type: 'select', required: false, group: 'catering', options: ['Mac and cheese', 'Švédské kuličky, bramborová kaše, hrášek'] },
+  { key: 'lunch_sunday', label: 'Oběd Neděle', type: 'select', required: false, group: 'catering', options: ['Irský stew (bramborový guláš)', 'Lasagne s boloňskou omáčkou, salát'] },
+  { key: 'sobotar_meals', label: 'Strava - sobotár', type: 'text', required: false, group: 'catering' },
+
+  // --- Ubytování ---
+  { key: 'accommodation', label: 'Ubytování', type: 'bool', group: 'accommodation', formLabel: 'Mám zájem o ubytování' },
+  { key: 'accommodation_house', label: 'Ubytovací objekt', type: 'select', required: false, group: 'accommodation', options: HOUSES },
+  { key: 'accommodation_bed', label: 'Vybraný pokoj / postel', type: 'text', required: false, group: 'accommodation', max: 80 },
+  { key: 'stay_dates', label: 'Termín rezervace (příjezd a odjezd)', type: 'text', required: false, group: 'accommodation', max: 50 },
+
+  // --- Skupinky ---
+  { key: 'small_group_pref', label: 'Malé skupinky', type: 'select', required: false, group: 'groups', options: ['Ano - skupinku si vyberu sám', 'Ano - chci být náhodně přiřazen', 'Ne'] },
+  { key: 'small_group_leader', label: 'Vedoucí/moderátor skupinky', type: 'select', required: false, group: 'groups', options: ['Ano', 'Ne'] },
+
+  // --- Workshopy ---
+  { key: 'workshop_group', label: 'Skupina workshopů', type: 'select', required: false, group: 'workshops', options: ['Skupina 1', 'Skupina 2', 'Jsem organizátor (CORE team)'] },
+  { key: 'stay_afternoon_saturday', label: 'Zůstává na sobotní odpoledne?', type: 'select', required: false, group: 'workshops', options: ['Ano', 'Ne'] },
+  { key: 'ws_block1', label: 'Pátek dopoledne 1. část (BLOK1)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block1 },
+  { key: 'ws_block2', label: 'Pátek dopoledne 2. část (BLOK2)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block2 },
+  { key: 'ws_block3', label: 'Pátek odpoledne 1. část (BLOK3)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block3 },
+  { key: 'ws_block4', label: 'Pátek odpoledne 2. část (BLOK4)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block4 },
+  { key: 'ws_block5', label: 'Sobota odpoledne (BLOK5)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block5 },
+  { key: 'ws_block6', label: 'Neděle dopoledne 1. část (BLOK6)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block6 },
+  { key: 'ws_block7', label: 'Neděle dopoledne 2. část (BLOK7)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block7 },
+  { key: 'ws_block8', label: 'Neděle odpoledne 1. část (BLOK8)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block8 },
+  { key: 'ws_block9', label: 'Neděle odpoledne 2. část (BLOK9)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block9 },
+
+  // --- Dobrovolnictví a podpora ---
+  { key: 'volunteer_areas', label: 'Oblast pomoci', type: 'text', required: false, group: 'volunteer' },
+  { key: 'sponsor_support', label: 'Finanční podpora ostatních', type: 'select', required: false, group: 'volunteer', options: ['Ano, 1-2 lidem', 'Ano, 3-4 lidem', 'Ano, 5-6 lidem', 'Upřednostňuji osobní domluvu', 'Ne'] },
+  { key: 'hall_donation', label: 'Příspěvek na provoz haly', type: 'select', required: false, group: 'volunteer', options: ['0 Kč', '100 Kč', '200 Kč', '500 Kč', '1000 Kč'] },
+  { key: 'translation_needed', label: 'Překlad programu', type: 'select', required: false, group: 'volunteer', options: ['Ne díky', 'Ano, do angličtiny'] },
+
+  // --- Tým a slevy ---
+  { key: 'is_team_or_workshop', label: 'Součást týmu nebo workshop?', type: 'select', required: false, group: 'discounts', options: ['Ano', 'Ne'] },
+  { key: 'team_role', label: 'Tým se slevou', type: 'select', required: false, group: 'discounts', options: ['Core team (-100%)', 'Baseman (-100%)', 'Technický tým, zvukař (-100%)', 'MC Speciál (-100%)', 'Kapela (-50%)', 'Misijní tým (-200 Kč)', 'Komunikační tým (-200 Kč)', 'Duchovní tým (-200 Kč)', 'Programový tým (-200 Kč)', 'RealParťák tým (-200 Kč)', 'Organizační tým (-200 Kč)', 'Social-designer tým (-200 Kč)', 'Mám workshop (-200 Kč)', 'Žádný'] },
+  { key: 'team_role_desc', label: 'Role v týmu', type: 'text', required: false, group: 'discounts', max: 120 },
+  { key: 'discounts', label: 'Kombinovatelné slevy', type: 'text', required: false, group: 'discounts' },
+  { key: 'promoter_name', label: 'Jméno pozvaného nováčka (propagátor)', type: 'text', required: false, group: 'discounts', max: 120 },
+
+  // --- Finance a platby ---
+  { key: 'total_price', label: 'Celková částka (Kč)', type: 'text', required: false, group: 'finance' },
+  { key: 'payment_status', label: 'Stav platby', type: 'select', required: false, group: 'finance', options: ['Zaplaceno', 'Čeká na platbu', 'Částečně uhrazeno'] },
+  { key: 'variable_symbol', label: 'Variabilní symbol', type: 'text', required: false, group: 'finance' },
+
+  // --- Doplňková pole pro kompatibilitu ---
+  { key: 'transport', label: 'Doprava', type: 'select', required: false, group: 'personal', options: ['Auto', 'Vlak', 'Autobus', 'Jiné'] },
+  { key: 'emergency_name', label: 'Nouzový kontakt – jméno', type: 'text', required: false, group: 'emergency', max: 120 },
+  { key: 'emergency_phone', label: 'Nouzový kontakt – telefon', type: 'tel', required: false, group: 'emergency' },
   { key: 'photo_consent', label: 'Souhlas s focením', type: 'bool', group: 'other', formLabel: 'Souhlasím s pořizováním fotografií a videa během akce' },
+  { key: 'organization', label: 'Organizace / škola', type: 'text', required: false, group: 'personal', max: 120 },
+  { key: 'allergies', label: 'Alergie a zdravotní omezení', type: 'textarea', required: false, group: 'catering', max: 500, sensitive: true },
+
+  // --- Závěr ---
+  { key: 'referral_source', label: 'Jak ses o MC dozvěděl?', type: 'select', required: false, group: 'other', options: ['Jezdím na MC už dlouho', 'Od kamaráda/rodina', 'Ze sociálních sítí', 'Viděl jsem plakát ve sboru', 'Jiné'] },
+  { key: 'referral', label: 'Dozvěděl se od', type: 'select', required: false, group: 'other', options: ['Sociální sítě', 'Od přátel', 'Web', 'Newsletter', 'Škola / práce', 'Plakát', 'Jiné'] },
+  { key: 'feedback_note', label: 'Vzkaz organizátorům', type: 'textarea', required: false, group: 'other', max: 1000 },
 ];
 
 export const FIELDS = [...BASE_FIELDS];
@@ -91,4 +263,3 @@ export function syncCustomFields(customRows = []) {
   COLUMN_KEYS.length = 0;
   COLUMN_KEYS.push(...COLUMNS.map((c) => c.key));
 }
-

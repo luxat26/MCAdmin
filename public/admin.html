@@ -385,6 +385,21 @@
             </button>
           </div>
 
+          <!-- Column Presets Toolbar -->
+          <div class="preset-views-bar" style="display: flex; gap: 4px; padding: 4px 8px; background: #ece9d8; border-bottom: 1px solid #808080; font-size: 11px; align-items: center; flex-wrap: wrap;">
+            <span style="font-weight: bold; margin-right: 4px; color: #000080;">🎯 Pohled:</span>
+            <button type="button" class="win-btn active-preset" id="presetBtnGeneral" onclick="applyColumnPreset('general')">🌟 Všeobecné</button>
+            <button type="button" class="win-btn" id="presetBtnCatering" onclick="applyColumnPreset('catering')">🍽️ Strava & Kuchyně</button>
+            <button type="button" class="win-btn" id="presetBtnAccommodation" onclick="applyColumnPreset('accommodation')">🛏️ Ubytování</button>
+            <button type="button" class="win-btn" id="presetBtnWorkshops" onclick="applyColumnPreset('workshops')">📚 Workshopy</button>
+            <button type="button" class="win-btn" id="presetBtnFinance" onclick="applyColumnPreset('finance')">💰 Finance & Slevy</button>
+            <button type="button" class="win-btn" id="presetBtnAll" onclick="applyColumnPreset('all')">🔍 Všechny sloupce</button>
+            <div style="flex: 1;"></div>
+            <button type="button" class="win-btn btn-default" id="btnOpenCardToolbar" onclick="openSelectedRecordModal()" title="Otevře podrobnou Kartu účastníka s rozdělením do záložek">
+              📇 Karta účastníka (Detail)
+            </button>
+          </div>
+
           <!-- Manual Selection Action Bar -->
           <div id="manualSelectionBar" style="display: none; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 4px 8px; background: #d0e2ff; border-bottom: 2px groove #dfdfdf; font-size: 11px;">
             <div style="display: flex; align-items: center; gap: 8px;">
@@ -618,123 +633,259 @@
         </div>
 
         <!-- ================= VIEW 6: STATISTIKA ================= -->
-        <div id="view-stats" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
-          <div style="padding: 10px;">
-            <!-- Horní nástrojová lišta -->
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; background: var(--w98-gray); padding: 6px 10px; border: 2px groove #dfdfdf;">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="font-weight: bold; font-size: 13px;">📈 Statistika a analýza přihlášek</span>
-                <span style="color: #666; font-size: 11px;">| Databáze:</span>
-                <select id="statsFormSelect" class="win-select" style="min-width: 200px;" onchange="onStatsFormChange()">
-                  <option value="all">📁 Všechny databáze dohromady</option>
-                </select>
+        <div id="view-stats" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: hidden;">
+          <!-- Horní nástrojová lišta -->
+          <div style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; background: var(--w98-gray); padding: 5px 8px; border-bottom: 2px groove #dfdfdf;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span style="font-weight: bold; font-size: 12px; color: #000080;">📈 Provozní statistiky Mission Camp 2026</span>
+              <span style="color: #666; font-size: 11px;">| Databáze:</span>
+              <select id="statsFormSelect" class="win-select" style="min-width: 200px;" onchange="onStatsFormChange()">
+                <option value="all">📁 Všechny databáze dohromady</option>
+              </select>
+            </div>
+            <div style="display: flex; gap: 6px;">
+              <button class="win-btn" onclick="loadStats(true)">🔄 Obnovit data</button>
+            </div>
+          </div>
+
+          <!-- 6 Provozních podzáložek statistik -->
+          <div class="win-tabs" id="statsSubTabs" style="margin-bottom: 0; flex-shrink: 0;">
+            <button type="button" class="win-tab active" data-statstab="stats-sub-finance">💰 Přehled &amp; Finance</button>
+            <button type="button" class="win-tab" data-statstab="stats-sub-catering">🍽️ Kuchyně &amp; Strava</button>
+            <button type="button" class="win-tab" data-statstab="stats-sub-accommodation">🛏️ Ubytování &amp; Pokoje</button>
+            <button type="button" class="win-tab" data-statstab="stats-sub-workshops">📚 Workshopy (Bloky 1–9)</button>
+            <button type="button" class="win-tab" data-statstab="stats-sub-merch">👕 Trička &amp; Merch</button>
+            <button type="button" class="win-tab" data-statstab="stats-sub-volunteers">🤝 Dobrovolníci &amp; Pomoc</button>
+            <button type="button" class="win-tab" data-statstab="stats-sub-custom">🎯 Vlastní graf</button>
+          </div>
+
+          <!-- Tělo záložek statistik -->
+          <div class="win-tab-body" style="flex: 1; overflow-y: auto; padding: 10px;">
+
+            <!-- PODZÁLOŽKA 1: PŘEHLED & FINANCE -->
+            <div id="stats-sub-finance" class="stats-subtab-panel" style="display: block;">
+              <!-- Souhrnné KPI karty -->
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-bottom: 12px;">
+                <div class="stats-kpi-card">
+                  <div style="font-size: 10px; color: #555; font-weight: bold;">👥 CELKEM PŘIHLÁŠEK</div>
+                  <div id="kpiTotalCount" style="font-size: 22px; font-weight: bold; color: #000080;">—</div>
+                  <div id="kpiTotalSub" style="font-size: 10px; color: #666;">účastníků v databázi</div>
+                </div>
+                <div class="stats-kpi-card">
+                  <div style="font-size: 10px; color: #555; font-weight: bold;">💰 CELKOVÝ PŘEDPIS</div>
+                  <div id="kpiExpectedFinance" style="font-size: 22px; font-weight: bold; color: #006000;">—</div>
+                  <div id="kpiExpectedSub" style="font-size: 10px; color: #666;">k úhradě celkem</div>
+                </div>
+                <div class="stats-kpi-card">
+                  <div style="font-size: 10px; color: #555; font-weight: bold;">✔ UHRAZENO</div>
+                  <div id="kpiPaidFinance" style="font-size: 22px; font-weight: bold; color: #008080;">—</div>
+                  <div id="kpiPaidSub" style="font-size: 10px; color: #666;">již na účtu</div>
+                </div>
+                <div class="stats-kpi-card">
+                  <div style="font-size: 10px; color: #555; font-weight: bold;">⏳ ČEKÁ NA PLATBU</div>
+                  <div id="kpiPendingFinance" style="font-size: 22px; font-weight: bold; color: #b05000;">—</div>
+                  <div id="kpiPendingSub" style="font-size: 10px; color: #666;">dosud nezaplaceno</div>
+                </div>
+                <div class="stats-kpi-card">
+                  <div style="font-size: 10px; color: #555; font-weight: bold;">🏛️ DARY NA HALU</div>
+                  <div id="kpiHallDonations" style="font-size: 22px; font-weight: bold; color: #800080;">—</div>
+                  <div id="kpiHallDonationsSub" style="font-size: 10px; color: #666;">dobrovolné příspěvky</div>
+                </div>
               </div>
-              <div style="display: flex; gap: 6px;">
-                <button class="win-btn" onclick="loadStats(true)">🔄 Obnovit data</button>
+
+              <!-- Mřížka přehledu a financí -->
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 10px;">
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">💳 Stav plateb účastníků</legend>
+                  <div id="chartStatsPaymentStatus"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🏷️ Skupiny účastníků</legend>
+                  <div id="chartStatsGroups"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">⛪ Sdružení CASD</legend>
+                  <div id="chartStatsAssociations"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🎂 Věkové kategorie &amp; Plnoletost</legend>
+                  <div id="chartStatsAge"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🎗️ Týmové slevy a služebníci</legend>
+                  <div id="chartStatsTeamDiscounts"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🏙️ Nejčastější sbory CASD</legend>
+                  <div id="chartStatsCongregations"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
               </div>
             </div>
 
-            <!-- Souhrnné KPI karty -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-bottom: 12px;">
-              <div class="stats-kpi-card">
-                <div style="font-size: 11px; color: #555; font-weight: bold; margin-bottom: 2px;">👥 CELKEM PŘIHLÁŠEK</div>
-                <div id="kpiTotalCount" style="font-size: 24px; font-weight: bold; color: #000080;">—</div>
-                <div id="kpiTotalSub" style="font-size: 10px; color: #666;">účastníků v databázi</div>
+            <!-- PODZÁLOŽKA 2: KUCHYNĚ & STRAVA -->
+            <div id="stats-sub-catering" class="stats-subtab-panel" style="display: none;">
+              <div style="background: #ffffd0; border: 1px solid #c0a000; padding: 8px 12px; margin-bottom: 10px; font-size: 11px;">
+                🧑‍🍳 <b>Informace pro šéfkuchaře a personál výdejny:</b> Počty porcí a rozpad hlavních chodů.
               </div>
-              <div class="stats-kpi-card">
-                <div style="font-size: 11px; color: #555; font-weight: bold; margin-bottom: 2px;">🎂 VĚKOVÝ PRŮMĚR</div>
-                <div id="kpiAvgAge" style="font-size: 24px; font-weight: bold; color: #008080;">—</div>
-                <div id="kpiAgeRange" style="font-size: 10px; color: #666;">rozsah: — až — let</div>
-              </div>
-              <div class="stats-kpi-card">
-                <div style="font-size: 11px; color: #555; font-weight: bold; margin-bottom: 2px;">🏙️ NEJČASTĚJŠÍ MĚSTO</div>
-                <div id="kpiTopCity" style="font-size: 18px; font-weight: bold; color: #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">—</div>
-                <div id="kpiTopCityCount" style="font-size: 10px; color: #666;">—</div>
-              </div>
-              <div class="stats-kpi-card">
-                <div style="font-size: 11px; color: #555; font-weight: bold; margin-bottom: 2px;">⚧ POMĚR POHLAVÍ</div>
-                <div id="kpiGenderRatio" style="font-size: 17px; font-weight: bold; color: #333; margin-top: 3px;">—</div>
-                <div id="kpiGenderSub" style="font-size: 10px; color: #666;">—</div>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px;">
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🥘 Pátek – Volba oběda</legend>
+                  <div id="chartStatsLunchFri"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🍲 Neděle – Volba oběda</legend>
+                  <div id="chartStatsLunchSun"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🥗 Typ stravy (Diety)</legend>
+                  <div id="chartStatsDiet"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🥪 Sobotární strava</legend>
+                  <div id="chartStatsSobotarMeals"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
+                <fieldset class="win-fieldset" style="grid-column: 1 / -1;">
+                  <legend class="win-legend">⚠ Hlášené alergie a zdravotní omezení</legend>
+                  <div id="chartStatsAllergies"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
               </div>
             </div>
 
-            <!-- Interaktivní vlastní graf s podmínkami (Vlastní analýza) -->
-            <fieldset class="win-fieldset" style="margin-bottom: 14px;">
-              <legend class="win-legend" style="color: #000080;">🎯 Vlastní analýza a interaktivní graf</legend>
-              <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 10px; background: #ece9d8; padding: 6px 8px; border: 1px inset #fff;">
-                <div>
-                  <label style="font-size: 11px; font-weight: bold; display: block; margin-bottom: 2px;">Seskupit podle sloupce:</label>
-                  <select id="customStatsGroupBy" class="win-select" style="min-width: 170px;" onchange="onCustomStatsFilterChange()">
-                    <!-- Populated dynamically via JS -->
-                  </select>
-                </div>
-                <div>
-                  <label style="font-size: 11px; display: block; margin-bottom: 2px;">Věk od:</label>
-                  <input type="number" id="customStatsAgeMin" class="win-input" style="width: 55px;" min="0" max="120" placeholder="Min" oninput="onCustomStatsFilterChange()">
-                </div>
-                <div>
-                  <label style="font-size: 11px; display: block; margin-bottom: 2px;">Věk do:</label>
-                  <input type="number" id="customStatsAgeMax" class="win-input" style="width: 55px;" min="0" max="120" placeholder="Max" oninput="onCustomStatsFilterChange()">
-                </div>
-                <div>
-                  <label style="font-size: 11px; display: block; margin-bottom: 2px;">Pohlaví:</label>
-                  <select id="customStatsGender" class="win-select" style="width: 105px;" onchange="onCustomStatsFilterChange()">
-                    <option value="">(Vše)</option>
-                    <option value="žena">Jen ženy</option>
-                    <option value="muž">Jen muži</option>
-                  </select>
-                </div>
-                <div style="flex: 1; min-width: 140px;">
-                  <label style="font-size: 11px; display: block; margin-bottom: 2px;">Město / hledat text:</label>
-                  <input type="text" id="customStatsSearch" class="win-input" style="width: 100%;" placeholder="např. Brno, Praha..." oninput="onCustomStatsFilterChange()">
-                </div>
-                <div>
-                  <button class="win-btn" onclick="resetCustomStatsFilters()" title="Vymazat všechny zadané filtry">✖ Reset filtrů</button>
-                </div>
+            <!-- PODZÁLOŽKA 3: UBYTOVÁNÍ & POKOJE -->
+            <div id="stats-sub-accommodation" class="stats-subtab-panel" style="display: none;">
+              <div style="display: grid; grid-template-columns: 1fr; gap: 10px;">
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🏢 Obsazenost ubytovacích objektů</legend>
+                  <div id="chartStatsHouses"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🚪 Rozpis pokojů a lůžek</legend>
+                  <div id="chartStatsBeds" style="max-height: 380px; overflow-y: auto;"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
+              </div>
+            </div>
+
+            <!-- PODZÁLOŽKA 4: WORKSHOPY (BLOKY 1–9) -->
+            <div id="stats-sub-workshops" class="stats-subtab-panel" style="display: none;">
+              <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                <fieldset class="win-fieldset" style="flex: 1;">
+                  <legend class="win-legend">👥 Skupiny na misijní aktivity &amp; workshopy</legend>
+                  <div id="chartStatsWsGroups"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
+                <fieldset class="win-fieldset" style="width: 260px;">
+                  <legend class="win-legend">🕒 Sobotní odpoledne (Sobotár)</legend>
+                  <div id="chartStatsStaySat"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+                </fieldset>
               </div>
 
-              <!-- Výsledek vlastní analýzy -->
-              <div id="customStatsResultArea" style="min-height: 80px;">
-                <!-- Populated dynamically via JS -->
+              <!-- 9 Bloků workshopů -->
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 10px;">
+                <fieldset class="win-fieldset"><legend class="win-legend">📖 Pátek dopoledne 1. část (BLOK 1)</legend><div id="chartStatsBlok1"></div></fieldset>
+                <fieldset class="win-fieldset"><legend class="win-legend">📖 Pátek dopoledne 2. část (BLOK 2)</legend><div id="chartStatsBlok2"></div></fieldset>
+                <fieldset class="win-fieldset"><legend class="win-legend">📖 Pátek odpoledne 1. část (BLOK 3)</legend><div id="chartStatsBlok3"></div></fieldset>
+                <fieldset class="win-fieldset"><legend class="win-legend">📖 Pátek odpoledne 2. část (BLOK 4)</legend><div id="chartStatsBlok4"></div></fieldset>
+                <fieldset class="win-fieldset"><legend class="win-legend">📖 Sobota odpoledne (BLOK 5)</legend><div id="chartStatsBlok5"></div></fieldset>
+                <fieldset class="win-fieldset"><legend class="win-legend">📖 Neděle dopoledne 1. část (BLOK 6)</legend><div id="chartStatsBlok6"></div></fieldset>
+                <fieldset class="win-fieldset"><legend class="win-legend">📖 Neděle dopoledne 2. část (BLOK 7)</legend><div id="chartStatsBlok7"></div></fieldset>
+                <fieldset class="win-fieldset"><legend class="win-legend">📖 Neděle odpoledne 1. část (BLOK 8)</legend><div id="chartStatsBlok8"></div></fieldset>
+                <fieldset class="win-fieldset"><legend class="win-legend">📖 Neděle odpoledne 2. část (BLOK 9)</legend><div id="chartStatsBlok9"></div></fieldset>
               </div>
-            </fieldset>
+            </div>
 
-            <!-- Standardní přehledy (mřížka retro grafů) -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px;">
-              <!-- Věkové kategorie -->
-              <fieldset class="win-fieldset" id="boxStatsAge" style="margin-bottom: 0;">
-                <legend class="win-legend">🎂 Věkové kategorie</legend>
-                <div id="chartStatsAge"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+            <!-- PODZÁLOŽKA 5: TRIČKA & MERCH -->
+            <div id="stats-sub-merch" class="stats-subtab-panel" style="display: none;">
+              <div style="display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;">
+                <fieldset class="win-fieldset" style="flex: 1; min-width: 220px;">
+                  <legend class="win-legend">📦 Celkový zájem o tričko</legend>
+                  <div id="chartStatsTshirtWanted"></div>
+                </fieldset>
+                <fieldset class="win-fieldset" style="flex: 1; min-width: 220px;">
+                  <legend class="win-legend">🎨 Barva trička</legend>
+                  <div id="chartStatsTshirtColors"></div>
+                </fieldset>
+                <fieldset class="win-fieldset" style="flex: 1; min-width: 220px;">
+                  <legend class="win-legend">📏 Velikost trička</legend>
+                  <div id="chartStatsTshirtSizes"></div>
+                </fieldset>
+              </div>
+
+              <!-- Matice pro tiskárnu / dodavatele -->
+              <fieldset class="win-fieldset">
+                <legend class="win-legend" style="color: #000080; font-weight: bold;">📋 Objednávková matice pro dodavatele (Velikost × Barva)</legend>
+                <div style="overflow-x: auto; padding: 4px;">
+                  <table class="win-table" id="tableMerchMatrix" style="width: 100%; text-align: center;">
+                    <thead>
+                      <tr>
+                        <th style="text-align: left;">Velikost</th>
+                        <th style="background: #e6ffe6; color: #006000;">🟢 Zelené</th>
+                        <th style="background: #f8f8f8; color: #333;">⚪ Bílé</th>
+                        <th style="background: #ffffcc; font-weight: bold;">CELKEM KUSŮ</th>
+                      </tr>
+                    </thead>
+                    <tbody id="tbodyMerchMatrix">
+                      <tr><td colspan="4" style="padding: 10px; color: #666;">Načítám matici...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
               </fieldset>
+            </div>
 
-              <!-- Města -->
-              <fieldset class="win-fieldset" id="boxStatsCities" style="margin-bottom: 0;">
-                <legend class="win-legend">🏙️ Města účastníků (Top 10)</legend>
-                <div id="chartStatsCities"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
-              </fieldset>
+            <!-- PODZÁLOŽKA 6: DOBROVOLNÍCI & POMOC -->
+            <div id="stats-sub-volunteers" class="stats-subtab-panel" style="display: none;">
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px;">
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🤝 Oblasti ochoty pomoci na MC</legend>
+                  <div id="chartStatsVolunteerAreas"></div>
+                </fieldset>
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🗣️ Moderátoři a skupinky</legend>
+                  <div id="chartStatsSmallGroups"></div>
+                </fieldset>
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">💖 Ochota finančně sponzorovat druhé</legend>
+                  <div id="chartStatsSponsors"></div>
+                </fieldset>
+                <fieldset class="win-fieldset">
+                  <legend class="win-legend">🌐 Požadavek na překlad do angličtiny</legend>
+                  <div id="chartStatsTranslation"></div>
+                </fieldset>
+              </div>
+            </div>
 
-              <!-- Trička -->
-              <fieldset class="win-fieldset" id="boxStatsTshirt" style="margin-bottom: 0;">
-                <legend class="win-legend">👕 Velikosti triček</legend>
-                <div id="chartStatsTshirt"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
-              </fieldset>
-
-              <!-- Strava -->
-              <fieldset class="win-fieldset" id="boxStatsDiet" style="margin-bottom: 0;">
-                <legend class="win-legend">🥗 Strava a diety</legend>
-                <div id="chartStatsDiet"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
-              </fieldset>
-
-              <!-- Typ vstupenky -->
-              <fieldset class="win-fieldset" id="boxStatsTicket" style="margin-bottom: 0;">
-                <legend class="win-legend">🎫 Typy vstupenek</legend>
-                <div id="chartStatsTicket"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
-              </fieldset>
-
-              <!-- Doprava -->
-              <fieldset class="win-fieldset" id="boxStatsTransport" style="margin-bottom: 0;">
-                <legend class="win-legend">🚗 Způsob dopravy</legend>
-                <div id="chartStatsTransport"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
+            <!-- PODZÁLOŽKA 7: VLASTNÍ ANALÝZA & GRAF -->
+            <div id="stats-sub-custom" class="stats-subtab-panel" style="display: none;">
+              <fieldset class="win-fieldset">
+                <legend class="win-legend" style="color: #000080;">🎯 Vlastní filtrace a interaktivní seskupení</legend>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 10px; background: #ece9d8; padding: 6px 8px; border: 1px inset #fff;">
+                  <div>
+                    <label style="font-size: 11px; font-weight: bold; display: block; margin-bottom: 2px;">Seskupit podle sloupce:</label>
+                    <select id="customStatsGroupBy" class="win-select" style="min-width: 170px;" onchange="onCustomStatsFilterChange()"></select>
+                  </div>
+                  <div>
+                    <label style="font-size: 11px; display: block; margin-bottom: 2px;">Věk od:</label>
+                    <input type="number" id="customStatsAgeMin" class="win-input" style="width: 55px;" min="0" max="120" placeholder="Min" oninput="onCustomStatsFilterChange()">
+                  </div>
+                  <div>
+                    <label style="font-size: 11px; display: block; margin-bottom: 2px;">Věk do:</label>
+                    <input type="number" id="customStatsAgeMax" class="win-input" style="width: 55px;" min="0" max="120" placeholder="Max" oninput="onCustomStatsFilterChange()">
+                  </div>
+                  <div>
+                    <label style="font-size: 11px; display: block; margin-bottom: 2px;">Pohlaví:</label>
+                    <select id="customStatsGender" class="win-select" style="width: 105px;" onchange="onCustomStatsFilterChange()">
+                      <option value="">(Vše)</option>
+                      <option value="žena">Jen ženy</option>
+                      <option value="muž">Jen muži</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1; min-width: 140px;">
+                    <label style="font-size: 11px; display: block; margin-bottom: 2px;">Hledat text v datech:</label>
+                    <input type="text" id="customStatsSearch" class="win-input" style="width: 100%;" placeholder="např. Ostrava, Veg..." oninput="onCustomStatsFilterChange()">
+                  </div>
+                  <div>
+                    <button class="win-btn" onclick="resetCustomStatsFilters()" title="Vymazat všechny zadané filtry">✖ Reset filtrů</button>
+                  </div>
+                </div>
+                <div id="customStatsResultArea" style="min-height: 80px;"></div>
               </fieldset>
             </div>
 
@@ -1052,15 +1203,17 @@
 
         <!-- Modal Form Tabs -->
         <div class="win-tabs" id="modalFormTabs">
-          <button type="button" class="win-tab active" data-modaltab="modal-sec-personal">1. Osobní údaje</button>
-          <button type="button" class="win-tab" data-modaltab="modal-sec-address">2. Adresa & Akce</button>
-          <button type="button" class="win-tab" data-modaltab="modal-sec-logistics">3. Logistika & Strava</button>
-          <button type="button" class="win-tab" data-modaltab="modal-sec-emergency">4. Nouzový kontakt & Info</button>
+          <button type="button" class="win-tab active" data-modaltab="modal-sec-personal">📇 1. Osobní &amp; CASD</button>
+          <button type="button" class="win-tab" data-modaltab="modal-sec-catering">🍽️ 2. Strava</button>
+          <button type="button" class="win-tab" data-modaltab="modal-sec-accommodation">🛏️ 3. Ubytování</button>
+          <button type="button" class="win-tab" data-modaltab="modal-sec-workshops">📚 4. Workshopy &amp; Skupinky</button>
+          <button type="button" class="win-tab" data-modaltab="modal-sec-finance">💰 5. Finance, Slevy &amp; Tričko</button>
+          <button type="button" class="win-tab" data-modaltab="modal-sec-other">📝 6. Vzkazy &amp; Ostatní</button>
         </div>
 
         <div class="win-tab-body" style="max-height: calc(85vh - 140px); overflow-y: auto; padding: 10px;">
 
-          <!-- Tab 1: Osobní -->
+          <!-- Tab 1: Osobní údaje & CASD -->
           <div id="modal-sec-personal" class="modal-form-tab-panel" style="display: block;">
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
               <div class="form-group" data-col="first_name">
@@ -1076,61 +1229,229 @@
                 <input class="win-input" id="m_email" name="email" type="email" required>
               </div>
               <div class="form-group" data-col="phone">
-                <label style="font-weight: bold; font-size: 11px;">Telefon:</label>
-                <input class="win-input" id="m_phone" name="phone" type="tel" required>
+                <label style="font-weight: bold; font-size: 11px;">Telefonní číslo:</label>
+                <input class="win-input" id="m_phone" name="phone" type="tel">
+              </div>
+              <div class="form-group" data-col="parent_phone">
+                <label style="font-weight: bold; font-size: 11px;">Tel. zákonného zástupce (&lt;18 let):</label>
+                <input class="win-input" id="m_parent_phone" name="parent_phone" type="tel">
               </div>
               <div class="form-group" data-col="birth_date">
                 <label style="font-weight: bold; font-size: 11px;">Datum narození: ⚠</label>
-                <input class="win-input" id="m_birth_date" name="birth_date" type="date" required>
+                <input class="win-input" id="m_birth_date" name="birth_date" type="date">
               </div>
               <div class="form-group" data-col="gender">
                 <label style="font-weight: bold; font-size: 11px;">Pohlaví:</label>
-                <select class="win-select" id="m_gender" name="gender" required>
+                <select class="win-select" id="m_gender" name="gender">
                   <option value="Muž">Muž</option>
                   <option value="Žena">Žena</option>
-                  <option value="Jiné">Jiné</option>
-                  <option value="Neuvádím">Neuvádím</option>
                 </select>
               </div>
-            </div>
-          </div>
-
-          <!-- Tab 2: Adresa & Akce -->
-          <div id="modal-sec-address" class="modal-form-tab-panel" style="display: none;">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
               <div class="form-group" data-col="street">
-                <label style="font-weight: bold; font-size: 11px;">Ulice a č.p.:</label>
-                <input class="win-input" id="m_street" name="street" type="text" required>
+                <label style="font-weight: bold; font-size: 11px;">Ulice a číslo:</label>
+                <input class="win-input" id="m_street" name="street" type="text">
               </div>
               <div class="form-group" data-col="city">
-                <label style="font-weight: bold; font-size: 11px;">Město:</label>
-                <input class="win-input" id="m_city" name="city" type="text" required>
+                <label style="font-weight: bold; font-size: 11px;">Obec / Město:</label>
+                <input class="win-input" id="m_city" name="city" type="text">
               </div>
               <div class="form-group" data-col="zip">
                 <label style="font-weight: bold; font-size: 11px;">PSČ:</label>
-                <input class="win-input" id="m_zip" name="zip" type="text" required>
+                <input class="win-input" id="m_zip" name="zip" type="text">
               </div>
-              <div class="form-group" data-col="organization">
-                <label style="font-weight: bold; font-size: 11px;">Organizace / škola:</label>
-                <input class="win-input" id="m_organization" name="organization" type="text">
+              <div class="form-group" data-col="country">
+                <label style="font-weight: bold; font-size: 11px;">Stát:</label>
+                <input class="win-input" id="m_country" name="country" type="text">
               </div>
-              <div class="form-group" data-col="ticket_type" style="grid-column: 1 / -1;">
-                <label style="font-weight: bold; font-size: 11px;">Typ vstupenky:</label>
-                <select class="win-select" id="m_ticket_type" name="ticket_type" required>
-                  <option value="Standard">Standard</option>
-                  <option value="Student">Student</option>
-                  <option value="VIP">VIP</option>
+              <div class="form-group" data-col="church_association">
+                <label style="font-weight: bold; font-size: 11px;">Sdružení CASD:</label>
+                <select class="win-select" id="m_church_association" name="church_association">
+                  <option value="MSS (Moravskoslezské)">MSS (Moravskoslezské)</option>
+                  <option value="ČS (České)">ČS (České)</option>
+                  <option value="SZ (Slovenské)">SZ (Slovenské)</option>
+                  <option value="Jiné">Jiné</option>
                 </select>
+              </div>
+              <div class="form-group" data-col="church_congregation" style="grid-column: 1 / -1;">
+                <label style="font-weight: bold; font-size: 11px;">Sbor CASD:</label>
+                <input class="win-input" id="m_church_congregation" name="church_congregation" type="text">
               </div>
             </div>
           </div>
 
-          <!-- Tab 3: Logistika & Strava -->
-          <div id="modal-sec-logistics" class="modal-form-tab-panel" style="display: none;">
+          <!-- Tab 2: Strava & Jídelníček -->
+          <div id="modal-sec-catering" class="modal-form-tab-panel" style="display: none;">
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <div class="form-group" data-col="participant_group" style="grid-column: 1 / -1;">
+                <label style="font-weight: bold; font-size: 11px;">Skupina účastníka:</label>
+                <select class="win-select" id="m_participant_group" name="participant_group">
+                  <option value="Jsem účastník MC (přijedu na celou dobu)">Jsem účastník MC (přijedu na celou dobu)</option>
+                  <option value="Jsem lektor workshopu (přijedu na omezenou dobu)">Jsem lektor workshopu (přijedu na omezenou dobu)</option>
+                  <option value="Přijedu jen na sobotu">Přijedu jen na sobotu</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="diet">
+                <label style="font-weight: bold; font-size: 11px;">Typ stravy:</label>
+                <select class="win-select" id="m_diet" name="diet">
+                  <option value="Vegetariánská/Veganská">Vegetariánská/Veganská</option>
+                  <option value="Bez omezení">Bez omezení</option>
+                  <option value="Bezlepková">Bezlepková</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="sobotar_meals">
+                <label style="font-weight: bold; font-size: 11px;">Strava pro sobotára:</label>
+                <input class="win-input" id="m_sobotar_meals" name="sobotar_meals" type="text" placeholder="Ano, oběd (150 Kč)...">
+              </div>
+              <div class="form-group" data-col="lunch_friday">
+                <label style="font-weight: bold; font-size: 11px;">Pátek – Volba oběda:</label>
+                <select class="win-select" id="m_lunch_friday" name="lunch_friday">
+                  <option value="">(Nevybráno)</option>
+                  <option value="Mac and cheese">Mac and cheese</option>
+                  <option value="Švédské kuličky, bramborová kaše, hrášek">Švédské kuličky, bramborová kaše, hrášek</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="lunch_sunday">
+                <label style="font-weight: bold; font-size: 11px;">Neděle – Volba oběda:</label>
+                <select class="win-select" id="m_lunch_sunday" name="lunch_sunday">
+                  <option value="">(Nevybráno)</option>
+                  <option value="Irský stew (bramborový guláš)">Irský stew (bramborový guláš)</option>
+                  <option value="Lasagne s boloňskou omáčkou, salát">Lasagne s boloňskou omáčkou, salát</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="meals" style="grid-column: 1 / -1;">
+                <label style="font-weight: bold; font-size: 11px;">Objednaná jídla:</label>
+                <input class="win-input" id="m_meals" name="meals" type="text" placeholder="Pátek (S, O, V)...">
+              </div>
+              <div class="form-group" data-col="allergies" style="grid-column: 1 / -1;">
+                <label style="font-weight: bold; font-size: 11px;">Alergie a zdravotní omezení: ⚠</label>
+                <textarea class="win-textarea" id="m_allergies" name="allergies" rows="2"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Ubytování -->
+          <div id="modal-sec-accommodation" class="modal-form-tab-panel" style="display: none;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <div class="form-group" data-col="accommodation_house" style="grid-column: 1 / -1;">
+                <label style="font-weight: bold; font-size: 11px;">Ubytovací objekt:</label>
+                <select class="win-select" id="m_accommodation_house" name="accommodation_house">
+                  <option value="Domov mládeže – SŠ prof. Zdeňka Matějčka">Domov mládeže – SŠ prof. Zdeňka Matějčka</option>
+                  <option value="Hotel Rada">Hotel Rada</option>
+                  <option value="Sbory - ženy">Sbory - ženy</option>
+                  <option value="Sbory">Sbory</option>
+                  <option value="Vlastní ubytování">Vlastní ubytování</option>
+                  <option value="Nepotřebuji ubytování">Nepotřebuji ubytování</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="accommodation_bed">
+                <label style="font-weight: bold; font-size: 11px;">Vybraný pokoj / lůžko:</label>
+                <input class="win-input" id="m_accommodation_bed" name="accommodation_bed" type="text" placeholder="např. Pokoj 05 / Lůžko 2">
+              </div>
+              <div class="form-group" data-col="stay_dates">
+                <label style="font-weight: bold; font-size: 11px;">Termín ubytování:</label>
+                <input class="win-input" id="m_stay_dates" name="stay_dates" type="text" placeholder="3. 6. – 6. 6. 2026">
+              </div>
+              <div class="form-group" data-col="accommodation" style="display: flex; align-items: center; margin-top: 10px; grid-column: 1 / -1;">
+                <label class="win-checkbox-label">
+                  <input type="checkbox" class="win-checkbox" id="m_accommodation" name="accommodation" value="Ano">
+                  <span>Mám zájem o ubytování (příznak)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: Workshopy & Skupinky -->
+          <div id="modal-sec-workshops" class="modal-form-tab-panel" style="display: none;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+              <div class="form-group" data-col="workshop_group">
+                <label style="font-weight: bold; font-size: 11px;">Skupina workshopů / misie:</label>
+                <select class="win-select" id="m_workshop_group" name="workshop_group">
+                  <option value="Skupina 1">Skupina 1</option>
+                  <option value="Skupina 2">Skupina 2</option>
+                  <option value="Jsem organizátor (CORE team)">Jsem organizátor (CORE team)</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="stay_afternoon_saturday">
+                <label style="font-weight: bold; font-size: 11px;">Zůstává na sobotní odpoledne:</label>
+                <select class="win-select" id="m_stay_afternoon_saturday" name="stay_afternoon_saturday">
+                  <option value="">(Nevybráno)</option>
+                  <option value="Ano">Ano</option>
+                  <option value="Ne">Ne</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="small_group_pref">
+                <label style="font-weight: bold; font-size: 11px;">Malé skupinky:</label>
+                <select class="win-select" id="m_small_group_pref" name="small_group_pref">
+                  <option value="Ano - skupinku si vyberu sám">Ano - skupinku si vyberu sám</option>
+                  <option value="Ano - chci být náhodně přiřazen">Ano - chci být náhodně přiřazen</option>
+                  <option value="Ne">Ne</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="small_group_leader">
+                <label style="font-weight: bold; font-size: 11px;">Vedoucí skupinky:</label>
+                <select class="win-select" id="m_small_group_leader" name="small_group_leader">
+                  <option value="Ne">Ne</option>
+                  <option value="Ano">Ano</option>
+                </select>
+              </div>
+            </div>
+
+            <fieldset class="win-fieldset" style="margin-top: 6px;">
+              <legend class="win-legend">Výběr témat workshopů (Bloky 1–9)</legend>
+              <div style="display: flex; flex-direction: column; gap: 6px;">
+                <div class="form-group" data-col="ws_block1"><label style="font-size: 11px; font-weight: bold;">Pátek dopoledne 1 (BLOK 1):</label><input class="win-input" id="m_ws_block1" name="ws_block1" type="text"></div>
+                <div class="form-group" data-col="ws_block2"><label style="font-size: 11px; font-weight: bold;">Pátek dopoledne 2 (BLOK 2):</label><input class="win-input" id="m_ws_block2" name="ws_block2" type="text"></div>
+                <div class="form-group" data-col="ws_block3"><label style="font-size: 11px; font-weight: bold;">Pátek odpoledne 1 (BLOK 3):</label><input class="win-input" id="m_ws_block3" name="ws_block3" type="text"></div>
+                <div class="form-group" data-col="ws_block4"><label style="font-size: 11px; font-weight: bold;">Pátek odpoledne 2 (BLOK 4):</label><input class="win-input" id="m_ws_block4" name="ws_block4" type="text"></div>
+                <div class="form-group" data-col="ws_block5"><label style="font-size: 11px; font-weight: bold;">Sobota odpoledne (BLOK 5):</label><input class="win-input" id="m_ws_block5" name="ws_block5" type="text"></div>
+                <div class="form-group" data-col="ws_block6"><label style="font-size: 11px; font-weight: bold;">Neděle dopoledne 1 (BLOK 6):</label><input class="win-input" id="m_ws_block6" name="ws_block6" type="text"></div>
+                <div class="form-group" data-col="ws_block7"><label style="font-size: 11px; font-weight: bold;">Neděle dopoledne 2 (BLOK 7):</label><input class="win-input" id="m_ws_block7" name="ws_block7" type="text"></div>
+                <div class="form-group" data-col="ws_block8"><label style="font-size: 11px; font-weight: bold;">Neděle odpoledne 1 (BLOK 8):</label><input class="win-input" id="m_ws_block8" name="ws_block8" type="text"></div>
+                <div class="form-group" data-col="ws_block9"><label style="font-size: 11px; font-weight: bold;">Neděle odpoledne 2 (BLOK 9):</label><input class="win-input" id="m_ws_block9" name="ws_block9" type="text"></div>
+              </div>
+            </fieldset>
+          </div>
+
+          <!-- Tab 5: Finance, Slevy & Tričko -->
+          <div id="modal-sec-finance" class="modal-form-tab-panel" style="display: none;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <div class="form-group" data-col="total_price">
+                <label style="font-weight: bold; font-size: 11px; color: #000080;">Celková částka k úhradě (Kč):</label>
+                <input class="win-input" id="m_total_price" name="total_price" type="text" style="font-weight: bold;">
+              </div>
+              <div class="form-group" data-col="payment_status">
+                <label style="font-weight: bold; font-size: 11px;">Stav platby:</label>
+                <select class="win-select" id="m_payment_status" name="payment_status">
+                  <option value="Zaplaceno">Zaplaceno</option>
+                  <option value="Čeká na platbu">Čeká na platbu</option>
+                  <option value="Částečně uhrazeno">Částečně uhrazeno</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="variable_symbol">
+                <label style="font-weight: bold; font-size: 11px;">Variabilní symbol:</label>
+                <input class="win-input" id="m_variable_symbol" name="variable_symbol" type="text">
+              </div>
+              <div class="form-group" data-col="hall_donation">
+                <label style="font-weight: bold; font-size: 11px;">Příspěvek na provoz haly:</label>
+                <select class="win-select" id="m_hall_donation" name="hall_donation">
+                  <option value="0 Kč">0 Kč</option>
+                  <option value="100 Kč">100 Kč</option>
+                  <option value="200 Kč">200 Kč</option>
+                  <option value="500 Kč">500 Kč</option>
+                  <option value="1000 Kč">1000 Kč</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="tshirt_wanted">
+                <label style="font-weight: bold; font-size: 11px;">Zájem o tričko (+200 Kč):</label>
+                <select class="win-select" id="m_tshirt_wanted" name="tshirt_wanted">
+                  <option value="Ne">Ne</option>
+                  <option value="Ano">Ano</option>
+                </select>
+              </div>
               <div class="form-group" data-col="tshirt_size">
                 <label style="font-weight: bold; font-size: 11px;">Velikost trička:</label>
-                <select class="win-select" id="m_tshirt_size" name="tshirt_size" required>
+                <select class="win-select" id="m_tshirt_size" name="tshirt_size">
+                  <option value="">(Nevybráno)</option>
                   <option value="XS">XS</option>
                   <option value="S">S</option>
                   <option value="M">M</option>
@@ -1139,60 +1460,86 @@
                   <option value="XXL">XXL</option>
                 </select>
               </div>
-              <div class="form-group" data-col="diet">
-                <label style="font-weight: bold; font-size: 11px;">Strava:</label>
-                <select class="win-select" id="m_diet" name="diet" required>
-                  <option value="Bez omezení">Bez omezení</option>
-                  <option value="Vegetarián">Vegetarián</option>
-                  <option value="Vegan">Vegan</option>
-                  <option value="Bezlepková">Bezlepková</option>
+              <div class="form-group" data-col="tshirt_color">
+                <label style="font-weight: bold; font-size: 11px;">Barva trička:</label>
+                <select class="win-select" id="m_tshirt_color" name="tshirt_color">
+                  <option value="">(Nevybráno)</option>
+                  <option value="Zelené">Zelené</option>
+                  <option value="Bílé">Bílé</option>
                 </select>
               </div>
-              <div class="form-group" data-col="allergies" style="grid-column: 1 / -1;">
-                <label style="font-weight: bold; font-size: 11px;">Alergie a zdravotní omezení: ⚠</label>
-                <textarea class="win-textarea" id="m_allergies" name="allergies" rows="2"></textarea>
+              <div class="form-group" data-col="sponsor_support">
+                <label style="font-weight: bold; font-size: 11px;">Sponzorská podpora ostatních:</label>
+                <select class="win-select" id="m_sponsor_support" name="sponsor_support">
+                  <option value="Ne">Ne</option>
+                  <option value="Ano, 1-2 lidem">Ano, 1-2 lidem</option>
+                  <option value="Ano, 3-4 lidem">Ano, 3-4 lidem</option>
+                  <option value="Upřednostňuji osobní domluvu">Upřednostňuji osobní domluvu</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="team_role" style="grid-column: 1 / -1;">
+                <label style="font-weight: bold; font-size: 11px;">Tým se slevou / služba:</label>
+                <select class="win-select" id="m_team_role" name="team_role">
+                  <option value="Žádný">Žádný</option>
+                  <option value="Core team (-100%)">Core team (-100%)</option>
+                  <option value="Baseman (-100%)">Baseman (-100%)</option>
+                  <option value="Technický tým, zvukař (-100%)">Technický tým, zvukař (-100%)</option>
+                  <option value="MC Speciál (-100%)">MC Speciál (-100%)</option>
+                  <option value="Kapela (-50%)">Kapela (-50%)</option>
+                  <option value="Misijní tým (-200 Kč)">Misijní tým (-200 Kč)</option>
+                  <option value="RealParťák tým (-200 Kč)">RealParťák tým (-200 Kč)</option>
+                  <option value="Komunikační tým (-200 Kč)">Komunikační tým (-200 Kč)</option>
+                  <option value="Organizační tým (-200 Kč)">Organizační tým (-200 Kč)</option>
+                  <option value="Mám workshop (-200 Kč)">Mám workshop (-200 Kč)</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="discounts" style="grid-column: 1 / -1;">
+                <label style="font-weight: bold; font-size: 11px;">Uplatněné slevy:</label>
+                <input class="win-input" id="m_discounts" name="discounts" type="text" placeholder="Žák, student (-200 Kč), Sourozenec (-100 Kč)...">
+              </div>
+              <div class="form-group" data-col="promoter_name">
+                <label style="font-weight: bold; font-size: 11px;">Jméno nováčka (propagátor):</label>
+                <input class="win-input" id="m_promoter_name" name="promoter_name" type="text">
+              </div>
+              <div class="form-group" data-col="volunteer_areas">
+                <label style="font-weight: bold; font-size: 11px;">Oblasti pomoci:</label>
+                <input class="win-input" id="m_volunteer_areas" name="volunteer_areas" type="text" placeholder="Čajovna, Úklid...">
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 6: Vzkazy & Ostatní -->
+          <div id="modal-sec-other" class="modal-form-tab-panel" style="display: none;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <div class="form-group" data-col="referral_source" style="grid-column: 1 / -1;">
+                <label style="font-weight: bold; font-size: 11px;">Jak ses o MC dozvěděl:</label>
+                <select class="win-select" id="m_referral_source" name="referral_source">
+                  <option value="Jezdím na MC už dlouho">Jezdím na MC už dlouho</option>
+                  <option value="Od kamaráda/rodina">Od kamaráda/rodina</option>
+                  <option value="Ze sociálních sítí">Ze sociálních sítí</option>
+                  <option value="Viděl jsem plakát ve sboru">Viděl jsem plakát ve sboru</option>
+                  <option value="Jiné">Jiné</option>
+                </select>
+              </div>
+              <div class="form-group" data-col="translation_needed">
+                <label style="font-weight: bold; font-size: 11px;">Překlad programu:</label>
+                <select class="win-select" id="m_translation_needed" name="translation_needed">
+                  <option value="Ne díky">Ne díky</option>
+                  <option value="Ano, do angličtiny">Ano, do angličtiny</option>
+                </select>
               </div>
               <div class="form-group" data-col="transport">
                 <label style="font-weight: bold; font-size: 11px;">Doprava:</label>
-                <select class="win-select" id="m_transport" name="transport" required>
+                <select class="win-select" id="m_transport" name="transport">
                   <option value="Vlak">Vlak</option>
                   <option value="Auto">Auto</option>
                   <option value="Autobus">Autobus</option>
                   <option value="Jiné">Jiné</option>
                 </select>
               </div>
-              <div class="form-group" data-col="accommodation" style="display: flex; align-items: center; margin-top: 14px;">
-                <label class="win-checkbox-label">
-                  <input type="checkbox" class="win-checkbox" id="m_accommodation" name="accommodation" value="Ano">
-                  <span>Mám zájem o ubytování</span>
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <!-- Tab 4: Nouzový kontakt & Info -->
-          <div id="modal-sec-emergency" class="modal-form-tab-panel" style="display: none;">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-              <div class="form-group" data-col="emergency_name">
-                <label style="font-weight: bold; font-size: 11px;">Nouzový kontakt – jméno:</label>
-                <input class="win-input" id="m_emergency_name" name="emergency_name" type="text" required>
-              </div>
-              <div class="form-group" data-col="emergency_phone">
-                <label style="font-weight: bold; font-size: 11px;">Nouzový kontakt – telefon:</label>
-                <input class="win-input" id="m_emergency_phone" name="emergency_phone" type="tel" required>
-              </div>
-              <div class="form-group" data-col="referral" style="grid-column: 1 / -1;">
-                <label style="font-weight: bold; font-size: 11px;">Jak ses o akci dozvěděl/a:</label>
-                <select class="win-select" id="m_referral" name="referral">
-                  <option value="">-- Vyberte --</option>
-                  <option value="Sociální sítě">Sociální sítě</option>
-                  <option value="Od přátel">Od přátel</option>
-                  <option value="Web">Web</option>
-                  <option value="Newsletter">Newsletter</option>
-                  <option value="Škola / práce">Škola / práce</option>
-                  <option value="Plakát">Plakát</option>
-                  <option value="Jiné">Jiné</option>
-                </select>
+              <div class="form-group" data-col="feedback_note" style="grid-column: 1 / -1;">
+                <label style="font-weight: bold; font-size: 11px;">Vzkaz organizátorům:</label>
+                <textarea class="win-textarea" id="m_feedback_note" name="feedback_note" rows="3"></textarea>
               </div>
               <div class="form-group" data-col="photo_consent" style="grid-column: 1 / -1;">
                 <label class="win-checkbox-label">
@@ -1201,7 +1548,6 @@
                 </label>
               </div>
             </div>
-            <div id="modalCustomFieldsGrid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;"></div>
           </div>
 
         </div>
@@ -1544,7 +1890,7 @@
           <div style="font-size: 38px; line-height: 1;">💻</div>
           <div style="flex: 1; font-size: 11px; line-height: 1.5;">
             <b style="font-size: 12px;">Systém registrací a správy dat MC 2026</b><br>
-            Verze 1.5.1 (Windows 98 Retro Edition)<br>
+            Verze 1.6.0 (Windows 98 Retro Edition)<br>
             Copyright © 2026 MC Team. Všechna práva vyhrazena.<br><br>
             Tento systém umožňuje bezpečnou správu účastníků s granulárními právy pro jednotlivé administrátory, historii databází a automatickou obousměrnou synchronizaci s Google Sheets.
           </div>
@@ -1556,6 +1902,6 @@
     </div>
   </div>
 
-  <script src="/js/admin.js?v=11"></script>
+  <script src="/js/admin.js?v=12"></script>
 </body>
 </html>
