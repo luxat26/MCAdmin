@@ -228,5 +228,26 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
       assert.ok(matejcka.rooms[0].beds.length > 0, 'Pokoj musí mít lůžka');
     });
   });
+
+  await t.test('Červené zvýraznění označeného pokoje a plynulá změna lůžka (v2.2.0)', async (t3) => {
+    const fs = await import('node:fs');
+    const formJs = fs.readFileSync('public/js/form.js', 'utf-8').replace(/\r\n/g, '\n');
+    const win98Css = fs.readFileSync('public/css/win98.css', 'utf-8').replace(/\r\n/g, '\n');
+
+    await t3.test('CSS obsahuje definice pro červeně označený pokoj a lůžko', () => {
+      assert.ok(win98Css.includes('.acc-room-card.card-selected-red'), 'win98.css musí obsahovat třídu .acc-room-card.card-selected-red');
+      assert.ok(win98Css.includes('.acc-room-badge.badge-selected-red'), 'win98.css musí obsahovat .acc-room-badge.badge-selected-red');
+      assert.ok(win98Css.includes('.acc-bed-arch.selected.selected-red'), 'win98.css musí obsahovat .acc-bed-arch.selected.selected-red');
+      assert.ok(win98Css.includes('border: 2px solid #cc0000'), 'Označený pokoj musí mít červené orámování');
+    });
+
+    await t3.test('JS kód Form Studia aplikuje pravidlo červeného pokoje a pamatuje si původní lůžko účastníka', () => {
+      assert.ok(formJs.includes('card-selected-red'), 'form.js musí přidávat třídu card-selected-red');
+      assert.ok(formJs.includes('badge-selected-red'), 'form.js musí vykreslovat odznak badge-selected-red');
+      assert.ok(formJs.includes('📍 Označený pokoj'), 'form.js musí mít štítek 📍 Označený pokoj');
+      assert.ok(formJs.includes('editOriginalBed'), 'form.js musí sledovat editOriginalBed');
+      assert.ok(formJs.includes('isOwnOriginalBed'), 'form.js musí umožnit návrat na původní lůžko');
+    });
+  });
 });
 
