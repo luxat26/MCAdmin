@@ -79,4 +79,75 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
     assert.ok(formJs.includes("`Formulář a studio - ${userName}`"), 'form.js musí nastavovat Formulář a studio - ${userName}');
     assert.ok(formJs.includes("`Databáze - ${userName}`"), 'form.js musí nastavovat Databáze - ${userName}');
   });
+
+  await t.test('Rozvržení steps a detailní editor otázek s mazáním (v2.0.0)', async () => {
+    const fs = await import('node:fs');
+    const indexHtml = fs.readFileSync('public/index.html', 'utf-8').replace(/\r\n/g, '\n');
+    const formJs = fs.readFileSync('public/js/form.js', 'utf-8').replace(/\r\n/g, '\n');
+
+    // 1. Volba "Jedna přehledná stránka pod sebou" byla zcela odstraněna
+    assert.ok(!indexHtml.includes('Jedna přehledná stránka pod sebou'), 'Volba Jedna přehledná stránka nesmí nikde v HTML existovat');
+    assert.ok(!indexHtml.includes('id="builderLayoutMode"'), 'id="builderLayoutMode" select byl odstraněn');
+    assert.ok(!indexHtml.includes('id="pubNewFormLayout"'), 'id="pubNewFormLayout" select byl odstraněn');
+
+    // 2. Modální dialog pro úpravu otázek existuje v HTML
+    assert.ok(indexHtml.includes('id="editFieldModalBackdrop"'), 'Dialog editFieldModalBackdrop musí existovat');
+    assert.ok(indexHtml.includes('id="editFieldLabel"'), 'editFieldLabel musí existovat');
+    assert.ok(indexHtml.includes('id="editFieldGroup"'), 'editFieldGroup musí existovat');
+    assert.ok(indexHtml.includes('id="editFieldType"'), 'editFieldType musí existovat');
+    assert.ok(indexHtml.includes('id="editFieldOptions"'), 'editFieldOptions musí existovat');
+    assert.ok(indexHtml.includes('id="editFieldDeleteBtn"'), 'editFieldDeleteBtn musí existovat');
+
+    // 3. Tabulka má sloupec Akce s tlačítky ✏️ a 🗑️
+    assert.ok(indexHtml.includes('<th style="width: 110px; text-align: center;">Akce</th>'), 'Hlavička tabulky musí mít sloupec Akce');
+    assert.ok(formJs.includes('openEditFieldModal'), 'form.js musí obsahovat openEditFieldModal');
+    assert.ok(formJs.includes('deleteFieldFromBuilder'), 'form.js musí obsahovat deleteFieldFromBuilder');
+
+    // 4. API ověření: Dynamické přetížení vlastností pole (typ, sekce, možnosti výběru) v GET /api/forms/:slug
+    const { updateForm, getForm } = await import('../src/db.js');
+    const formBefore = getForm(1);
+    const origCfg = formBefore.fieldsConfig || {};
+
+    try {
+      // Nastavíme testovací přetížení pro pole tshirt_size
+      const testCfg = {
+        ...origCfg,
+        tshirt_size: {
+          enabled: true,
+          required: true,
+          label: 'Testovací Tričko 2026',
+          group: 'catering',
+          type: 'select',
+          options: ['Malé (S)', 'Střední (M)', 'Velké (L)'],
+          placeholder: 'Zvolte si velikost',
+        },
+        allergies: {
+          deleted: true,
+          enabled: false,
+        },
+      };
+      updateForm(1, { fieldsConfig: testCfg });
+
+      const res = await fetch(`${BASE}/api/forms/hlavni-2026`);
+      assert.equal(res.status, 200);
+      const data = await res.json();
+
+      // layout_mode je steps
+      assert.equal(data.layout_mode, 'steps');
+
+      // tshirt_size má přetížené vlastnosti
+      const tshirt = data.fields.find((f) => f.key === 'tshirt_size');
+      assert.ok(tshirt, 'tshirt_size musí být ve fields');
+      assert.equal(tshirt.label, 'Testovací Tričko 2026');
+      assert.equal(tshirt.group, 'catering');
+      assert.deepEqual(tshirt.options, ['Malé (S)', 'Střední (M)', 'Velké (L)']);
+
+      // allergies je smazané (deleted: true) -> nesmí být v aktivních fields
+      const allergies = data.fields.find((f) => f.key === 'allergies');
+      assert.equal(allergies, undefined, 'Smazané pole nesmí být v aktivních fields');
+    } finally {
+      // Úklid po testu: vrátíme původní konfiguraci
+      updateForm(1, { fieldsConfig: origCfg });
+    }
+  });
 });
