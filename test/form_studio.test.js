@@ -150,4 +150,83 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
       updateForm(1, { fieldsConfig: origCfg });
     }
   });
+
+  await t.test('Rozšířený editor možností, řazení kategorií a mapa ubytování (v2.1.0)', async (t2) => {
+    const fs = await import('node:fs');
+    const indexHtml = fs.readFileSync('public/index.html', 'utf-8').replace(/\r\n/g, '\n');
+    const formJs = fs.readFileSync('public/js/form.js', 'utf-8').replace(/\r\n/g, '\n');
+    const win98Css = fs.readFileSync('public/css/win98.css', 'utf-8').replace(/\r\n/g, '\n');
+
+    await t2.test('Editor možností má velký textarea (rows=6), monospace a živé počítadlo', () => {
+      assert.ok(indexHtml.includes('id="editFieldOptionsCount"'), 'HTML musí obsahovat počítadlo #editFieldOptionsCount');
+      assert.ok(indexHtml.includes('id="editFieldOptions" class="win-textarea" rows="6"'), 'Textarea musí mít rows="6"');
+      assert.ok(indexHtml.includes('min-height: 140px; font-family: monospace;'), 'Textarea musí mít min-height 140px a monospace font');
+      assert.ok(formJs.includes('updateOptionsCounter'), 'form.js musí obsahovat updateOptionsCounter');
+      assert.ok(formJs.includes("rawOpts.includes('\\n') ? rawOpts.split('\\n') : rawOpts.split(',')"), 'form.js musí podporovat oddělení novým řádkem i čárkou');
+    });
+
+    await t2.test('Kategorie v zobrazení Všechna pole jsou řazeny striktně 1 -> 2 -> 3 -> 4 -> 5 -> 6', () => {
+      assert.ok(formJs.includes('CATEGORY_ORDER'), 'form.js musí definovat CATEGORY_ORDER pro řazení skupin');
+      assert.ok(formJs.includes('fields.sort'), 'form.js musí řadit pole dle CATEGORY_ORDER');
+
+      // Simulace mapování kategorií
+      const CATEGORY_ORDER = {
+        personal: 10, address: 11, casd: 12, event: 13,
+        accommodation: 20, logistics: 21,
+        catering: 30,
+        workshops: 40, groups: 41,
+        finance: 50, discounts: 51, merch: 52, volunteer: 53,
+        emergency: 60, other: 61,
+      };
+
+      const sortedFields = [...FIELDS].sort((a, b) => {
+        const orderA = CATEGORY_ORDER[a.group] ?? 99;
+        const orderB = CATEGORY_ORDER[b.group] ?? 99;
+        return orderA - orderB;
+      });
+
+      // Ověříme, že ubytování (20) je až po osobních údajích (10-13) a před stravou (30)
+      const personalIdx = sortedFields.findIndex((f) => f.group === 'personal');
+      const accIdx = sortedFields.findIndex((f) => f.group === 'accommodation');
+      const cateringIdx = sortedFields.findIndex((f) => f.group === 'catering');
+      const wsIdx = sortedFields.findIndex((f) => f.group === 'workshops');
+      const financeIdx = sortedFields.findIndex((f) => f.group === 'finance' || f.group === 'discounts');
+
+      assert.ok(personalIdx < accIdx, 'Osobní údaje musí být před ubytováním');
+      assert.ok(accIdx < cateringIdx, 'Ubytování musí být před stravou');
+      assert.ok(cateringIdx < wsIdx, 'Strava musí být před workshopy');
+      assert.ok(wsIdx < financeIdx, 'Workshopy musí být před financemi');
+    });
+
+    await t2.test('Interaktivní mapa ubytování je implementována v HTML, CSS a JS pro Form Studio', async () => {
+      // 1. HTML prvky pro mapu v builderu i testovacím vyplnění
+      assert.ok(indexHtml.includes('id="builderAccommodationBox"'), 'index.html musí mít #builderAccommodationBox');
+      assert.ok(indexHtml.includes('id="builderAccommodationPickerRoot"'), 'index.html musí mít #builderAccommodationPickerRoot');
+      assert.ok(indexHtml.includes('id="toggleBuilderMapBtn"'), 'index.html musí mít tlačítko #toggleBuilderMapBtn');
+      assert.ok(formJs.includes('internalAccommodationPickerRoot'), 'form.js musí generovat a ovládat #internalAccommodationPickerRoot');
+
+      // 2. CSS třídy pro retro Win98 vizualizaci pokojů a lůžek
+      assert.ok(win98Css.includes('.acc-house-tile'), 'win98.css musí obsahovat .acc-house-tile');
+      assert.ok(win98Css.includes('.acc-rooms-canvas'), 'win98.css musí obsahovat .acc-rooms-canvas');
+      assert.ok(win98Css.includes('.acc-room-card'), 'win98.css musí obsahovat .acc-room-card');
+      assert.ok(win98Css.includes('.acc-bed-arch'), 'win98.css musí obsahovat .acc-bed-arch');
+
+      // 3. JS funkce pro interakci s lůžky a domy
+      assert.ok(formJs.includes('loadInternalAccommodation'), 'form.js musí mít loadInternalAccommodation');
+      assert.ok(formJs.includes('selectInternalBed'), 'form.js musí mít selectInternalBed');
+      assert.ok(formJs.includes('toggleBuilderAccommodationMap'), 'form.js musí mít toggleBuilderAccommodationMap');
+
+      // 4. Endpoint /api/forms/:slug/rooms vrací kompletní data pro mapu
+      const res = await fetch(`${BASE}/api/forms/hlavni-2026/rooms`);
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.ok(Array.isArray(data.houses), 'Odpověď musí obsahovat pole houses');
+      assert.ok(data.houses.length >= 3, 'Musí existovat alespoň 3 ubytovací objekty');
+      const matejcka = data.houses.find((h) => h.id === 'matejcka');
+      assert.ok(matejcka, 'Objekt DM Matějčka musí existovat');
+      assert.ok(matejcka.rooms.length > 0, 'Matějčka musí mít pokoje');
+      assert.ok(matejcka.rooms[0].beds.length > 0, 'Pokoj musí mít lůžka');
+    });
+  });
 });
+
