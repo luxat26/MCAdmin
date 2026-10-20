@@ -274,16 +274,17 @@ function renderInternalDynamicForm() {
   const effective = getEffectiveFieldsForCurrentForm().filter((f) => f.enabled);
 
   const sections = [
-    { tab: 'tab-personal', legend: '📋 1. Osobní údaje', groups: ['personal'] },
-    { tab: 'tab-address', legend: '🏠 2. Adresa a účast', groups: ['address', 'event'] },
-    { tab: 'tab-logistics', legend: '⛺ 3. Logistika, strava a ubytování', groups: ['logistics'] },
-    { tab: 'tab-finish', legend: '🚑 4. Nouzový kontakt, ostatní a souhlasy', groups: ['emergency', 'other'] },
+    { tab: 'tab-personal', legend: '📋 1. Osobní údaje & CASD', groups: ['personal', 'address', 'casd', 'event'] },
+    { tab: 'tab-accommodation', legend: '🛏️ 2. Ubytování & Pokoje', groups: ['accommodation', 'logistics'] },
+    { tab: 'tab-catering', legend: '🍽️ 3. Strava & Jídelníček', groups: ['catering'] },
+    { tab: 'tab-workshops', legend: '📚 4. Workshopy & Skupinky', groups: ['workshops', 'groups'] },
+    { tab: 'tab-finance', legend: '💰 5. Finance, Slevy & Souhlasy', groups: ['merch', 'discounts', 'volunteer', 'finance', 'emergency', 'other'] },
   ];
 
   let html = '';
   for (const sec of sections) {
     const secFields = effective.filter((f) => sec.groups.includes(f.group || 'other'));
-    const isFinish = sec.tab === 'tab-finish';
+    const isFinish = sec.tab === 'tab-finance';
     if (!secFields.length && !isFinish) continue;
 
     html += `
@@ -306,6 +307,18 @@ function renderInternalDynamicForm() {
   }
 
   container.innerHTML = html;
+
+  // Obnovit zobrazení podle aktivní záložky
+  const activeTabBtn = document.querySelector('#tabBar .win-tab.active');
+  const activeTarget = activeTabBtn?.dataset.tab || 'tab-all';
+  const secElements = container.querySelectorAll('.tab-section');
+  if (activeTarget === 'tab-all') {
+    secElements.forEach((s) => (s.style.display = 'block'));
+  } else {
+    secElements.forEach((s) => {
+      s.style.display = s.dataset.section === activeTarget ? 'block' : 'none';
+    });
+  }
 }
 
 function updateFormHeaderInfo() {
@@ -575,6 +588,9 @@ function filterBuilderFields() {
 
 function renderFormBuilder() {
   if (!currentForm) return;
+  const badge = document.getElementById('builderActiveFormBadge');
+  if (badge) badge.textContent = `[${currentForm.title} (#${currentForm.id}) – List: ${currentForm.sheet_tab || 'Registrace'}]`;
+
   document.getElementById('builderFormTitle').value = currentForm.title || '';
   document.getElementById('builderFormDesc').value = currentForm.description || '';
   document.getElementById('builderLayoutMode').value = currentForm.layout_mode || 'single';

@@ -122,7 +122,7 @@
   <div class="desktop-icons">
     <div class="desktop-icon selected" onclick="focusApp()" title="Přejít do studia registračního formuláře">
       <div class="icon-img">📝</div>
-      <span>Registrace</span>
+      <span>Formulář &amp; Studio</span>
     </div>
     <div class="desktop-icon" onclick="openPublicFormsManager()" title="Zobrazit historii formulářů a databází">
       <div class="icon-img">📁</div>
@@ -236,7 +236,7 @@
         <div class="form-scroll-content" style="padding: 12px 16px;">
           <!-- Základní nastavení a vzhled účastnického webu -->
           <fieldset class="win-fieldset" style="margin-bottom: 12px;">
-            <legend class="win-legend">⚙️ Nastavení formuláře a nezávislého webu pro účastníky</legend>
+            <legend class="win-legend">⚙️ Nastavení formuláře a nezávislého webu pro účastníky: <span id="builderActiveFormBadge" style="font-weight: bold; color: #000080;"></span></legend>
             <div class="form-grid" style="grid-template-columns: 1fr 1fr 1fr;">
               <div class="form-group">
                 <label class="form-label" for="builderFormTitle">Název akce / formuláře (nadpis pro účastníky):</label>
@@ -532,6 +532,6 @@
     </div>
   </div>
 
-  <script src="/js/form.js"></script>
+  <script src="/js/form.js?v=14"></script>
 </body>
 </html>
