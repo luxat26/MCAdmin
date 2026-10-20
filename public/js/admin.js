@@ -169,8 +169,8 @@ async function checkAuth() {
     }
 
     // Title & user info
-    const roleLabel = currentUser.role === 'superadmin' ? 'SUPERADMIN' : 'ADMIN';
-    document.getElementById('adminTitle').textContent = `Správa registrací 98 [${currentUser.name || currentUser.email} – ${roleLabel}]`;
+    const userName = currentUser.name || currentUser.email || 'Uživatel';
+    document.getElementById('adminTitle').textContent = `Administrativa - ${userName}`;
     document.getElementById('userBadgeEmail').textContent = currentUser.name ? `${currentUser.name} (${currentUser.email})` : currentUser.email;
 
     // Role switcher dropdown state
@@ -638,6 +638,12 @@ async function submitCreateForm(e) {
 function openFormsManagerModal() {
   const modal = document.getElementById('formsManagerModalBackdrop');
   if (modal) modal.style.display = 'flex';
+
+  const titleEl = document.getElementById('adminFormsManagerTitle');
+  if (titleEl) {
+    const userName = currentUser?.name || currentUser?.email || 'Uživatel';
+    titleEl.textContent = `Databáze - ${userName}`;
+  }
 
   const newBtn = document.getElementById('mgrNewFormBtn');
   if (newBtn) {

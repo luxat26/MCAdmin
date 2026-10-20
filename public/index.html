@@ -120,9 +120,9 @@
 
   <!-- Desktop Icons -->
   <div class="desktop-icons">
-    <div class="desktop-icon selected" onclick="focusApp()" title="Přejít do studia registračního formuláře">
+    <div class="desktop-icon" onclick="focusApp()" title="Přejít do studia registračního formuláře">
       <div class="icon-img">📝</div>
-      <span>Formulář &amp; Studio</span>
+      <span>Formulář a studio</span>
     </div>
     <div class="desktop-icon" onclick="openPublicFormsManager()" title="Zobrazit historii formulářů a databází">
       <div class="icon-img">📁</div>
@@ -145,7 +145,7 @@
       <div class="win-titlebar">
         <div class="win-titlebar-title">
           <span>📝</span>
-          <span id="windowTitle">Interní studio formuláře – Hlavní registrace 2026</span>
+          <span id="windowTitle">Formulář a studio</span>
         </div>
         <div class="win-titlebar-controls">
           <button class="win-btn-control" onclick="closeApp()" title="Zavřít okno">×</button>
@@ -275,6 +275,8 @@
                 <button type="button" class="win-btn btn-default" style="background: #d8f0d8; font-weight: bold;" onclick="openAddCustomFieldModal()">
                   ➕ Přidat vlastní otázku (nový sloupec v DB &amp; Sheets)
                 </button>
+              </div>
+            </div>
             <!-- Builder Categories & Search Toolbar -->
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px;">
               <div class="win-tabs" id="builderCategoryTabs" style="margin-bottom: 0;">
@@ -292,7 +294,7 @@
               </div>
             </div>
 
-            <div class="win-table-container" style="max-height: 44vh;">
+            <div class="win-table-container" style="max-height: 44vh; width: 100%; box-sizing: border-box;">
               <table class="win-table" id="builderFieldsTable">
                 <thead>
                   <tr>
@@ -422,7 +424,7 @@
       <div class="win-titlebar">
         <div class="win-titlebar-title">
           <span>📁</span>
-          <span>Databáze akcí a historie formulářů</span>
+          <span id="publicFormsManagerTitle">Databáze</span>
         </div>
         <div class="win-titlebar-controls">
           <button class="win-btn-control" onclick="closePublicFormsManager()">×</button>
@@ -532,6 +534,6 @@
     </div>
   </div>
 
-  <script src="/js/form.js?v=14"></script>
+  <script src="/js/form.js?v=15"></script>
 </body>
 </html>

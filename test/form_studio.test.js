@@ -52,4 +52,31 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
     assert.ok(!keys.includes('organization'));
     assert.ok(!keys.includes('jak_sis_to_uzil'));
   });
+
+  await t.test('Desktop icons a titulky oken jsou sjednocené (v1.9.0)', async () => {
+    const fs = await import('node:fs');
+    const indexHtml = fs.readFileSync('public/index.html', 'utf-8').replace(/\r\n/g, '\n');
+    const adminHtml = fs.readFileSync('public/admin.html', 'utf-8').replace(/\r\n/g, '\n');
+    const adminJs = fs.readFileSync('public/js/admin.js', 'utf-8').replace(/\r\n/g, '\n');
+    const formJs = fs.readFileSync('public/js/form.js', 'utf-8').replace(/\r\n/g, '\n');
+
+    // 1. Název ikony na ploše je v obou souborech "Formulář a studio"
+    assert.ok(indexHtml.includes('<span>Formulář a studio</span>'), 'index.html musí mít ikonu Formulář a studio');
+    assert.ok(adminHtml.includes('<span>Formulář a studio</span>'), 'admin.html musí mít ikonu Formulář a studio');
+    assert.ok(!adminHtml.includes('id="desktopIconReg" style="text-decoration:none;" title="Přejít do studia registračního formuláře">\n        <div class="icon-img">📝</div>\n        <span>Registrace</span>'), 'admin.html nesmí mít starý název Registrace na ploše');
+
+    // 2. Žádná ikona na ploše nemá natvrdo třídu "selected"
+    assert.ok(!indexHtml.includes('class="desktop-icon selected"'), 'index.html nesmí mít hardcoded selected');
+    assert.ok(!adminHtml.includes('class="desktop-icon selected"'), 'admin.html nesmí mít hardcoded selected');
+
+    // 3. Form studio layout nemá rozbitý flex (divy pro akční tlačítka jsou řádně uzavřeny)
+    assert.ok(indexHtml.includes('➕ Přidat vlastní otázku (nový sloupec v DB &amp; Sheets)\n                </button>\n              </div>\n            </div>'), 'Tlačítka v index.html musí mít správně uzavřené obalující divy');
+    assert.ok(indexHtml.includes('id="builderFieldsTable"'), 'builderFieldsTable musí existovat');
+
+    // 4. Titulky oken na obou stranách striktně dodržují formát [Modul] - [Uživatel]
+    assert.ok(adminJs.includes("`Administrativa - ${userName}`"), 'admin.js musí nastavovat Administrativa - ${userName}');
+    assert.ok(adminJs.includes("`Databáze - ${userName}`"), 'admin.js musí nastavovat Databáze - ${userName}');
+    assert.ok(formJs.includes("`Formulář a studio - ${userName}`"), 'form.js musí nastavovat Formulář a studio - ${userName}');
+    assert.ok(formJs.includes("`Databáze - ${userName}`"), 'form.js musí nastavovat Databáze - ${userName}');
+  });
 });
