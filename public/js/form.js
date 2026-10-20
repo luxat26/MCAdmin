@@ -348,13 +348,8 @@ function updateFormHeaderInfo() {
 
   const titleEl = document.getElementById('windowTitle');
   if (titleEl) {
-    if (currentMode === 'builder') {
-      titleEl.textContent = `🎨 Editor formuláře – ${currentForm.title} [List: ${currentForm.sheet_tab}]`;
-    } else if (currentMode === 'edit') {
-      titleEl.textContent = `🛠️ Úprava záznamu – ${currentForm.title}`;
-    } else {
-      titleEl.textContent = `Interní studio formuláře – ${currentForm.title} [List: ${currentForm.sheet_tab}]`;
-    }
+    const userName = currentUser?.name || currentUser?.email || 'Uživatel';
+    titleEl.textContent = `Formulář a studio - ${userName}`;
   }
 }
 
@@ -430,6 +425,12 @@ async function checkAdminSession() {
     if (!currentUser) {
       window.location.href = '/admin';
       return;
+    }
+
+    const titleEl = document.getElementById('windowTitle');
+    if (titleEl) {
+      const userName = currentUser.name || currentUser.email || 'Uživatel';
+      titleEl.textContent = `Formulář a studio - ${userName}`;
     }
 
     const canCreate = currentUser && (currentUser.permissions?.canCreate || currentUser.permissions?.superadmin);
@@ -932,6 +933,12 @@ function renderPublicFormsTable() {
 async function openPublicFormsManager() {
   const modal = document.getElementById('publicFormsModalBackdrop');
   if (modal) modal.style.display = 'flex';
+
+  const titleEl = document.getElementById('publicFormsManagerTitle');
+  if (titleEl) {
+    const userName = currentUser?.name || currentUser?.email || 'Uživatel';
+    titleEl.textContent = `Databáze - ${userName}`;
+  }
 
   const tbody = document.getElementById('publicFormsTableBody');
   if (tbody && (!availableForms || !availableForms.length)) {

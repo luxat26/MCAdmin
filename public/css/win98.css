@@ -79,13 +79,15 @@ html, body {
 
 .desktop-icon span {
   display: inline-block;
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: 1px;
-  white-space: nowrap;
-  line-height: 1.2;
+  line-height: 1.25;
+  text-align: center;
+  word-break: break-word;
 }
 
 .desktop-icon:hover span,
+.desktop-icon:active span,
 .desktop-icon.selected span {
   background: var(--w98-navy);
   border: 1px dotted #ffff84;
