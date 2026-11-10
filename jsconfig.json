@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "checkJs": false,
+    "allowJs": true,
+    "noEmit": true
+  },
+  "include": ["src/**/*.js", "public/js/**/*.js", "scripts/**/*.js", "test/**/*.js"],
+  "exclude": ["node_modules", "backups", "data"]
+}

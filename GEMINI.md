@@ -15,6 +15,9 @@ Tento dokument slouží jako závazná příručka architektury, vývojových ko
   * **Frontend**: Čisté Vanilla JS (ES6+), sémantické HTML5, autentické Windows 98 CSS (`public/css/win98.css`). **Žádné těžké frontendové frameworky ani externí bloatware.**
   * **Databáze**: SQLite v `data/app.db` (WAL režim, `PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;`).
   * **Transakce**: Všechny zápisy provádět výhradně přes re-entrantní helper `tx()` v `src/db.js`, který povinně používá `BEGIN IMMEDIATE` pro zamezení SQLite lock deadlockům.
+* **Modulární architektura**:
+  * Každý nově vytvořený modul v `src/` nebo `public/js/` musí být jednoúčelový a nesmí překročit **600 řádků** (vynucováno skriptem `npm.cmd run check`).
+  * Specifická pravidla pro backend jsou v `src/AGENTS.md`, pravidla pro frontend v `public/AGENTS.md`.
 
 ---
 
@@ -78,34 +81,48 @@ Tento dokument slouží jako závazná příručka architektury, vývojových ko
 
 ---
 
-## 6. GitHub & Release Workflow (VŽDY DODRŽOVAT)
+## 6. Autonomní Multi-Agentní GitHub Workflow (Plný Autopilot)
 
-Každá nová úprava nebo požadavek od zadavatele se vyvíjí profesionálním procesem:
+Vývoj nových funkcí i architektonických změn probíhá plně autonomní agentní linkou napojenou na GitHub Issues a Pull Requesty (podrobné postupy jsou v `.agents/skills/`):
+
+1. **Spec & Triage Agent (`gh-spec-breakdown`)**:
+   * Převezme zadání (Spec) od uživatele a rozbije jej na atomická **GitHub Issues** (`gh issue create`) se štítky `area:db-backend`, `area:win98-ui`, `area:integrations`, `area:architecture` a `status:ready`.
+   * Každé Issue obsahuje jasný File Scope, Technickou specifikaci a Acceptance Criteria.
+2. **Specializovaní Dev Agenti (`gh-issue-worker`)**:
+   * Podle štítku `area:*` si Issue převezme specializovaný subagent (`backend-agent`, `frontend-agent` nebo `integrations-agent`), přepne štítek na `status:in-progress`, vytvoří větev `feat/issue-<id>-<slug>`, zapíše plán do komentáře Issue a naimplementuje změnu.
+3. **QA & Test Agent (`gh-qa-review`)**:
+   * Ověří implementaci vůči Acceptance Criteria z Issue, dopíše automatizované testy do `test/*.test.js`, spustí `npm.cmd run check` a `npm.cmd test`, zapíše **QA Verification Report** přímo do komentáře GitHub Issue a otevře Pull Request (`Closes #<id>`).
+4. **Code Review & Release Agent (`gh-qa-review`)**:
+   * V čistém kontextu zkontroluje `gh pr diff` vůči pravidlům v `GEMINI.md`, zapíše **Code Review komentář** do PR, a pokud vše splňuje standardy, provede merge PR (`gh pr merge --merge --delete-branch`), čímž se Issue automaticky uzavře s kompletní auditní stopou pro člověka.
+
+---
+
+## 7. GitHub & Release Workflow (VŽDY DODRŽOVAT)
 
 1. **Nová větev (Branch)**:
    ```powershell
    git checkout -b feat/<nazev-funkce>-vX.Y
    ```
-2. **Povýšení verze v `package.json`**:
-   * Zvýšit `version` v `package.json` (např. `1.1.0` $\rightarrow$ `1.2.0`).
+2. **Povýšení verze v `package.json` (při releasu milníku)**:
+   * Zvýšit `version` v `package.json` (např. `2.2.0` $\rightarrow$ `2.3.0`).
    * Aktualizovat číslo verze v dialogu „O programu“ v `public/admin.html`.
    * Aktualizovat cache-buster na script tagu (`<script src="/js/admin.js?v=X"></script>`).
-3. **Automatizované testy**:
-   * Pro každou novou funkcionalitu napsat sadu testů do `test/*.test.js` (`node:test` + `node:assert/strict`).
-   * Testy spouštět přes `npm.cmd test` (nikdy prosté `npm test` kvůli PowerShell politice).
-   * Všechny testy (aktuálně 83+) musí projít na 100 % před jakýmkoliv commitem.
-4. **Commit a Push**:
+3. **Automatizované testy a Guardrails**:
+   * Před každým commitem a PR povinně spustit:
+     ```powershell
+     npm.cmd run check
+     npm.cmd test
+     ```
+   * Všechny testy i statická kontrola musí projít na 100 %.
+4. **Commit, Push, PR a Merge přes `gh`**:
    ```powershell
    git add .
-   git commit -m "feat: vX.Y.Z - stručný a jasný popis změn"
-   git push -u origin feat/<nazev-funkce>-vX.Y
-   ```
-5. **Pull Request a Merge přes `gh`**:
-   ```powershell
-   & "$env:LOCALAPPDATA\Programs\gh\gh.exe" pr create --title "feat: vX.Y.Z - ..." --body "..."
+   git commit -m "feat(#<issue>): stručný popis změn"
+   git push -u origin feat/<vetev>
+   & "$env:LOCALAPPDATA\Programs\gh\gh.exe" pr create --title "..." --body "Closes #<issue> ..."
    & "$env:LOCALAPPDATA\Programs\gh\gh.exe" pr merge <pr_number> --merge --delete-branch
    ```
-6. **Git Release Tag**:
+5. **Git Release Tag (po dokončení milníku/verze)**:
    ```powershell
    git checkout main
    git pull origin main
@@ -115,7 +132,7 @@ Každá nová úprava nebo požadavek od zadavatele se vyvíjí profesionálním
 
 ---
 
-## 7. Provozní pravidla pro agenta na tomto prostředí
+## 8. Provozní pravidla pro agenta na tomto prostředí
 
 * **Operační systém**: Windows (PowerShell shell).
 * **Nástroje a příkazy**:
