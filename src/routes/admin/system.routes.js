@@ -1,5 +1,6 @@
 import express from 'express';
-import { db, tx, revertAuditAction, rollbackAuditTo } from '../../db.js';
+import { revertAuditAction, rollbackAuditTo } from '../../db.js';
+import { queryAuditLogs, deleteAuditEntry, clearAllAuditLogs } from '../../db/repos/audit.repo.js';
 import { actorOf } from '../../auth.js';
 import { requestSync } from '../../sheets.js';
 import { createBackup, listBackups, backupFilePath } from '../../backup.js';
@@ -43,24 +44,13 @@ systemRouter.get(
   '/audit',
   requirePermission('canAudit', 'Nemáte oprávnění k prohlížení audit logu.'),
   (req, res) => {
-    const pageSize = 100;
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const where = [];
-    const args = [];
-    if (req.query.registrationId) {
-      where.push('registration_id = ?');
-      args.push(Number(req.query.registrationId));
-    }
-    if (req.query.actor) {
-      where.push('actor LIKE ?');
-      args.push(`%${req.query.actor}%`);
-    }
-    const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
-    const total = db.prepare(`SELECT COUNT(*) AS n FROM audit_log ${w}`).get(...args).n;
-    const rows = db
-      .prepare(`SELECT * FROM audit_log ${w} ORDER BY id DESC LIMIT ? OFFSET ?`)
-      .all(...args, pageSize, (page - 1) * pageSize);
-    res.json({ total, page, pages: Math.max(1, Math.ceil(total / pageSize)), rows });
+    const result = queryAuditLogs({
+      page: req.query.page,
+      pageSize: 100,
+      registrationId: req.query.registrationId,
+      actor: req.query.actor
+    });
+    res.json(result);
   }
 );
 
@@ -70,8 +60,8 @@ systemRouter.delete(
   requireSuperadmin('Pouze superadmin smí mazat záznamy z audit logu.'),
   (req, res) => {
     const id = Number(req.params.id);
-    const info = tx(() => db.prepare('DELETE FROM audit_log WHERE id = ?').run(id));
-    if (info.changes === 0) {
+    const deleted = deleteAuditEntry(id);
+    if (!deleted) {
       return res.status(404).json({ error: 'Záznam v audit logu nenalezen.' });
     }
     res.json({ ok: true, deletedId: id });
@@ -115,7 +105,7 @@ systemRouter.delete(
   '/audit',
   requireSuperadmin('Pouze superadmin smí promazat celý audit log.'),
   (_req, res) => {
-    tx(() => db.prepare('DELETE FROM audit_log').run());
+    clearAllAuditLogs();
     res.json({ ok: true, cleared: true });
   }
 );

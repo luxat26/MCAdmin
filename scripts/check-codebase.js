@@ -4,27 +4,31 @@ import { execFileSync } from 'node:child_process';
 
 const ROOT = process.cwd();
 const SCAN_DIRS = ['src', 'public/js', 'scripts', 'test'];
+const TEXT_SCAN_DIRS = ['src', 'public', 'scripts', 'test', '.agents'];
 
-// Legacy monoliths scheduled for modularization in Phase 2 (exempt from the strict 600-line new-module cap)
+// Remaining legacy monoliths queued for modularization (src/db.js is now <600 lines and permanently guarded!)
 const LEGACY_MONOLITHS = new Set([
   'public/js/admin.js',
   'public/js/form.js',
   'public/js/participant.js',
   'src/routes/admin.js',
-  'src/sheets.js',
-  'src/db.js'
+  'src/sheets.js'
 ]);
 
 const MAX_NEW_MODULE_LINES = 600;
 
-function collectJsFiles(dirRel, acc = []) {
+// 4-Layer Architecture definitions (ADR-004)
+const LAYER_0_FILES = new Set(['src/config.js', 'src/fields.js', 'src/validate.js', 'src/stats.js']);
+const LAYER_2_FILES = new Set(['src/auth.js', 'src/sheets.js', 'src/email.js', 'src/backup.js', 'src/exporters.js']);
+
+function collectFiles(dirRel, extensions, acc = []) {
   const fullDir = path.join(ROOT, dirRel);
   if (!fs.existsSync(fullDir)) return acc;
   for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
     const relPath = path.posix.join(dirRel.replace(/\\/g, '/'), entry.name);
     if (entry.isDirectory()) {
-      collectJsFiles(relPath, acc);
-    } else if (entry.isFile() && entry.name.endsWith('.js')) {
+      collectFiles(relPath, extensions, acc);
+    } else if (entry.isFile() && extensions.some((ext) => entry.name.endsWith(ext))) {
       acc.push(relPath);
     }
   }
@@ -44,10 +48,28 @@ function warn(msg) {
   warnings++;
 }
 
-console.log('🔍 Running MCAdmin Codebase & Architecture Guardrails...');
+console.log('🔍 Running MCAdmin Codebase & Architecture Fitness Functions...');
 
-// 1. Collect and syntax-check all JS files
-const jsFiles = SCAN_DIRS.flatMap(d => collectJsFiles(d));
+// 0. Check required living memory & governance files exist
+for (const reqDoc of ['GEMINI.md', 'TODOLIST.md', '.agents/CONTEXT_MAP.md', '.agents/DECISIONS.md', 'src/AGENTS.md', 'public/AGENTS.md']) {
+  if (!fs.existsSync(path.join(ROOT, reqDoc))) {
+    fail(`Missing mandatory governance/context file: ${reqDoc}`);
+  }
+}
+
+// 1. Check UTF-8 integrity (no replacement characters \uFFFD) across all source/doc files
+const textFiles = TEXT_SCAN_DIRS.flatMap((d) => collectFiles(d, ['.js', '.html', '.css', '.md']));
+for (const rel of ['GEMINI.md', 'TODOLIST.md', ...textFiles]) {
+  const abs = path.join(ROOT, rel);
+  if (!fs.existsSync(abs)) continue;
+  const content = fs.readFileSync(abs, 'utf8');
+  if (content.includes('\uFFFD')) {
+    fail(`Corrupted UTF-8 encoding (replacement character \\uFFFD found) in ${rel}. Always save files as UTF-8!`);
+  }
+}
+
+// 2. Collect and check all JS files (syntax, line cap, layer dependencies, SQL/fetch rules)
+const jsFiles = SCAN_DIRS.flatMap((d) => collectFiles(d, ['.js']));
 for (const rel of jsFiles) {
   const abs = path.join(ROOT, rel);
   try {
@@ -67,18 +89,52 @@ for (const rel of jsFiles) {
     warn(`Legacy monolith ${rel} (${lineCount} lines) - queued for modularization.`);
   }
 
-  // Ensure raw SQLite transaction statements are only inside src/db.js or src/db/connection.js
+  // ADR-001: Ensure raw SQLite transaction statements are only inside src/db.js or src/db/connection.js
   if (
     rel.startsWith('src/') &&
     rel !== 'src/db.js' &&
     rel !== 'src/db/connection.js' &&
     /\bdb\.exec\(\s*['"`]BEGIN\b/i.test(content)
   ) {
-    fail(`${rel} uses raw BEGIN transaction instead of the re-entrant tx() helper.`);
+    fail(`${rel} uses raw BEGIN transaction instead of the re-entrant tx() helper (ADR-001).`);
+  }
+
+  // ADR-004: 4-Layer Architecture dependency direction check
+  const importMatches = [...content.matchAll(/^\s*import\s+.*?from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]);
+  if (LAYER_0_FILES.has(rel)) {
+    for (const imp of importMatches) {
+      if (/(?:^|\/)(?:db|sheets|auth|email|routes)(?:\.js|\/|$)/.test(imp)) {
+        fail(`Layer 0 file ${rel} must not import higher-layer module "${imp}" (ADR-004).`);
+      }
+    }
+  } else if (rel === 'src/db.js' || rel.startsWith('src/db/')) {
+    for (const imp of importMatches) {
+      if (/(?:^|\/)(?:sheets|auth|email|routes)(?:\.js|\/|$)/.test(imp)) {
+        fail(`Layer 1 Data file ${rel} must not import higher-layer service/route "${imp}" (ADR-004).`);
+      }
+    }
+  } else if (LAYER_2_FILES.has(rel)) {
+    for (const imp of importMatches) {
+      if (/(?:^|\/)routes(?:\.js|\/|$)/.test(imp)) {
+        fail(`Layer 2 Service file ${rel} must not import HTTP route module "${imp}" (ADR-004).`);
+      }
+    }
+  }
+
+  // ADR-004: Modular route files in src/routes/admin/*.routes.js must not contain raw db.prepare()
+  if (rel.startsWith('src/routes/admin/') && rel.endsWith('.routes.js')) {
+    if (/\bdb\.prepare\s*\(/.test(content)) {
+      fail(`Modular route file ${rel} contains raw SQL db.prepare(). Move SQL queries into src/db.js or src/db/repos/ (ADR-004).`);
+    }
+  }
+
+  // ADR-005: Modular frontend windows in public/js/admin/windows/*.js must use apiFetch instead of raw fetch('/api/admin...')
+  if (rel.startsWith('public/js/admin/windows/') && /\bfetch\s*\(\s*['"`]\/api\/admin/.test(content)) {
+    fail(`Frontend window module ${rel} calls raw fetch('/api/admin...'). Use apiFetch() from core/api.js instead (ADR-005).`);
   }
 }
 
-// 2. Check version synchronization between package.json and public/admin.html
+// 3. Check version synchronization between package.json and public/admin.html
 try {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const adminHtml = fs.readFileSync(path.join(ROOT, 'public/admin.html'), 'utf8');
@@ -96,5 +152,5 @@ if (errors > 0) {
   console.error(`\n💥 Guardrail check failed with ${errors} error(s) and ${warnings} warning(s).`);
   process.exit(1);
 } else {
-  console.log(`✅ All ${jsFiles.length} JS files passed syntax, version, and architectural guardrails (${warnings} legacy monolith warning(s)).`);
+  console.log(`✅ All ${jsFiles.length} JS files & ${textFiles.length} source/doc files passed syntax, UTF-8, layer, version, and architectural fitness checks (${warnings} legacy monolith warning(s)).`);
 }

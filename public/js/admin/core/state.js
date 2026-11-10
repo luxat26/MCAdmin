@@ -1,0 +1,54 @@
+// ==========================================================================
+//  MCAdmin Core: Central Shared State Store (ADR-005)
+// ==========================================================================
+
+/**
+ * Single centralized mutable state object shared across all Win98 Admin ES6 window modules.
+ * Why: ES6 module imports are read-only bindings; storing shared state on `adminState`
+ * allows any window module (`windows/*.js`) to read and mutate shared state cleanly
+ * without scattering globals or circular dependencies.
+ */
+export const adminState = {
+  currentUser: null,
+  allMetaColumns: [],
+  availableColumns: [],
+  selectedColumns: [],
+  currentRegistrations: [],
+  currentFormId: null,
+  adminForms: [],
+  currentPage: 1,
+  totalPages: 1,
+  currentPageSize: 50,
+  currentSort: 'id',
+  currentDir: 'asc',
+  savedViews: [],
+  currentViewId: null,
+  fastCellEditActive: false,
+  selectedRegistrationIds: new Set(),
+  onlySelectedFilterActive: false,
+  columnFilters: {},
+  columnDistinctValues: {},
+  lastTotalMatchedRows: 0
+};
+
+/**
+ * Updates one or more keys on `adminState` and returns the updated state.
+ * @param {Partial<typeof adminState>} patch
+ * @returns {typeof adminState}
+ */
+export function updateAdminState(patch = {}) {
+  if (patch && typeof patch === 'object') {
+    Object.assign(adminState, patch);
+  }
+  return adminState;
+}
+
+/**
+ * Resets pagination and selection filters when switching forms/databases.
+ */
+export function resetViewSelectionState() {
+  adminState.currentPage = 1;
+  adminState.selectedRegistrationIds.clear();
+  adminState.onlySelectedFilterActive = false;
+  adminState.columnFilters = {};
+}

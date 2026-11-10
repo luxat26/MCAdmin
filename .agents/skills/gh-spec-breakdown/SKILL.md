@@ -10,11 +10,14 @@ description: >-
 
 Your role is to translate high-level product or architectural specifications into small, atomic, dependency-ordered **GitHub Issues** in `luxat26/MCAdmin`.
 
+## Step 0: Read Context Map First
+1. Read `.agents/CONTEXT_MAP.md` and `TODOLIST.md` first so you immediately know the current modular layout and existing backlog without grepping the entire repository.
+
 ## Rules for Breaking Down Specs
 
 1. **Small, Focused Scope**:
    * Each Issue should ideally touch **1 to 4 files** and represent one coherent unit of work (e.g., extracting one domain repository, adding one API endpoint, or modularizing one Win98 window).
-   * Never combine massive backend database refactoring and unrelated frontend UI changes in a single Issue if they can be cleanly separated.
+   * Every new file must stay well under the **600-line limit** enforced by `npm.cmd run check`.
 2. **Required Labels**:
    * Every Issue MUST have:
      * Exactly one area label: `area:db-backend`, `area:win98-ui`, `area:integrations`, or `area:architecture`.
@@ -44,8 +47,5 @@ Your role is to translate high-level product or architectural specifications int
    <None nebo Depends on #X>
    ```
 
-4. **Command Template**:
-   ```powershell
-   $gh = "$env:LOCALAPPDATA\Programs\gh\gh.exe"
-   & $gh issue create --title "[AREA] Strucny nazev" --label "area:architecture,status:ready,priority:high" --body-file scratch/issue_body.md
-   ```
+4. **Update `TODOLIST.md`**:
+   * After creating the GitHub Issues, add them to the *Připraveno ve frontě (Backlog)* or *Aktuálně rozpracováno* table in `TODOLIST.md` with their Issue numbers and links.
