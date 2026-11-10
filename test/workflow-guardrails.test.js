@@ -9,12 +9,14 @@ import { config } from '../src/config.js';
 const ROOT = process.cwd();
 
 describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails', () => {
-  it('verifies hierarchical AGENTS.md, GEMINI.md, TODOLIST.md, CONTEXT_MAP.md, and DECISIONS.md exist and are within size budget', () => {
+  it('verifies hierarchical AGENTS.md, GEMINI.md, TODOLIST.md, CHANGELOG.md, CONTEXT_MAP.md, DECISIONS.md, and CODING_STANDARDS.md exist and are within size budget', () => {
     const governanceFiles = [
       'GEMINI.md',
       'TODOLIST.md',
+      'CHANGELOG.md',
       '.agents/CONTEXT_MAP.md',
       '.agents/DECISIONS.md',
+      '.agents/CODING_STANDARDS.md',
       'src/AGENTS.md',
       'public/AGENTS.md'
     ];
@@ -29,6 +31,9 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
     for (const adr of ['ADR-001', 'ADR-002', 'ADR-003', 'ADR-004', 'ADR-005', 'ADR-006']) {
       assert.ok(decisions.includes(adr), `.agents/DECISIONS.md must document ${adr}`);
     }
+
+    const codingStandards = fs.readFileSync(path.join(ROOT, '.agents/CODING_STANDARDS.md'), 'utf8');
+    assert.ok(codingStandards.includes('Handover Runbook'), '.agents/CODING_STANDARDS.md must include Handover Runbook');
   });
 
   it('verifies workspace agent skills (.agents/skills/*/SKILL.md) have valid frontmatter and flash model policy', () => {
@@ -87,6 +92,6 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
     const output = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'check-codebase.js')], {
       encoding: 'utf8'
     });
-    assert.match(output, /passed syntax, UTF-8, layer, version, and architectural fitness checks/);
+    assert.match(output, /passed syntax, UTF-8, layer, HTML ID, version, and architectural fitness checks/);
   });
 });

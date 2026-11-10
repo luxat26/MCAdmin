@@ -1,6 +1,6 @@
 # src/AGENTS.md – Vývojové normy pro Backend, SQLite a Integrace
 
-Tento soubor definuje závazné inženýrské normy pro všechny agenty pracující v `src/` (Orchestrátor, `spec-architect`, `backend-agent`, `integrations-agent`, `qa-agent`, `review-agent`). Před prací si vždy přečti `.agents/CONTEXT_MAP.md` a `.agents/DECISIONS.md`.
+Tento soubor definuje závazné inženýrské normy pro všechny agenty pracující v `src/` (Orchestrátor, `spec-architect`, `backend-agent`, `integrations-agent`, `qa-agent`, `review-agent`). Před prací si vždy přečti `.agents/CONTEXT_MAP.md`, `.agents/DECISIONS.md` a `.agents/CODING_STANDARDS.md`.
 
 ---
 
@@ -24,7 +24,8 @@ Nižší vrstva nesmí nikdy importovat soubor z vyšší vrstvy:
 
 ---
 
-## 3. Jednotný API Kontrakt a Bezpečnost (ADR-003)
+## 3. Jednotný API Kontrakt, Konvence a Bezpečnost (ADR-003, `.agents/CODING_STANDARDS.md`)
+* **Jazyk a vstupy**: Kód 100% anglicky (`camelCase`), u funkcí se 3+ parametry povinně Options Object (`{ page = 1, ... } = {}`), povinný JSDoc u exportů.
 * **Mutující úspěšná odpověď**: `res.json({ ok: true, ...data })`.
 * **Chybová odpověď**: Odpovídající HTTP status (`400`, `401`, `403`, `404`, `409`) a JSON `{ error: "Česká zpráva pro uživatele", errors?: { pole: "detail" } }`.
 * **Povinný řetězec ochrany**:

@@ -51,7 +51,16 @@ function warn(msg) {
 console.log('🔍 Running MCAdmin Codebase & Architecture Fitness Functions...');
 
 // 0. Check required living memory & governance files exist
-for (const reqDoc of ['GEMINI.md', 'TODOLIST.md', '.agents/CONTEXT_MAP.md', '.agents/DECISIONS.md', 'src/AGENTS.md', 'public/AGENTS.md']) {
+for (const reqDoc of [
+  'GEMINI.md',
+  'TODOLIST.md',
+  'CHANGELOG.md',
+  '.agents/CONTEXT_MAP.md',
+  '.agents/DECISIONS.md',
+  '.agents/CODING_STANDARDS.md',
+  'src/AGENTS.md',
+  'public/AGENTS.md'
+]) {
   if (!fs.existsSync(path.join(ROOT, reqDoc))) {
     fail(`Missing mandatory governance/context file: ${reqDoc}`);
   }
@@ -59,7 +68,7 @@ for (const reqDoc of ['GEMINI.md', 'TODOLIST.md', '.agents/CONTEXT_MAP.md', '.ag
 
 // 1. Check UTF-8 integrity (no replacement characters \uFFFD) across all source/doc files
 const textFiles = TEXT_SCAN_DIRS.flatMap((d) => collectFiles(d, ['.js', '.html', '.css', '.md']));
-for (const rel of ['GEMINI.md', 'TODOLIST.md', ...textFiles]) {
+for (const rel of ['GEMINI.md', 'TODOLIST.md', 'CHANGELOG.md', ...textFiles]) {
   const abs = path.join(ROOT, rel);
   if (!fs.existsSync(abs)) continue;
   const content = fs.readFileSync(abs, 'utf8');
@@ -134,7 +143,26 @@ for (const rel of jsFiles) {
   }
 }
 
-// 3. Check version synchronization between package.json and public/admin.html
+// 3. Check HTML files for duplicate static id="..." attributes (.agents/CODING_STANDARDS.md)
+for (const htmlRel of ['public/admin.html', 'public/index.html', 'public/participant.html']) {
+  const htmlAbs = path.join(ROOT, htmlRel);
+  if (!fs.existsSync(htmlAbs)) continue;
+  const htmlContent = fs.readFileSync(htmlAbs, 'utf8');
+  const seenIds = new Map();
+  const lines = htmlContent.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    for (const match of lines[i].matchAll(/\bid="([^"]+)"/g)) {
+      const idVal = match[1];
+      if (seenIds.has(idVal)) {
+        fail(`Duplicate HTML id="${idVal}" in ${htmlRel} (lines ${seenIds.get(idVal)} and ${i + 1}). All DOM IDs must be unique!`);
+      } else {
+        seenIds.set(idVal, i + 1);
+      }
+    }
+  }
+}
+
+// 4. Check version synchronization between package.json and public/admin.html
 try {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const adminHtml = fs.readFileSync(path.join(ROOT, 'public/admin.html'), 'utf8');
@@ -152,5 +180,5 @@ if (errors > 0) {
   console.error(`\n💥 Guardrail check failed with ${errors} error(s) and ${warnings} warning(s).`);
   process.exit(1);
 } else {
-  console.log(`✅ All ${jsFiles.length} JS files & ${textFiles.length} source/doc files passed syntax, UTF-8, layer, version, and architectural fitness checks (${warnings} legacy monolith warning(s)).`);
+  console.log(`✅ All ${jsFiles.length} JS files & ${textFiles.length} source/doc files passed syntax, UTF-8, layer, HTML ID, version, and architectural fitness checks (${warnings} legacy monolith warning(s)).`);
 }

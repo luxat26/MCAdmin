@@ -1,0 +1,36 @@
+# 📜 MCAdmin – Historická kronika vývoje a architektury (`CHANGELOG.md`)
+
+Tento soubor zaznamenává chronologickou historii všech verzí, architektonických milníků a uzavřených GitHub Issues v projektu **MCAdmin (`luxat26/MCAdmin`)**. Slouží lidem i AI agentům k okamžitému pochopení, **kdy, jak a proč** byly jednotlivé části systému postaveny.
+
+---
+
+## [v2.4.0] – 2026-11-10: 5 Pilířů proti architektonickému driftu, ADR Invarianty & Coding Standards
+* **Cíl milníku**: Zavést nekompromisní inženýrské normy, strojovou mapu kontextu a automatické architektonické kontroly (Fitness Functions), aby multi-agentní vývoj neztratil konzistenci ani po měsících vývoje.
+* **Klíčové změny**:
+  * **[Issue #18](https://github.com/luxat26/MCAdmin/issues/18) ([PR #21](https://github.com/luxat26/MCAdmin/pull/21))**: Extrakce základních Win98 frontend utilit z monolitu `public/js/admin.js` do čistých ES6 modulů v `public/js/admin/core/` (`api.js`, `toast.js`, `window-manager.js`, `state.js`, `index.js`) + 171 řádků unit testů v `test/admin_core.test.js`.
+  * **Centrální stavový store (`public/js/admin/core/state.js` – ADR-005)**: Zaveden objekt `adminState` pro bezpečné sdílení stavu mezi ES6 moduly oken.
+  * **Doménový repozitář `src/db/repos/audit.repo.js` (ADR-004)**: Vyčlenění SQL dotazů nad `audit_log` ze `src/routes/admin/system.routes.js` do Vrstvy 1.
+  * **Architektonické invarianty a standardy**: Vytvořeny soubory `.agents/DECISIONS.md` (`ADR-001` až `ADR-006`), `.agents/CODING_STANDARDS.md`, `.agents/CONTEXT_MAP.md` a `TODOLIST.md`.
+  * **Testovací izolace (`ADR-006`)**: Podpora `DB_PATH` a `DISABLE_SHEETS_SYNC` v `src/config.js`, `src/db.js` a `src/sheets.js`.
+  * **Rozšířené Fitness Functions (`scripts/check-codebase.js`)**: Kontrola UTF-8 integrity (zákaz `\uFFFD`), 4-vrstvého směru importů, zákazu `db.prepare` v routerech, zákazu surového `fetch('/api/admin')` v okenních modulech a unikátnosti `id="..."` v HTML souborech.
+
+---
+
+## [v2.3.0] – 2026-11-10: Multi-Agentní GitHub Workflow, DB Migrace & Modulární Admin Router
+* **Cíl milníku**: Vybudovat autonomní tovární linku specializovaných AI agentů (`spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`) řízenou přes GitHub Issues a Pull Requesty.
+* **Klíčové změny**:
+  * **[PR #15](https://github.com/luxat26/MCAdmin/pull/15)**: Vytvořeny agentní skills v `.agents/skills/` (`gh-autopilot-pipeline`, `gh-spec-breakdown`, `gh-issue-worker`, `gh-qa-review`), adresářová pravidla `src/AGENTS.md` a `public/AGENTS.md`, GitHub Actions CI (`.github/workflows/ci.yml`), šablony pro Issues/PR a statický hlídač `scripts/check-codebase.js`.
+  * **[Issue #16](https://github.com/luxat26/MCAdmin/issues/16) ([PR #19](https://github.com/luxat26/MCAdmin/pull/19))**: Zaveden verzovaný migrační systém v `src/db/migrations.js` s tabulkou `schema_migrations` a atomickým během uvnitř `tx()`. Soubor `src/db.js` zmenšen z 801 na 594 řádků (pod 600řádkový limit).
+  * **[Issue #17](https://github.com/luxat26/MCAdmin/issues/17) ([PR #20](https://github.com/luxat26/MCAdmin/pull/20))**: Vyčleněn autorizační middleware `src/routes/admin/middleware.js` (`requireAuth`, `requirePermission`, `requireSuperadmin`) a systémový sub-router `src/routes/admin/system.routes.js` (`/backups*` a `/audit*`).
+
+---
+
+## [v1.0.0 – v2.2.0] – Základní MVP & Mission Camp 2026 Funkcionalita
+* **Klíčové milníky**:
+  * Dual-Interface architektura: Veřejný responzivní krokový formulář (`/f/:slug`) + interní víceokenní retro administrace Windows 98 (`/admin` a Form Studio `/`).
+  * 61 specifických polí pro Mission Camp 2026 (`src/fields.js`) s normalizací telefonů, jmen, PSČ a e-mailů (`src/validate.js`).
+  * Granulární RBAC oprávnění po modulových právech i jednotlivých sloupcích (`src/auth.js`, `filterAllowedColumns`).
+  * Obousměrná synchronizace s Google Sheets (`src/sheets.js`) se 3cestným diffem (`sync_snapshot`) a ochranou smazaných záznamů (`deleted_registrations`).
+  * Audit log s podporou Time-Travel návratu jednotlivé akce (`revertAuditAction`) i hromadného rollbacku (`rollbackAuditTo`).
+  * Grafická mapa ubytování (budovy, pokoje, lůžka, ochrana proti dvojí rezervaci `409 Conflict`, červené zvýraznění vybraného pokoje ve Form Studiu).
+  * Interní e-mailový klient s generováním SPAYD platebních QR kódů a převodem českých účtů na IBAN (`src/email.js`).

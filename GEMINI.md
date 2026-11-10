@@ -5,8 +5,9 @@ Tento dokument slouží jako závazná „Ústava projektu“ pro **Hlavního Or
 > **Povinný Krok 0 pro každého agenta:** Před jakoukoliv prací si přečti:
 > 1. **`.agents/CONTEXT_MAP.md`** (okamžitá GPS mapa všech modulů a exportů v projektu)
 > 2. **`.agents/DECISIONS.md`** (nezvratné architektonické invarianty ADR-001 až ADR-006)
-> 3. **`TODOLIST.md`** (aktuální stav rozpracovaných a hotových GitHub Issues)
-> 4. Specifická pravidla vrstvy: **`src/AGENTS.md`** (backend/DB/integrace) nebo **`public/AGENTS.md`** (Win98 frontend).
+> 3. **`.agents/CODING_STANDARDS.md`** (exaktní normy pro jazyk kódu, pojmenování, vstupy/výstupy, JSDoc, testy a Handover Runbook)
+> 4. **`TODOLIST.md`** a **`CHANGELOG.md`** (aktuální stav rozpracovaných Issues a historická kronika milníků)
+> 5. Specifická pravidla vrstvy: **`src/AGENTS.md`** (backend/DB/integrace) nebo **`public/AGENTS.md`** (Win98 frontend).
 
 ---
 
@@ -26,8 +27,9 @@ Tento dokument slouží jako závazná „Ústava projektu“ pro **Hlavního Or
   * **Vrstva 1 (Data & Migrations)**: `src/db.js`, `src/db/migrations.js`, `src/db/repos/*.repo.js` (smí importovat pouze Vrstvu 0).
   * **Vrstva 2 (Services & Integrations)**: `src/auth.js`, `src/sheets.js`, `src/email.js`, `src/backup.js`, `src/exporters.js` (smí importovat Vrstvu 0 a 1).
   * **Vrstva 3 (HTTP Transport)**: `src/routes/**`, `src/server.js` (v modulárních routerech `src/routes/admin/*.routes.js` je přímé `db.prepare` zakázáno).
-* **Limit velikosti modulů**:
+* **Limit velikosti modulů a kódovací normy (`.agents/CODING_STANDARDS.md`)**:
   * Každý modul v `src/` nebo `public/js/` musí být jednoúčelový a nesmí překročit **600 řádků** (vynucováno skriptem `npm.cmd run check`).
+  * **Jazyk kódu**: 100% angličtina (`camelCase` proměnné/funkce, `kebab-case` soubory, `snake_case` DB sloupce); **Jazyk UI a chybových hlášek pro uživatele**: čeština s plnou UTF-8 diakritikou.
 
 ---
 
@@ -83,14 +85,14 @@ Vývoj probíhá přes specializované subagenty (`.agents/skills/`):
 1. **Modelová politika**: Hlavní Orchestrátor běží v hlavním okně; všichni subagenti (`spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`) se spouští výhradně s **`Model: "flash"`** (`invoke_subagent`).
 2. **100% izolace kontextu a úklid**: Každý krok (`Dev` $\rightarrow$ `QA` $\rightarrow$ `Review`) spouští **čerstvou instanci** subagenta (`invoke_subagent`), aby QA i Review hodnotili kód objektivně bez autorské slepoty. Po dokončení úkolu Orchestrátor subagenta okamžitě ukončí (`manage_subagents` $\rightarrow$ `kill`).
 3. **Vratná smyčka (Feedback Loop)**: Pokud `qa-agent` nebo `review-agent` odhalí chybu, zapíše report do GitHub Issue/PR, vrátí štítek na `status:in-progress` a Dev agent chybu na větvi opraví.
-4. **Živá dokumentace**: Každé nové/uzavřené Issue se propisuje do `TODOLIST.md` a `.agents/CONTEXT_MAP.md`.
+4. **Živá dokumentace**: Každé nové/uzavřené Issue se propisuje do `TODOLIST.md`, `.agents/CONTEXT_MAP.md` a `CHANGELOG.md`.
 
 ---
 
 ## 7. GitHub & Release Workflow (VŽDY DODRŽOVAT)
 
 1. **Nová větev**: `git checkout -b feat/issue-<id>-<slug>` (nebo `feat/<funkce>-vX.Y`).
-2. **Povýšení verze (při releasu milníku)**: Zvýšit `version` v `package.json`, aktualizovat `Verze X.Y.Z` v dialogu „O programu“ v `public/admin.html` a cache-buster `?v=X`.
+2. **Povýšení verze (při releasu milníku)**: Zvýšit `version` v `package.json`, aktualizovat `Verze X.Y.Z` v dialogu „O programu“ v `public/admin.html`, cache-buster `?v=X` a zapsat milník do `CHANGELOG.md`.
 3. **Automatizované Fitness Functions a Testy**:
    ```powershell
    npm.cmd run check

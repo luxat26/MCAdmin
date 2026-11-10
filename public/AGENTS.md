@@ -1,6 +1,6 @@
 # public/AGENTS.md – Vývojové normy pro Win98 Frontend & Veřejný formulář
 
-Tento soubor definuje závazné inženýrské normy pro všechny agenty pracující v `public/` (Orchestrátor, `spec-architect`, `frontend-agent`, `qa-agent`, `review-agent`). Před prací si vždy přečti `.agents/CONTEXT_MAP.md` a `.agents/DECISIONS.md`.
+Tento soubor definuje závazné inženýrské normy pro všechny agenty pracující v `public/` (Orchestrátor, `spec-architect`, `frontend-agent`, `qa-agent`, `review-agent`). Před prací si vždy přečti `.agents/CONTEXT_MAP.md`, `.agents/DECISIONS.md` a `.agents/CODING_STANDARDS.md`.
 
 ---
 
@@ -14,13 +14,15 @@ Tento soubor definuje závazné inženýrské normy pro všechny agenty pracují
 
 ---
 
-## 2. Bezpečnost, API komunikace a Kódování
+## 2. Bezpečnost, API komunikace, DOM ID a Kódování (`.agents/CODING_STANDARDS.md`)
 1. **Povinný `apiFetch()` (`public/js/admin/core/api.js`)**:
    * V okenních modulech (`public/js/admin/windows/*.js`) je **zakázáno volat surový `fetch('/api/admin/...')`** (kontrolováno `npm.cmd run check`). Vždy používej `apiFetch(url, options)`, který automaticky přidává `X-Requested-With: fetch`, cache-buster `_t` a řeší `401` přesměrování.
 2. **Povinný `escapeHtml()` proti XSS**:
    * Všechna uživatelská data vkládaná do `innerHTML` musí být obalena v `${escapeHtml(val)}`.
-3. **UTF-8 integrita**:
-   * Všechny soubory ukládej výhradně v UTF-8 (používej `write_file` / `edit_file`). Přítomnost poškozeného znaku `\uFFFD` (``) okamžitě shodí `npm.cmd run check`.
+3. **Unikátnost a doménové prefixy HTML `id="..."`**:
+   * Každé `id="..."` v HTML souborech musí být 100% unikátní (kontrolováno `npm.cmd run check`) a používat doménový prefix (`reg*`, `acc*`, `mail*`, `stat*`, `usr*`, `aud*`, `sync*`, `mgr*`).
+4. **UTF-8 integrita**:
+   * Všechny soubory ukládej výhradně v UTF-8 (používej `write_file` / `edit_file`). Přítomnost poškozeného znaku `\uFFFD` okamžitě shodí `npm.cmd run check`.
 
 ---
 
