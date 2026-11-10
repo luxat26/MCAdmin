@@ -17,8 +17,6 @@ import {
   allCustomFields,
   createCustomField,
   deleteCustomField,
-  revertAuditAction,
-  rollbackAuditTo,
   kvGet,
   kvSet,
   getEmailConfig,
@@ -30,15 +28,16 @@ import {
 } from '../db.js';
 import { COLUMNS, COLUMN_BY_KEY, COLUMN_KEYS, FIELDS } from '../fields.js';
 import { normalizeValue, validateRegistration, fold, nowLocal } from '../validate.js';
-import { requireActive, requireSuperadmin, requireAjax, publicUser, actorOf, destroyUserSessions } from '../auth.js';
+import { publicUser, actorOf, destroyUserSessions } from '../auth.js';
 import { toCSV, toXLSX } from '../exporters.js';
 import { requestSync, runSync, forcePush, sheetsStatus, ensureCustomTab, exportViewToSheet, getExportSheetDefaults, removeSyncedViewByViewId } from '../sheets.js';
-import { createBackup, listBackups, backupFilePath } from '../backup.js';
 import { computeStats } from '../stats.js';
 import { compileEmail, sendEmail, sendBulkEmails, createTransporter, verifySmtp } from '../email.js';
+import { requireAuth, requirePermission, requireSuperadmin } from './admin/middleware.js';
+import { systemRouter } from './admin/system.routes.js';
 
 export const adminRouter = express.Router();
-adminRouter.use(requireAjax, express.json({ limit: '200kb' }), requireActive);
+adminRouter.use(requireAuth, express.json({ limit: '200kb' }));
 
 // ------------------------------------------------- dotaz nad registracemi ----
 /**
@@ -745,107 +744,11 @@ adminRouter.post('/sync/issues/resolve-all', (req, res) => {
   res.json({ ok: true });
 });
 
-// Backups routes
-adminRouter.get('/backups', (req, res) => {
-  if (!req.perms?.canBackups && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění k zobrazení záloh.' });
-  res.json(listBackups());
-});
-
-adminRouter.post('/backups', (req, res) => {
-  if (!req.perms?.canBackups && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění vytvářet zálohy.' });
-  try {
-    res.json({ ok: true, name: createBackup('manual') });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-adminRouter.get('/backups/:name/:file', (req, res) => {
-  if (!req.perms?.canBackups && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění ke stažení záloh.' });
-  const p = backupFilePath(req.params.name, req.params.file);
-  if (!p) return res.status(404).json({ error: 'Soubor nenalezen.' });
-  res.download(p, `${req.params.name}_${req.params.file}`);
-});
-
-// Audit routes
-adminRouter.get('/audit', (req, res) => {
-  if (!req.perms?.canAudit && !req.perms?.superadmin) return res.status(403).json({ error: 'Nemáte oprávnění k prohlížení audit logu.' });
-  const pageSize = 100;
-  const page = Math.max(1, Number(req.query.page) || 1);
-  const where = [];
-  const args = [];
-  if (req.query.registrationId) {
-    where.push('registration_id = ?');
-    args.push(Number(req.query.registrationId));
-  }
-  if (req.query.actor) {
-    where.push('actor LIKE ?');
-    args.push(`%${req.query.actor}%`);
-  }
-  const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
-  const total = db.prepare(`SELECT COUNT(*) AS n FROM audit_log ${w}`).get(...args).n;
-  const rows = db.prepare(`SELECT * FROM audit_log ${w} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, pageSize, (page - 1) * pageSize);
-  res.json({ total, page, pages: Math.max(1, Math.ceil(total / pageSize)), rows });
-});
-
-// Delete single audit log entry (superadmin only)
-adminRouter.delete('/audit/:id', (req, res) => {
-  if (!req.perms?.superadmin) {
-    return res.status(403).json({ error: 'Pouze superadmin smí mazat záznamy z audit logu.' });
-  }
-  const id = Number(req.params.id);
-  const info = db.prepare('DELETE FROM audit_log WHERE id = ?').run(id);
-  if (info.changes === 0) {
-    return res.status(404).json({ error: 'Záznam v audit logu nenalezen.' });
-  }
-  res.json({ ok: true, deletedId: id });
-});
-
-// Revert single audit log entry (canAudit || superadmin)
-adminRouter.post('/audit/:id/revert', (req, res) => {
-  if (!req.perms?.canAudit && !req.perms?.superadmin) {
-    return res.status(403).json({ error: 'Nemáte oprávnění k vracení změn v audit logu.' });
-  }
-  const id = Number(req.params.id);
-  try {
-    const result = revertAuditAction(id, actorOf(req.user));
-    requestSync();
-    res.json({ ok: true, result });
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-// Rollback all actions from newest back to target audit id (canAudit || superadmin)
-adminRouter.post('/audit/:id/rollback-to', (req, res) => {
-  if (!req.perms?.canAudit && !req.perms?.superadmin) {
-    return res.status(403).json({ error: 'Nemáte oprávnění k hromadnému návratu v čase.' });
-  }
-  const id = Number(req.params.id);
-  try {
-    const result = rollbackAuditTo(id, actorOf(req.user));
-    requestSync();
-    res.json({ ok: true, result });
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-// Clear all audit logs (superadmin only)
-adminRouter.delete('/audit', (req, res) => {
-  if (!req.perms?.superadmin) {
-    return res.status(403).json({ error: 'Pouze superadmin smí promazat celý audit log.' });
-  }
-  db.prepare('DELETE FROM audit_log').run();
-  res.json({ ok: true, cleared: true });
-});
+// Backups & Audit routes (sub-router)
+adminRouter.use('/', systemRouter);
 
 // ========================================================= STATISTIKY ====
-adminRouter.get('/stats', (req, res) => {
-  if (!req.perms?.canStats && !req.perms?.superadmin) {
-    return res.status(403).json({ error: 'Nemáte oprávnění k prohlížení statistik.' });
-  }
-
+adminRouter.get('/stats', requirePermission('canStats', 'Nemáte oprávnění k prohlížení statistik.'), (req, res) => {
   const formIdParam = req.query.formId || req.query.form_id;
   const formId = formIdParam && formIdParam !== 'all' ? Number(formIdParam) : null;
 
@@ -875,12 +778,7 @@ adminRouter.get('/stats', (req, res) => {
 });
 
 // ========================================================= POŠTA A E-MAILY ====
-function requireEmailPerm(req, res, next) {
-  if (!req.perms?.canEmail && !req.perms?.superadmin) {
-    return res.status(403).json({ error: 'Nemáte oprávnění k odesílání e-mailů ani správě pošty.' });
-  }
-  next();
-}
+const requireEmailPerm = requirePermission('canEmail', 'Nemáte oprávnění k odesílání e-mailů ani správě pošty.');
 
 // Konfigurace e-mailu (heslo je maskováno pro bezpečný přenos)
 adminRouter.get('/email/config', requireEmailPerm, (req, res) => {
