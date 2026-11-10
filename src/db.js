@@ -2,229 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config, updateEnvFile } from './config.js';
-import { FIELDS, COLUMN_KEYS, syncCustomFields } from './fields.js';
+import { FIELDS, COLUMN_KEYS } from './fields.js';
 import { nowLocal } from './validate.js';
+import { MIGRATIONS, syncRegistrationColumns, runMigrations as runDbMigrations, getAppliedMigrations as getDbAppliedMigrations } from './db/migrations.js';
+
+export { MIGRATIONS };
 
 fs.mkdirSync(config.dataDir, { recursive: true });
 export const DB_FILE = path.join(config.dataDir, 'app.db');
-
 export const db = new DatabaseSync(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-
-// ---------------------------------------------------------------- schéma ----
-db.exec(`
-CREATE TABLE IF NOT EXISTS registrations (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  gdpr_consent TEXT NOT NULL DEFAULT 'Ano'
-);
-CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  email TEXT NOT NULL UNIQUE,
-  name TEXT NOT NULL DEFAULT '',
-  picture TEXT NOT NULL DEFAULT '',
-  role TEXT NOT NULL DEFAULT 'admin',          -- admin | superadmin
-  status TEXT NOT NULL DEFAULT 'pending',      -- pending | active | disabled
-  columns TEXT NOT NULL DEFAULT '[]',          -- JSON pole klíčů sloupců
-  can_export INTEGER NOT NULL DEFAULT 0,
-  can_edit INTEGER NOT NULL DEFAULT 0,
-  can_delete INTEGER NOT NULL DEFAULT 0,
-  can_stats INTEGER NOT NULL DEFAULT 0,
-  can_email INTEGER NOT NULL DEFAULT 0,
-  is_test INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL,
-  last_login_at TEXT
-);
-CREATE TABLE IF NOT EXISTS sessions (
-  token_hash TEXT PRIMARY KEY,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  expires_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS saved_views (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  name TEXT NOT NULL,
-  config TEXT NOT NULL,
-  created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS audit_log (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  ts TEXT NOT NULL,
-  actor TEXT NOT NULL,
-  action TEXT NOT NULL,
-  registration_id INTEGER,
-  field TEXT,
-  old_value TEXT,
-  new_value TEXT,
-  note TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_audit_reg ON audit_log(registration_id);
-CREATE TABLE IF NOT EXISTS forms (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  slug TEXT NOT NULL UNIQUE,
-  title TEXT NOT NULL,
-  description TEXT NOT NULL DEFAULT '',
-  sheet_tab TEXT NOT NULL DEFAULT 'Registrace',
-  is_active INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS sync_snapshot (
-  registration_id INTEGER PRIMARY KEY,
-  data TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS deleted_registrations (
-  id INTEGER PRIMARY KEY,
-  deleted_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS sync_issues (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  ts TEXT NOT NULL,
-  kind TEXT NOT NULL,
-  sheet_row INTEGER,
-  registration_id INTEGER,
-  field TEXT,
-  value TEXT,
-  reason TEXT NOT NULL,
-  fingerprint TEXT NOT NULL,
-  resolved INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS kv (
-  key TEXT PRIMARY KEY,
-  value TEXT
-);
-CREATE TABLE IF NOT EXISTS email_templates (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  key TEXT NOT NULL UNIQUE,
-  name TEXT NOT NULL,
-  subject TEXT NOT NULL,
-  body TEXT NOT NULL,
-  is_system INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS custom_fields (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  key TEXT NOT NULL UNIQUE,
-  label TEXT NOT NULL,
-  type TEXT NOT NULL DEFAULT 'text',
-  required INTEGER NOT NULL DEFAULT 0,
-  group_name TEXT NOT NULL DEFAULT 'other',
-  options TEXT NOT NULL DEFAULT '[]',
-  placeholder TEXT NOT NULL DEFAULT '',
-  form_label TEXT NOT NULL DEFAULT '',
-  sensitive INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
-);
-`);
-
-export function reloadCustomFields() {
-  const customRows = db.prepare('SELECT * FROM custom_fields ORDER BY id ASC').all();
-  syncCustomFields(customRows);
-  const regCols = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((r) => r.name));
-  for (const f of FIELDS) {
-    if (!/^[a-z_][a-z0-9_]*$/.test(f.key)) throw new Error(`Neplatný klíč pole: ${f.key}`);
-    if (!regCols.has(f.key)) {
-      db.exec(`ALTER TABLE registrations ADD COLUMN "${f.key}" TEXT NOT NULL DEFAULT ''`);
-    }
-  }
-}
-
-// Automatická migrace sloupců v tabulkách
-{
-  // Načtení vlastních polí a migrace sloupců v registrations
-  reloadCustomFields();
-
-  const regCols = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((r) => r.name));
-  if (!regCols.has('form_id')) {
-    try { db.exec('ALTER TABLE registrations ADD COLUMN form_id INTEGER NOT NULL DEFAULT 1'); } catch {}
-  }
-  if (!regCols.has('seq_id')) {
-    try { db.exec('ALTER TABLE registrations ADD COLUMN seq_id INTEGER NOT NULL DEFAULT 0'); } catch {}
-  }
-
-  // Dopočítání seq_id (pořadové číslo v rámci konkrétního formuláře od 1)
-  {
-    // Pro hlavní formulář (form_id = 1) zachováme seq_id = id, pokud ještě nebylo nastaveno
-    db.exec('UPDATE registrations SET seq_id = id WHERE form_id = 1 AND (seq_id IS NULL OR seq_id <= 0)');
-    // Pro ostatní formuláře (form_id > 1) zajistíme souvislé číslování od 1
-    const otherForms = db.prepare('SELECT DISTINCT form_id FROM registrations WHERE form_id > 1').all();
-    for (const { form_id } of otherForms) {
-      const rows = db.prepare('SELECT id, seq_id FROM registrations WHERE form_id = ? ORDER BY id ASC').all(form_id);
-      const needsRenumber = rows.some((r, idx) => !r.seq_id || r.seq_id <= 0 || (idx === 0 && r.seq_id > 1 && r.seq_id === r.id));
-      if (needsRenumber) {
-        const up = db.prepare('UPDATE registrations SET seq_id = ? WHERE id = ?');
-        rows.forEach((r, idx) => up.run(idx + 1, r.id));
-      }
-    }
-  }
-
-  // Migrace sloupců ve forms (layout_mode, fields_config)
-  const formCols = new Set(db.prepare('PRAGMA table_info(forms)').all().map((r) => r.name));
-  if (!formCols.has('layout_mode')) {
-    try { db.exec("ALTER TABLE forms ADD COLUMN layout_mode TEXT NOT NULL DEFAULT 'single'"); } catch {}
-  }
-  if (!formCols.has('fields_config')) {
-    try { db.exec("ALTER TABLE forms ADD COLUMN fields_config TEXT NOT NULL DEFAULT '{}'"); } catch {}
-  }
-
-  // Users oprávnění
-  const userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map((r) => r.name));
-  if (!userCols.has('can_create')) try { db.exec('ALTER TABLE users ADD COLUMN can_create INTEGER NOT NULL DEFAULT 0'); } catch {}
-  if (!userCols.has('can_sync')) try { db.exec('ALTER TABLE users ADD COLUMN can_sync INTEGER NOT NULL DEFAULT 0'); } catch {}
-  if (!userCols.has('can_backups')) try { db.exec('ALTER TABLE users ADD COLUMN can_backups INTEGER NOT NULL DEFAULT 0'); } catch {}
-  if (!userCols.has('can_audit')) try { db.exec('ALTER TABLE users ADD COLUMN can_audit INTEGER NOT NULL DEFAULT 0'); } catch {}
-  if (!userCols.has('can_stats')) try { db.exec('ALTER TABLE users ADD COLUMN can_stats INTEGER NOT NULL DEFAULT 0'); } catch {}
-  if (!userCols.has('can_email')) try { db.exec('ALTER TABLE users ADD COLUMN can_email INTEGER NOT NULL DEFAULT 0'); } catch {}
-
-  // Audit log - podpora návratu v čase (reverted_at, reverted_by)
-  const auditCols = new Set(db.prepare('PRAGMA table_info(audit_log)').all().map((r) => r.name));
-  if (!auditCols.has('reverted_at')) try { db.exec('ALTER TABLE audit_log ADD COLUMN reverted_at TEXT'); } catch {}
-  if (!auditCols.has('reverted_by')) try { db.exec('ALTER TABLE audit_log ADD COLUMN reverted_by TEXT'); } catch {}
-
-  // Výchozí formulář
-  const defForm = db.prepare('SELECT id FROM forms WHERE id = 1').get();
-  if (!defForm) {
-    db.prepare(`
-      INSERT INTO forms (id, slug, title, description, sheet_tab, is_active, layout_mode, fields_config, created_at)
-      VALUES (1, 'hlavni-2026', 'Hlavní registrace 2026', 'Oficiální registrace účastníků na akci MC-2026', 'Registrace', 1, 'single', '{}', ?)
-    `).run(nowLocal());
-  }
-
-  // Výchozí šablony e-mailů
-  const emailTplCount = db.prepare('SELECT count(*) as cnt FROM email_templates').get()?.cnt || 0;
-  if (emailTplCount === 0) {
-    const now = nowLocal();
-    const insTpl = db.prepare(`
-      INSERT INTO email_templates (key, name, subject, body, is_system, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 1, ?, ?)
-    `);
-
-    insTpl.run(
-      'registration_confirm',
-      'Potvrzení registrace + QR platba',
-      'Potvrzení registrace na akci MC 2026 – {{first_name}} {{last_name}}',
-      `Ahoj {{first_name}},\n\nděkujeme za registraci na akci MC 2026!\nTvá přihláška byla úspěšně přijata a zaevidována pod číslem #{{seq_id}}.\n\nRekapitulace registrace:\n- Jméno a příjmení: {{first_name}} {{last_name}}\n- E-mail: {{email}}\n- Město: {{city}}\n- Typ vstupenky: {{ticket_type}}\n\nPlatební instrukce:\n- Částka k úhradě: {{amount}} Kč\n- Číslo účtu: {{account_number}}\n- Variabilní symbol: {{variable_symbol}}\n- Zpráva pro příjemce: {{first_name}} {{last_name}} - MC2026\n\nPro rychlou platbu v mobilním bankovnictví načtěte přiložený bankovní QR kód:\n{{qr_code}}\n\nTěšíme se na tebe!\nTým organizátorů MC 2026`,
-      now, now
-    );
-
-    insTpl.run(
-      'payment_reminder',
-      'Upomínka k platbě přihlášky',
-      'Připomenutí platby registrace – {{first_name}} {{last_name}}',
-      `Ahoj {{first_name}},\n\nrádi bychom ti připomněli dokončení úhrady registrace na akci MC 2026 (#{{seq_id}}).\n\nPlatební údaje:\n- Částka k úhradě: {{amount}} Kč\n- Číslo účtu: {{account_number}}\n- Variabilní symbol: {{variable_symbol}}\n\nBankovní QR kód pro okamžitou platbu:\n{{qr_code}}\n\nPokud jsi platbu již odeslal/a v posledních 24 hodinách, považuj prosím tuto zprávu za bezpředmětnou.\n\nS pozdravem,\nTým organizátorů MC 2026`,
-      now, now
-    );
-
-    insTpl.run(
-      'custom',
-      'Obecná zpráva / Organizační info',
-      'Důležité organizační informace k akci MC 2026',
-      `Ahoj {{first_name}},\n\nzasíláme ti důležité organizační informace k nadcházející akci MC 2026.\n\n[Zde doplňte text zprávy pro účastníky...]\n\nV případě dotazů se na nás neváhej obrátit.\n\nTěšíme se na tebe!\nTým organizátorů MC 2026`,
-      now, now
-    );
-  }
-}
 
 // ------------------------------------------------------------- helpery ----
 let txDepth = 0;
@@ -243,6 +30,14 @@ export function tx(fn) {
     txDepth--;
   }
 }
+
+export const reloadCustomFields = (targetDb = db) => syncRegistrationColumns(targetDb);
+export const getAppliedMigrations = (targetDb = db) => getDbAppliedMigrations(targetDb);
+export const runMigrations = (targetDb = db, txFn = tx, migrations = MIGRATIONS) => runDbMigrations(targetDb, txFn, migrations);
+
+// ------------------------------------------------------ schéma a migrace ----
+runMigrations(db, tx);
+reloadCustomFields(db);
 
 export function audit({ actor, action, registrationId = null, field = null, oldValue = null, newValue = null, note = null }) {
   db.prepare(
@@ -796,5 +591,3 @@ export function deleteEmailTemplate(id) {
   db.prepare('DELETE FROM email_templates WHERE id = ?').run(id);
   return tpl;
 }
-
-
