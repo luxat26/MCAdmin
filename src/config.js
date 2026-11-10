@@ -19,6 +19,8 @@ export const config = {
   backupDir: resolvePath(env('BACKUP_DIR', 'backups')),
   backupHour: Number(env('BACKUP_HOUR', '3')),
   backupRetentionDays: Number(env('BACKUP_RETENTION_DAYS', '30')),
+  dbPath: env('DB_PATH') ? (env('DB_PATH') === ':memory:' ? ':memory:' : resolvePath(env('DB_PATH'))) : resolvePath(path.join(env('DATA_DIR', 'data'), 'app.db')),
+  disableSheetsSync: env('DISABLE_SHEETS_SYNC') === '1' || env('DISABLE_SHEETS_SYNC').toLowerCase() === 'true',
 
   // Google přihlášení (OAuth)
   googleClientId: env('GOOGLE_CLIENT_ID'),

@@ -1,26 +1,51 @@
-# src/AGENTS.md – Pravidla pro Backend, SQLite a Integrace
+# src/AGENTS.md – Vývojové normy pro Backend, SQLite a Integrace
 
-Tento soubor definuje závazná pravidla pro agenty pracující v adresáři `src/` (`backend-agent`, `integrations-agent`, `qa-agent`).
+Tento soubor definuje závazné inženýrské normy pro všechny agenty pracující v `src/` (Orchestrátor, `spec-architect`, `backend-agent`, `integrations-agent`, `qa-agent`, `review-agent`). Před prací si vždy přečti `.agents/CONTEXT_MAP.md` a `.agents/DECISIONS.md`.
 
-## 1. Databáze a transakce (`node:sqlite`)
-1. **Re-entrantní `tx()` helper**: Všechny zápisy (`INSERT`, `UPDATE`, `DELETE`) musí probíhat výhradně uvnitř `tx(() => { ... })` z `src/db.js` (nebo `src/db/connection.js`). Nikdy nepoužívej přímé `db.exec('BEGIN')`.
-2. **Auditování a Time-Travel**:
-   * Každé vytvoření, úprava buňky nebo smazání účastníka musí zapsat záznam do `audit_log`.
-   * Při smazání účastníka musí být do `old_value` uložen kompletní JSON snapshot řádku a ID zaznamenáno do `deleted_registrations`.
-   * Při obnově (`revertAuditAction` / `rollbackAuditTo`) se musí účastník obnovit se **stejným `id`, `seq_id` a `form_id`** a odstranit z `deleted_registrations`.
+---
 
-## 2. Bezpečnost a granulární oprávnění
-1. **Striktní sloupcová bezpečnost (`filterAllowedColumns`)**:
-   * Pokud přihlášený uživatel není `superadmin`, backend **nikdy nesmí vrátit, exportovat ani zahrnout do statistik** sloupce, které uživatel nemá v `allowed_columns`.
-   * Při úpravě buňky (`PATCH` / `PUT`) ověř, že admin má nejen `can_edit`, ale také oprávnění na daný sloupec.
-2. **Modulární oprávnění**:
-   * Každý mutující nebo citlivý endpoint musí kontrolovat příslušné právo (`can_create`, `can_edit`, `can_delete`, `can_export`, `can_sync`, `can_backups`, `can_audit`, `can_stats`, `can_accommodation`, `can_email`).
-3. **CSRF ochrana**:
-   * Všechny `POST`, `PUT`, `PATCH`, `DELETE` požadavky na API vyžadují hlavičku `X-Requested-With: fetch`.
+## 1. Striktní 4-vrstvá architektura (ADR-004 – vynucováno `npm.cmd run check`)
 
-## 3. Normalizace a validace
-* Veškeré vstupy účastníků musí procházet přes `validateRegistration()` a `normalizeValue()` v `src/validate.js` (telefon `+420 XXX XXX XXX`, Title Case jmen, malá písmena u e-mailů, PSČ `XXX XX`).
+Nižší vrstva nesmí nikdy importovat soubor z vyšší vrstvy:
+* **Vrstva 0 (Pure Domain & Config)**: `src/config.js`, `src/fields.js`, `src/validate.js`, `src/stats.js` $\rightarrow$ čisté funkce, **žádné importy** z `db`, `sheets`, `auth`, `email` ani `routes`.
+* **Vrstva 1 (Data & Persistence)**: `src/db.js`, `src/db/migrations.js`, `src/db/repos/*.repo.js` $\rightarrow$ smí importovat pouze Vrstvu 0. **Zákaz importu** `sheets`, `auth`, `email`, `routes`.
+* **Vrstva 2 (Services & Integrations)**: `src/auth.js`, `src/sheets.js`, `src/email.js`, `src/backup.js`, `src/exporters.js` $\rightarrow$ smí importovat Vrstvu 0 a 1. **Zákaz importu** `routes`.
+* **Vrstva 3 (HTTP Transport & Server)**: `src/routes/**`, `src/server.js` $\rightarrow$ spojuje HTTP požadavky s Vrstvou 1 a 2. **V modulárních routerech (`src/routes/admin/*.routes.js`) je přímé psaní SQL (`db.prepare`) zakázáno!**
 
-## 4. Modularita v `src/`
-* Žádný nově vytvořený modul v `src/` nesmí překročit **600 řádků** (kontrolováno automaticky přes `npm.cmd run check`).
-* Rozděluj logiku na doménové repozitáře (`src/db/repos/*.repo.js`) a dílčí Express routery (`src/routes/admin/*.routes.js`).
+---
+
+## 2. Databáze, Transakce a Invarianty (ADR-001, ADR-002, ADR-006)
+1. **Re-entrantní `tx()` (`BEGIN IMMEDIATE`)**: Každý zápis do DB (`INSERT`, `UPDATE`, `DELETE`, migrace) musí běžet uvnitř `tx(() => { ... })`.
+2. **Audit & Sync Invariant**:
+   * Zápis do `audit_log` a do `deleted_registrations` probíhá vždy uvnitř doménových funkcí v datové vrstvě (Vrstva 1), nikoliv v routerech.
+   * Každý router, který mění data účastníků nebo formulářů, musí po úspěšném `tx()` zavolat `requestSync()` z `src/sheets.js`.
+3. **Verzované migrace (`src/db/migrations.js`)**:
+   * Žádné ad-hoc `ALTER TABLE` mimo `MIGRATIONS` pole v `src/db/migrations.js`.
+
+---
+
+## 3. Jednotný API Kontrakt a Bezpečnost (ADR-003)
+* **Mutující úspěšná odpověď**: `res.json({ ok: true, ...data })`.
+* **Chybová odpověď**: Odpovídající HTTP status (`400`, `401`, `403`, `404`, `409`) a JSON `{ error: "Česká zpráva pro uživatele", errors?: { pole: "detail" } }`.
+* **Povinný řetězec ochrany**:
+  1. CSRF hlavička `X-Requested-With: fetch` u všech `POST`, `PUT`, `PATCH`, `DELETE`.
+  2. `requireAuth` a `requirePermission('can_...')` (nebo `requireSuperadmin`) z `src/routes/admin/middleware.js`.
+  3. Sloupcová filtrace `filterAllowedColumns` pro každého uživatele s rolí `admin` (nepovolený sloupec nesmí opustit server v seznamu, detailu, exportu ani statistikách).
+
+---
+
+## 4. Golden Paths (Přesné postupy pro běžné úkoly)
+
+### A) Jak přidat nové pole účastníka
+1. Přidej definici pole do `FIELDS` v `src/fields.js` (Single Source of Truth).
+2. Pokud vyžaduje speciální normalizaci/validaci, doplň pravidlo do `normalizeValue()` v `src/validate.js`.
+3. `syncRegistrationColumns` v `src/db/migrations.js` automaticky vytvoří sloupec v SQLite a `src/sheets.js` jej zahrne do synchronizace.
+
+### B) Jak přidat změnu DB schématu
+1. Přidej novou položku `{ id: 2, name: '002_...', up(db) { ... } }` do `MIGRATIONS` v `src/db/migrations.js`.
+2. Dopiš test idempotence migrace do `test/db.test.js`.
+
+### C) Jak přidat nový Admin API endpoint
+1. Přidej doménovou/repozitářovou funkci do Vrstvy 1 (`src/db.js` nebo `src/db/repos/*.repo.js`) obalenou v `tx()`.
+2. Přidej route handler do příslušného `src/routes/admin/*.routes.js` s `requirePermission('can_...')`.
+3. Dopiš test v `test/*.test.js` pokrývající `200 OK` (superadmin) i `403 Forbidden` (admin bez oprávnění) s úklidem dat v `try ... finally`.

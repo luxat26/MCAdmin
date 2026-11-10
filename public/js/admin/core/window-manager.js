@@ -1,0 +1,243 @@
+// ==========================================================================
+//  MCAdmin Core: Win98 Window & Dialog Manager
+// ==========================================================================
+
+export let isAdminMinimized = false;
+export let isAdminMaximized = true;
+
+/**
+ * Updates the minimized state tracker.
+ * @param {boolean} val
+ */
+export function setIsAdminMinimized(val) {
+  isAdminMinimized = !!val;
+}
+
+/**
+ * Updates the maximized state tracker.
+ * @param {boolean} val
+ */
+export function setIsAdminMaximized(val) {
+  isAdminMaximized = !!val;
+}
+
+/**
+ * Returns current main window state.
+ * @returns {{ isAdminMinimized: boolean, isAdminMaximized: boolean }}
+ */
+export function getAdminWindowState() {
+  return { isAdminMinimized, isAdminMaximized };
+}
+
+/**
+ * Updates the taskbar clock element (#trayClock) with current local time (HH:MM).
+ */
+export function updateTrayClock() {
+  if (typeof document === 'undefined') return;
+  const now = new Date();
+  const el = document.getElementById('trayClock');
+  if (el) {
+    el.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  }
+}
+
+let clockIntervalHandle = null;
+
+/**
+ * Starts automatic 1-second interval updating the taskbar clock.
+ */
+export function startTrayClock() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (clockIntervalHandle) clearInterval(clockIntervalHandle);
+  updateTrayClock();
+  clockIntervalHandle = setInterval(updateTrayClock, 1000);
+}
+
+/**
+ * Minimizes the main Admin window into the retro taskbar.
+ */
+export function minimizeAdminWindow() {
+  if (typeof document === 'undefined') return;
+  const win = document.getElementById('adminWindow');
+  const taskBtn = document.getElementById('taskbarAdminBtn');
+  if (win) win.style.display = 'none';
+  if (taskBtn) taskBtn.classList.remove('active');
+  isAdminMinimized = true;
+}
+
+/**
+ * Restores the main Admin window from taskbar.
+ */
+export function restoreAdminWindow() {
+  if (typeof document === 'undefined') return;
+  const win = document.getElementById('adminWindow');
+  const taskBtn = document.getElementById('taskbarAdminBtn');
+  if (win) win.style.display = 'flex';
+  if (taskBtn) {
+    taskBtn.style.display = 'inline-flex';
+    taskBtn.classList.add('active');
+  }
+  isAdminMinimized = false;
+}
+
+/**
+ * Toggles minimize/restore of the main Admin window.
+ */
+export function toggleAdminMinimize() {
+  if (typeof document === 'undefined') return;
+  const win = document.getElementById('adminWindow');
+  if (!win) return;
+  if (isAdminMinimized || win.style.display === 'none') {
+    restoreAdminWindow();
+  } else {
+    minimizeAdminWindow();
+  }
+}
+
+/**
+ * Toggles maximize state of the main Admin window.
+ */
+export function toggleMaximizeAdminWindow() {
+  isAdminMaximized = !isAdminMaximized;
+}
+
+/**
+ * Closes the main Admin window (hides window and taskbar entry).
+ */
+export function closeAdminWindow() {
+  if (typeof document === 'undefined') return;
+  const win = document.getElementById('adminWindow');
+  const taskBtn = document.getElementById('taskbarAdminBtn');
+  if (win) win.style.display = 'none';
+  if (taskBtn) taskBtn.style.display = 'none';
+  isAdminMinimized = true;
+}
+
+/**
+ * Alias for restoreAdminWindow to open or bring Admin window to front.
+ */
+export function openAdminWindow() {
+  restoreAdminWindow();
+}
+
+/**
+ * Hides the retro application closed dialog (#appClosedDialog).
+ */
+export function dismissClosedDialog() {
+  if (typeof document === 'undefined') return;
+  const closedDlg = document.getElementById('appClosedDialog');
+  if (closedDlg) closedDlg.style.display = 'none';
+}
+
+/**
+ * Toggles the retro Windows 98 Start Menu popup.
+ */
+export function toggleStartMenu() {
+  if (typeof document === 'undefined') return;
+  const menu = document.getElementById('startMenu');
+  const btn = document.getElementById('startBtn');
+  if (!menu) return;
+  const isShown = menu.style.display === 'flex';
+  menu.style.display = isShown ? 'none' : 'flex';
+  if (btn) {
+    if (isShown) btn.classList.remove('active');
+    else btn.classList.add('active');
+  }
+}
+
+/**
+ * Shows the "About" dialog modal (#aboutModalBackdrop).
+ */
+export function showAboutDialog() {
+  if (typeof document === 'undefined') return;
+  const modal = document.getElementById('aboutModalBackdrop');
+  if (modal) modal.style.display = 'flex';
+}
+
+/**
+ * Closes the "About" dialog modal (#aboutModalBackdrop).
+ */
+export function closeAboutDialog() {
+  if (typeof document === 'undefined') return;
+  const modal = document.getElementById('aboutModalBackdrop');
+  if (modal) modal.style.display = 'none';
+}
+
+/**
+ * Generic helper to show a modal window backdrop by DOM ID.
+ * @param {string} modalId
+ */
+export function openModal(modalId) {
+  if (typeof document === 'undefined') return;
+  const modal = document.getElementById(modalId);
+  if (modal) modal.style.display = 'flex';
+}
+
+/**
+ * Generic helper to close a modal window backdrop by DOM ID.
+ * @param {string} modalId
+ */
+export function closeModal(modalId) {
+  if (typeof document === 'undefined') return;
+  const modal = document.getElementById(modalId);
+  if (modal) modal.style.display = 'none';
+}
+
+let topZIndex = 100;
+
+/**
+ * Brings a window or dialog element to front by elevating its zIndex.
+ * @param {HTMLElement|string} elOrId
+ */
+export function bringToFront(elOrId) {
+  if (typeof document === 'undefined') return;
+  const el = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+  if (el) {
+    topZIndex += 1;
+    el.style.zIndex = String(topZIndex);
+  }
+}
+
+/**
+ * Opens and brings to front a desktop window.
+ * @param {string} winId
+ */
+export function openWin(winId) {
+  if (typeof document === 'undefined') return;
+  const win = document.getElementById(winId);
+  if (win) {
+    win.style.display = 'flex';
+    bringToFront(win);
+  }
+}
+
+/**
+ * Closes a desktop window by ID.
+ * @param {string} winId
+ */
+export function closeWin(winId) {
+  if (typeof document === 'undefined') return;
+  const win = document.getElementById(winId);
+  if (win) win.style.display = 'none';
+}
+
+/**
+ * Minimizes a desktop window by ID.
+ * @param {string} winId
+ */
+export function minimizeWin(winId) {
+  closeWin(winId);
+}
+
+/**
+ * Maximizes a desktop window by ID.
+ * @param {string} winId
+ */
+export function maximizeWin(winId) {
+  bringToFront(winId);
+}
+
+// Auto-start clock in browser environments
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  startTrayClock();
+}

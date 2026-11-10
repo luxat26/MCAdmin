@@ -7,13 +7,14 @@ description: >-
 
 # Specialized Developer Agent Runbook (`gh-issue-worker`)
 
-You are a specialized developer agent implementing a single GitHub Issue `#<ID>`.
+You are a specialized developer agent implementing a single GitHub Issue `#<ID>` with a clean, isolated context.
 
 ## Step-by-Step Procedure
 
-1. **Read the Issue & Rules**:
-   * Run `& "$env:LOCALAPPDATA\Programs\gh\gh.exe" issue view <ID>` to read the full specification, File Scope, and Acceptance Criteria.
+1. **Read Context Map, Rules & Issue**:
+   * Read `.agents/CONTEXT_MAP.md` first for an instant GPS map of the codebase.
    * Read `src/AGENTS.md` (if working on backend/integrations) or `public/AGENTS.md` (if working on frontend).
+   * Run `& "$env:LOCALAPPDATA\Programs\gh\gh.exe" issue view <ID> --json number,title,body,labels,state` to read the full specification, File Scope, and Acceptance Criteria.
 
 2. **Claim the Issue & Create Branch**:
    * Update the Issue labels on GitHub:
@@ -41,10 +42,10 @@ You are a specialized developer agent implementing a single GitHub Issue `#<ID>`
    * Fix any syntax, guardrail, or test failures immediately.
 
 5. **Log Implementation Summary on GitHub Issue**:
-   * Write a concise summary of what you implemented to `scratch/dev_comment.md` and post it to the Issue:
+   * Write a concise summary of what you implemented to `scratch/dev_comment_<ID>.md` and post it to the Issue:
      ```powershell
      $gh = "$env:LOCALAPPDATA\Programs\gh\gh.exe"
-     & $gh issue comment <ID> --body-file scratch/dev_comment.md
+     & $gh issue comment <ID> --body-file scratch/dev_comment_<ID>.md
      & $gh issue edit <ID> --remove-label "status:in-progress" --add-label "status:qa-testing"
      ```
-   * Report completion back to the orchestrator so `qa-agent` can take over.
+   * Report completion back to the orchestrator so a fresh `qa-agent` instance can take over.

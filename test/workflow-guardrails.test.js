@@ -3,21 +3,35 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { adminState, updateAdminState, resetViewSelectionState } from '../public/js/admin/core/index.js';
+import { config } from '../src/config.js';
 
 const ROOT = process.cwd();
 
-describe('Multi-Agent GitHub Workflow & Guardrails Infrastructure', () => {
-  it('verifies hierarchical AGENTS.md and GEMINI.md exist and are within size budget', () => {
-    const ruleFiles = ['GEMINI.md', 'src/AGENTS.md', 'public/AGENTS.md'];
-    for (const rel of ruleFiles) {
+describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails', () => {
+  it('verifies hierarchical AGENTS.md, GEMINI.md, TODOLIST.md, CONTEXT_MAP.md, and DECISIONS.md exist and are within size budget', () => {
+    const governanceFiles = [
+      'GEMINI.md',
+      'TODOLIST.md',
+      '.agents/CONTEXT_MAP.md',
+      '.agents/DECISIONS.md',
+      'src/AGENTS.md',
+      'public/AGENTS.md'
+    ];
+    for (const rel of governanceFiles) {
       const fullPath = path.join(ROOT, rel);
-      assert.ok(fs.existsSync(fullPath), `Missing rule file: ${rel}`);
+      assert.ok(fs.existsSync(fullPath), `Missing governance/memory file: ${rel}`);
       const stat = fs.statSync(fullPath);
       assert.ok(stat.size > 100 && stat.size < 24000, `${rel} size (${stat.size}B) must be within 24KB cap`);
     }
+
+    const decisions = fs.readFileSync(path.join(ROOT, '.agents/DECISIONS.md'), 'utf8');
+    for (const adr of ['ADR-001', 'ADR-002', 'ADR-003', 'ADR-004', 'ADR-005', 'ADR-006']) {
+      assert.ok(decisions.includes(adr), `.agents/DECISIONS.md must document ${adr}`);
+    }
   });
 
-  it('verifies workspace agent skills (.agents/skills/*/SKILL.md) have valid frontmatter', () => {
+  it('verifies workspace agent skills (.agents/skills/*/SKILL.md) have valid frontmatter and flash model policy', () => {
     const expectedSkills = [
       'gh-autopilot-pipeline',
       'gh-spec-breakdown',
@@ -31,6 +45,31 @@ describe('Multi-Agent GitHub Workflow & Guardrails Infrastructure', () => {
       assert.match(content, /^---\r?\nname:\s*\S+/m, `${skill}/SKILL.md missing frontmatter name`);
       assert.match(content, /description:/m, `${skill}/SKILL.md missing frontmatter description`);
     }
+
+    const autopilotContent = fs.readFileSync(
+      path.join(ROOT, '.agents/skills/gh-autopilot-pipeline/SKILL.md'),
+      'utf8'
+    );
+    assert.ok(autopilotContent.includes('Model: "flash"'), 'Autopilot skill must enforce Model: "flash" for workers');
+  });
+
+  it('verifies centralized frontend adminState store (ADR-005)', () => {
+    assert.equal(typeof adminState, 'object');
+    assert.ok(adminState.selectedRegistrationIds instanceof Set);
+    updateAdminState({ currentPage: 3, fastCellEditActive: true });
+    assert.equal(adminState.currentPage, 3);
+    assert.equal(adminState.fastCellEditActive, true);
+    adminState.selectedRegistrationIds.add(42);
+    resetViewSelectionState();
+    assert.equal(adminState.currentPage, 1);
+    assert.equal(adminState.selectedRegistrationIds.size, 0);
+    updateAdminState({ fastCellEditActive: false });
+  });
+
+  it('verifies config supports dbPath and disableSheetsSync (ADR-006)', () => {
+    assert.equal(typeof config.dbPath, 'string');
+    assert.ok(config.dbPath.length > 0);
+    assert.equal(typeof config.disableSheetsSync, 'boolean');
   });
 
   it('verifies GitHub CI workflow and Issue/PR templates exist', () => {
@@ -44,10 +83,10 @@ describe('Multi-Agent GitHub Workflow & Guardrails Infrastructure', () => {
     }
   });
 
-  it('runs scripts/check-codebase.js without errors', () => {
+  it('runs scripts/check-codebase.js fitness functions without errors', () => {
     const output = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'check-codebase.js')], {
       encoding: 'utf8'
     });
-    assert.match(output, /passed syntax, version, and architectural guardrails/);
+    assert.match(output, /passed syntax, UTF-8, layer, version, and architectural fitness checks/);
   });
 });

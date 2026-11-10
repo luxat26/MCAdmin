@@ -9,7 +9,8 @@ import { MIGRATIONS, syncRegistrationColumns, runMigrations as runDbMigrations, 
 export { MIGRATIONS };
 
 fs.mkdirSync(config.dataDir, { recursive: true });
-export const DB_FILE = path.join(config.dataDir, 'app.db');
+export const DB_FILE = config.dbPath || path.join(config.dataDir, 'app.db');
+if (DB_FILE !== ':memory:') fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 export const db = new DatabaseSync(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
 

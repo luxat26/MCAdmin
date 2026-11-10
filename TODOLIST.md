@@ -1,0 +1,32 @@
+# 📋 MCAdmin – Přehled vývoje a GitHub Issues (`TODOLIST.md`)
+
+Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených i dokončených **GitHub Issues** a **Pull Requestů** v repozitáři [`luxat26/MCAdmin`](https://github.com/luxat26/MCAdmin).
+> **Pravidlo pro agenty:** `spec-architect` sem zapisuje nově vytvořená Issues do sekce *Backlog / Rozpracováno* a `qa-agent` / `review-agent` při každém PR přesouvá vyřešené Issue do sekce *Dokončeno* včetně odkazu na PR.
+
+---
+
+## ⏳ Aktuálně rozpracováno (In Progress)
+
+*(Žádné otevřené Issue – čeká na další zadání / specifikaci)*
+
+---
+
+## 📋 Připraveno ve frontě (Backlog – Další kroky modularizace)
+
+1. **Další fáze dekompozice `src/db.js` a `src/routes/admin.js`**:
+   * Extrakce doménových repozitářů (`registrations.repo.js`, `forms.repo.js`, `users.repo.js`, `accommodation.repo.js`).
+   * Extrakce zbývajících admin sub-routerů (`registrations.routes.js`, `forms.routes.js`, `users.routes.js`, `email.routes.js`).
+2. **Další fáze dekompozice `public/js/admin.js`**:
+   * Rozdělení na okenní ES6 moduly v `public/js/admin/windows/` (`registrations.js`, `stats.js`, `users.js`, `audit.js`, `sync.js`, `email.js`, `accommodation.js`) s využitím centrálního `adminState` (`public/js/admin/core/state.js`).
+
+---
+
+## 🏁 Dokončeno & Zamergováno (Completed)
+
+| Issue / Release | Název úkolu | Pull Request | Výsledek & Testy |
+| :--- | :--- | :--- | :--- |
+| **Release `v2.3.0`** | **Multi-Agent GitHub Workflow, `AGENTS.md` hierarchie, CI/CD & Guardrails** | [PR #15](https://github.com/luxat26/MCAdmin/pull/15) | ✅ Merged (`155/155` testů OK) |
+| [#16](https://github.com/luxat26/MCAdmin/issues/16) | **[ARCH/DB] Verze schématu a systém DB migrací (`src/db/migrations.js`)** | [PR #19](https://github.com/luxat26/MCAdmin/pull/19) | ✅ Merged (`159/159` testů OK, `src/db.js` pod 600 řádky) |
+| [#17](https://github.com/luxat26/MCAdmin/issues/17) | **[ARCH/BE] Extrakce middleware oprávnění a modulárních sub-routerů v `src/routes/admin/`** | [PR #20](https://github.com/luxat26/MCAdmin/pull/20) | ✅ Merged (`164/164` testů OK) |
+| [#18](https://github.com/luxat26/MCAdmin/issues/18) | **[ARCH/FE] Extrakce Win98 Core API & Toast modulu z `public/js/admin.js`** | [PR #21](https://github.com/luxat26/MCAdmin/pull/21) | ✅ Merged (`178/178` testů OK) |
+| **Release `v2.4.0`** | **5 Pilířů proti architektonickému driftu (`DECISIONS.md`, `adminState`, 4-Layer Fitness Functions, `DISABLE_SHEETS_SYNC`)** | *Aktuální PR* | ✅ Ready |

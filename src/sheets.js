@@ -47,6 +47,7 @@ export function sheetsStatus() {
 }
 
 function isConfigured() {
+  if (config.disableSheetsSync) return { ok: false, reason: 'Synchronizace vypnuta (DISABLE_SHEETS_SYNC)' };
   if (!config.sheetId) return { ok: false, reason: 'Chybí GOOGLE_SHEET_ID v souboru .env' };
   if (!fs.existsSync(config.serviceAccountFile))
     return { ok: false, reason: `Chybí JSON klíč service accountu (${config.serviceAccountFile})` };

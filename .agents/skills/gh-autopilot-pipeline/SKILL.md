@@ -9,40 +9,39 @@ description: >-
 
 # Autonomous Multi-Agent GitHub Pipeline (`gh-autopilot-pipeline`)
 
-This skill defines the **Variant C (Full Autopilot)** orchestration loop for `MCAdmin` (`luxat26/MCAdmin`). Every change leaves a clear, human-readable audit trail in GitHub Issues and Pull Requests.
+This skill defines the **Variant C (Full Autopilot)** orchestration loop for `MCAdmin` (`luxat26/MCAdmin`). Both the **Primary Orchestrator** and **all Subagents** must strictly follow the engineering norms in `GEMINI.md`, `.agents/DECISIONS.md`, `.agents/CONTEXT_MAP.md`, `src/AGENTS.md`, and `public/AGENTS.md`.
 
-## 1. Subagent Roster (`define_subagent` Definitions)
+## 1. Mandatory Governance & Model Policy
 
-Before delegating tasks in a conversation, register the needed specialized subagent types using `define_subagent`:
+1. **Read Living Memory First**:
+   * Before planning or coding, always read `.agents/CONTEXT_MAP.md`, `.agents/DECISIONS.md`, and `TODOLIST.md`.
+2. **Model Allocation (`Model: "flash"` for All Workers)**:
+   * **Primary Orchestrator**: Runs in the main chat window (user can toggle between Flash / Argon / Claude at any time).
+   * **All Subagents (`spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`)**: MUST always be invoked with **`Model: "flash"`** (`invoke_subagent`).
+3. **Zero-Context Contamination & Immediate Cleanup**:
+   * **Never recycle subagents across steps or issues via `send_message`** (unless sending a follow-up fix to the same Dev agent on the same unmerged branch).
+   * Always launch a **fresh instance** via `invoke_subagent` so `qa-agent` and `review-agent` evaluate the work with 100% objective, unbiased context.
+   * Immediately after a subagent finishes its step, **terminate it (`manage_subagents` with `Action: "kill"`)** so no idle agents remain in memory.
 
-| Subagent `Name` | `EnableWriteTools` | Specialization & Responsibility |
+## 2. Subagent Roster (`define_subagent` Definitions)
+
+| Subagent `Name` | `Model` | Specialization & Responsibility |
 | :--- | :--- | :--- |
-| `spec-architect` | `true` | Reads codebase structure, breaks user Specs into atomic GitHub Issues via `gh issue create` with labels (`area:*`, `status:ready`, `priority:*`), file scope, and Acceptance Criteria. |
-| `backend-agent` | `true` | Handles `area:db-backend` & `area:architecture` issues. Works on `src/db*`, `src/routes*`, `src/auth.js`, `src/validate.js`, `src/stats.js`. Enforces `src/AGENTS.md`. |
-| `frontend-agent` | `true` | Handles `area:win98-ui` issues. Works on `public/js/*`, `public/*.html`, `public/css/*`. Enforces `public/AGENTS.md`. |
-| `integrations-agent` | `true` | Handles `area:integrations` issues. Works on `src/sheets.js`, `src/email.js`, `src/exporters.js`, `src/backup.js`. Enforces `src/AGENTS.md`. |
-| `qa-agent` | `true` | Verifies implementation against the GitHub Issue's Acceptance Criteria, writes/updates `test/*.test.js`, runs `npm.cmd run check` and `npm.cmd test`, posts QA Report to the Issue, and opens the PR (`Closes #<id>`). |
-| `review-agent` | `true` | Runs with a **clean context** to inspect `gh pr diff <pr>`, checks compliance with `GEMINI.md`, posts a structured Code Review comment on the PR, and merges it (`gh pr merge --merge --delete-branch`). |
+| `spec-architect` | `flash` | Reads `.agents/CONTEXT_MAP.md` & `.agents/DECISIONS.md`, breaks user Specs into atomic GitHub Issues via `gh issue create` (`area:*`, `status:ready`, `priority:*`), and adds them to `TODOLIST.md`. |
+| `backend-agent` | `flash` | Handles `area:db-backend` & backend `area:architecture` issues. Enforces `src/AGENTS.md` and 4-layer architecture (ADR-004). |
+| `frontend-agent` | `flash` | Handles `area:win98-ui` issues. Enforces `public/AGENTS.md`, `adminState` store (ADR-005), `apiFetch`, and `escapeHtml`. |
+| `integrations-agent` | `flash` | Handles `area:integrations` issues (`src/sheets.js`, `src/email.js`, `src/exporters.js`, `src/backup.js`). Enforces `src/AGENTS.md` & ADR-002. |
+| `qa-agent` | `flash` | Fresh context. Verifies Issue Acceptance Criteria, writes/updates `test/*.test.js` (with `try...finally` cleanup), updates `TODOLIST.md` & `.agents/CONTEXT_MAP.md`, runs `npm.cmd run check` and `npm.cmd test`, posts QA Report to the Issue, and opens the PR (`Closes #<id>`). |
+| `review-agent` | `flash` | Fresh context. Inspects `gh pr diff <pr>` against `GEMINI.md` & `.agents/DECISIONS.md`, posts a Code Review comment on the PR, and either returns `Changes Requested` (`status:in-progress`) to the Dev agent or merges the PR (`gh pr merge --merge --delete-branch`). |
 
-## 2. End-to-End Autopilot Execution Flow
+## 3. End-to-End Autopilot Loop & Feedback Loop
 
-### Step 1: Specification & Triage (`spec-architect`)
-1. Follow [.agents/skills/gh-spec-breakdown/SKILL.md](../gh-spec-breakdown/SKILL.md).
-2. Create atomic GitHub Issues (`gh issue create`) in dependency order.
-3. Return the ordered list of Issue numbers (`#ID`), titles, labels, and dependencies.
-
-### Step 2: Issue Execution Loop (Per Issue in Dependency Order)
-For each Issue `#ID`:
-1. **Dev Phase (`backend-agent` / `frontend-agent` / `integrations-agent`)**:
-   * Invoke the matching specialized Dev subagent (following [.agents/skills/gh-issue-worker/SKILL.md](../gh-issue-worker/SKILL.md)).
-   * Dev agent switches Issue label to `status:in-progress`, creates branch `feat/issue-<ID>-<slug>` from up-to-date `main`, implements the changes within the allowed File Scope, posts an **Implementation Summary** comment on Issue `#ID`, and switches label to `status:qa-testing`.
-2. **QA & Test Phase (`qa-agent`)**:
-   * Invoke `qa-agent` (following [.agents/skills/gh-qa-review/SKILL.md](../gh-qa-review/SKILL.md)).
-   * QA agent reads Issue `#ID` Acceptance Criteria, adds/updates automated tests in `test/*.test.js`, runs `npm.cmd run check` and `npm.cmd test`, posts a **QA Verification Report** comment on Issue `#ID`, pushes the branch, opens a Pull Request (`Closes #<ID>`), and sets label `status:in-review`.
-3. **Code Review & Merge Phase (`review-agent`)**:
-   * Invoke `review-agent` (following [.agents/skills/gh-qa-review/SKILL.md](../gh-qa-review/SKILL.md)).
-   * Review agent inspects `gh pr diff <PR_NUMBER>`, verifies all security/architecture rules from `GEMINI.md`, posts a **Code Review Report** comment on the PR, and if approved, merges the PR (`gh pr merge <PR_NUMBER> --merge --delete-branch`) and pulls `main`.
-   * If `review-agent` requests changes, route the feedback back to the Dev agent on the same branch until `review-agent` approves.
-
-### Step 3: Milestone / Release Wrap-up
-* Once all Issues in the batch/spec are merged into `main`, verify `npm.cmd run check` and `npm.cmd test` on `main`, restart the local Node server daemon if backend files changed, and present a clean summary table of completed Issues and PR links to the user.
+1. **Spec Phase**: Invoke `spec-architect` (`Model: "flash"`) $\rightarrow$ creates GitHub Issues + updates `TODOLIST.md` $\rightarrow$ kill `spec-architect`.
+2. **Per-Issue Loop (in Dependency Order)**:
+   * **Step 2A (Dev)**: Invoke `backend-agent` / `frontend-agent` / `integrations-agent` (`Model: "flash"`) on branch `feat/issue-<ID>-<slug>` $\rightarrow$ implements code, runs `npm.cmd run check` & `npm.cmd test`, comments on Issue `#<ID>`, sets `status:qa-testing` $\rightarrow$ kill Dev subagent.
+   * **Step 2B (QA)**: Invoke fresh `qa-agent` (`Model: "flash"`) $\rightarrow$ writes tests, updates `TODOLIST.md` & `.agents/CONTEXT_MAP.md`, runs checks/tests.
+     * *If QA fails*: `qa-agent` comments failure details on Issue `#<ID>`, sets `status:in-progress` $\rightarrow$ Orchestrator invokes Dev subagent to fix $\rightarrow$ re-run fresh `qa-agent`.
+     * *If QA passes*: `qa-agent` posts QA Verification Report on Issue `#<ID>`, pushes branch, creates PR (`Closes #<ID>`), sets `status:in-review` $\rightarrow$ kill `qa-agent`.
+   * **Step 2C (Review & Merge)**: Invoke fresh `review-agent` (`Model: "flash"`) $\rightarrow$ inspects `gh pr diff` against `GEMINI.md` & `.agents/DECISIONS.md`, posts Review Report on PR.
+     * *If Review requests changes*: sets `status:in-progress` $\rightarrow$ Orchestrator invokes Dev subagent to fix $\rightarrow$ re-run QA & Review.
+     * *If Review approves*: merges PR (`--merge --delete-branch`), removes `status:in-review`, pulls `main` $\rightarrow$ kill `review-agent`.

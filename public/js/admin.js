@@ -2,6 +2,37 @@
 //  Client logic for Win98 Admin Interface (Rock-Solid & Authentic Retro)
 // ==========================================================================
 
+import {
+  escapeHtml,
+  apiFetch,
+  api,
+  fmtDate,
+  showActionToast,
+  showToast,
+  clearActionToast,
+  updateTrayClock,
+  minimizeAdminWindow,
+  restoreAdminWindow,
+  toggleAdminMinimize,
+  toggleMaximizeAdminWindow,
+  closeAdminWindow,
+  openAdminWindow,
+  dismissClosedDialog,
+  toggleStartMenu,
+  showAboutDialog,
+  closeAboutDialog,
+  openModal,
+  closeModal,
+  bringToFront,
+  openWin,
+  closeWin,
+  minimizeWin,
+  maximizeWin,
+  isAdminMinimized,
+  isAdminMaximized,
+  setIsAdminMinimized
+} from './admin/core/index.js';
+
 let currentUser = null;
 let allMetaColumns = [];
 let availableColumns = []; // Columns permitted for current user
@@ -42,76 +73,15 @@ const COLUMN_PRESETS = {
 };
 
 // Window state
-let isAdminMinimized = false;
-let isAdminMaximized = true;
+
+
 
 // Google Sheets sync countdown state
 let syncIntervalSec = 60;
 let syncCountdownRemaining = 60;
 let syncTimerHandle = null;
 
-// ------------------------------------------------------------- Clock ----
-function updateTrayClock() {
-  const now = new Date();
-  const el = document.getElementById('trayClock');
-  if (el) el.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-}
-setInterval(updateTrayClock, 1000);
-updateTrayClock();
-
-// Center Quick Action Confirmation Animation
-let toastTimeout = null;
-function showActionToast(text = 'Uloženo!', type = 'success') {
-  let toast = document.getElementById('winActionToast');
-  if (!toast) {
-    toast = document.createElement('div');
-    toast.id = 'winActionToast';
-    toast.className = 'action-toast-overlay';
-    document.body.appendChild(toast);
-  }
-
-  if (toastTimeout) clearTimeout(toastTimeout);
-
-  // Phase 1: Fast loading spinner (~150ms)
-  toast.innerHTML = `
-    <div class="action-toast-spinner"></div>
-    <div class="action-toast-text">${escapeHtml(text)}</div>
-  `;
-  toast.classList.add('show');
-
-  // Phase 2: Rapid switch to green checkmark (or red X on error)
-  const isError = type === 'error';
-  toastTimeout = setTimeout(() => {
-    toast.innerHTML = `
-      <div class="action-toast-icon" style="color: ${isError ? '#b00000' : '#008000'};">${isError ? '❌' : '✔'}</div>
-      <div class="action-toast-text">${escapeHtml(text)}</div>
-    `;
-    // Phase 3: Fast smooth fade out
-    toastTimeout = setTimeout(() => {
-      toast.classList.remove('show');
-    }, isError ? 1100 : 450);
-  }, 180);
-}
-
-// ------------------------------------------------------------- API Wrapper ----
-async function apiFetch(url, options = {}) {
-  const sep = url.includes('?') ? '&' : '?';
-  const finalUrl = `${url}${sep}_t=${Date.now()}`;
-  const opts = {
-    ...options,
-    headers: {
-      'X-Requested-With': 'fetch',
-      'Content-Type': 'application/json',
-      ...(options.headers || {})
-    }
-  };
-  const res = await fetch(finalUrl, opts);
-  if (res.status === 401) {
-    location.href = '/admin?unauthorized=1';
-    throw new Error('Nepřihlášen');
-  }
-  return res;
-}
+// Win98 core utilities (updateTrayClock, showActionToast, apiFetch) imported from ./admin/core/index.js
 
 // ------------------------------------------------------------- Auth ----
 async function checkAuth() {
@@ -158,15 +128,7 @@ async function checkAuth() {
     // Authenticated active session
     if (deskIcons) deskIcons.style.display = 'flex';
     document.getElementById('loginScreen').style.display = 'none';
-    const adminWin = document.getElementById('adminWindow');
-    adminWin.style.display = 'flex';
-    isAdminMinimized = false;
-
-    const taskBtn = document.getElementById('taskbarAdminBtn');
-    if (taskBtn) {
-      taskBtn.style.display = 'inline-flex';
-      taskBtn.classList.add('active');
-    }
+    restoreAdminWindow();
 
     // Title & user info
     const userName = currentUser.name || currentUser.email || 'Uživatel';
@@ -323,68 +285,7 @@ async function logout() {
   window.location.href = `/auth/logout?redirect=1&_t=${Date.now()}`;
 }
 
-// ------------------------------------------------ Window Management ----
-function minimizeAdminWindow() {
-  const win = document.getElementById('adminWindow');
-  const taskBtn = document.getElementById('taskbarAdminBtn');
-  if (win) win.style.display = 'none';
-  if (taskBtn) taskBtn.classList.remove('active');
-  isAdminMinimized = true;
-}
-
-function restoreAdminWindow() {
-  const win = document.getElementById('adminWindow');
-  const taskBtn = document.getElementById('taskbarAdminBtn');
-  if (win) win.style.display = 'flex';
-  if (taskBtn) {
-    taskBtn.style.display = 'inline-flex';
-    taskBtn.classList.add('active');
-  }
-  isAdminMinimized = false;
-}
-
-function toggleAdminMinimize() {
-  const win = document.getElementById('adminWindow');
-  if (!win) return;
-  if (isAdminMinimized || win.style.display === 'none') {
-    restoreAdminWindow();
-  } else {
-    minimizeAdminWindow();
-  }
-}
-
-function toggleMaximizeAdminWindow() {
-  // Permanently maximized
-}
-
-function closeAdminWindow() {
-  const win = document.getElementById('adminWindow');
-  const taskBtn = document.getElementById('taskbarAdminBtn');
-  if (win) win.style.display = 'none';
-  if (taskBtn) taskBtn.style.display = 'none';
-  isAdminMinimized = true;
-}
-
-function openAdminWindow() {
-  restoreAdminWindow();
-}
-
-function dismissClosedDialog() {
-  const closedDlg = document.getElementById('appClosedDialog');
-  if (closedDlg) closedDlg.style.display = 'none';
-}
-
-function toggleStartMenu() {
-  const menu = document.getElementById('startMenu');
-  const btn = document.getElementById('startBtn');
-  if (!menu) return;
-  const isShown = menu.style.display === 'flex';
-  menu.style.display = isShown ? 'none' : 'flex';
-  if (btn) {
-    if (isShown) btn.classList.remove('active');
-    else btn.classList.add('active');
-  }
-}
+// Win98 window management functions imported from ./admin/core/index.js
 
 function switchToTab(view) {
   restoreAdminWindow();
@@ -779,15 +680,7 @@ function selectFormFromManager(formId) {
   showActionToast('Databáze přepnuta');
 }
 
-function showAboutDialog() {
-  const modal = document.getElementById('aboutModalBackdrop');
-  if (modal) modal.style.display = 'flex';
-}
-
-function closeAboutDialog() {
-  const modal = document.getElementById('aboutModalBackdrop');
-  if (modal) modal.style.display = 'none';
-}
+// About dialog helpers imported from ./admin/core/index.js
 
 // ------------------------------------------------ Registrations Grid ----
 function onSearchInput() {
@@ -3689,16 +3582,7 @@ async function testSmtpConnection() {
   }
 }
 
-// ------------------------------------------------------------- Helpers ----
-function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+// escapeHtml helper imported from ./admin/core/index.js
 
 // ------------------------------------------------ Event Listeners Wire-up ----
 function initEventListeners() {
