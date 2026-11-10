@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import {
   db,
   tx,
+  runMigrations,
+  getAppliedMigrations,
+  MIGRATIONS,
   insertRegistration,
   getRegistration,
   getRegistrationBySeq,
@@ -17,6 +21,92 @@ import {
   kvSet,
   audit
 } from '../src/db.js';
+
+test('Databázové migrace (src/db/migrations.js): schema_migrations a runMigrations()', async (t) => {
+  await t.test('getAppliedMigrations() vrací výchozí migraci 001_initial_schema s id a applied_at', () => {
+    const applied = getAppliedMigrations();
+    assert.ok(Array.isArray(applied));
+    assert.ok(applied.length >= 1);
+    const initial = applied.find((m) => m.name === '001_initial_schema');
+    assert.ok(initial, 'Migrace 001_initial_schema musí být zaznamenána v schema_migrations');
+    assert.equal(typeof initial.id, 'number');
+    assert.ok(initial.id >= 1);
+    assert.equal(typeof initial.applied_at, 'string');
+    assert.ok(initial.applied_at.length > 0);
+  });
+
+  await t.test('Opakované volání runMigrations(db, tx) je plně idempotentní a vrací 0 nových migrací', () => {
+    const newlyApplied = runMigrations(db, tx);
+    assert.ok(Array.isArray(newlyApplied));
+    assert.equal(newlyApplied.length, 0);
+  });
+
+  await t.test('Spuštění vlastních migrací a atomický rollback v tx() při chybě (in-memory DB)', () => {
+    const memDb = new DatabaseSync(':memory:');
+    let memTxDepth = 0;
+    const memTx = (fn) => {
+      if (memTxDepth > 0) return fn();
+      memTxDepth++;
+      memDb.exec('BEGIN IMMEDIATE');
+      try {
+        const res = fn();
+        memDb.exec('COMMIT');
+        return res;
+      } catch (err) {
+        try { memDb.exec('ROLLBACK'); } catch {}
+        throw err;
+      } finally {
+        memTxDepth--;
+      }
+    };
+
+    // 1. Spustíme výchozí + vlastní migraci na čisté in-memory DB
+    const customMigrations = [
+      ...MIGRATIONS,
+      {
+        name: '002_custom_test_table',
+        up(targetDb) {
+          targetDb.exec('CREATE TABLE test_mig_items (id INTEGER PRIMARY KEY, label TEXT NOT NULL)');
+          targetDb.prepare('INSERT INTO test_mig_items (label) VALUES (?)').run('item-1');
+        }
+      }
+    ];
+
+    const appliedFirst = runMigrations(memDb, memTx, customMigrations);
+    assert.equal(appliedFirst.length, customMigrations.length);
+    assert.equal(getAppliedMigrations(memDb).length, customMigrations.length);
+
+    // Druhé spuštění se stejným polem migrací je no-op
+    const appliedSecond = runMigrations(memDb, memTx, customMigrations);
+    assert.equal(appliedSecond.length, 0);
+
+    // 2. Přidáme migraci, která v polovině vyhodí chybu -> musí proběhnout atomický rollback
+    const failingMigrations = [
+      ...customMigrations,
+      {
+        name: '003_failing_migration',
+        up(targetDb) {
+          targetDb.prepare('INSERT INTO test_mig_items (label) VALUES (?)').run('should-rollback');
+          throw new Error('Simulovaná chyba v migraci 003');
+        }
+      }
+    ];
+
+    assert.throws(() => {
+      runMigrations(memDb, memTx, failingMigrations);
+    }, /Simulovaná chyba v migraci 003/);
+
+    // Po chybě nesmí být 003 zapsána v schema_migrations a záznam 'should-rollback' nesmí existovat
+    const appliedAfterFail = getAppliedMigrations(memDb);
+    assert.equal(appliedAfterFail.length, customMigrations.length);
+    assert.equal(appliedAfterFail.some((m) => m.name === '003_failing_migration'), false);
+
+    const rows = memDb.prepare('SELECT * FROM test_mig_items').all();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].label, 'item-1');
+    memDb.close();
+  });
+});
 
 test('Databáze: Re-entrantní transakce tx()', async (t) => {
   await t.test('Úspěšně provede vnořenou transakci bez chyby', () => {
