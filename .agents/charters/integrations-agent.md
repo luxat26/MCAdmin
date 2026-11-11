@@ -14,7 +14,7 @@ Spravuje a rozvíjí všechny integrace s externími systémy a datové výstupy
 * **Nesmí měnit:** `public/**`, `src/auth.js`, `src/db/migrations.js` ani `src/routes/**` (pokud není výslovně uvedeno ve `File Scope` – jinak ihned `scope-change` dle §8 [README](README.md)).
 
 ## 3. Povinné čtení
-1. [`.agents/charters/README.md`](README.md) (společný protokol a marcas)
+1. [`.agents/charters/README.md`](README.md) (společný protokol a značky)
 2. [`src/AGENTS.md`](../../src/AGENTS.md) & [`.agents/DECISIONS.md`](../DECISIONS.md) (hlavně `ADR-001`, `ADR-002`, `ADR-003`, `ADR-004`, `ADR-006`)
 3. [`.agents/CODING_STANDARDS.md`](../CODING_STANDARDS.md) & [`.agents/CONTEXT_MAP.md`](../CONTEXT_MAP.md)
 

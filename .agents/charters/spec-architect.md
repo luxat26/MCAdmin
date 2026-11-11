@@ -52,7 +52,7 @@ Překládá zadání uživatele nebo cíle dekompozice do malých, atomických, 
   - `path/to/file2.js`
 
   ## 🛠️ Technická specifikace (Technical Spec)
-  1. <Konkrétní změna, API kontrakt, oprávnění `can*` / `filterAllowedColumns`, ADR invarianty>
+  1. <Konkrétní změna, API kontrakt, oprávnění `can*` / `req.perms.columns`, ADR invarianty>
 
   ## ✅ Acceptance Criteria (Pro QA Agenta)
   - [ ] Given <výchozí stav>, When <akce>, Then <ověřitelný výsledek>

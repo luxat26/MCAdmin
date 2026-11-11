@@ -41,6 +41,34 @@ const CHARTER_SECTIONS = [
 const LAYER_0_FILES = new Set(['src/config.js', 'src/fields.js', 'src/validate.js', 'src/stats.js']);
 const LAYER_2_FILES = new Set(['src/auth.js', 'src/sheets.js', 'src/email.js', 'src/backup.js', 'src/exporters.js']);
 
+function classifyBackendLayer(rel) {
+  if (!rel.startsWith('src/')) return null;
+  if (LAYER_0_FILES.has(rel) || rel.startsWith('src/domain/')) return 0;
+  if (rel === 'src/db.js' || rel.startsWith('src/db/')) return 1;
+  if (LAYER_2_FILES.has(rel) || rel.startsWith('src/services/')) return 2;
+  if (rel === 'src/server.js' || rel.startsWith('src/routes/')) return 3;
+  return -1; // Unclassified file in src/
+}
+
+// Canonical symbols documented in governance norms that MUST exist in the real codebase
+const REQUIRED_EXPORTED_SYMBOLS = [
+  { file: 'src/db.js', symbols: ['tx', 'db', 'runMigrations', 'revertAuditAction', 'rollbackAuditTo'] },
+  { file: 'src/db/migrations.js', symbols: ['MIGRATIONS', 'runMigrations', 'getAppliedMigrations', 'syncRegistrationColumns'] },
+  { file: 'src/db/repos/audit.repo.js', symbols: ['queryAuditLogs', 'deleteAuditEntry', 'clearAllAuditLogs'] },
+  { file: 'src/auth.js', symbols: ['permissions', 'publicUser', 'requireActive', 'requireAjax', 'devLoginEnabled'] },
+  { file: 'src/routes/admin/middleware.js', symbols: ['requireAuth', 'requirePermission', 'requireSuperadmin'] },
+  { file: 'public/js/admin/core/api.js', symbols: ['escapeHtml', 'apiFetch', 'fmtDate'] },
+  { file: 'public/js/admin/core/toast.js', symbols: ['showActionToast', 'clearActionToast'] },
+  { file: 'public/js/admin/core/state.js', symbols: ['adminState', 'updateAdminState', 'resetViewSelectionState'] }
+];
+
+// Banned phantom symbols or broken links that must never drift back into governance docs
+const BANNED_DOC_PATTERNS = [
+  { pattern: /\bfilterAllowedColumns\b/, reason: 'non-existent function filterAllowedColumns (use req.perms.columns)' },
+  { pattern: /\bcan_accommodation\b|\bcanAccommodation\b/, reason: 'non-existent permission key can_accommodation/canAccommodation' },
+  { pattern: /\.\.\/\.agents\/charters\//, reason: 'broken relative path ../.agents/charters/ inside .agents/' }
+];
+
 function collectFiles(dirRel, extensions, acc = []) {
   const fullDir = path.join(ROOT, dirRel);
   if (!fs.existsSync(fullDir)) return acc;
@@ -130,6 +158,34 @@ for (const role of CHARTER_ROLES) {
   }
 }
 
+// 0c. Check norm-to-code symbol consistency & guard against phantom symbols in governance docs
+const govDocFiles = ['GEMINI.md', 'src/AGENTS.md', 'public/AGENTS.md', ...collectFiles('.agents', ['.md'])];
+for (const docRel of govDocFiles) {
+  const docAbs = path.join(ROOT, docRel);
+  if (!fs.existsSync(docAbs)) continue;
+  const docContent = fs.readFileSync(docAbs, 'utf8');
+  for (const { pattern, reason } of BANNED_DOC_PATTERNS) {
+    if (pattern.test(docContent)) {
+      fail(`Governance doc ${docRel} references ${reason}. Keep norms synchronized with actual code!`);
+    }
+  }
+}
+
+for (const { file, symbols } of REQUIRED_EXPORTED_SYMBOLS) {
+  const abs = path.join(ROOT, file);
+  if (!fs.existsSync(abs)) {
+    fail(`Canonical module ${file} referenced by norms does not exist.`);
+    continue;
+  }
+  const srcContent = fs.readFileSync(abs, 'utf8');
+  for (const sym of symbols) {
+    const expRe = new RegExp(`\\bexport\\s+(?:async\\s+)?(?:function|const|let|class)\\s+${sym}\\b|\\bexport\\s*\\{[^}]*\\b${sym}\\b`);
+    if (!expRe.test(srcContent)) {
+      fail(`Canonical symbol "${sym}" documented in norms is not exported by ${file}.`);
+    }
+  }
+}
+
 // 1. Check UTF-8 integrity (no replacement characters \uFFFD) across all source/doc files
 const textFiles = TEXT_SCAN_DIRS.flatMap((d) => collectFiles(d, ['.js', '.html', '.css', '.md']));
 for (const rel of ['GEMINI.md', 'TODOLIST.md', 'CHANGELOG.md', ...textFiles]) {
@@ -141,7 +197,7 @@ for (const rel of ['GEMINI.md', 'TODOLIST.md', 'CHANGELOG.md', ...textFiles]) {
   }
 }
 
-// 2. Collect and check all JS files (syntax, line cap, layer dependencies, SQL/fetch rules)
+// 2. Collect and check all JS files (syntax, line cap, layer classification & dependencies, SQL/fetch rules)
 const jsFiles = SCAN_DIRS.flatMap((d) => collectFiles(d, ['.js']));
 for (const rel of jsFiles) {
   const abs = path.join(ROOT, rel);
@@ -172,21 +228,28 @@ for (const rel of jsFiles) {
     fail(`${rel} uses raw BEGIN transaction instead of the re-entrant tx() helper (ADR-001).`);
   }
 
-  // ADR-004: 4-Layer Architecture dependency direction check
+  // ADR-004: Every file in src/ must belong to a known layer (0..3) and respect dependency direction
+  const layer = classifyBackendLayer(rel);
+  if (layer === -1) {
+    fail(
+      `Unclassified backend module ${rel} (ADR-004). Place it in src/domain/, src/db/, src/services/, or src/routes/, or register it in scripts/check-codebase.js.`
+    );
+  }
+
   const importMatches = [...content.matchAll(/^\s*import\s+.*?from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]);
-  if (LAYER_0_FILES.has(rel)) {
+  if (layer === 0) {
     for (const imp of importMatches) {
-      if (/(?:^|\/)(?:db|sheets|auth|email|routes)(?:\.js|\/|$)/.test(imp)) {
+      if (/(?:^|\/)(?:db|sheets|auth|email|backup|exporters|services|routes)(?:\.js|\/|$)/.test(imp)) {
         fail(`Layer 0 file ${rel} must not import higher-layer module "${imp}" (ADR-004).`);
       }
     }
-  } else if (rel === 'src/db.js' || rel.startsWith('src/db/')) {
+  } else if (layer === 1) {
     for (const imp of importMatches) {
-      if (/(?:^|\/)(?:sheets|auth|email|routes)(?:\.js|\/|$)/.test(imp)) {
+      if (/(?:^|\/)(?:sheets|auth|email|backup|exporters|services|routes)(?:\.js|\/|$)/.test(imp)) {
         fail(`Layer 1 Data file ${rel} must not import higher-layer service/route "${imp}" (ADR-004).`);
       }
     }
-  } else if (LAYER_2_FILES.has(rel)) {
+  } else if (layer === 2) {
     for (const imp of importMatches) {
       if (/(?:^|\/)routes(?:\.js|\/|$)/.test(imp)) {
         fail(`Layer 2 Service file ${rel} must not import HTTP route module "${imp}" (ADR-004).`);
@@ -244,5 +307,5 @@ if (errors > 0) {
   console.error(`\n💥 Guardrail check failed with ${errors} error(s) and ${warnings} warning(s).`);
   process.exit(1);
 } else {
-  console.log(`✅ All ${jsFiles.length} JS files, ${CHARTER_ROLES.length} role charters & ${textFiles.length} source/doc files passed syntax, UTF-8, layer, HTML ID, version, and architectural fitness checks (${warnings} legacy monolith warning(s)).`);
+  console.log(`✅ All ${jsFiles.length} JS files, ${CHARTER_ROLES.length} role charters & ${textFiles.length} source/doc files passed syntax, UTF-8, layer, symbol-drift, HTML ID, version, and architectural fitness checks (${warnings} legacy monolith warning(s)).`);
 }

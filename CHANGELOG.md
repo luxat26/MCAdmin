@@ -4,13 +4,23 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [v2.5.1] – 2026-11-11: Kontrola souladu symbolů norem s kódem, přechodové pravidlo aliasů & 100% klasifikace vrstev
+* **Cíl milníku**: Odstranit poslední drobné nesrovnalosti v chartách a zavést automatickou kontrolu, aby normy nikdy neodkazovaly na neexistující funkce a aby v `src/` nemohl vzniknout nezařazený soubor mimo 4 vrstvy.
+* **Klíčové změny**:
+  * **Přechodové pravidlo pro starší názvy v `src/db.js` (`.agents/CODING_STANDARDS.md`, `.agents/charters/backend-agent.md`)**: Nové doménové repozitáře v `src/db/repos/*.repo.js` používají kanonická slovesa (`find*ById`, `list*`), zatímco `src/db.js` zachovává zpětně kompatibilní re-export aliasy (`getForm`, `allForms`, `allRegistrations`).
+  * **Nové architektonické kontroly v `scripts/check-codebase.js`**:
+    1. Kontrola 100% zařazení každého `.js` souboru v `src/` do jedné ze 4 vrstev (`classifyBackendLayer`).
+    2. Kontrola souladu dokumentovaných kanonických exportů (`REQUIRED_EXPORTED_SYMBOLS`) s reálným kódem a zákaz neexistujících symbolů (`BANNED_DOC_PATTERNS`, např. `filterAllowedColumns`, `can_accommodation`).
+  * **Oprava odkazů a překlepů**: Opraveny relativní odkazy v `.agents/DECISIONS.md` (`ADR-007`), šablona v `.agents/charters/spec-architect.md` a překlep v `.agents/charters/integrations-agent.md`.
+
+---
+
 ## [v2.5.0] – 2026-11-11: Charty rolí agentů, smyčka s limitem 3 kol & Bootstrap z repozitáře
 * **Cíl milníku**: Přesunout definice, rozsah oprávnění, šablony a Definition of Done všech 7 rolí AI agentů přímo do verzovaného repozitáře (`.agents/charters/`), zavést měřitelnou smyčku zpětné vazby s limitem 3 opravných kol a automaticky hlídat strukturu chart.
 * **Klíčové změny**:
-  * **Sdílený protokol (`.agents/charters/README.md`)**: Hierarchie norem (úroveň 1–7), soupiska rolí, šablona bootstrapu (`define_subagent` při startu session), stavový automat GitHub labelů včetně `status:blocked`, strojové značky verdiktů (`<!-- mcadmin:role=... verdict=... round=... -->`), pravidlo `scope-change`, dočasné řízení sdíleného serveru na portu `3000` a zákaz `git tag -f`.
+  * **Sdílený protokol (`.agents/charters/README.md`, [PR #23](https://github.com/luxat26/MCAdmin/pull/23))**: Hierarchie norem (úroveň 1–7), soupiska rolí, šablona bootstrapu (`define_subagent` při startu session), stavový automat GitHub labelů včetně `status:blocked`, strojové značky verdiktů (`<!-- mcadmin:role=... verdict=... round=... -->`), pravidlo `scope-change`, dočasné řízení sdíleného serveru na portu `3000` a zákaz `git tag -f`.
   * **7 chart rolí (`.agents/charters/*.md`)**: `orchestrator.md`, `spec-architect.md` (AC ve formátu Given/When/Then, rozsah diffu ~400 ř.), `backend-agent.md` (podsekce DB / API / Auth), `frontend-agent.md` (podsekce Win98 Admin vs. mobilní Veřejný formulář), `integrations-agent.md` (idempotence, retry/backoff, `DISABLE_SHEETS_SYNC`, `valueInputOption=RAW`), `qa-agent.md` (oddělení `qa-reject` od `qa-env-failure`), `review-agent.md` (`blocker` / `major` / `minor` / `nit`, 100% read-only).
   * **Architektonická rozhodnutí `ADR-007` a `ADR-008` (`.agents/DECISIONS.md`)**: Jeden backend agent s podsekcemi (žádné dělení podle jazyka/technologie bez datové potřeby) a pevný limit 3 opravných kol s eskalací `status:blocked`.
-  * **Sjednocení norem & Fitness Functions**: Oprava drobných nepřesností podle `src/auth.js` (`req.perms.columns`), automatizovaná kontrola YAML frontmatteru, 8 povinných sekcí a stručnosti chart (`<= 160` řádků) ve skriptu `scripts/check-codebase.js` + rozšířené testy v `test/workflow-guardrails.test.js`.
 
 ---
 

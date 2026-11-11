@@ -51,7 +51,7 @@
 ---
 
 ## ADR-007: Specializace vývojových agentů podle role, ne podle technologie/jazyka
-* **Rozhodnutí**: Backend (SQLite + Express + Auth, celkem ~5 400 řádků v jednom jazyce JS/Node.js) spravuje jediný [`backend-agent`](../.agents/charters/backend-agent.md) s jasnými podsekcemi DB / API / Auth. Samostatně jsou oddělené jen integrace ([`integrations-agent`](../.agents/charters/integrations-agent.md)) a frontend ([`frontend-agent`](../.agents/charters/frontend-agent.md)), který má uvnitř rozdělení na Win98 Admin a Veřejný formulář.
+* **Rozhodnutí**: Backend (SQLite + Express + Auth, celkem ~5 400 řádků v jednom jazyce JS/Node.js) spravuje jediný [`backend-agent`](charters/backend-agent.md) s jasnými podsekcemi DB / API / Auth. Samostatně jsou oddělené jen integrace ([`integrations-agent`](charters/integrations-agent.md)) a frontend ([`frontend-agent`](charters/frontend-agent.md)), který má uvnitř rozdělení na Win98 Admin a Veřejný formulář.
 * **Proč**: Většina backendových funkcí vyžaduje ruku v ruce repozitář + endpoint + oprávnění. Dělit je na dva samostatné agenty by zdvojnásobilo předávání přes čistý kontext (hlavní zdroj chyb na rozhraní) i spotřebu QA/Review kol. Případné další dělení se provede až podle reálných dat o chybovosti v Review.
 
 ---
