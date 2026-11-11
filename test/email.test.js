@@ -235,7 +235,7 @@ test('Email Modul: Odesílání a simulace (Dry-Run)', async (t) => {
   });
 });
 
-const BASE = 'http://127.0.0.1:3000';
+const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
 test('API: E-mailové endpointy a zabezpečení', async (t) => {
   const envPath = path.join(ROOT, '.env');
