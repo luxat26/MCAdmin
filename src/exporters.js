@@ -1,13 +1,41 @@
 import ExcelJS from 'exceljs';
 
+const DANGEROUS_PREFIX_RE = /^[=+\-@\t\r]/;
+const PHONE_EXCEPTION_RE = /^\+\d[\d\s]*$/;
+const NEGATIVE_NUMBER_RE = /^-\d+(\.\d+)?$/;
+
+/**
+ * Sanitizuje buňku pro CSV export proti útokům typu Formula Injection (CSV Injection).
+ * Pokud hodnota začíná znakem =, +, -, @, \t nebo \r a nejedná se o validní telefonní
+ * číslo ani o záporné číslo, prefixuje ji apostrofem (') a obalí do CSV uvozovek.
+ *
+ * @param {unknown} val - Hodnota buňky
+ * @returns {string} Sanitizovaný a CSV escapovaný řetězec
+ */
+export function sanitizeCsvCell(val) {
+  let s = String(val ?? '');
+  let isSanitized = false;
+
+  if (DANGEROUS_PREFIX_RE.test(s)) {
+    const isPhone = PHONE_EXCEPTION_RE.test(s);
+    const isNegativeNumber = NEGATIVE_NUMBER_RE.test(s);
+
+    if (!isPhone && !isNegativeNumber) {
+      s = `'${s}`;
+      isSanitized = true;
+    }
+  }
+
+  if (isSanitized || /[";\r\n]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
 /** CSV ve formátu, který česky nastavený Excel otevře správně (UTF-8 BOM, středník). */
 export function toCSV(columns, rows) {
-  const esc = (v) => {
-    const s = String(v ?? '');
-    return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const lines = [columns.map((c) => esc(c.label)).join(';')];
-  for (const r of rows) lines.push(columns.map((c) => esc(r[c.key])).join(';'));
+  const lines = [columns.map((c) => sanitizeCsvCell(c.label)).join(';')];
+  for (const r of rows) lines.push(columns.map((c) => sanitizeCsvCell(r[c.key])).join(';'));
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 
