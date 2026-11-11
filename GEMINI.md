@@ -3,11 +3,12 @@
 Tento dokument slouží jako závazná „Ústava projektu“ pro **Hlavního Orchestrátora i všechny specializované subagenty** vyvíjející **MCAdmin** (`mc-registrace`).
 
 > **Povinný Krok 0 pro každého agenta:** Před jakoukoliv prací si přečti:
-> 1. **`.agents/CONTEXT_MAP.md`** (okamžitá GPS mapa všech modulů a exportů v projektu)
-> 2. **`.agents/DECISIONS.md`** (nezvratné architektonické invarianty ADR-001 až ADR-006)
-> 3. **`.agents/CODING_STANDARDS.md`** (exaktní normy pro jazyk kódu, pojmenování, vstupy/výstupy, JSDoc, testy a Handover Runbook)
-> 4. **`TODOLIST.md`** a **`CHANGELOG.md`** (aktuální stav rozpracovaných Issues a historická kronika milníků)
-> 5. Specifická pravidla vrstvy: **`src/AGENTS.md`** (backend/DB/integrace) nebo **`public/AGENTS.md`** (Win98 frontend).
+> 1. **`.agents/charters/README.md`** + **charta tvé role** (`.agents/charters/<role>.md`)
+> 2. **`.agents/CONTEXT_MAP.md`** (okamžitá GPS mapa všech modulů a exportů v projektu)
+> 3. **`.agents/DECISIONS.md`** (nezvratné architektonické invarianty `ADR-001` až `ADR-008`)
+> 4. **`.agents/CODING_STANDARDS.md`** (exaktní normy pro jazyk kódu, pojmenování, vstupy/výstupy, JSDoc, testy a Handover Runbook)
+> 5. **`TODOLIST.md`** a **`CHANGELOG.md`** (aktuální stav rozpracovaných Issues a historická kronika milníků)
+> 6. Specifická pravidla vrstvy: **`src/AGENTS.md`** (backend/DB/integrace) nebo **`public/AGENTS.md`** (Win98 frontend).
 
 ---
 
@@ -42,8 +43,8 @@ Tento dokument slouží jako závazná „Ústava projektu“ pro **Hlavního Or
    * Nemíchat nesouvisející tlačítka a akce do jiných oken.
    * Všechna okna mají standardní ovládací prvky (minimalizovat, maximalizovat, zavřít křížkem).
 3. **Okamžitá akce bez zdržujících dialogů**:
-   * **Žádná blokující vyskakovací okna typu `confirm()`** při běžném mazání řádku v tabulce.
-   * Smazání je okamžité (1 kliknutím), doprovázené neblokující notifikací `showActionToast()`.
+   * **Žádná blokující vyskakovací okna typu `confirm()`** při běžném mazání řádku nebo úpravě buňky v tabulce.
+   * Smazání proběhne ihned (1 kliknutím), doprovázené neblokující notifikací `showActionToast()`.
 
 ---
 
@@ -51,8 +52,8 @@ Tento dokument slouží jako závazná „Ústava projektu“ pro **Hlavního Or
 
 * **Role uživatelů**:
   * `superadmin`: Má neomezený přístup ke všem sloupcům, akcím i modulům.
-  * `admin`: Má přístup pouze k modulům a sloupcům, které mu superadmin explicitně přiřadí (`can_create`, `can_edit`, `can_delete`, `can_export`, `can_sync`, `can_backups`, `can_audit`, `can_stats`, `can_accommodation`, `can_email`).
-* **Striktní sloupcová bezpečnost (`filterAllowedColumns`)**:
+  * `admin`: Má přístup pouze k modulům a sloupcům, které mu superadmin explicitně přiřadí (`can_create`, `can_edit`, `can_delete`, `can_export`, `can_sync`, `can_backups`, `can_audit`, `can_stats`, `can_email`).
+* **Striktní sloupcová bezpečnost (`req.perms.columns`)**:
   * Pokud administrátor nemá přidělen konkrétní sloupec, tento údaj se mu **nikdy neposílá z backendu**, nezobrazuje se v tabulce, neexportuje se a nezahrnuje se do jeho statistických přehledů.
 * **Ochrana proti CSRF a XSS**:
   * Všechny mutující požadavky (`POST`, `PUT`, `PATCH`, `DELETE`) vyžadují hlavičku `X-Requested-With: fetch` (na frontendu vždy volat `apiFetch()` z `public/js/admin/core/api.js`).
@@ -81,18 +82,19 @@ Tento dokument slouží jako závazná „Ústava projektu“ pro **Hlavního Or
 
 ## 6. Autonomní Multi-Agentní GitHub Workflow (Plný Autopilot)
 
-Vývoj probíhá přes specializované subagenty (`.agents/skills/`):
-1. **Modelová politika**: Hlavní Orchestrátor běží v hlavním okně; všichni subagenti (`spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`) se spouští výhradně s **`Model: "flash"`** (`invoke_subagent`).
-2. **100% izolace kontextu a úklid**: Každý krok (`Dev` $\rightarrow$ `QA` $\rightarrow$ `Review`) spouští **čerstvou instanci** subagenta (`invoke_subagent`), aby QA i Review hodnotili kód objektivně bez autorské slepoty. Po dokončení úkolu Orchestrátor subagenta okamžitě ukončí (`manage_subagents` $\rightarrow$ `kill`).
-3. **Vratná smyčka (Feedback Loop)**: Pokud `qa-agent` nebo `review-agent` odhalí chybu, zapíše report do GitHub Issue/PR, vrátí štítek na `status:in-progress` a Dev agent chybu na větvi opraví.
-4. **Živá dokumentace**: Každé nové/uzavřené Issue se propisuje do `TODOLIST.md`, `.agents/CONTEXT_MAP.md` a `CHANGELOG.md`.
+Vývoj probíhá podle chart rolí v **`.agents/charters/`** (`README.md` + charta konkrétní role) a workflow skills v `.agents/skills/`:
+1. **Modelová politika**: Hlavní Orchestrátor běží v hlavním okně; všichni subagenti (`spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`) se vytváří ze šablony v `.agents/charters/README.md` §3 a spouštějí výhradně s **`Model: "flash"`**.
+2. **100% izolace kontextu a úklid**: Každý krok (`Dev` $\rightarrow$ `QA` $\rightarrow$ `Review`) spouští **čerstvou instanci** subagenta (`invoke_subagent`). Po dokončení kroku Orchestrátor subagenta ihned ukončí (`manage_subagents` $\rightarrow$ `kill`).
+3. **Vratná smyčka s limitem 3 opravných kol (ADR-008)**: Počet zamítnutí (`verdict=qa-reject` / `review-reject`) se čte z komentářů Issue. Po 3 opravných kolech (`R = 4`) se Issue označí `status:blocked` a eskaluje uživateli.
+4. **Testovací server (§10 README)**: Před každým krokem QA a Review Orchestrátor restartuje lokální Node server na portu `3000`, aby testy ověřovaly aktuální kód větve.
+5. **Živá dokumentace**: Každé nové/uzavřené Issue se propisuje do `TODOLIST.md`, `.agents/CONTEXT_MAP.md` a milníky do `CHANGELOG.md`.
 
 ---
 
 ## 7. GitHub & Release Workflow (VŽDY DODRŽOVAT)
 
 1. **Nová větev**: `git checkout -b feat/issue-<id>-<slug>` (nebo `feat/<funkce>-vX.Y`).
-2. **Povýšení verze (při releasu milníku)**: Zvýšit `version` v `package.json`, aktualizovat `Verze X.Y.Z` v dialogu „O programu“ v `public/admin.html`, cache-buster `?v=X` a zapsat milník do `CHANGELOG.md`.
+2. **Povýšení verze (při releasu milníku)**: Zvýšit `version` v `package.json`, aktualizovat `Verze X.Y.Z` v dialogu „O programu“ v `public/admin.html`, při změně klientského JS zvednout cache-buster `?v=X` a zapsat milník do `CHANGELOG.md`. Tagy jsou **neměnné** (`git tag -f` zakázáno).
 3. **Automatizované Fitness Functions a Testy**:
    ```powershell
    npm.cmd run check
@@ -103,7 +105,7 @@ Vývoj probíhá přes specializované subagenty (`.agents/skills/`):
    ```powershell
    git add -A
    git reset -- scratch/
-   git commit -m "feat(#<issue>): stručný popis změn"
+   git commit -m "feat(#<issue>): <english imperative summary>"
    git push -u origin <vetev>
    & "$env:LOCALAPPDATA\Programs\gh\gh.exe" pr create --title "..." --body-file scratch/pr_body.md
    & "$env:LOCALAPPDATA\Programs\gh\gh.exe" pr merge <pr_number> --merge --delete-branch

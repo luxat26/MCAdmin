@@ -4,13 +4,23 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [v2.5.0] – 2026-11-11: Charty rolí agentů, smyčka s limitem 3 kol & Bootstrap z repozitáře
+* **Cíl milníku**: Přesunout definice, rozsah oprávnění, šablony a Definition of Done všech 7 rolí AI agentů přímo do verzovaného repozitáře (`.agents/charters/`), zavést měřitelnou smyčku zpětné vazby s limitem 3 opravných kol a automaticky hlídat strukturu chart.
+* **Klíčové změny**:
+  * **Sdílený protokol (`.agents/charters/README.md`)**: Hierarchie norem (úroveň 1–7), soupiska rolí, šablona bootstrapu (`define_subagent` při startu session), stavový automat GitHub labelů včetně `status:blocked`, strojové značky verdiktů (`<!-- mcadmin:role=... verdict=... round=... -->`), pravidlo `scope-change`, dočasné řízení sdíleného serveru na portu `3000` a zákaz `git tag -f`.
+  * **7 chart rolí (`.agents/charters/*.md`)**: `orchestrator.md`, `spec-architect.md` (AC ve formátu Given/When/Then, rozsah diffu ~400 ř.), `backend-agent.md` (podsekce DB / API / Auth), `frontend-agent.md` (podsekce Win98 Admin vs. mobilní Veřejný formulář), `integrations-agent.md` (idempotence, retry/backoff, `DISABLE_SHEETS_SYNC`, `valueInputOption=RAW`), `qa-agent.md` (oddělení `qa-reject` od `qa-env-failure`), `review-agent.md` (`blocker` / `major` / `minor` / `nit`, 100% read-only).
+  * **Architektonická rozhodnutí `ADR-007` a `ADR-008` (`.agents/DECISIONS.md`)**: Jeden backend agent s podsekcemi (žádné dělení podle jazyka/technologie bez datové potřeby) a pevný limit 3 opravných kol s eskalací `status:blocked`.
+  * **Sjednocení norem & Fitness Functions**: Oprava drobných nepřesností podle `src/auth.js` (`req.perms.columns`), automatizovaná kontrola YAML frontmatteru, 8 povinných sekcí a stručnosti chart (`<= 160` řádků) ve skriptu `scripts/check-codebase.js` + rozšířené testy v `test/workflow-guardrails.test.js`.
+
+---
+
 ## [v2.4.0] – 2026-11-10: 5 Pilířů proti architektonickému driftu, ADR Invarianty & Coding Standards
 * **Cíl milníku**: Zavést nekompromisní inženýrské normy, strojovou mapu kontextu a automatické architektonické kontroly (Fitness Functions), aby multi-agentní vývoj neztratil konzistenci ani po měsících vývoje.
 * **Klíčové změny**:
-  * **[Issue #18](https://github.com/luxat26/MCAdmin/issues/18) ([PR #21](https://github.com/luxat26/MCAdmin/pull/21))**: Extrakce základních Win98 frontend utilit z monolitu `public/js/admin.js` do čistých ES6 modulů v `public/js/admin/core/` (`api.js`, `toast.js`, `window-manager.js`, `state.js`, `index.js`) + 171 řádků unit testů v `test/admin_core.test.js`.
+  * **[Issue #18](https://github.com/luxat26/MCAdmin/issues/18) ([PR #21](https://github.com/luxat26/MCAdmin/pull/21))**: Extrakce základních Win98 frontend utilit z monolitu `public/js/admin.js` do čistých ES6 modulů v `public/js/admin/core/` (`api.js`, `toast.js`, `window-manager.js`, `state.js`, `index.js`) + unit testy v `test/admin_core.test.js`.
   * **Centrální stavový store (`public/js/admin/core/state.js` – ADR-005)**: Zaveden objekt `adminState` pro bezpečné sdílení stavu mezi ES6 moduly oken.
   * **Doménový repozitář `src/db/repos/audit.repo.js` (ADR-004)**: Vyčlenění SQL dotazů nad `audit_log` ze `src/routes/admin/system.routes.js` do Vrstvy 1.
-  * **Architektonické invarianty a standardy**: Vytvořeny soubory `.agents/DECISIONS.md` (`ADR-001` až `ADR-006`), `.agents/CODING_STANDARDS.md`, `.agents/CONTEXT_MAP.md` a `TODOLIST.md`.
+  * **Architektonické invarianty a standardy ([PR #22](https://github.com/luxat26/MCAdmin/pull/22))**: Vytvořeny soubory `.agents/DECISIONS.md` (`ADR-001` až `ADR-006`), `.agents/CODING_STANDARDS.md`, `.agents/CONTEXT_MAP.md`, `TODOLIST.md` a `CHANGELOG.md`.
   * **Testovací izolace (`ADR-006`)**: Podpora `DB_PATH` a `DISABLE_SHEETS_SYNC` v `src/config.js`, `src/db.js` a `src/sheets.js`.
   * **Rozšířené Fitness Functions (`scripts/check-codebase.js`)**: Kontrola UTF-8 integrity (zákaz `\uFFFD`), 4-vrstvého směru importů, zákazu `db.prepare` v routerech, zákazu surového `fetch('/api/admin')` v okenních modulech a unikátnosti `id="..."` v HTML souborech.
 
@@ -29,7 +39,7 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 * **Klíčové milníky**:
   * Dual-Interface architektura: Veřejný responzivní krokový formulář (`/f/:slug`) + interní víceokenní retro administrace Windows 98 (`/admin` a Form Studio `/`).
   * 61 specifických polí pro Mission Camp 2026 (`src/fields.js`) s normalizací telefonů, jmen, PSČ a e-mailů (`src/validate.js`).
-  * Granulární RBAC oprávnění po modulových právech i jednotlivých sloupcích (`src/auth.js`, `filterAllowedColumns`).
+  * Granulární RBAC oprávnění po modulových právech i jednotlivých sloupcích (`src/auth.js`).
   * Obousměrná synchronizace s Google Sheets (`src/sheets.js`) se 3cestným diffem (`sync_snapshot`) a ochranou smazaných záznamů (`deleted_registrations`).
   * Audit log s podporou Time-Travel návratu jednotlivé akce (`revertAuditAction`) i hromadného rollbacku (`rollbackAuditTo`).
   * Grafická mapa ubytování (budovy, pokoje, lůžka, ochrana proti dvojí rezervaci `409 Conflict`, červené zvýraznění vybraného pokoje ve Form Studiu).

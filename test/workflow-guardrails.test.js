@@ -7,9 +7,18 @@ import { adminState, updateAdminState, resetViewSelectionState } from '../public
 import { config } from '../src/config.js';
 
 const ROOT = process.cwd();
+const CHARTER_ROLES = [
+  'orchestrator',
+  'spec-architect',
+  'backend-agent',
+  'frontend-agent',
+  'integrations-agent',
+  'qa-agent',
+  'review-agent'
+];
 
 describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails', () => {
-  it('verifies hierarchical AGENTS.md, GEMINI.md, TODOLIST.md, CHANGELOG.md, CONTEXT_MAP.md, DECISIONS.md, and CODING_STANDARDS.md exist and are within size budget', () => {
+  it('verifies governance docs, ADRs (ADR-001..ADR-008), CODING_STANDARDS.md, and Role Charters exist within size budget', () => {
     const governanceFiles = [
       'GEMINI.md',
       'TODOLIST.md',
@@ -17,23 +26,37 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
       '.agents/CONTEXT_MAP.md',
       '.agents/DECISIONS.md',
       '.agents/CODING_STANDARDS.md',
+      '.agents/charters/README.md',
+      ...CHARTER_ROLES.map((role) => `.agents/charters/${role}.md`),
       'src/AGENTS.md',
       'public/AGENTS.md'
     ];
     for (const rel of governanceFiles) {
       const fullPath = path.join(ROOT, rel);
-      assert.ok(fs.existsSync(fullPath), `Missing governance/memory file: ${rel}`);
+      assert.ok(fs.existsSync(fullPath), `Missing governance/memory/charter file: ${rel}`);
       const stat = fs.statSync(fullPath);
       assert.ok(stat.size > 100 && stat.size < 24000, `${rel} size (${stat.size}B) must be within 24KB cap`);
     }
 
     const decisions = fs.readFileSync(path.join(ROOT, '.agents/DECISIONS.md'), 'utf8');
-    for (const adr of ['ADR-001', 'ADR-002', 'ADR-003', 'ADR-004', 'ADR-005', 'ADR-006']) {
+    for (const adr of ['ADR-001', 'ADR-002', 'ADR-003', 'ADR-004', 'ADR-005', 'ADR-006', 'ADR-007', 'ADR-008']) {
       assert.ok(decisions.includes(adr), `.agents/DECISIONS.md must document ${adr}`);
     }
 
     const codingStandards = fs.readFileSync(path.join(ROOT, '.agents/CODING_STANDARDS.md'), 'utf8');
     assert.ok(codingStandards.includes('Handover Runbook'), '.agents/CODING_STANDARDS.md must include Handover Runbook');
+  });
+
+  it('verifies Role Charter protocol: 3-round loop limit, verdict markers, and review severity classes', () => {
+    const charterReadme = fs.readFileSync(path.join(ROOT, '.agents/charters/README.md'), 'utf8');
+    assert.ok(charterReadme.includes('verdict=(qa|review)-reject'), 'charters/README.md must count rejection markers on Issues');
+    assert.ok(charterReadme.includes('status:blocked'), 'charters/README.md must document status:blocked escalation');
+    assert.ok(charterReadme.includes('qa-env-failure'), 'charters/README.md must separate env failures from product rejects');
+
+    const reviewCharter = fs.readFileSync(path.join(ROOT, '.agents/charters/review-agent.md'), 'utf8');
+    for (const sev of ['blocker', 'major', 'minor', 'nit']) {
+      assert.ok(reviewCharter.includes(sev), `review-agent.md must define finding severity "${sev}"`);
+    }
   });
 
   it('verifies workspace agent skills (.agents/skills/*/SKILL.md) have valid frontmatter and flash model policy', () => {

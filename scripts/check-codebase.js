@@ -16,6 +16,26 @@ const LEGACY_MONOLITHS = new Set([
 ]);
 
 const MAX_NEW_MODULE_LINES = 600;
+const MAX_CHARTER_LINES = 160;
+const CHARTER_ROLES = [
+  'orchestrator',
+  'spec-architect',
+  'backend-agent',
+  'frontend-agent',
+  'integrations-agent',
+  'qa-agent',
+  'review-agent'
+];
+const CHARTER_SECTIONS = [
+  '## 1. Poslání',
+  '## 2. Rozsah oprávnění',
+  '## 3. Povinné čtení',
+  '## 4. Pracovní postup',
+  '## 5. Normy a šablony',
+  '## 6. Definition of Done',
+  '## 7. Předávka',
+  '## 8. Časté chyby'
+];
 
 // 4-Layer Architecture definitions (ADR-004)
 const LAYER_0_FILES = new Set(['src/config.js', 'src/fields.js', 'src/validate.js', 'src/stats.js']);
@@ -50,19 +70,63 @@ function warn(msg) {
 
 console.log('🔍 Running MCAdmin Codebase & Architecture Fitness Functions...');
 
-// 0. Check required living memory & governance files exist
-for (const reqDoc of [
+// 0. Check required living memory, governance & charter files exist
+const requiredDocs = [
   'GEMINI.md',
   'TODOLIST.md',
   'CHANGELOG.md',
   '.agents/CONTEXT_MAP.md',
   '.agents/DECISIONS.md',
   '.agents/CODING_STANDARDS.md',
+  '.agents/charters/README.md',
+  ...CHARTER_ROLES.map((role) => `.agents/charters/${role}.md`),
   'src/AGENTS.md',
   'public/AGENTS.md'
-]) {
+];
+for (const reqDoc of requiredDocs) {
   if (!fs.existsSync(path.join(ROOT, reqDoc))) {
-    fail(`Missing mandatory governance/context file: ${reqDoc}`);
+    fail(`Missing mandatory governance/context/charter file: ${reqDoc}`);
+  }
+}
+
+// 0b. Validate Role Charter structure & conciseness (.agents/charters/README.md §11)
+for (const role of CHARTER_ROLES) {
+  const charterRel = `.agents/charters/${role}.md`;
+  const charterAbs = path.join(ROOT, charterRel);
+  if (!fs.existsSync(charterAbs)) continue;
+
+  const content = fs.readFileSync(charterAbs, 'utf8');
+  const lineCount = content.split(/\r?\n/).length;
+  if (lineCount > MAX_CHARTER_LINES) {
+    fail(`Charter ${charterRel} has ${lineCount} lines (exceeds ${MAX_CHARTER_LINES}-line conciseness cap for flash workers).`);
+  }
+
+  const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!fmMatch) {
+    fail(`Charter ${charterRel} is missing YAML frontmatter (--- ... ---).`);
+  } else {
+    const fm = fmMatch[1];
+    if (!new RegExp(`^name:\\s*${role}\\s*$`, 'm').test(fm)) {
+      fail(`Charter ${charterRel} frontmatter must define "name: ${role}".`);
+    }
+    if (!/^description:\s*\S+/m.test(fm)) {
+      fail(`Charter ${charterRel} frontmatter is missing "description".`);
+    }
+    if (!/^model:\s*\S+/m.test(fm)) {
+      fail(`Charter ${charterRel} frontmatter is missing "model".`);
+    }
+  }
+
+  let prevIdx = -1;
+  for (const heading of CHARTER_SECTIONS) {
+    const idx = content.indexOf(`\n${heading}`);
+    if (idx === -1) {
+      fail(`Charter ${charterRel} is missing mandatory section "${heading}".`);
+    } else if (idx < prevIdx) {
+      fail(`Charter ${charterRel} has section "${heading}" out of required order.`);
+    } else {
+      prevIdx = idx;
+    }
   }
 }
 
@@ -180,5 +244,5 @@ if (errors > 0) {
   console.error(`\n💥 Guardrail check failed with ${errors} error(s) and ${warnings} warning(s).`);
   process.exit(1);
 } else {
-  console.log(`✅ All ${jsFiles.length} JS files & ${textFiles.length} source/doc files passed syntax, UTF-8, layer, HTML ID, version, and architectural fitness checks (${warnings} legacy monolith warning(s)).`);
+  console.log(`✅ All ${jsFiles.length} JS files, ${CHARTER_ROLES.length} role charters & ${textFiles.length} source/doc files passed syntax, UTF-8, layer, HTML ID, version, and architectural fitness checks (${warnings} legacy monolith warning(s)).`);
 }
