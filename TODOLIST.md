@@ -7,7 +7,7 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 ## ⏳ Aktuálně rozpracováno (In Progress)
 
-* **[#27](https://github.com/luxat26/MCAdmin/issues/27) – `[SEC/INT] Ochrana CSV exportu proti Formula Injection v src/exporters.js`** (`area:integrations`, `priority:medium`) – QA ověřeno (205/205 testů OK), otevřen PR, stav `status:in-review`.
+*(Žádné otevřené Issue – čeká na další zadání / specifikaci)*
 
 ---
 
@@ -34,3 +34,5 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 | **Release `v2.5.1`** | **Governance záplata, aliasy pro legacy skills a kontrola driftu symbolů** | [PR #24](https://github.com/luxat26/MCAdmin/pull/24) | ✅ Merged |
 | [#25](https://github.com/luxat26/MCAdmin/issues/25) | **[ARCH/QA] Izolace testovacího běhu od živé DB a Google Sheets syncu** | [PR #28](https://github.com/luxat26/MCAdmin/pull/28) | ✅ Merged (`181/181` testů OK, živá DB netknuta) |
 | [#26](https://github.com/luxat26/MCAdmin/issues/26) | **[SEC/AUTH] Zabezpečení dev-login endpointů proti přístupu přes Cloudflare Tunnel a proxy** | [PR #29](https://github.com/luxat26/MCAdmin/pull/29) | ✅ Merged (`197/197` testů OK) |
+| [#27](https://github.com/luxat26/MCAdmin/issues/27) | **[SEC/INT] Ochrana CSV exportu proti Formula Injection v src/exporters.js** | [PR #30](https://github.com/luxat26/MCAdmin/pull/30) | ✅ Merged (`205/205` testů OK, sanitizace vzorců) |
+| **Release `v2.5.2`** | **Bezpečnostní uzávěra & stabilizace (Izolace testů, Dev-Login Tunnel Guard, CSV Injection)** | [PR #28](https://github.com/luxat26/MCAdmin/pull/28), [PR #29](https://github.com/luxat26/MCAdmin/pull/29), [PR #30](https://github.com/luxat26/MCAdmin/pull/30) | ✅ Merged (`205/205` testů OK) |

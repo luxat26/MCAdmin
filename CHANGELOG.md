@@ -4,6 +4,22 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [v2.5.2] – 2026-11-11: Bezpečnostní uzávěra & testovací stabilizace (Izolace testů, Dev-Login Tunnel Guard, CSV Formula Injection)
+* **Cíl milníku**: Dokončit trojici klíčových bezpečnostních a infrastrukturních opatření (#25, #26, #27), eliminovat riziko zneužití dev-loginu přes externí Cloudflare tunnel / proxy, odstínit živou SQLite databázi i Google Sheets sync během testů a zabezpečit tabulkové exporty proti CSV/Formula injection útokům.
+* **Klíčové změny**:
+  * **[Issue #25](https://github.com/luxat26/MCAdmin/issues/25) ([PR #28](https://github.com/luxat26/MCAdmin/pull/28)) – Izolace testovacího běhu (`scripts/run-tests.js`)**:
+    - Vytvořen izolovaný test runner spouštějící Express server na portu 3456 s dedikovanou dočasnou SQLite databází `data/test-runner.db` a `DISABLE_SHEETS_SYNC=1`.
+    - Živá databáze `data/app.db` a reálný Google Sheets synchronizátor jsou plně odstíněny od testovacích zásahů.
+  * **[Issue #26](https://github.com/luxat26/MCAdmin/issues/26) ([PR #29](https://github.com/luxat26/MCAdmin/pull/29)) – Zabezpečení dev-loginu proti proxy a tunelům**:
+    - Funkce `isLocalRequest(req)` a `devLoginEnabled(req)` v `src/auth.js` striktně kontrolují hlavičky proxy/tunelů (`cf-connecting-ip`, `x-forwarded-for`, `x-real-ip`, `forwarded`, `true-client-ip`, `cf-ray`).
+    - Jakýkoliv přístup zvenčí (včetně Cloudflare Tunnel) má dev-login a rychlé přihlášení na jedno kliknutí nekompromisně zakázané.
+  * **[Issue #27](https://github.com/luxat26/MCAdmin/issues/27) ([PR #30](https://github.com/luxat26/MCAdmin/pull/30)) – Ochrana CSV exportu proti Formula Injection**:
+    - V `src/exporters.js` zavedena funkce `sanitizeCsvCell(val)` neutralizující znaky `=`, `+`, `-`, `@`, `\t`, `\r` úvodním apostrofem `'` a bezpečným CSV escapováním v uvozovkách.
+    - Zachovány exaktní výjimky pro validní mezinárodní/národní telefonní čísla (`/^\+\d[\d\s]*$/`) a záporná čísla (`/^-\d+(\.\d+)?$/`).
+    - Doplněna komplexní sada testů v `test/validate.test.js` (celkem 205/205 testů se 100% úspěšností).
+
+---
+
 ## [v2.5.1] – 2026-11-11: Kontrola souladu symbolů norem s kódem, přechodové pravidlo aliasů & 100% klasifikace vrstev
 * **Cíl milníku**: Odstranit poslední drobné nesrovnalosti v chartách a zavést automatickou kontrolu, aby normy nikdy neodkazovaly na neexistující funkce a aby v `src/` nemohl vzniknout nezařazený soubor mimo 4 vrstvy.
 * **Klíčové změny**:
