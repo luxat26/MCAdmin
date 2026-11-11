@@ -7,22 +7,20 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 ## ⏳ Aktuálně rozpracováno (In Progress)
 
-*(Žádné otevřené Issue – čeká na další zadání / specifikaci)*
+* **[#25](https://github.com/luxat26/MCAdmin/issues/25) – `[ARCH/QA] Izolace testovacího běhu od živé DB a Google Sheets syncu`** (`area:architecture`, `priority:high`) – QA ověřeno (181/181 testů OK, živá DB netknuta), otevřen PR, stav `status:in-review`.
 
 ---
 
 ## 📋 Připraveno ve frontě (Backlog – Infrastruktura, bezpečnost a modularizace)
 
-1. **[#25](https://github.com/luxat26/MCAdmin/issues/25) – `[ARCH/QA] Izolace testovacího běhu od živé DB a Google Sheets syncu`** (`area:architecture`, `priority:high`, přidělený agent: `backend-agent`)
-   * Samostatný testovací runner `scripts/run-tests.js` na portu 3456 s izolovanou SQLite databází `data/test-runner.db` a `DISABLE_SHEETS_SYNC=1`.
-2. **[#26](https://github.com/luxat26/MCAdmin/issues/26) – `[SEC/AUTH] Zabezpečení dev-login endpointů proti přístupu přes Cloudflare Tunnel a proxy`** (`area:db-backend`, `priority:high`, přidělený agent: `backend-agent`)
+1. **[#26](https://github.com/luxat26/MCAdmin/issues/26) – `[SEC/AUTH] Zabezpečení dev-login endpointů proti přístupu přes Cloudflare Tunnel a proxy`** (`area:db-backend`, `priority:high`, přidělený agent: `backend-agent`)
    * Detekce a blokace proxy/tunnel hlaviček (`cf-*`, `x-forwarded-*`, veřejný `Host`) pro dev-login i při `ALLOW_DEV_LOGIN=1`.
-3. **[#27](https://github.com/luxat26/MCAdmin/issues/27) – `[SEC/INT] Ochrana CSV exportu proti Formula Injection v src/exporters.js`** (`area:integrations`, `priority:medium`, přidělený agent: `integrations-agent`)
+2. **[#27](https://github.com/luxat26/MCAdmin/issues/27) – `[SEC/INT] Ochrana CSV exportu proti Formula Injection v src/exporters.js`** (`area:integrations`, `priority:medium`, přidělený agent: `integrations-agent`)
    * Sanitizace nebezpečných prefixů (`=`, `+`, `-`, `@`, `\t`, `\r`) apostrofem `'` s výjimkami pro validní telefonní čísla a záporná čísla.
-4. **Další fáze dekompozice `src/db.js` a `src/routes/admin.js`**:
+3. **Další fáze dekompozice `src/db.js` a `src/routes/admin.js`**:
    * Extrakce doménových repozitářů (`registrations.repo.js`, `forms.repo.js`, `users.repo.js`, `accommodation.repo.js`).
    * Extrakce zbývajících admin sub-routerů (`registrations.routes.js`, `forms.routes.js`, `users.routes.js`, `email.routes.js`).
-5. **Další fáze dekompozice `public/js/admin.js`**:
+4. **Další fáze dekompozice `public/js/admin.js`**:
    * Rozdělení na okenní ES6 moduly v `public/js/admin/windows/` (`registrations.js`, `stats.js`, `users.js`, `audit.js`, `sync.js`, `email.js`, `accommodation.js`) s využitím centrálního `adminState` (`public/js/admin/core/state.js`).
 
 ---
