@@ -7,7 +7,7 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 ## ⏳ Aktuálně rozpracováno (In Progress)
 
-* **[#25](https://github.com/luxat26/MCAdmin/issues/25) – `[ARCH/QA] Izolace testovacího běhu od živé DB a Google Sheets syncu`** (`area:architecture`, `priority:high`) – QA ověřeno (181/181 testů OK, živá DB netknuta), otevřen PR, stav `status:in-review`.
+*(Žádné otevřené Issue – čeká na další zadání / specifikaci)*
 
 ---
 
@@ -36,3 +36,4 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 | **Release `v2.4.0`** | **5 Pilířů proti driftu (`DECISIONS.md`, `CODING_STANDARDS.md`, `CHANGELOG.md`, 4-Layer Guardrails)** | [PR #22](https://github.com/luxat26/MCAdmin/pull/22) | ✅ Merged (`180/180` testů OK) |
 | **Release `v2.5.0`** | **Charty rolí (`.agents/charters/`), `ADR-007`/`ADR-008`, limit 3 kol & kontrola chart** | [PR #23](https://github.com/luxat26/MCAdmin/pull/23) | ✅ Merged |
 | **Release `v2.5.1`** | **Governance záplata, aliasy pro legacy skills a kontrola driftu symbolů** | [PR #24](https://github.com/luxat26/MCAdmin/pull/24) | ✅ Merged |
+| [#25](https://github.com/luxat26/MCAdmin/issues/25) | **[ARCH/QA] Izolace testovacího běhu od živé DB a Google Sheets syncu** | [PR #28](https://github.com/luxat26/MCAdmin/pull/28) | ✅ Merged (`181/181` testů OK, živá DB netknuta) |
