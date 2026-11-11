@@ -7,7 +7,7 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 ## ⏳ Aktuálně rozpracováno (In Progress)
 
-* **[#26](https://github.com/luxat26/MCAdmin/issues/26) – `[SEC/AUTH] Zabezpečení dev-login endpointů proti přístupu přes Cloudflare Tunnel a proxy`** (`area:db-backend`, `priority:high`) – QA ověřeno (197/197 testů OK), otevřen PR, stav `status:in-review`.
+* **[#26](https://github.com/luxat26/MCAdmin/issues/26) – `[SEC/AUTH] Zabezpečení dev-login endpointů proti přístupu přes Cloudflare Tunnel a proxy`** (`area:db-backend`, `priority:high`) – QA ověřeno (197/197 testů OK), otevřen [PR #29](https://github.com/luxat26/MCAdmin/pull/29), stav `status:in-review`.
 
 ---
 
