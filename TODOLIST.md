@@ -1,7 +1,7 @@
 # 📋 MCAdmin – Přehled vývoje a GitHub Issues (`TODOLIST.md`)
 
 Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených i dokončených **GitHub Issues** a **Pull Requestů** v repozitáři [`luxat26/MCAdmin`](https://github.com/luxat26/MCAdmin).
-> **Pravidlo pro agenty:** `spec-architect` sem zapisuje nově vytvořená Issues do sekce *Backlog / Rozpracováno* a `qa-agent` / `review-agent` při každém PR přesouvá vyřešené Issue do sekce *Dokončeno* včetně odkazu na PR.
+> **Pravidlo pro agenty:** `spec-architect` sem zapisuje nově vytvořená Issues do sekce *Backlog / Rozpracováno* a `qa-agent` při každém PR přesouvá vyřešené Issue do sekce *Dokončeno* včetně odkazu na PR.
 
 ---
 
@@ -29,4 +29,5 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 | [#16](https://github.com/luxat26/MCAdmin/issues/16) | **[ARCH/DB] Verze schématu a systém DB migrací (`src/db/migrations.js`)** | [PR #19](https://github.com/luxat26/MCAdmin/pull/19) | ✅ Merged (`159/159` testů OK, `src/db.js` pod 600 řádky) |
 | [#17](https://github.com/luxat26/MCAdmin/issues/17) | **[ARCH/BE] Extrakce middleware oprávnění a modulárních sub-routerů v `src/routes/admin/`** | [PR #20](https://github.com/luxat26/MCAdmin/pull/20) | ✅ Merged (`164/164` testů OK) |
 | [#18](https://github.com/luxat26/MCAdmin/issues/18) | **[ARCH/FE] Extrakce Win98 Core API & Toast modulu z `public/js/admin.js`** | [PR #21](https://github.com/luxat26/MCAdmin/pull/21) | ✅ Merged (`178/178` testů OK) |
-| **Release `v2.4.0`** | **5 Pilířů proti architektonickému driftu (`DECISIONS.md`, `adminState`, 4-Layer Fitness Functions, `DISABLE_SHEETS_SYNC`)** | *Aktuální PR* | ✅ Ready |
+| **Release `v2.4.0`** | **5 Pilířů proti driftu (`DECISIONS.md`, `CODING_STANDARDS.md`, `CHANGELOG.md`, 4-Layer Guardrails)** | [PR #22](https://github.com/luxat26/MCAdmin/pull/22) | ✅ Merged (`180/180` testů OK) |
+| **Release `v2.5.0`** | **Charty rolí (`.agents/charters/`), `ADR-007`/`ADR-008`, limit 3 kol & kontrola chart** | *Aktuální PR* | ✅ Ready |

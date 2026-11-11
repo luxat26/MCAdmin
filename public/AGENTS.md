@@ -1,6 +1,6 @@
 # public/AGENTS.md – Vývojové normy pro Win98 Frontend & Veřejný formulář
 
-Tento soubor definuje závazné inženýrské normy pro všechny agenty pracující v `public/` (Orchestrátor, `spec-architect`, `frontend-agent`, `qa-agent`, `review-agent`). Před prací si vždy přečti `.agents/CONTEXT_MAP.md`, `.agents/DECISIONS.md` a `.agents/CODING_STANDARDS.md`.
+Tento soubor definuje závazné inženýrské normy pro všechny agenty pracující v `public/` (Orchestrátor, `spec-architect`, `frontend-agent`, `qa-agent`, `review-agent`). Před prací si vždy přečti `.agents/charters/README.md`, chartu své role (`.agents/charters/<role>.md`), `.agents/CONTEXT_MAP.md`, `.agents/DECISIONS.md` a `.agents/CODING_STANDARDS.md`.
 
 ---
 

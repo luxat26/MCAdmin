@@ -1,6 +1,6 @@
 # src/AGENTS.md – Vývojové normy pro Backend, SQLite a Integrace
 
-Tento soubor definuje závazné inženýrské normy pro všechny agenty pracující v `src/` (Orchestrátor, `spec-architect`, `backend-agent`, `integrations-agent`, `qa-agent`, `review-agent`). Před prací si vždy přečti `.agents/CONTEXT_MAP.md`, `.agents/DECISIONS.md` a `.agents/CODING_STANDARDS.md`.
+Tento soubor definuje závazné inženýrské normy pro všechny agenty pracující v `src/` (Orchestrátor, `spec-architect`, `backend-agent`, `integrations-agent`, `qa-agent`, `review-agent`). Před prací si vždy přečti `.agents/charters/README.md`, chartu své role (`.agents/charters/<role>.md`), `.agents/CONTEXT_MAP.md`, `.agents/DECISIONS.md` a `.agents/CODING_STANDARDS.md`.
 
 ---
 
@@ -31,7 +31,7 @@ Nižší vrstva nesmí nikdy importovat soubor z vyšší vrstvy:
 * **Povinný řetězec ochrany**:
   1. CSRF hlavička `X-Requested-With: fetch` u všech `POST`, `PUT`, `PATCH`, `DELETE`.
   2. `requireAuth` a `requirePermission('can_...')` (nebo `requireSuperadmin`) z `src/routes/admin/middleware.js`.
-  3. Sloupcová filtrace `filterAllowedColumns` pro každého uživatele s rolí `admin` (nepovolený sloupec nesmí opustit server v seznamu, detailu, exportu ani statistikách).
+  3. Sloupcová filtrace podle `req.perms.columns` pro každého uživatele s rolí `admin` (nepovolený sloupec nesmí opustit server v seznamu, detailu, exportu ani statistikách).
 
 ---
 

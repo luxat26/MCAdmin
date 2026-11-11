@@ -22,7 +22,7 @@ Tento dokument je závazným technickým standardem pro **všechny AI agenty (Or
 
 1. **Proměnné a funkce (`camelCase`)**:
    * Proměnné obsahující kolekci musí být v **množném čísle** (`users`, `allowedColumns`, `registrationRows`) nebo mít příponu `List` / `Map` / `Set` (`selectedRegistrationIds`).
-   * Booleovské proměnné a sloupce oprávnění musí vždy začínat prefixem **`is*`, `has*`, `can*`, `allow*`, `should*` nebo `disable*`** (`isAdminMinimized`, `canEdit`, `canAccommodation`, `allowDevLogin`, `disableSheetsSync`).
+   * Booleovské proměnné a sloupce oprávnění musí vždy začínat prefixem **`is*`, `has*`, `can*`, `allow*`, `should*` nebo `disable*`** (`isAdminMinimized`, `canEdit`, `canAudit`, `allowDevLogin`, `disableSheetsSync`).
 2. **Konstanty (`UPPER_SNAKE_CASE`)**:
    * Statické konfigurační limity a seznamy na úrovni modulu piš velkými písmeny (`MAX_NEW_MODULE_LINES`, `COLUMN_PRESETS`, `FIELDS`, `MIGRATIONS`).
 3. **Názvy souborů podle vrstvy**:
@@ -152,7 +152,7 @@ Pokud tento projekt převezme nový vývojář (nebo otevřeš novou relaci po n
 2. **Zorientování za 60 sekund (v tomto pořadí)**:
    * Přečti si **`TODOLIST.md`** $\rightarrow$ uvidíš, co se dělalo naposledy a co je připraveno v backlogu.
    * Přečti si **`CHANGELOG.md`** $\rightarrow$ uvidíš chronologickou historii všech verzí a architektonických milníků.
-   * Přečti si **`.agents/CONTEXT_MAP.md`** a **`.agents/DECISIONS.md`** $\rightarrow$ uvidíš přesnou mapu všech souborů, vrstev a 6 nedotknutelných invariantů (`ADR-001` až `ADR-006`).
+   * Přečti si **`.agents/CONTEXT_MAP.md`**, **`.agents/DECISIONS.md`** a **`.agents/charters/README.md`** $\rightarrow$ uvidíš přesnou mapu všech souborů, vrstev, 8 invariantů (`ADR-001` až `ADR-008`) a role agentů.
 3. **Jak zadat práci AI agentům v Antigravity**:
    * Stačí v chatu napsat:
      > *„Podle `.agents/skills/gh-autopilot-pipeline/SKILL.md` rozpadni a naimplementuj následující požadavek: [popis nové funkce nebo dalšího kroku z TODOLIST.md].“*

@@ -7,45 +7,14 @@ description: >-
 
 # Specialized Developer Agent Runbook (`gh-issue-worker`)
 
-You are a specialized developer agent implementing a single GitHub Issue `#<ID>` with a clean, isolated context.
+Your role belongs to one of three binding charters in `.agents/charters/`:
+- **`.agents/charters/backend-agent.md`** (`area:db-backend`)
+- **`.agents/charters/frontend-agent.md`** (`area:win98-ui`)
+- **`.agents/charters/integrations-agent.md`** (`area:integrations`)
 
-## Step-by-Step Procedure
+Always read **`.agents/charters/README.md`** and **your specific charter** completely before touching any code.
 
-1. **Read Context Map, Rules & Issue**:
-   * Read `.agents/CONTEXT_MAP.md` first for an instant GPS map of the codebase.
-   * Read `src/AGENTS.md` (if working on backend/integrations) or `public/AGENTS.md` (if working on frontend).
-   * Run `& "$env:LOCALAPPDATA\Programs\gh\gh.exe" issue view <ID> --json number,title,body,labels,state` to read the full specification, File Scope, and Acceptance Criteria.
-
-2. **Claim the Issue & Create Branch**:
-   * Update the Issue labels on GitHub:
-     ```powershell
-     $gh = "$env:LOCALAPPDATA\Programs\gh\gh.exe"
-     & $gh issue edit <ID> --remove-label "status:ready" --add-label "status:in-progress"
-     ```
-   * Ensure you start from an up-to-date `main` branch and create a dedicated feature branch:
-     ```powershell
-     git checkout main
-     git pull origin main
-     git checkout -b feat/issue-<ID>-<short-slug>
-     ```
-
-3. **Implement the Solution**:
-   * Strictly respect the **File Scope** and the **600-line module limit** enforced by `npm.cmd run check`.
-   * Preserve backwards compatibility of exported functions when modularizing so existing callers and tests continue working seamlessly.
-
-4. **Self-Check Before Handover to QA**:
-   * Run both verification commands:
-     ```powershell
-     npm.cmd run check
-     npm.cmd test
-     ```
-   * Fix any syntax, guardrail, or test failures immediately.
-
-5. **Log Implementation Summary on GitHub Issue**:
-   * Write a concise summary of what you implemented to `scratch/dev_comment_<ID>.md` and post it to the Issue:
-     ```powershell
-     $gh = "$env:LOCALAPPDATA\Programs\gh\gh.exe"
-     & $gh issue comment <ID> --body-file scratch/dev_comment_<ID>.md
-     & $gh issue edit <ID> --remove-label "status:in-progress" --add-label "status:qa-testing"
-     ```
-   * Report completion back to the orchestrator so a fresh `qa-agent` instance can take over.
+## Key Shared Rules
+1. **Claim & Branch**: On round 1, move label `status:ready` $\rightarrow$ `status:in-progress` and branch from up-to-date `main` (`feat/issue-<ID>-<slug>`). On round `> 1`, stay on the Issue branch and read prior QA/Review comments first.
+2. **Respect File Scope**: Never modify files outside the Issue File Scope (+ direct tests). If more files are required, stop, commit WIP, post `verdict=scope-change`, and report to the orchestrator (`.agents/charters/README.md` §8).
+3. **Verify & Commit**: Restart local server if `src/` changed, ensure `npm.cmd run check` and `npm.cmd test` pass 100%, commit cleanly (`git add -A; git reset -- scratch/`), post a comment starting with `<!-- mcadmin:role=<role> verdict=dev-done round=<N> -->` via `--body-file`, and set label `status:qa-testing`.

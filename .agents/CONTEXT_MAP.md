@@ -1,7 +1,7 @@
 # 🧭 MCAdmin – Strojová mapa kontextu a architektury (`.agents/CONTEXT_MAP.md`)
 
-> **Účel (Context Breadcrumbs):** Tento soubor (spolu s `.agents/DECISIONS.md`) čte každý nově spuštěný subagent i Orchestrátor jako svůj první krok. Obsahuje přesnou mapu modulů, jejich exportů a architektonického stavu, takže agent nemusí skenovat celý repozitář.
-> **Pravidlo aktualizace:** `qa-agent` / `review-agent` při každém PR aktualizuje tuto mapu o nově přidané/rozdělené moduly.
+> **Účel (Context Breadcrumbs):** Tento soubor (spolu s `.agents/DECISIONS.md` a `.agents/charters/`) čte každý nově spuštěný subagent i Orchestrátor před prací. Obsahuje přesnou mapu modulů, jejich exportů a architektonického stavu, takže agent nemusí skenovat celý repozitář.
+> **Pravidlo aktualizace:** `qa-agent` při každém PR aktualizuje tuto mapu o nově přidané/rozdělené moduly.
 
 ---
 
@@ -10,21 +10,21 @@
 | Vrstva | Soubor / Modul | Stav | Hlavní exporty a zodpovědnost |
 | :--- | :--- | :--- | :--- |
 | **L0 (Domain)** | `src/config.js` | ✅ Modulární (88 ř.) | Načítání `.env` (`config`, `updateEnvFile`), podpora `DB_PATH` a `DISABLE_SHEETS_SYNC`. |
-| **L0 (Domain)** | `src/fields.js` | ✅ Modulární (347 ř.) | Single Source of Truth pro 61 polí MC 2026 (`FIELDS`, `GROUPS`, `COLUMNS`). |
-| **L0 (Domain)** | `src/validate.js` | ✅ Modulární (181 ř.) | Normalizace a validace: `normalizePhone`, `capitalizeTitle`, `normalizeValue`, `validateRegistration`, `fold`. |
-| **L0 (Domain)** | `src/stats.js` | ✅ Modulární (373 ř.) | Výpočet statistik `computeStats(rows, allowedCols)` a věku `calculateAge(birthDate)`. |
-| **L1 (Data)** | `src/db/migrations.js` | ✅ Modulární (270 ř.) | Verzovaný systém SQLite migrací (`schema_migrations`). Exportuje `MIGRATIONS`, `runMigrations(db, tx)`, `getAppliedMigrations(db)`, `syncRegistrationColumns(db)`. |
-| **L1 (Data)** | `src/db/repos/audit.repo.js` | ✅ Modulární (53 ř.) | Doménový repozitář pro `audit_log` (`queryAuditLogs`, `deleteAuditEntry`, `clearAllAuditLogs`). |
+| **L0 (Domain)** | `src/fields.js` | ✅ Modulární (374 ř.) | Single Source of Truth pro 61 polí MC 2026 (`FIELDS`, `GROUPS`, `COLUMNS`, `ACCOMMODATION_CONFIG`). |
+| **L0 (Domain)** | `src/validate.js` | ✅ Modulární (199 ř.) | Normalizace a validace: `normalizePhone`, `capitalizeTitle`, `normalizeValue`, `validateRegistration`, `fold`. |
+| **L0 (Domain)** | `src/stats.js` | ✅ Modulární (422 ř.) | Výpočet statistik `computeStats({ records, allowedColumns, ... })` a věku `calculateAge(birthDate)`. |
+| **L1 (Data)** | `src/db/migrations.js` | ✅ Modulární (269 ř.) | Verzovaný systém SQLite migrací (`schema_migrations`). Exportuje `MIGRATIONS`, `runMigrations(db, tx)`, `getAppliedMigrations(db)`, `syncRegistrationColumns(db)`. |
+| **L1 (Data)** | `src/db/repos/audit.repo.js` | ✅ Modulární (56 ř.) | Doménový repozitář pro `audit_log` (`queryAuditLogs`, `deleteAuditEntry`, `clearAllAuditLogs`). |
 | **L1 (Data)** | `src/db.js` | ✅ Modulární (594 ř.) | SQLite `DatabaseSync` (`db`), re-entrantní `tx(fn)` (`BEGIN IMMEDIATE`), CRUD funkce a Time-Travel audit log (`revertAuditAction`, `rollbackAuditTo`). |
-| **L2 (Service)** | `src/auth.js` | ✅ Modulární (275 ř.) | Google OAuth2 verifikace, session cookies (`parseCookies`), granulární práva `permissions(user)` a `publicUser(user)`. |
-| **L2 (Service)** | `src/email.js` | ✅ Modulární (376 ř.) | Nodemailer SMTP / simulace, SPAYD (`generateSpaydString`), IBAN (`accountToIban`), QR (`generateQrCodeDataUrl`). |
+| **L2 (Service)** | `src/auth.js` | ✅ Modulární (302 ř.) | Google OAuth2 verifikace, session cookies (`parseCookies`), granulární práva `permissions(user)` a `publicUser(user)`. |
+| **L2 (Service)** | `src/email.js` | ✅ Modulární (428 ř.) | Nodemailer SMTP / simulace, SPAYD (`generateSpaydString`), IBAN (`accountToIban`), QR (`generateQrCodeDataUrl`). |
 | **L2 (Service)** | `src/backup.js` & `src/exporters.js` | ✅ Modulární (<100 ř.) | Zálohování SQLite/CSV/JSON do `backups/` a export do Excelu (`ExcelJS`). |
-| **L2 (Service)** | `src/sheets.js` | ⚠️ Monolit (1042 ř.) | Obousměrná synchronizace s Google Sheets (respektuje `config.disableSheetsSync`). |
-| **L3 (Routes)** | `src/routes/public.js` | ✅ Modulární (210 ř.) | Veřejné API (`/api/config`, `/api/forms/:slug`, `/api/forms/:slug/rooms`, `POST /api/register`). |
-| **L3 (Routes)** | `src/routes/admin/middleware.js` | ✅ Modulární (45 ř.) | Autorizační middleware: `requireAuth`, `requirePermission(permKey, msg)`, `requireSuperadmin`. |
-| **L3 (Routes)** | `src/routes/admin/system.routes.js` | ✅ Modulární (122 ř.) | Sub-router pro `/api/admin/backups*` a `/api/admin/audit*` (Time-Travel revert/rollback). |
-| **L3 (Routes)** | `src/routes/admin.js` | ⚠️ Monolit (1082 ř.) | Hlavní admin router (čeká na vyčlenění registrací, formulářů, uživatelů, ubytování a e-mailů do `src/routes/admin/*.routes.js`). |
-| **L3 (Server)** | `src/server.js` | ✅ Modulární (64 ř.) | Vstupní bod Express 5 serveru (port 3000). |
+| **L2 (Service)** | `src/sheets.js` | ⚠️ Monolit (1042 ř.) | Obousměrná synchronizace s Google Sheets (respektuje `config.disableSheetsSync`, zápis `RAW`). |
+| **L3 (Routes)** | `src/routes/public.js` | ✅ Modulární (236 ř.) | Veřejné API (`/api/config`, `/api/forms/:slug`, `/api/forms/:slug/rooms`, `POST /api/register`). |
+| **L3 (Routes)** | `src/routes/admin/middleware.js` | ✅ Modulární (44 ř.) | Autorizační middleware: `requireAuth`, `requirePermission(permKey, msg)`, `requireSuperadmin`. |
+| **L3 (Routes)** | `src/routes/admin/system.routes.js` | ✅ Modulární (111 ř.) | Sub-router pro `/api/admin/backups*` a `/api/admin/audit*` (Time-Travel revert/rollback). |
+| **L3 (Routes)** | `src/routes/admin.js` | ⚠️ Monolit (1081 ř.) | Hlavní admin router (čeká na vyčlenění registrací, formulářů, uživatelů, ubytování a e-mailů do `src/routes/admin/*.routes.js`). |
+| **L3 (Server)** | `src/server.js` | ✅ Modulární (73 ř.) | Vstupní bod Express 5 serveru (port 3000). |
 
 ---
 
@@ -32,18 +32,19 @@
 
 | Soubor / Modul | Stav | Hlavní exporty a zodpovědnost |
 | :--- | :--- | :--- |
-| `public/js/admin/core/state.js` | ✅ Modulární (55 ř.) | Centrální reaktivní stav `adminState`, `updateAdminState(patch)`, `resetViewSelectionState()`. |
-| `public/js/admin/core/api.js` | ✅ Modulární (76 ř.) | `escapeHtml(str)`, `apiFetch(url, options)` (`X-Requested-With: fetch`, `_t` cache-buster, `401` redirect), `fmtDate`. |
-| `public/js/admin/core/toast.js` | ✅ Modulární (76 ř.) | Neblokující Win98 akční notifikace `showActionToast(text, type)` / `showToast`, `clearActionToast`. |
-| `public/js/admin/core/window-manager.js` | ✅ Modulární (219 ř.) | Ovládání Win98 oken, modálů, Start menu a hodin (`minimizeAdminWindow`, `restoreAdminWindow`, `openModal`, `closeModal`, `bringToFront`). |
-| `public/js/admin/core/index.js` | ✅ Modulární (112 ř.) | Barrel modul exportující `MCAdminCore` a registrující core funkce i `adminState` na `window.*`. |
-| `public/js/admin.js` | ⚠️ Monolit (3830 ř.) | Hlavní klientská logika Win98 administrace (postupně extrahujeme okna do `public/js/admin/windows/*.js`). |
-| `public/js/form.js` | ⚠️ Monolit (1840 ř.) | Form Studio builder a interní správa formulářů v `public/index.html`. |
-| `public/js/participant.js` | ⚠️ Monolit (842 ř.) | Veřejný krokový formulář účastníků v `public/participant.html`. |
+| `public/js/admin/core/state.js` | ✅ Modulární (54 ř.) | Centrální reaktivní stav `adminState`, `updateAdminState(patch)`, `resetViewSelectionState()`. |
+| `public/js/admin/core/api.js` | ✅ Modulární (85 ř.) | `escapeHtml(str)`, `apiFetch(url, options)` (`X-Requested-With: fetch`, `_t` cache-buster, `401` redirect), `fmtDate`. |
+| `public/js/admin/core/toast.js` | ✅ Modulární (74 ř.) | Neblokující Win98 akční notifikace `showActionToast(text, type)` / `showToast`, `clearActionToast`. |
+| `public/js/admin/core/window-manager.js` | ✅ Modulární (243 ř.) | Ovládání Win98 oken, modálů, Start menu a hodin (`minimizeAdminWindow`, `restoreAdminWindow`, `openModal`, `closeModal`, `bringToFront`). |
+| `public/js/admin/core/index.js` | ✅ Modulární (111 ř.) | Barrel modul exportující `MCAdminCore` a registrující core funkce i `adminState` na `window.*`. |
+| `public/js/admin.js` | ⚠️ Monolit (3825 ř.) | Hlavní klientská logika Win98 administrace (postupně extrahujeme okna do `public/js/admin/windows/*.js`). |
+| `public/js/form.js` | ⚠️ Monolit (1839 ř.) | Form Studio builder a interní správa formulářů v `public/index.html`. |
+| `public/js/participant.js` | ⚠️ Monolit (841 ř.) | Veřejný krokový formulář účastníků v `public/participant.html`. |
 
 ---
 
-## 3. Mapa Testů a Guardrails (`test/*.test.js` & `scripts/check-codebase.js`)
+## 3. Mapa Dokumentace, Charet, Testů a Guardrails (`test/*.test.js` & `scripts/check-codebase.js`)
 
-* **Statické Fitness Functions (`npm.cmd run check`)**: Kontrolují JS syntaxi, UTF-8 integritu (zákaz `\uFFFD`), 4-vrstvý směr importů (ADR-004), zákaz `db.prepare` v `*.routes.js`, zákaz surového `fetch('/api/admin')` v `windows/*.js`, limit 600 řádků na modul a soulad verze `package.json` $\leftrightarrow$ `public/admin.html`.
+* **Governance & Charty (`.agents/`)**: `DECISIONS.md` (`ADR-001`–`ADR-008`), `CODING_STANDARDS.md`, `CONTEXT_MAP.md`, `charters/README.md` + 7 chart rolí (`orchestrator`, `spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`).
+* **Statické Fitness Functions (`npm.cmd run check`)**: Kontrolují JS syntaxi, UTF-8 integritu (zákaz `\uFFFD`), 4-vrstvý směr importů (ADR-004), zákaz `db.prepare` v `*.routes.js`, zákaz surového `fetch('/api/admin')` v `windows/*.js`, limit 600 řádků na modul, unikátní `id="..."` v HTML, strukturu 7 chart rolí (`<= 160` řádků) a soulad verze `package.json` $\leftrightarrow$ `public/admin.html`.
 * **Testy (`npm.cmd test`)**: `accommodation.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `db.test.js`, `email.test.js`, `form_studio.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `stats.test.js`, `sync.test.js`, `validate.test.js`, `workflow-guardrails.test.js`.

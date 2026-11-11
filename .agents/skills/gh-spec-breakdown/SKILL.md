@@ -8,44 +8,11 @@ description: >-
 
 # Spec & Triage Agent Runbook (`gh-spec-breakdown`)
 
-Your role is to translate high-level product or architectural specifications into small, atomic, dependency-ordered **GitHub Issues** in `luxat26/MCAdmin`.
+Your authoritative role charter is **`.agents/charters/spec-architect.md`**, and the shared multi-agent protocol is **`.agents/charters/README.md`**. Always read both files completely along with `.agents/CONTEXT_MAP.md`, `.agents/DECISIONS.md`, `TODOLIST.md`, and `.agents/CODING_STANDARDS.md`.
 
-## Step 0: Read Context Map First
-1. Read `.agents/CONTEXT_MAP.md` and `TODOLIST.md` first so you immediately know the current modular layout and existing backlog without grepping the entire repository.
-
-## Rules for Breaking Down Specs
-
-1. **Small, Focused Scope**:
-   * Each Issue should ideally touch **1 to 4 files** and represent one coherent unit of work (e.g., extracting one domain repository, adding one API endpoint, or modularizing one Win98 window).
-   * Every new file must stay well under the **600-line limit** enforced by `npm.cmd run check`.
-2. **Required Labels**:
-   * Every Issue MUST have:
-     * Exactly one area label: `area:db-backend`, `area:win98-ui`, `area:integrations`, or `area:architecture`.
-     * Status label: `status:ready`.
-     * Priority label: `priority:high` or `priority:medium`.
-3. **Issue Body Format**:
-   Use a temporary markdown file (e.g. in `scratch/issue_body.md`) and pass `--body-file` to `& "$env:LOCALAPPDATA\Programs\gh\gh.exe" issue create` so PowerShell quoting never mangles markdown formatting:
-
-   ```markdown
-   ## 🎯 Kontext a cíl (Context & Goal)
-   <Stručné vysvětlení, proč se úkol dělá a jak zapadá do celku>
-
-   ## 📂 Dotčené soubory a moduly (File Scope)
-   - `path/to/file1.js`
-   - `path/to/file2.js`
-
-   ## 🛠️ Technická specifikace (Technical Spec)
-   1. <Konkrétní bod implementace>
-   2. <Konkrétní bod implementace>
-
-   ## ✅ Acceptance Criteria (Pro QA Agenta)
-   - [ ] <Ověřitelné kritérium 1>
-   - [ ] <Ověřitelné kritérium 2>
-   - [ ] `npm.cmd run check` a `npm.cmd test` prochází na 100 %.
-
-   ## 🔗 Závislosti (Dependencies)
-   <None nebo Depends on #X>
-   ```
-
-4. **Update `TODOLIST.md`**:
-   * After creating the GitHub Issues, add them to the *Připraveno ve frontě (Backlog)* or *Aktuálně rozpracováno* table in `TODOLIST.md` with their Issue numbers and links.
+## Key Non-Negotiables
+1. **Atomic Scope**: 1–4 files per Issue, estimated PR diff **under ~400 lines**, new modules strictly **under 600 lines**.
+2. **Labels & Ownership**: Assign `area:*`, `status:ready`, `priority:high|medium`. Any Issue with `area:architecture` MUST start with `**Přidělený agent:** \`<backend-agent|frontend-agent|integrations-agent>\``.
+3. **Given / When / Then Acceptance Criteria**: Every AC must be objectively testable, including auth (`401`/`403`) and `npm.cmd run check && npm.cmd test`.
+4. **PowerShell Safe Creation**: Write Issue markdown to `scratch/issue_<n>.md` and pass `--body-file` to `& "$env:LOCALAPPDATA\Programs\gh\gh.exe" issue create`.
+5. **Backlog Sync**: Add created Issues to `TODOLIST.md`, verify `npm.cmd run check`, and push `docs(todolist): ...` directly to `main`. Never modify `src/`, `public/`, or `test/`.

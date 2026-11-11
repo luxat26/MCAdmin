@@ -21,8 +21,8 @@
 
 ---
 
-## ADR-003: Striktní sloupcová slepota (`filterAllowedColumns`) na serveru
-* **Rozhodnutí**: Omezený administrátor (`role: 'admin'`) smí ze serveru dostat pouze sloupce, které má explicitně povolené v `allowed_columns` (plus `id`, `seq_id`, `form_id`, `created_at`, `updated_at`).
+## ADR-003: Striktní sloupcová slepota (`req.perms.columns`) na serveru
+* **Rozhodnutí**: Omezený administrátor (`role: 'admin'`) smí ze serveru dostat pouze sloupce, které má explicitně povolené v `req.perms.columns` (z `allowed` JSON v `users.columns`, plus technické identifikátory `id`, `seq_id`, `form_id`, `created_at`, `updated_at`).
 * **Proč**: Ochrana osobních údajů (GDPR, rodná čísla, zdravotní omezení, finance). Skrytí sloupce pouze v tabulce na frontendu nestačí – nepovolený sloupec **nesmí nikdy opustit backend** ani v seznamu (`/registrations`), ani v detailu (`/registrations/:id`), ani v exportu (`/export`), ani ve statistikách (`/stats`).
 
 ---
@@ -47,3 +47,15 @@
 * **Rozhodnutí**:
   1. Každé systémové pole registrace musí být definováno v `src/fields.js` (`FIELDS`), odkud si jej přebírá DB migrace (`syncRegistrationColumns`), validátor (`validate.js`), oprávnění (`auth.js`) i Google Sheets (`sheets.js`).
   2. Konfigurace v `src/config.js` podporuje `DB_PATH` (pro izolovanou testovací DB) a `DISABLE_SHEETS_SYNC=true` (pro deterministické vypnutí Google Sheets API během testů).
+
+---
+
+## ADR-007: Specializace vývojových agentů podle role, ne podle technologie/jazyka
+* **Rozhodnutí**: Backend (SQLite + Express + Auth, celkem ~5 400 řádků v jednom jazyce JS/Node.js) spravuje jediný [`backend-agent`](../.agents/charters/backend-agent.md) s jasnými podsekcemi DB / API / Auth. Samostatně jsou oddělené jen integrace ([`integrations-agent`](../.agents/charters/integrations-agent.md)) a frontend ([`frontend-agent`](../.agents/charters/frontend-agent.md)), který má uvnitř rozdělení na Win98 Admin a Veřejný formulář.
+* **Proč**: Většina backendových funkcí vyžaduje ruku v ruce repozitář + endpoint + oprávnění. Dělit je na dva samostatné agenty by zdvojnásobilo předávání přes čistý kontext (hlavní zdroj chyb na rozhraní) i spotřebu QA/Review kol. Případné další dělení se provede až podle reálných dat o chybovosti v Review.
+
+---
+
+## ADR-008: Izolovaný QA/Review cyklus a tvrdý limit 3 opravných kol
+* **Rozhodnutí**: Každé vývojové, QA i Review kolo běží v čerstvé izolované instanci subagenta (`Model: "flash"`, po skončení ihned `kill`). Vývojář má na jedno Issue nejvýše **3 opravná kola** po zamítnutí z QA nebo Review (`verdict=qa-reject` / `verdict=review-reject` počítáno přímo z komentářů Issue). Při 4. zamítnutí (`R = 4`) se Issue označí `status:blocked` a eskaluje uživateli. Chyby prostředí (`qa-env-failure`) se do limitu nepočítají.
+* **Proč**: Zamezí nekonečnému pálení tokenů při zablokované specifikaci nebo opakující se chybě agenta a včas předá strategické rozhodnutí člověku.
