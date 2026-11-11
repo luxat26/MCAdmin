@@ -7,18 +7,16 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 ## ⏳ Aktuálně rozpracováno (In Progress)
 
-*(Žádné otevřené Issue – čeká na další zadání / specifikaci)*
+* **[#27](https://github.com/luxat26/MCAdmin/issues/27) – `[SEC/INT] Ochrana CSV exportu proti Formula Injection v src/exporters.js`** (`area:integrations`, `priority:medium`) – QA ověřeno (205/205 testů OK), otevřen PR, stav `status:in-review`.
 
 ---
 
 ## 📋 Připraveno ve frontě (Backlog – Infrastruktura, bezpečnost a modularizace)
 
-1. **[#27](https://github.com/luxat26/MCAdmin/issues/27) – `[SEC/INT] Ochrana CSV exportu proti Formula Injection v src/exporters.js`** (`area:integrations`, `priority:medium`, přidělený agent: `integrations-agent`)
-   * Sanitizace nebezpečných prefixů (`=`, `+`, `-`, `@`, `\t`, `\r`) apostrofem `'` s výjimkami pro validní telefonní čísla a záporná čísla.
-3. **Další fáze dekompozice `src/db.js` a `src/routes/admin.js`**:
+1. **Další fáze dekompozice `src/db.js` a `src/routes/admin.js`**:
    * Extrakce doménových repozitářů (`registrations.repo.js`, `forms.repo.js`, `users.repo.js`, `accommodation.repo.js`).
    * Extrakce zbývajících admin sub-routerů (`registrations.routes.js`, `forms.routes.js`, `users.routes.js`, `email.routes.js`).
-4. **Další fáze dekompozice `public/js/admin.js`**:
+2. **Další fáze dekompozice `public/js/admin.js`**:
    * Rozdělení na okenní ES6 moduly v `public/js/admin/windows/` (`registrations.js`, `stats.js`, `users.js`, `audit.js`, `sync.js`, `email.js`, `accommodation.js`) s využitím centrálního `adminState` (`public/js/admin/core/state.js`).
 
 ---

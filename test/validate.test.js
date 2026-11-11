@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizePhone, capitalizeTitle, normalizeValue, validateRegistration, fold } from '../src/validate.js';
 import { FIELDS, COLUMN_BY_KEY } from '../src/fields.js';
+import { sanitizeCsvCell, toCSV } from '../src/exporters.js';
 
 test('Telefonní čísla: normalizePhone()', async (t) => {
   await t.test('Doplní +420 a naformátuje 9místné české číslo', () => {
@@ -155,4 +156,147 @@ test('Celý záznam: validateRegistration()', async (t) => {
 test('Vyhledávání fold() odstraňuje diakritiku a velikost', () => {
   assert.equal(fold('Příliš žluťoučký kůň'), 'prilis zlutoucky kun');
   assert.equal(fold('BRNO'), 'brno');
+});
+
+test('CSV export: Ochrana proti Formula Injection (sanitizeCsvCell)', async (t) => {
+  await t.test('Neutralizuje nebezpečné vzorce začínající =, +, -, @, \\t, \\r prefixem apostrofu a uvozovkami', () => {
+    // Vzorce začínající =
+    assert.equal(sanitizeCsvCell('=CMD(...)'), '"\'=CMD(...)"');
+    assert.equal(sanitizeCsvCell('=SUM(A1:A10)'), '"\'=SUM(A1:A10)"');
+    assert.equal(sanitizeCsvCell("=cmd|' /C calc'!A0"), `"\'=cmd|\' /C calc\'!A0"`);
+
+    // Vzorce začínající +
+    assert.equal(sanitizeCsvCell('+SUM(...)'), '"+SUM(...)"'.replace('+', '\'+'));
+    assert.equal(sanitizeCsvCell('+SUM(1,2)'), '"+SUM(1,2)"'.replace('+', '\'+'));
+    assert.equal(sanitizeCsvCell("+cmd|' /C calc'!A0"), `"'+cmd|' /C calc'!A0"`);
+
+    // Výrazy a vzorce začínající -
+    assert.equal(sanitizeCsvCell('-1+1'), '"\'-1+1"');
+    assert.equal(sanitizeCsvCell('-2+3+cmd|...'), '"\'-2+3+cmd|..."');
+    assert.equal(sanitizeCsvCell('-abc'), '"\'-abc"');
+    assert.equal(sanitizeCsvCell('-'), '"\'-\"');
+    assert.equal(sanitizeCsvCell('--1'), '"\'--1"');
+
+    // Nebezpečné nečíselné řetězce začínající + (ne telefonní čísla)
+    assert.equal(sanitizeCsvCell('+abc'), '"\'+abc"');
+    assert.equal(sanitizeCsvCell('+'), '"\'+"');
+    assert.equal(sanitizeCsvCell('++1'), '"\'++1"');
+
+    // Vzorce začínající @
+    assert.equal(sanitizeCsvCell('@SUM(...)'), '"\'@SUM(...)"');
+    assert.equal(sanitizeCsvCell('@SUM(1,2)'), '"\'@SUM(1,2)"');
+    assert.equal(sanitizeCsvCell('@HYPERLINK(...)'), '"\'@HYPERLINK(...)"');
+
+    // Vzorce a řídicí znaky začínající \\t a \\r
+    assert.equal(sanitizeCsvCell('\t=1'), '"\'\t=1"');
+    assert.equal(sanitizeCsvCell('\talert(1)'), '"\'\talert(1)"');
+    assert.equal(sanitizeCsvCell('\r=1'), '"\'\r=1"');
+
+    // Kombinace nebezpečného vzorce s vnitřními uvozovkami
+    assert.equal(sanitizeCsvCell('="a""b"'), '"\'=""a""""b"""');
+  });
+
+  await t.test('Výjimka pro telefonní čísla: nepřidává apostrof ani zbytečné uvozovky', () => {
+    assert.equal(sanitizeCsvCell('+420 777 123 456'), '+420 777 123 456');
+    assert.equal(sanitizeCsvCell('+421 905 123 456'), '+421 905 123 456');
+    assert.equal(sanitizeCsvCell('+1 555 123 4567'), '+1 555 123 4567');
+    assert.equal(sanitizeCsvCell('+420777123456'), '+420777123456');
+  });
+
+  await t.test('Výjimka pro záporná čísla: nepřidává apostrof ani uvozovky', () => {
+    assert.equal(sanitizeCsvCell('-15'), '-15');
+    assert.equal(sanitizeCsvCell('-42'), '-42');
+    assert.equal(sanitizeCsvCell('-100'), '-100');
+    assert.equal(sanitizeCsvCell('-3.14'), '-3.14');
+    assert.equal(sanitizeCsvCell('-45.50'), '-45.50');
+    assert.equal(sanitizeCsvCell(-42), '-42');
+    assert.equal(sanitizeCsvCell(-3.14), '-3.14');
+  });
+
+  await t.test('Běžné texty, čísla, prázdné hodnoty a standardní CSV escapování', () => {
+    assert.equal(sanitizeCsvCell('Jan Novák'), 'Jan Novák');
+    assert.equal(sanitizeCsvCell('Příliš žluťoučký kůň'), 'Příliš žluťoučký kůň');
+    assert.equal(sanitizeCsvCell(42), '42');
+    assert.equal(sanitizeCsvCell(0), '0');
+    assert.equal(sanitizeCsvCell(''), '');
+    assert.equal(sanitizeCsvCell(null), '');
+    assert.equal(sanitizeCsvCell(undefined), '');
+
+    // Standardní CSV escapování (středník, uvozovky, nové řádky)
+    assert.equal(sanitizeCsvCell('Novák; Jan'), '"Novák; Jan"');
+    assert.equal(sanitizeCsvCell('Jan "Kluk" Novák'), '"Jan ""Kluk"" Novák"');
+    assert.equal(sanitizeCsvCell('Řádek 1\r\nŘádek 2'), '"Řádek 1\r\nŘádek 2"');
+  });
+});
+
+test('CSV export: Celý export toCSV()', async (t) => {
+  await t.test('Generuje CSV s UTF-8 BOM, středníky, CRLF a správnou sanitizací', () => {
+    const cols = [
+      { key: 'first_name', label: 'Jméno' },
+      { key: 'last_name', label: 'Příjmení' },
+      { key: 'phone', label: 'Telefon' },
+      { key: 'balance', label: 'Zůstatek' },
+      { key: 'note', label: 'Poznámka' },
+    ];
+
+    const rows = [
+      {
+        first_name: 'Jan',
+        last_name: 'Novák',
+        phone: '+420 777 123 456',
+        balance: -100,
+        note: '=cmd|\' /C calc\'!A0',
+      },
+      {
+        first_name: 'Eva',
+        last_name: 'Svobodová; st.',
+        phone: '+421 905 123 456',
+        balance: -45.5,
+        note: '+SUM(1,2)',
+      },
+      {
+        first_name: 'Petr',
+        last_name: 'Dvořák',
+        phone: '+1 555 123 4567',
+        balance: 42,
+        note: '="a""b"',
+      },
+    ];
+
+    const csv = toCSV(cols, rows);
+
+    // Začíná UTF-8 BOM
+    assert.ok(csv.startsWith('\uFEFF'), 'CSV musí začínat UTF-8 BOM (\\uFEFF)');
+
+    // Končí CRLF
+    assert.ok(csv.endsWith('\r\n'), 'CSV musí končit CRLF (\\r\\n)');
+
+    const lines = csv.slice(1).trim().split('\r\n');
+    assert.equal(lines.length, 4, 'Hlavička + 3 datové řádky');
+
+    // Hlavička
+    assert.equal(lines[0], 'Jméno;Příjmení;Telefon;Zůstatek;Poznámka');
+
+    // Řádek 1: telefon a záporné číslo neapostrofovány, poznámka neutralizována
+    assert.equal(lines[1], 'Jan;Novák;+420 777 123 456;-100;"\'=cmd|\' /C calc\'!A0"');
+
+    // Řádek 2: středník v příjmení escapován, telefon v pořádku, poznámka neutralizována
+    assert.equal(lines[2], 'Eva;"Svobodová; st.";+421 905 123 456;-45.5;"\'+SUM(1,2)"');
+
+    // Řádek 3: uvozovky a vzorec ve vnitřní poznámce správně escapovány
+    assert.equal(lines[3], 'Petr;Dvořák;+1 555 123 4567;42;"\'=""a""""b"""');
+  });
+
+  await t.test('Sanitizuje i nebezpečné hlavičky sloupců', () => {
+    const cols = [
+      { key: 'col1', label: '=CMD(...) ' },
+      { key: 'col2', label: '@SUM' },
+    ];
+    const rows = [{ col1: 'val1', col2: 'val2' }];
+    const csv = toCSV(cols, rows);
+
+    const lines = csv.slice(1).trim().split('\r\n');
+    assert.equal(lines[0], '"\'=CMD(...) ";\'@SUM\''.replace('\'@SUM\'', '"\'@SUM"'));
+    assert.equal(lines[1], 'val1;val2');
+  });
 });
