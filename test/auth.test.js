@@ -285,6 +285,13 @@ test('Ochrana dev-login: isLocalRequest() a devLoginEnabled() jednotkové testy'
       }),
       true
     );
+    assert.equal(
+      isLocalRequest({
+        connection: { remoteAddress: '127.0.0.1' },
+        headers: { host: 'localhost:3000' }
+      }),
+      true
+    );
   });
 
   await t.test('isLocalRequest() striktně odmítne každou proxy/tunnel hlavičku z PROXY_OR_TUNNEL_HEADERS', () => {
