@@ -12,7 +12,7 @@ import {
   audit
 } from '../src/db.js';
 
-const BASE = 'http://127.0.0.1:3000';
+const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
 test('Audit Log: restoreRegistration()', async (t) => {
   let createdId;

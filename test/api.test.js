@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { db, deleteRegistration } from '../src/db.js';
 
-const BASE = 'http://127.0.0.1:3000';
+const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
 test('API: Veřejné endpointy', async (t) => {
   await t.test('GET /api/config vrací konfiguraci sloupců a skupin', async () => {

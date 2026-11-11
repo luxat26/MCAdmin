@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { db, allForms, getForm, getFormBySlug } from '../src/db.js';
 import { FIELDS } from '../src/fields.js';
 
-const BASE = 'http://127.0.0.1:3000';
+const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
 test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
   await t.test('V databázi existuje právě 1 hlavní formulář Mission Camp 2026', () => {

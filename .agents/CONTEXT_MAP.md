@@ -43,8 +43,9 @@
 
 ---
 
-## 3. Mapa Dokumentace, Charet, Testů a Guardrails (`test/*.test.js` & `scripts/check-codebase.js`)
+## 3. Mapa Dokumentace, Charet, Testů a Guardrails (`test/*.test.js`, `scripts/run-tests.js` & `scripts/check-codebase.js`)
 
 * **Governance & Charty (`.agents/`)**: `DECISIONS.md` (`ADR-001`–`ADR-008`), `CODING_STANDARDS.md`, `CONTEXT_MAP.md`, `charters/README.md` + 7 chart rolí (`orchestrator`, `spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`).
 * **Statické Fitness Functions (`npm.cmd run check`)**: Kontrolují JS syntaxi, UTF-8 integritu (zákaz `\uFFFD`), 4-vrstvý směr importů (ADR-004), zákaz `db.prepare` v `*.routes.js`, zákaz surového `fetch('/api/admin')` v `windows/*.js`, limit 600 řádků na modul, unikátní `id="..."` v HTML, strukturu 7 chart rolí (`<= 160` řádků) a soulad verze `package.json` $\leftrightarrow$ `public/admin.html`.
-* **Testy (`npm.cmd test`)**: `accommodation.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `db.test.js`, `email.test.js`, `form_studio.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `stats.test.js`, `sync.test.js`, `validate.test.js`, `workflow-guardrails.test.js`.
+* **Izolovaný Test Runner (`npm.cmd test` $\rightarrow$ `scripts/run-tests.js`)**: Automatizovaný orchestrátor spouštění testů (192 ř.), spouští testovací Express server na portu 3456 s izolovanou SQLite DB `data/test-runner.db`, `DISABLE_SHEETS_SYNC=1`, `ALLOW_DEV_LOGIN=1` a po skončení bezpečně ukončí procesní strom a uklidí dočasnou DB.
+* **Testy (`test/*.test.js`)**: `accommodation.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `db.test.js`, `email.test.js`, `form_studio.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `stats.test.js`, `sync.test.js`, `validate.test.js`, `workflow-guardrails.test.js`.

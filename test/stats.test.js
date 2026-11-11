@@ -9,7 +9,7 @@ import {
   deleteForm
 } from '../src/db.js';
 
-const BASE = 'http://127.0.0.1:3000';
+const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
 test('Statistika: calculateAge() přesný výpočet věku', async (t) => {
   const fixedNow = new Date(2026, 9, 19); // 19. října 2026
