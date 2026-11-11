@@ -7,15 +7,13 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 ## ⏳ Aktuálně rozpracováno (In Progress)
 
-*(Žádné otevřené Issue – čeká na další zadání / specifikaci)*
+* **[#26](https://github.com/luxat26/MCAdmin/issues/26) – `[SEC/AUTH] Zabezpečení dev-login endpointů proti přístupu přes Cloudflare Tunnel a proxy`** (`area:db-backend`, `priority:high`) – QA ověřeno (197/197 testů OK), otevřen [PR #29](https://github.com/luxat26/MCAdmin/pull/29), stav `status:in-review`.
 
 ---
 
 ## 📋 Připraveno ve frontě (Backlog – Infrastruktura, bezpečnost a modularizace)
 
-1. **[#26](https://github.com/luxat26/MCAdmin/issues/26) – `[SEC/AUTH] Zabezpečení dev-login endpointů proti přístupu přes Cloudflare Tunnel a proxy`** (`area:db-backend`, `priority:high`, přidělený agent: `backend-agent`)
-   * Detekce a blokace proxy/tunnel hlaviček (`cf-*`, `x-forwarded-*`, veřejný `Host`) pro dev-login i při `ALLOW_DEV_LOGIN=1`.
-2. **[#27](https://github.com/luxat26/MCAdmin/issues/27) – `[SEC/INT] Ochrana CSV exportu proti Formula Injection v src/exporters.js`** (`area:integrations`, `priority:medium`, přidělený agent: `integrations-agent`)
+1. **[#27](https://github.com/luxat26/MCAdmin/issues/27) – `[SEC/INT] Ochrana CSV exportu proti Formula Injection v src/exporters.js`** (`area:integrations`, `priority:medium`, přidělený agent: `integrations-agent`)
    * Sanitizace nebezpečných prefixů (`=`, `+`, `-`, `@`, `\t`, `\r`) apostrofem `'` s výjimkami pro validní telefonní čísla a záporná čísla.
 3. **Další fáze dekompozice `src/db.js` a `src/routes/admin.js`**:
    * Extrakce doménových repozitářů (`registrations.repo.js`, `forms.repo.js`, `users.repo.js`, `accommodation.repo.js`).

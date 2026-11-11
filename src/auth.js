@@ -179,19 +179,86 @@ export function requireAjax(req, res, next) {
 export const actorOf = (user) => `${user.name || user.email} <${user.email}>`;
 
 // ------------------------------------------------------------ dev login ----
-function isLocalRequest(req) {
-  const ip = req.socket.remoteAddress ?? '';
-  const host = (req.headers.host ?? '').split(':')[0];
-  return (
-    ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip) ||
-    ip.endsWith('127.0.0.1') ||
-    ['localhost', '127.0.0.1'].includes(host)
-  );
+export const PROXY_OR_TUNNEL_HEADERS = [
+  'cf-connecting-ip',
+  'cf-ray',
+  'cf-visitor',
+  'x-forwarded-for',
+  'x-forwarded-host',
+  'x-forwarded-proto',
+  'x-real-ip',
+  'forwarded',
+];
+
+/**
+ * Ověří, zda je požadavek skutečně přímý lokální (localhost / 127.0.0.1 / ::1)
+ * a nepřichází přes Cloudflare Tunnel, reverzní proxy ani z cizí domény.
+ *
+ * @param {import('express').Request|object} req
+ * @returns {boolean}
+ */
+export function isLocalRequest(req) {
+  if (!req) return false;
+
+  const headers = req.headers || {};
+
+  // 1. Zakázané proxy a tunnel hlavičky (kontrolováno case-insensitive)
+  for (const key of Object.keys(headers)) {
+    if (PROXY_OR_TUNNEL_HEADERS.includes(key.toLowerCase())) {
+      const val = headers[key];
+      if (val !== undefined && val !== null && String(val).trim() !== '') {
+        return false;
+      }
+    }
+  }
+  if (typeof req.get === 'function') {
+    for (const h of PROXY_OR_TUNNEL_HEADERS) {
+      const val = req.get(h);
+      if (val !== undefined && val !== null && String(val).trim() !== '') {
+        return false;
+      }
+    }
+  }
+
+  // 2. Kontrola hlavičky Host: nesmí odkazovat na veřejnou/cizí doménu
+  const rawHost = headers.host ?? (typeof req.get === 'function' ? req.get('host') : undefined);
+  if (rawHost !== undefined && rawHost !== null && String(rawHost).trim() !== '') {
+    const hostStr = String(rawHost).trim().toLowerCase();
+    let hostname = hostStr;
+    if (hostStr.startsWith('[')) {
+      const closingBracket = hostStr.indexOf(']');
+      if (closingBracket !== -1) {
+        hostname = hostStr.slice(0, closingBracket + 1);
+      }
+    } else {
+      hostname = hostStr.split(':')[0].trim();
+    }
+    const allowedHosts = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+    if (!allowedHosts.has(hostname)) {
+      return false;
+    }
+  }
+
+  // 3. Kontrola socket remoteAddress (přímá lokální IP)
+  const ip = (req.socket?.remoteAddress ?? req.connection?.remoteAddress ?? '').trim();
+  const localIps = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+  if (!localIps.includes(ip) && !ip.endsWith('127.0.0.1')) {
+    return false;
+  }
+
+  return true;
 }
 
+/**
+ * Rozhodne, zda je pro daný požadavek povolen vývojářský login.
+ * Dev login je povolen VÝHRADNĚ pro lokální požadavky (nikdy přes tunel či proxy).
+ *
+ * @param {import('express').Request|object} req
+ * @returns {boolean}
+ */
 export function devLoginEnabled(req) {
-  if (config.allowDevLogin) return true;
-  return !googleLoginConfigured() && isLocalRequest(req);
+  if (!isLocalRequest(req)) return false;
+  return Boolean(config.allowDevLogin || !googleLoginConfigured());
 }
 
 // ---------------------------------------------------------------- router ----

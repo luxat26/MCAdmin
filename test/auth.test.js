@@ -1,6 +1,51 @@
+import http from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { permissions, publicUser, parseCookies } from '../src/auth.js';
+import {
+  permissions,
+  publicUser,
+  parseCookies,
+  isLocalRequest,
+  devLoginEnabled,
+  PROXY_OR_TUNNEL_HEADERS,
+} from '../src/auth.js';
+
+const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
+function httpGetWithCustomHeaders(urlStr, headers = {}) {
+  const url = new URL(urlStr);
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        protocol: url.protocol,
+        hostname: url.hostname,
+        port: url.port,
+        path: url.pathname + url.search,
+        method: 'GET',
+        headers,
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (chunk) => {
+          data += chunk;
+        });
+        res.on('end', () => {
+          let json = null;
+          try {
+            json = JSON.parse(data);
+          } catch {}
+          resolve({
+            status: res.statusCode,
+            body: data,
+            json: async () => json ?? JSON.parse(data),
+          });
+        });
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 import { requireAuth, requirePermission, requireSuperadmin } from '../src/routes/admin/middleware.js';
 import { systemRouter } from '../src/routes/admin/system.routes.js';
 import { COLUMN_KEYS } from '../src/fields.js';
@@ -200,5 +245,282 @@ test('Admin Middleware (src/routes/admin/middleware.js): requireAuth, requirePer
     assert.ok(hasRoute('post', '/audit/:id/revert'));
     assert.ok(hasRoute('post', '/audit/:id/rollback-to'));
     assert.ok(hasRoute('delete', '/audit'));
+  });
+});
+
+test('Ochrana dev-login: isLocalRequest() a devLoginEnabled() jednotkové testy', async (t) => {
+  await t.test('isLocalRequest() vrátí false pro neplatný požadavek (null, undefined, prázdný)', () => {
+    assert.equal(isLocalRequest(null), false);
+    assert.equal(isLocalRequest(undefined), false);
+    assert.equal(isLocalRequest({}), false);
+    assert.equal(isLocalRequest({ socket: {} }), false);
+  });
+
+  await t.test('isLocalRequest() povolí přímý lokální požadavek z 127.0.0.1, ::1 a ::ffff:127.0.0.1', () => {
+    assert.equal(
+      isLocalRequest({
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: { host: 'localhost:3000' }
+      }),
+      true
+    );
+    assert.equal(
+      isLocalRequest({
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: { host: '127.0.0.1:3000' }
+      }),
+      true
+    );
+    assert.equal(
+      isLocalRequest({
+        socket: { remoteAddress: '::1' },
+        headers: { host: '[::1]:3000' }
+      }),
+      true
+    );
+    assert.equal(
+      isLocalRequest({
+        socket: { remoteAddress: '::ffff:127.0.0.1' },
+        headers: { host: 'localhost:3456' }
+      }),
+      true
+    );
+    assert.equal(
+      isLocalRequest({
+        connection: { remoteAddress: '127.0.0.1' },
+        headers: { host: 'localhost:3000' }
+      }),
+      true
+    );
+  });
+
+  await t.test('isLocalRequest() striktně odmítne každou proxy/tunnel hlavičku z PROXY_OR_TUNNEL_HEADERS', () => {
+    for (const header of PROXY_OR_TUNNEL_HEADERS) {
+      const deniedReq = {
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: {
+          host: 'localhost:3000',
+          [header]: '203.0.113.195'
+        }
+      };
+      assert.equal(isLocalRequest(deniedReq), false, `Hlavička ${header} nebyla odmítnuta!`);
+    }
+  });
+
+  await t.test('isLocalRequest() detekuje zakázané proxy hlavičky bez ohledu na velikost písmen', () => {
+    assert.equal(
+      isLocalRequest({
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: {
+          host: 'localhost:3000',
+          'CF-Connecting-IP': '203.0.113.195'
+        }
+      }),
+      false
+    );
+    assert.equal(
+      isLocalRequest({
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: {
+          host: 'localhost:3000',
+          'X-Forwarded-For': '198.51.100.24'
+        }
+      }),
+      false
+    );
+    assert.equal(
+      isLocalRequest({
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: {
+          host: 'localhost:3000',
+          'X-Real-IP': '198.51.100.24'
+        }
+      }),
+      false
+    );
+  });
+
+  await t.test('isLocalRequest() odmítne požadavek s cizí nebo veřejnou doménou v Host', () => {
+    assert.equal(
+      isLocalRequest({
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: { host: 'mc.example.com' }
+      }),
+      false
+    );
+    assert.equal(
+      isLocalRequest({
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: { host: 'mcadmin.mojedomena.cz:443' }
+      }),
+      false
+    );
+    assert.equal(
+      isLocalRequest({
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: { host: '192.168.1.50:3000' }
+      }),
+      false
+    );
+  });
+
+  await t.test('isLocalRequest() odmítne požadavek z nelokální IP adresy i při Host: localhost', () => {
+    assert.equal(
+      isLocalRequest({
+        socket: { remoteAddress: '192.168.1.100' },
+        headers: { host: 'localhost:3000' }
+      }),
+      false
+    );
+    assert.equal(
+      isLocalRequest({
+        socket: { remoteAddress: '8.8.8.8' },
+        headers: { host: 'localhost:3000' }
+      }),
+      false
+    );
+  });
+
+  await t.test('devLoginEnabled() vrátí false pro jakýkoliv proxy/tunnel požadavek i při ALLOW_DEV_LOGIN=1', () => {
+    const proxyReq = {
+      socket: { remoteAddress: '127.0.0.1' },
+      headers: {
+        host: 'localhost:3000',
+        'cf-connecting-ip': '203.0.113.195'
+      }
+    };
+    assert.equal(devLoginEnabled(proxyReq), false);
+
+    const publicHostReq = {
+      socket: { remoteAddress: '127.0.0.1' },
+      headers: { host: 'mcadmin.example.com' }
+    };
+    assert.equal(devLoginEnabled(publicHostReq), false);
+  });
+});
+
+test('Ochrana dev-login: HTTP API integrace endpointů (/auth/dev/* a /api/me)', async (t) => {
+  await t.test('GET /auth/dev/users projde pro přímý lokální požadavek bez proxy hlaviček (200 OK)', async () => {
+    const res = await fetch(`${BASE}/auth/dev/users`);
+    assert.equal(res.status, 200);
+    const users = await res.json();
+    assert.ok(Array.isArray(users));
+  });
+
+  await t.test('POST /auth/dev/login a /auth/dev/switch projdou pro přímý lokální požadavek (200 OK)', async () => {
+    const resLogin = await fetch(`${BASE}/auth/dev/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: 1 })
+    });
+    assert.equal(resLogin.status, 200);
+    const dataLogin = await resLogin.json();
+    assert.equal(dataLogin.ok, true);
+
+    const resSwitch = await fetch(`${BASE}/auth/dev/switch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: 1 })
+    });
+    assert.equal(resSwitch.status, 200);
+    const dataSwitch = await resSwitch.json();
+    assert.equal(dataSwitch.ok, true);
+  });
+
+  await t.test('Cloudflare Tunnel hlavičky (cf-connecting-ip, cf-ray, cf-visitor) vrátí 403 Forbidden', async () => {
+    const resCfIp = await fetch(`${BASE}/auth/dev/users`, {
+      headers: { 'cf-connecting-ip': '203.0.113.195' }
+    });
+    assert.equal(resCfIp.status, 403);
+    const dataCfIp = await resCfIp.json();
+    assert.equal(dataCfIp.error, 'Nedostupné');
+
+    const resCfRay = await fetch(`${BASE}/auth/dev/users`, {
+      headers: { 'cf-ray': '8dcba987654321-PRG' }
+    });
+    assert.equal(resCfRay.status, 403);
+    const dataCfRay = await resCfRay.json();
+    assert.equal(dataCfRay.error, 'Nedostupné');
+
+    const resCfVisitor = await fetch(`${BASE}/auth/dev/users`, {
+      headers: { 'cf-visitor': '{"scheme":"https"}' }
+    });
+    assert.equal(resCfVisitor.status, 403);
+  });
+
+  await t.test('Proxy hlavičky (x-forwarded-for, x-forwarded-host, x-forwarded-proto, x-real-ip, forwarded) vrátí 403', async () => {
+    const testHeaders = [
+      { 'x-forwarded-for': '203.0.113.195' },
+      { 'x-forwarded-host': 'mc.example.com' },
+      { 'x-forwarded-proto': 'https' },
+      { 'x-real-ip': '203.0.113.195' },
+      { forwarded: 'for=203.0.113.195;proto=https' }
+    ];
+
+    for (const h of testHeaders) {
+      const res = await fetch(`${BASE}/auth/dev/users`, { headers: h });
+      assert.equal(res.status, 403, `Požadavek s ${JSON.stringify(h)} nevrátil 403!`);
+      const body = await res.json();
+      assert.equal(body.error, 'Nedostupné');
+    }
+  });
+
+  await t.test('POST /auth/dev/login a POST /auth/dev/switch s cf-connecting-ip vrátí 403 Forbidden', async () => {
+    const resLogin = await fetch(`${BASE}/auth/dev/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'cf-connecting-ip': '203.0.113.195'
+      },
+      body: JSON.stringify({ userId: 1 })
+    });
+    assert.equal(resLogin.status, 403);
+    const dataLogin = await resLogin.json();
+    assert.equal(dataLogin.error, 'Nedostupné');
+
+    const resSwitch = await fetch(`${BASE}/auth/dev/switch`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'cf-connecting-ip': '203.0.113.195'
+      },
+      body: JSON.stringify({ userId: 1 })
+    });
+    assert.equal(resSwitch.status, 403);
+    const dataSwitch = await resSwitch.json();
+    assert.equal(dataSwitch.error, 'Nedostupné');
+  });
+
+  await t.test('Požadavek s veřejnou doménou v Host vrátí 403 Forbidden', async () => {
+    const res = await httpGetWithCustomHeaders(`${BASE}/auth/dev/users`, { host: 'mc.example.com' });
+    assert.equal(res.status, 403);
+    const body = await res.json();
+    assert.equal(body.error, 'Nedostupné');
+  });
+
+  await t.test('GET /api/me: devLogin je true při přímém volání a false při přítomnosti proxy hlavičky či veřejného Host', async () => {
+    const resDirect = await fetch(`${BASE}/api/me`);
+    assert.equal(resDirect.status, 200);
+    const dataDirect = await resDirect.json();
+    assert.equal(dataDirect.devLogin, true);
+
+    const resProxy = await fetch(`${BASE}/api/me`, {
+      headers: { 'cf-connecting-ip': '203.0.113.195' }
+    });
+    assert.equal(resProxy.status, 200);
+    const dataProxy = await resProxy.json();
+    assert.equal(dataProxy.devLogin, false);
+
+    const resXff = await fetch(`${BASE}/api/me`, {
+      headers: { 'x-forwarded-for': '198.51.100.24' }
+    });
+    assert.equal(resXff.status, 200);
+    const dataXff = await resXff.json();
+    assert.equal(dataXff.devLogin, false);
+
+    const resHost = await httpGetWithCustomHeaders(`${BASE}/api/me`, { host: 'mcadmin.mojedomena.cz' });
+    assert.equal(resHost.status, 200);
+    const dataHost = await resHost.json();
+    assert.equal(dataHost.devLogin, false);
   });
 });
