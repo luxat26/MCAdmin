@@ -45,6 +45,7 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
 
     const codingStandards = fs.readFileSync(path.join(ROOT, '.agents/CODING_STANDARDS.md'), 'utf8');
     assert.ok(codingStandards.includes('Handover Runbook'), '.agents/CODING_STANDARDS.md must include Handover Runbook');
+    assert.ok(codingStandards.includes('Přechodové pravidlo pro starší názvy v `src/db.js`'), '.agents/CODING_STANDARDS.md must document legacy alias rule');
   });
 
   it('verifies Role Charter protocol: 3-round loop limit, verdict markers, and review severity classes', () => {
@@ -111,10 +112,10 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
     }
   });
 
-  it('runs scripts/check-codebase.js fitness functions without errors', () => {
+  it('runs scripts/check-codebase.js fitness functions (including symbol-drift & layer classification) without errors', () => {
     const output = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'check-codebase.js')], {
       encoding: 'utf8'
     });
-    assert.match(output, /passed syntax, UTF-8, layer, HTML ID, version, and architectural fitness checks/);
+    assert.match(output, /passed syntax, UTF-8, layer, symbol-drift, HTML ID, version, and architectural fitness checks/);
   });
 });

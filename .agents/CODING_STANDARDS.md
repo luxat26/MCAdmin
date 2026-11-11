@@ -50,6 +50,7 @@ Aby v projektu nevznikalo 5 různých názvů pro tutéž operaci (`get*`, `fetc
 * `insert*(data, options)` / `create*(data)` $\rightarrow$ vloží nový záznam uvnitř `tx()` a vrátí vytvořené ID nebo záznam.
 * `update*(id, patch, options)` $\rightarrow$ upraví záznam uvnitř `tx()`.
 * `delete*(id, options)` / `clear*()` $\rightarrow$ smaže záznam(y) uvnitř `tx()`.
+* **Přechodové pravidlo pro starší názvy v `src/db.js`:** Při vyčleňování doménového repozitáře do `src/db/repos/*.repo.js` použij v novém souboru kanonické sloveso (`findFormById`, `listForms`, `listRegistrations`), a v `src/db.js` vystav zpětně kompatibilní re-export alias pod starým názvem (`export { findFormById as getForm, listForms as allForms }`), dokud nejsou všichni volající migrováni.
 
 ### C) Frontend – Win98 Okna (`public/js/admin/windows/*.js`)
 * `load*()` $\rightarrow$ asynchronně stáhne data ze serveru přes `apiFetch()`, uloží je do `adminState` a zavolá `render*()`.

@@ -35,7 +35,7 @@ Implementuje serverovou logiku, SQLite perzistenci, databázové migrace, čist�
 * **Migrace:** Každou změnu schématu přidat idempotentně do pole `MIGRATIONS` v `src/db/migrations.js` (`CREATE TABLE IF NOT EXISTS`, kontrola `PRAGMA table_info(...)` před `ALTER TABLE`).
 * **Bezpečnost SQL:** Výhradně parametrizované dotazy (`?`). Řazení (`ORDER BY`) a názvy sloupců vždy ověřit proti whitelistu (`COLUMN_KEYS`).
 * **Audit & Tombstones (`ADR-002`):** Každá mutace registrace zapisuje do `audit_log`; smazání ukládá JSON snapshot do `old_value` a zapisuje ID do `deleted_registrations`; Time-Travel obnova zápis maže.
-* **Repozitářové funkce:** Dodržovat slovník sloves (`find*ById`, `list*`, `query*`, `insert*`, `update*`, `delete*`), u 3+ parametrů Options Object `= {}`, povinný JSDoc.
+* **Repozitářové funkce a staré aliasy:** Nové funkce v `src/db/repos/*.repo.js` používají kanonický slovník sloves (`find*ById`, `list*`, `query*`, `insert*`, `update*`, `delete*`), u 3+ parametrů Options Object `= {}`, povinný JSDoc. V `src/db.js` se zachovají staré názvy jako tenké re-export aliasy (`getForm = findFormById`, `allForms = listForms`, `allRegistrations = listRegistrations`), dokud nejsou všichni volající migrováni.
 
 ### B) API a Express Routery (Vrstva 3 – `src/routes/admin/*.routes.js`, `src/routes/public.js`)
 * **Žádné SQL v nových routerech (`ADR-004`):** V `src/routes/admin/*.routes.js` je přímé `db.prepare()` zakázáno (hlídá `npm.cmd run check`).
