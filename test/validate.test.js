@@ -173,6 +173,14 @@ test('CSV export: Ochrana proti Formula Injection (sanitizeCsvCell)', async (t) 
     // Výrazy a vzorce začínající -
     assert.equal(sanitizeCsvCell('-1+1'), '"\'-1+1"');
     assert.equal(sanitizeCsvCell('-2+3+cmd|...'), '"\'-2+3+cmd|..."');
+    assert.equal(sanitizeCsvCell('-abc'), '"\'-abc"');
+    assert.equal(sanitizeCsvCell('-'), '"\'-\"');
+    assert.equal(sanitizeCsvCell('--1'), '"\'--1"');
+
+    // Nebezpečné nečíselné řetězce začínající + (ne telefonní čísla)
+    assert.equal(sanitizeCsvCell('+abc'), '"\'+abc"');
+    assert.equal(sanitizeCsvCell('+'), '"\'+"');
+    assert.equal(sanitizeCsvCell('++1'), '"\'++1"');
 
     // Vzorce začínající @
     assert.equal(sanitizeCsvCell('@SUM(...)'), '"\'@SUM(...)"');
