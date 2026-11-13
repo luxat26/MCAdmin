@@ -80,6 +80,13 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
       'utf8'
     );
     assert.ok(autopilotContent.includes('Model: "inherit"'), 'Autopilot skill must enforce Model: "inherit" for workers');
+    assert.ok(autopilotContent.includes('Argon'), 'Autopilot skill must include Argon safety guardrail');
+
+    const orchestratorCharter = fs.readFileSync(
+      path.join(ROOT, '.agents/charters/orchestrator.md'),
+      'utf8'
+    );
+    assert.ok(orchestratorCharter.includes('Argon'), 'orchestrator.md must forbid inheriting Argon without approval');
   });
 
   it('verifies centralized frontend adminState store (ADR-005)', () => {
