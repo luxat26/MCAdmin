@@ -126,7 +126,7 @@ for (const role of CHARTER_ROLES) {
   const content = fs.readFileSync(charterAbs, 'utf8');
   const lineCount = content.split(/\r?\n/).length;
   if (lineCount > MAX_CHARTER_LINES) {
-    fail(`Charter ${charterRel} has ${lineCount} lines (exceeds ${MAX_CHARTER_LINES}-line conciseness cap for flash workers).`);
+    fail(`Charter ${charterRel} has ${lineCount} lines (exceeds ${MAX_CHARTER_LINES}-line conciseness cap for isolated workers).`);
   }
 
   const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);

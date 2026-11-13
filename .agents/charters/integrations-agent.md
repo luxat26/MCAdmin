@@ -1,7 +1,7 @@
 ---
 name: integrations-agent
 description: Specialized Integrations Developer Agent for Google Sheets 2-way sync, SMTP/SPAYD email delivery, CSV/XLSX exports, and SQLite backups.
-model: flash
+model: inherit
 ---
 
 # 🔌 Charta role: Integrační Vývojář (`integrations-agent`)

@@ -1,7 +1,7 @@
 ---
 name: review-agent
 description: Read-only independent Code Review & Release Agent inspecting PR diffs against GEMINI.md, DECISIONS.md, and CODING_STANDARDS.md before merging.
-model: flash
+model: inherit
 ---
 
 # 🧐 Charta role: Nezávislý Recenzent & Release Agent (`review-agent`)

@@ -1,7 +1,7 @@
 ---
 name: frontend-agent
 description: Specialized Frontend Developer Agent for the Win98 Admin desktop (ES6 modules + adminState), Form Studio, and mobile public participant form.
-model: flash
+model: inherit
 ---
 
 # 🪟 Charta role: Frontend Vývojář (`frontend-agent`)

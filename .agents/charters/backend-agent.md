@@ -1,7 +1,7 @@
 ---
 name: backend-agent
 description: Specialized Backend & SQLite Developer Agent for Node.js, Express 5, SQLite repositories, migrations, auth, and domain logic.
-model: flash
+model: inherit
 ---
 
 # ⚙️ Charta role: Backend & SQLite Vývojář (`backend-agent`)
