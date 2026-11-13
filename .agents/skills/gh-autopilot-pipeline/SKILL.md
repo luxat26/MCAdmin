@@ -19,7 +19,7 @@ The authoritative role rules live in **`.agents/charters/`** (`README.md` + `orc
    * The orchestrator's exact step-by-step runbook lives in `.agents/charters/orchestrator.md`.
 2. **Model Allocation (`Model: "inherit"` $\rightarrow$ Gemini 4 Hydrogen)**:
    * **Primary Orchestrator**: Runs in the main chat window (recommended **Gemini 4 Hydrogen Medium** for routine sprints; **High** for complex architecture/security).
-   * **All Subagents (`spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`)**: MUST always be defined via the §3 template in `.agents/charters/README.md` and invoked with **`Model: "inherit"`** (inherits the active Gemini 4 Hydrogen model & reasoning level; `flash` only on explicit user budget request).
+   * **All Subagents (`spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`)**: MUST always be defined via the §3 template in `.agents/charters/README.md` and invoked with **`Model: "inherit"`** when the primary window runs **Gemini 4 Hydrogen**. **Argon Guardrail:** if the user switches the primary window to **Argon** (or any non-Hydrogen model), the orchestrator MUST NOT invoke subagents with `"inherit"` without explicit approval — fall back to **`Model: "flash"`** (or ask first).
 3. **Zero-Context Isolation & Cleanup**:
    * Always launch a **fresh instance** via `invoke_subagent` so `qa-agent` and `review-agent` evaluate objectively with zero prior context.
    * Immediately terminate finished subagents with `manage_subagents` (`Action: "kill"`).

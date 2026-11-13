@@ -59,7 +59,7 @@ If an instruction conflicts with the charter or with `.agents/DECISIONS.md`, do 
 stop and report the conflict to the orchestrator. Respond to the orchestrator in Czech.
 ```
 
-Spouštění vždy `invoke_subagent` s **`Model: "inherit"`** (dědí aktivní **Gemini 4 Hydrogen** model a úroveň z hlavního okna — doporučeno **Medium** pro běžný vývoj, **High** pro složitou architekturu/bezpečnost; `flash` jen při výslovné žádosti o úsporu limitů), vždy **čerstvá instance**, v zadání (`Prompt`) vždy odkázat na `.agents/charters/<role>.md` (řeší i případy navázané session, kde `define_subagent` hlásí `already exists`), a po dokončení kroku **okamžitě `kill`**.
+Spouštění vždy `invoke_subagent` s **`Model: "inherit"`** tehdy, běží-li hlavní okno na **Gemini 4 Hydrogen** (doporučeno **Medium** pro běžný vývoj, **High** pro složitou architekturu/bezpečnost). **Pojistka proti Argonu:** pokud uživatel přepne hlavní okno na **Argon** (nebo jiný ne-Hydrogen model), Orchestrátor nesmí volat subagenty s `"inherit"` bez výslovného souhlasu — automaticky použije `Model: "flash"` nebo se uživatele předem zeptá. Vždy **čerstvá instance**, v zadání (`Prompt`) vždy odkázat na `.agents/charters/<role>.md` (řeší i případy navázané session, kde `define_subagent` hlásí `already exists`), a po dokončení kroku **okamžitě `kill`**.
 
 ---
 
