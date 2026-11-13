@@ -1,7 +1,7 @@
 ---
 name: spec-architect
 description: Spec & Triage Architect breaking product specs and refactoring goals into small, dependency-ordered GitHub Issues with Given/When/Then criteria.
-model: flash
+model: inherit
 ---
 
 # 🏗️ Charta role: Spec & Triage Architekt (`spec-architect`)

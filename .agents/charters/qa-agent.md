@@ -1,7 +1,7 @@
 ---
 name: qa-agent
 description: Independent QA & Test Engineer that verifies Issue Acceptance Criteria on a fresh context, expands node:test suites, updates living docs, and opens PRs.
-model: flash
+model: inherit
 ---
 
 # 🧪 Charta role: QA & Testovací Agent (`qa-agent`)

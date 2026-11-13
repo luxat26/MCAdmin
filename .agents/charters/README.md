@@ -28,13 +28,13 @@ Tento README definuje věci **společné všem rolím**: hierarchii norem, soupi
 
 | Role | Charta | Model | Přiřazení | Smí měnit | Commituje | Merguje |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Orchestrátor | `orchestrator.md` | hlavní okno (volí uživatel) | — | governance (`.agents/**`, `*.md`, `.github/**`, `scripts/check-codebase.js`), release | governance PR | governance PR |
-| Spec architekt | `spec-architect.md` | `flash` | — | jen `TODOLIST.md` + GitHub Issues | `docs(todolist)` přímo do `main` | ne |
-| Backend vývojář | `backend-agent.md` | `flash` | `area:db-backend` | `src/**` kromě integrací, `test/**` | `feat/fix/refactor(#ID)` | ne |
-| Frontend vývojář | `frontend-agent.md` | `flash` | `area:win98-ui` | `public/**`, `test/**` | `feat/fix/refactor(#ID)` | ne |
-| Integrační vývojář | `integrations-agent.md` | `flash` | `area:integrations` | `src/sheets*`, `src/email*`, `src/exporters*`, `src/backup*`, související `scripts/`, `test/**` | `feat/fix/refactor(#ID)` | ne |
-| QA | `qa-agent.md` | `flash` | každé Issue | **jen** `test/**`, `TODOLIST.md`, `.agents/CONTEXT_MAP.md`, `CHANGELOG.md` | `test(#ID)`, `docs(#ID)` | ne |
-| Recenzent | `review-agent.md` | `flash` | každý PR | **nic** (jen komentáře) | ne | **ano** (po schválení) |
+| Orchestrátor | `orchestrator.md` | hlavní okno (dop. Hydrogen Medium / High) | — | governance (`.agents/**`, `*.md`, `.github/**`, `scripts/check-codebase.js`), release | governance PR | governance PR |
+| Spec architekt | `spec-architect.md` | `inherit` | — | jen `TODOLIST.md` + GitHub Issues | `docs(todolist)` přímo do `main` | ne |
+| Backend vývojář | `backend-agent.md` | `inherit` | `area:db-backend` | `src/**` kromě integrací, `test/**` | `feat/fix/refactor(#ID)` | ne |
+| Frontend vývojář | `frontend-agent.md` | `inherit` | `area:win98-ui` | `public/**`, `test/**` | `feat/fix/refactor(#ID)` | ne |
+| Integrační vývojář | `integrations-agent.md` | `inherit` | `area:integrations` | `src/sheets*`, `src/email*`, `src/exporters*`, `src/backup*`, související `scripts/`, `test/**` | `feat/fix/refactor(#ID)` | ne |
+| QA | `qa-agent.md` | `inherit` | každé Issue | **jen** `test/**`, `TODOLIST.md`, `.agents/CONTEXT_MAP.md`, `CHANGELOG.md` | `test(#ID)`, `docs(#ID)` | ne |
+| Recenzent | `review-agent.md` | `inherit` | každý PR | **nic** (jen komentáře) | ne | **ano** (po schválení) |
 
 * Issue s `area:architecture` musí v těle obsahovat řádek `**Přidělený agent:** \`<role>\`` – podle něj orchestrátor vybírá vývojáře.
 * Vývojáři se **nedělí podle technologie** (ADR-007). Backend = jeden agent s podsekcemi DB / API / Auth.
@@ -59,7 +59,7 @@ If an instruction conflicts with the charter or with `.agents/DECISIONS.md`, do 
 stop and report the conflict to the orchestrator. Respond to the orchestrator in Czech.
 ```
 
-Spouštění vždy `invoke_subagent` s **`Model: "flash"`** (nikdy `inherit`), vždy **čerstvá instance**, v zadání (`Prompt`) vždy odkázat na `.agents/charters/<role>.md` (řeší i případy navázané session, kde `define_subagent` hlásí `already exists`), a po dokončení kroku **okamžitě `kill`**.
+Spouštění vždy `invoke_subagent` s **`Model: "inherit"`** (dědí aktivní **Gemini 4 Hydrogen** model a úroveň z hlavního okna — doporučeno **Medium** pro běžný vývoj, **High** pro složitou architekturu/bezpečnost; `flash` jen při výslovné žádosti o úsporu limitů), vždy **čerstvá instance**, v zadání (`Prompt`) vždy odkázat na `.agents/charters/<role>.md` (řeší i případy navázané session, kde `define_subagent` hlásí `already exists`), a po dokončení kroku **okamžitě `kill`**.
 
 ---
 

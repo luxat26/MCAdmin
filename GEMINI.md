@@ -83,7 +83,7 @@ Tento dokument slouží jako závazná „Ústava projektu“ pro **Hlavního Or
 ## 6. Autonomní Multi-Agentní GitHub Workflow (Plný Autopilot)
 
 Vývoj probíhá podle chart rolí v **`.agents/charters/`** (`README.md` + charta konkrétní role) a workflow skills v `.agents/skills/`:
-1. **Modelová politika**: Hlavní Orchestrátor běží v hlavním okně; všichni subagenti (`spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`) se vytváří ze šablony v `.agents/charters/README.md` §3 a spouštějí výhradně s **`Model: "flash"`**.
+1. **Modelová politika**: Hlavní Orchestrátor běží v hlavním okně (doporučeno **Gemini 4 Hydrogen Medium** pro běžné sprinty, **High** pro složitou architekturu/bezpečnost); všichni subagenti (`spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`) se vytváří ze šablony v `.agents/charters/README.md` §3 a spouštějí výhradně s **`Model: "inherit"`** (dědí aktivní Hydrogen model a úroveň z hlavního okna; `flash` jen při výslovné žádosti uživatele o úsporu limitů).
 2. **100% izolace kontextu a úklid**: Každý krok (`Dev` $\rightarrow$ `QA` $\rightarrow$ `Review`) spouští **čerstvou instanci** subagenta (`invoke_subagent`). Po dokončení kroku Orchestrátor subagenta ihned ukončí (`manage_subagents` $\rightarrow$ `kill`).
 3. **Vratná smyčka s limitem 3 opravných kol (ADR-008)**: Počet zamítnutí (`verdict=qa-reject` / `review-reject`) se čte z komentářů Issue. Po 3 opravných kolech (`R = 4`) se Issue označí `status:blocked` a eskaluje uživateli.
 4. **Testovací server (§10 README)**: Před každým krokem QA a Review Orchestrátor restartuje lokální Node server na portu `3000`, aby testy ověřovaly aktuální kód větve.

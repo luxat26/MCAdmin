@@ -60,7 +60,7 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
     }
   });
 
-  it('verifies workspace agent skills (.agents/skills/*/SKILL.md) have valid frontmatter and flash model policy', () => {
+  it('verifies workspace agent skills (.agents/skills/*/SKILL.md) have valid frontmatter and inherit (Hydrogen) model policy', () => {
     const expectedSkills = [
       'gh-autopilot-pipeline',
       'gh-spec-breakdown',
@@ -79,7 +79,7 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
       path.join(ROOT, '.agents/skills/gh-autopilot-pipeline/SKILL.md'),
       'utf8'
     );
-    assert.ok(autopilotContent.includes('Model: "flash"'), 'Autopilot skill must enforce Model: "flash" for workers');
+    assert.ok(autopilotContent.includes('Model: "inherit"'), 'Autopilot skill must enforce Model: "inherit" for workers');
   });
 
   it('verifies centralized frontend adminState store (ADR-005)', () => {

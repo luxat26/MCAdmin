@@ -57,5 +57,5 @@
 ---
 
 ## ADR-008: Izolovaný QA/Review cyklus a tvrdý limit 3 opravných kol
-* **Rozhodnutí**: Každé vývojové, QA i Review kolo běží v čerstvé izolované instanci subagenta (`Model: "flash"`, po skončení ihned `kill`). Vývojář má na jedno Issue nejvýše **3 opravná kola** po zamítnutí z QA nebo Review (`verdict=qa-reject` / `verdict=review-reject` počítáno přímo z komentářů Issue). Při 4. zamítnutí (`R = 4`) se Issue označí `status:blocked` a eskaluje uživateli. Chyby prostředí (`qa-env-failure`) se do limitu nepočítají.
+* **Rozhodnutí**: Každé vývojové, QA i Review kolo běží v čerstvé izolované instanci subagenta (`Model: "inherit"`, tedy dědí zvolený **Gemini 4 Hydrogen** model a úroveň z hlavního okna — doporučeno **Medium** pro běžný vývoj, **High** pro složitou architekturu/bezpečnost; po skončení kroku ihned `kill`). Vývojář má na jedno Issue nejvýše **3 opravná kola** po zamítnutí z QA nebo Review (`verdict=qa-reject` / `verdict=review-reject` počítáno přímo z komentářů Issue). Při 4. zamítnutí (`R = 4`) se Issue označí `status:blocked` a eskaluje uživateli. Chyby prostředí (`qa-env-failure`) se do limitu nepočítají.
 * **Proč**: Zamezí nekonečnému pálení tokenů při zablokované specifikaci nebo opakující se chybě agenta a včas předá strategické rozhodnutí člověku.

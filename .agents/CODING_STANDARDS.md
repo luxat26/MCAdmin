@@ -157,4 +157,4 @@ Pokud tento projekt převezme nový vývojář (nebo otevřeš novou relaci po n
 3. **Jak zadat práci AI agentům v Antigravity**:
    * Stačí v chatu napsat:
      > *„Podle `.agents/skills/gh-autopilot-pipeline/SKILL.md` rozpadni a naimplementuj následující požadavek: [popis nové funkce nebo dalšího kroku z TODOLIST.md].“*
-   * Hlavní Orchestrátor si sám načte `.agents/CONTEXT_MAP.md`, `.agents/DECISIONS.md` a `.agents/CODING_STANDARDS.md`, spustí `spec-architect` (`flash`), založí GitHub Issues, postupně na ně nasadí `Dev` $\rightarrow$ `QA` $\rightarrow$ `Review` subagenty (`flash`), zkontroluje `npm.cmd run check` a `npm.cmd test`, zamerguje PR a zaktualizuje `TODOLIST.md` i `.agents/CONTEXT_MAP.md`.
+   * Hlavní Orchestrátor si sám načte `.agents/CONTEXT_MAP.md`, `.agents/DECISIONS.md` a `.agents/CODING_STANDARDS.md`, spustí `spec-architect` (`inherit` – zděděný Hydrogen), založí GitHub Issues, postupně na ně nasadí `Dev` $\rightarrow$ `QA` $\rightarrow$ `Review` subagenty (`inherit`), zkontroluje `npm.cmd run check` a `npm.cmd test`, zamerguje PR a zaktualizuje `TODOLIST.md` i `.agents/CONTEXT_MAP.md`.
