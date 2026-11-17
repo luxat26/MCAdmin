@@ -4,6 +4,19 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [v2.6.0] – 2026-11-17: NFC Kiosek, Osobní karta účastníka (`/kiosk`) & Prezence (Check-in)
+* **Cíl milníku**: Přidat do systému plnohodnotný prototyp NFC informačního kiosku a osobní karty účastníka (`/kiosk` a `/kiosk?uid=<kod>`), včetně správy párování NFC visaček, rychlé recepční prezence (Check-in) a osobních vzkazů od organizátorů ve Windows 98 administraci.
+* **Klíčové změny**:
+  * **[Issue #33](https://github.com/luxat26/MCAdmin/issues/33) ([PR #35](https://github.com/luxat26/MCAdmin/pull/35)) – DB migrace `002_nfc_kiosk`, doménový repozitář `src/db/repos/kiosk.repo.js` & API endpointy**:
+    - V `src/db/migrations.js` přidána idempotentní migrace `002_nfc_kiosk` rozšiřující tabulku `registrations` o interní sloupce `nfc_uid`, `checked_in_at`, `kiosk_message` a parciální unikátní index `idx_registrations_nfc_uid` (mimo `FIELDS`, aby neovlivnily veřejný formulář a Google Sheets).
+    - Vytvořen repozitář Vrstvy 1 `src/db/repos/kiosk.repo.js` se striktním GDPR whitelistem (`KIOSK_PUBLIC_FIELDS`), sloupcovou slepotou (`ADR-003`), mutacemi v `tx()` (`ADR-001`) a plnou podporou Time-Travel obnovy (`ADR-002`).
+    - Přidány routy `GET /kiosk`, `GET /api/kiosk/lookup` a modulární admin router `src/routes/admin/kiosk.routes.js` (`GET /api/admin/kiosk/participants`, `POST /api/admin/kiosk/generate-uid`, `PATCH /api/admin/kiosk/participants/:id`, `POST /api/admin/kiosk/scan`).
+  * **[Issue #34](https://github.com/luxat26/MCAdmin/issues/34) ([PR #36](https://github.com/luxat26/MCAdmin/pull/36)) – Responzivní Win98 terminál `/kiosk` & Admin okno „NFC Kiosek & Prezence"**:
+    - Vytvořen samostatný terminál `public/kiosk.html` + `public/js/kiosk.js` fungující jak v režimu uvítací obrazovky (globální poslech USB HID čtečky, Web NFC pro Android, ruční/demo zadání), tak v režimu přímé URL z NFC karty (`/kiosk?uid=<kod>` pro iPhone i Android), s 25s automatickým odpočtem a možností pozastavení.
+    - Vytvořeno modulární Win98 okno `public/js/admin/windows/nfc-kiosk.js` v `public/admin.html` s KPI přehledem, rychlým recepčním Check-in skenerem, generováním/párováním `nfc_uid`, kopírováním přesné NDEF URL pro zápis na NFC kartu na 1 kliknutí a správou osobních vzkazů (`kiosk_message`).
+
+---
+
 ## [v2.5.2] – 2026-11-11: Bezpečnostní uzávěra & testovací stabilizace (Izolace testů, Dev-Login Tunnel Guard, CSV Formula Injection)
 * **Cíl milníku**: Dokončit trojici klíčových bezpečnostních a infrastrukturních opatření (#25, #26, #27), eliminovat riziko zneužití dev-loginu přes externí Cloudflare tunnel / proxy, odstínit živou SQLite databázi i Google Sheets sync během testů a zabezpečit tabulkové exporty proti CSV/Formula injection útokům.
 * **Klíčové změny**:
