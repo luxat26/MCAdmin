@@ -48,6 +48,7 @@ app.get(['/', '/index', '/index.html'], (req, res) => {
 });
 
 app.get('/admin', (_req, res) => res.sendFile(path.join(pub, 'admin.html')));
+app.get('/kiosk', (_req, res) => res.sendFile(path.join(pub, 'kiosk.html')));
 app.use(express.static(pub, { index: false, extensions: ['html'] }));
 
 app.use((err, _req, res, _next) => {

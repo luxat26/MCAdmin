@@ -216,6 +216,22 @@ export const MIGRATIONS = [
         );
       }
     }
+  },
+  {
+    name: '002_nfc_kiosk',
+    up(db) {
+      const regCols = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((r) => r.name));
+      if (!regCols.has('nfc_uid')) {
+        db.exec("ALTER TABLE registrations ADD COLUMN nfc_uid TEXT NOT NULL DEFAULT ''");
+      }
+      if (!regCols.has('checked_in_at')) {
+        db.exec("ALTER TABLE registrations ADD COLUMN checked_in_at TEXT NOT NULL DEFAULT ''");
+      }
+      if (!regCols.has('kiosk_message')) {
+        db.exec("ALTER TABLE registrations ADD COLUMN kiosk_message TEXT NOT NULL DEFAULT ''");
+      }
+      db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_registrations_nfc_uid ON registrations(nfc_uid) WHERE nfc_uid != ''");
+    }
   }
 ];
 

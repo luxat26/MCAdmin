@@ -1,5 +1,6 @@
 import express from 'express';
 import { db, audit, insertRegistration, getRegistration, allForms, getForm, getFormBySlug } from '../db.js';
+import { findParticipantCardByUid } from '../db/repos/kiosk.repo.js';
 import { FIELDS, GROUPS, COLUMNS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { validateRegistration } from '../validate.js';
 import { requestSync } from '../sheets.js';
@@ -22,6 +23,18 @@ function rateLimited(ip) {
 
 publicRouter.get('/api/config', (_req, res) => {
   res.json({ eventName: config.eventName, groups: GROUPS, fields: FIELDS, columns: COLUMNS });
+});
+
+publicRouter.get('/api/kiosk/lookup', (req, res) => {
+  const uid = String(req.query.uid ?? '').trim();
+  if (!uid) {
+    return res.status(400).json({ error: 'Zadejte nebo načtěte kód NFC visačky (uid).' });
+  }
+  const card = findParticipantCardByUid(uid);
+  if (!card) {
+    return res.status(404).json({ error: 'Visačka s tímto kódem nebyla nalezena nebo ještě není spárovaná s účastníkem.' });
+  }
+  res.json({ ok: true, card });
 });
 
 publicRouter.get('/api/forms', (req, res) => {
