@@ -555,6 +555,15 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
         assert.equal(seenIds.has(m[1]), false, `Duplicitní id="${m[1]}" v public/kiosk.html`);
         seenIds.add(m[1]);
       }
+
+      const resAdminPage = await fetch(`${BASE}/admin`);
+      assert.equal(resAdminPage.status, 200);
+      const adminHtml = await resAdminPage.text();
+      assert.match(adminHtml, /id="kioskAdminModalBackdrop"/);
+      assert.match(adminHtml, /id="kioskDesktopIcon"/);
+      assert.match(adminHtml, /id="kioskHeaderOpenBtn"/);
+      assert.match(adminHtml, /id="kioskToolbarOpenBtn"/);
+      assert.match(adminHtml, /\/js\/admin\/windows\/nfc-kiosk\.js/);
     });
   } finally {
     if (regIdA) {

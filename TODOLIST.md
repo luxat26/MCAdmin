@@ -9,7 +9,7 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 | Issue | Oblast / Agent | Název úkolu | Stav & Závislosti |
 | :--- | :--- | :--- | :--- |
-| [#34](https://github.com/luxat26/MCAdmin/issues/34) | `area:win98-ui` (`frontend-agent`) | **[FEAT/FE] NFC Kiosek terminál (/kiosk) a Win98 okno NFC Kiosek & Prezence** | `status:ready` (Depends on [#33](https://github.com/luxat26/MCAdmin/issues/33)) |
+| — | — | *(Žádné otevřené úkoly v aktuálním sprintu – vše předáno k revizi / dokončeno.)* | — |
 
 ---
 
@@ -38,4 +38,5 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 | [#26](https://github.com/luxat26/MCAdmin/issues/26) | **[SEC/AUTH] Zabezpečení dev-login endpointů proti přístupu přes Cloudflare Tunnel a proxy** | [PR #29](https://github.com/luxat26/MCAdmin/pull/29) | ✅ Merged (`197/197` testů OK) |
 | [#27](https://github.com/luxat26/MCAdmin/issues/27) | **[SEC/INT] Ochrana CSV exportu proti Formula Injection v src/exporters.js** | [PR #30](https://github.com/luxat26/MCAdmin/pull/30) | ✅ Merged (`205/205` testů OK, sanitizace vzorců) |
 | **Release `v2.5.2`** | **Bezpečnostní uzávěra & stabilizace (Izolace testů, Dev-Login Tunnel Guard, CSV Injection)** | [PR #28](https://github.com/luxat26/MCAdmin/pull/28), [PR #29](https://github.com/luxat26/MCAdmin/pull/29), [PR #30](https://github.com/luxat26/MCAdmin/pull/30) | ✅ Merged (`205/205` testů OK) |
-| [#33](https://github.com/luxat26/MCAdmin/issues/33) | **[FEAT/BE] NFC Kiosek & Prezence – DB migrace, repozitář a API endpointy** | [PR #35](https://github.com/luxat26/MCAdmin/pull/35) | ✅ In Review (`222/222` testů OK, GDPR whitelist & Time-Travel) |
+| [#33](https://github.com/luxat26/MCAdmin/issues/33) | **[FEAT/BE] NFC Kiosek & Prezence – DB migrace, repozitář a API endpointy** | [PR #35](https://github.com/luxat26/MCAdmin/pull/35) | ✅ Merged (`222/222` testů OK, GDPR whitelist & Time-Travel) |
+| [#34](https://github.com/luxat26/MCAdmin/issues/34) | **[FEAT/FE] NFC Kiosek terminál (/kiosk) a Win98 okno NFC Kiosek & Prezence** | [PR #36](https://github.com/luxat26/MCAdmin/pull/36) | ✅ In Review (`228/228` testů OK, `/kiosk` terminál & Win98 okno) |

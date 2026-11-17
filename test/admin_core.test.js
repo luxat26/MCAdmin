@@ -34,6 +34,9 @@ import {
   extractUidFromNdefEvent,
   renderParticipantCardHtml,
   lookupParticipantByUid,
+  submitManualKioskLookup,
+  startWebNfcScan,
+  initKioskTerminal,
   toggleKioskCountdownPause,
   resetKioskToWelcome,
   stopKioskCountdown,
@@ -45,13 +48,19 @@ import {
   openNfcKioskWindow,
   closeNfcKioskWindow,
   loadKioskParticipants,
+  setKioskFilter,
+  onKioskSearchInput,
+  clearKioskSearch,
   selectKioskParticipant,
   generateKioskUidForSelected,
   saveSelectedKioskUid,
   clearSelectedKioskUid,
   toggleSelectedKioskCheckIn,
   saveSelectedKioskMessage,
+  clearSelectedKioskMessage,
   copySelectedKioskCardUrl,
+  openSelectedKioskCardPreview,
+  openPublicKioskTerminal,
   submitKioskQuickScan
 } from '../public/js/admin/windows/nfc-kiosk.js';
 
@@ -422,6 +431,26 @@ describe('Issue #34: Public NFC Kiosk Terminal (public/js/kiosk.js)', () => {
     assert.equal(domMap.get('kioskErrorBox').style.display, 'block');
     assert.match(domMap.get('kioskErrorMessage').textContent, /nebyla nalezena/i);
   });
+
+  it('supports URL ?uid= auto-lookup on init, manual form submit, and Web NFC NDEFReader scan', async () => {
+    let lookedUpUid = '';
+    globalThis.fetch = async (url) => {
+      const m = url.match(/uid=([^&]+)/);
+      lookedUpUid = m ? decodeURIComponent(m[1]) : '';
+      return new Response(JSON.stringify({ ok: true, card: { id: 11, seq_id: 11, first_name: 'NDEF', last_name: 'Čip' } }), { status: 200 });
+    };
+    globalThis.window.location.search = '?uid=MC-URLINIT';
+    globalThis.window.NDEFReader = class {
+      async scan() {}
+    };
+    initKioskTerminal();
+    assert.equal(domMap.get('kioskWebNfcSection').style.display, 'block');
+    assert.equal(await startWebNfcScan(), true);
+    domMap.get('kioskManualUidInput').value = 'MC-MANUAL01';
+    const manualCard = await submitManualKioskLookup({ preventDefault() {} });
+    assert.equal(manualCard.id, 11);
+    assert.equal(lookedUpUid, 'MC-MANUAL01');
+  });
 });
 
 describe('Issue #34: Win98 Admin NFC Kiosk & Prezence Window (nfc-kiosk.js)', () => {
@@ -519,6 +548,17 @@ describe('Issue #34: Win98 Admin NFC Kiosk & Prezence Window (nfc-kiosk.js)', ()
     const scanRes = await submitKioskQuickScan({ preventDefault() {} });
     assert.equal(scanRes.ok, true);
 
+    await setKioskFilter('paired');
+    assert.equal(adminState.kioskFilter, 'paired');
+    await onKioskSearchInput('Adminový');
+    assert.equal(adminState.kioskSearch, 'Adminový');
+    await clearKioskSearch();
+    assert.equal(adminState.kioskSearch, '');
+    await clearSelectedKioskMessage();
+    assert.equal(sampleParticipant.kiosk_message, '');
+    openSelectedKioskCardPreview();
+    openPublicKioskTerminal();
+
     await clearSelectedKioskUid();
     assert.equal(sampleParticipant.nfc_uid, '');
 
@@ -527,6 +567,11 @@ describe('Issue #34: Win98 Admin NFC Kiosk & Prezence Window (nfc-kiosk.js)', ()
     const res403 = await saveSelectedKioskUid();
     assert.equal(res403, null);
     assert.match(domMap.get('kioskAdminErrorBanner').textContent, /Nemáte oprávnění/i);
+
+    globalThis.fetch = async () => new Response('Unauthorized', { status: 401 });
+    const res401 = await saveSelectedKioskUid();
+    assert.equal(res401, null);
+    assert.match(domMap.get('kioskAdminErrorBanner').textContent, /Nepřihlášen/i);
 
     closeNfcKioskWindow();
     assert.equal(domMap.get('kioskAdminModalBackdrop').style.display, 'none');
