@@ -5,9 +5,12 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 ---
 
-## ⏳ Aktuálně rozpracováno (In Progress)
+## ⏳ Aktuálně rozpracováno / Připraveno ve frontě (Active Sprint Backlog)
 
-*(Žádné otevřené Issue – čeká na další zadání / specifikaci)*
+| Issue | Oblast / Agent | Název úkolu | Stav & Závislosti |
+| :--- | :--- | :--- | :--- |
+| [#33](https://github.com/luxat26/MCAdmin/issues/33) | `area:db-backend` (`backend-agent`) | **[FEAT/BE] NFC Kiosek & Prezence – DB migrace, repozitář a API endpointy** | `status:ready` (None) |
+| [#34](https://github.com/luxat26/MCAdmin/issues/34) | `area:win98-ui` (`frontend-agent`) | **[FEAT/FE] NFC Kiosek terminál (/kiosk) a Win98 okno NFC Kiosek & Prezence** | `status:ready` (Depends on [#33](https://github.com/luxat26/MCAdmin/issues/33)) |
 
 ---
 
