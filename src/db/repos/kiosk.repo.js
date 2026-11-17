@@ -1,0 +1,352 @@
+// =============================================================================
+//  Layer 1 Data Repository: NFC Kiosk, Participant Card & Check-in (ADR-001..004)
+// =============================================================================
+
+import crypto from 'node:crypto';
+import { fold, nowLocal } from '../../validate.js';
+import { db, tx, audit } from '../../db.js';
+
+/**
+ * Strict whitelist of fields exposed on the public /kiosk terminal and participant card (GDPR safe).
+ */
+export const KIOSK_PUBLIC_FIELDS = [
+  'id',
+  'seq_id',
+  'form_id',
+  'first_name',
+  'last_name',
+  'participant_group',
+  'ticket_type',
+  'payment_status',
+  'checked_in_at',
+  'kiosk_message',
+  'workshop_group',
+  'ws_block1',
+  'ws_block2',
+  'ws_block3',
+  'ws_block4',
+  'ws_block5',
+  'ws_block6',
+  'ws_block7',
+  'ws_block8',
+  'ws_block9',
+  'diet',
+  'lunch_friday',
+  'lunch_sunday',
+  'meals',
+  'sobotar_meals',
+  'accommodation_house',
+  'accommodation_bed',
+  'stay_dates',
+  'tshirt_wanted',
+  'tshirt_size',
+  'tshirt_color',
+  'small_group_pref',
+  'team_role'
+];
+
+/**
+ * Non-technical registration columns used in the Admin NFC Kiosk window, filtered by req.perms.columns (ADR-003).
+ */
+export const KIOSK_ADMIN_OPTIONAL_FIELDS = [
+  'first_name',
+  'last_name',
+  'participant_group',
+  'ticket_type',
+  'payment_status',
+  'diet',
+  'accommodation_house',
+  'accommodation_bed',
+  'tshirt_wanted',
+  'tshirt_size',
+  'tshirt_color'
+];
+
+/**
+ * Filters a registration row so it contains technical/kiosk keys and only allowed columns from KIOSK_ADMIN_OPTIONAL_FIELDS (ADR-003).
+ * @param {object|null} row
+ * @param {string[]|null} [allowedColumns=null]
+ * @returns {object|null}
+ */
+export function filterKioskParticipantRow(row, allowedColumns = null) {
+  if (!row) return null;
+  const allowedSet = new Set(Array.isArray(allowedColumns) ? allowedColumns : KIOSK_ADMIN_OPTIONAL_FIELDS);
+  const filtered = {
+    id: row.id,
+    seq_id: row.seq_id,
+    form_id: row.form_id,
+    nfc_uid: row.nfc_uid ?? '',
+    checked_in_at: row.checked_in_at ?? '',
+    kiosk_message: row.kiosk_message ?? ''
+  };
+
+  for (const key of KIOSK_ADMIN_OPTIONAL_FIELDS) {
+    if (allowedSet.has(key)) {
+      filtered[key] = row[key] ?? '';
+    }
+  }
+  return filtered;
+}
+
+/**
+ * Finds a participant's public kiosk card by NFC UID (case-insensitive).
+ * Never exposes sensitive personal data (email, phone, birth_date, allergies, address, finance symbols).
+ * @param {string} uid
+ * @returns {object|null}
+ */
+export function findParticipantCardByUid(uid) {
+  const cleanUid = String(uid ?? '').trim();
+  if (!cleanUid) return null;
+
+  const row = db
+    .prepare(`
+      SELECT r.*, f.title AS form_title
+      FROM registrations r
+      LEFT JOIN forms f ON f.id = r.form_id
+      WHERE LOWER(r.nfc_uid) = LOWER(?) AND r.nfc_uid != ''
+      LIMIT 1
+    `)
+    .get(cleanUid);
+
+  if (!row) return null;
+
+  const card = {};
+  for (const key of KIOSK_PUBLIC_FIELDS) {
+    card[key] = row[key] ?? '';
+  }
+  card.form_title = row.form_title || '';
+  card.is_checked_in = Boolean(row.checked_in_at);
+  return card;
+}
+
+/**
+ * Lists participants for the Admin NFC Kiosk & Attendance window with summary KPI counts, status filter, search, and column blindness (ADR-003).
+ * @param {{ formId?: number|string|null, filter?: string, search?: string, allowedColumns?: string[] }} [options={}]
+ * @returns {{ summary: { total: number, paired: number, unpaired: number, checkedIn: number, withMessage: number }, participants: object[], rows: object[], total: number }}
+ */
+export function listKioskParticipants({
+  formId = null,
+  filter = 'all',
+  search = '',
+  allowedColumns = KIOSK_ADMIN_OPTIONAL_FIELDS
+} = {}) {
+  const hasFormFilter = formId && formId !== 'all';
+  const allRows = hasFormFilter
+    ? db.prepare('SELECT * FROM registrations WHERE form_id = ? ORDER BY seq_id ASC, id ASC').all(Number(formId))
+    : db.prepare('SELECT * FROM registrations ORDER BY id ASC').all();
+
+  const summary = {
+    total: allRows.length,
+    paired: allRows.filter((r) => Boolean(String(r.nfc_uid || '').trim())).length,
+    unpaired: allRows.filter((r) => !String(r.nfc_uid || '').trim()).length,
+    checkedIn: allRows.filter((r) => Boolean(String(r.checked_in_at || '').trim())).length,
+    withMessage: allRows.filter((r) => Boolean(String(r.kiosk_message || '').trim())).length
+  };
+
+  let filtered = allRows;
+  const normFilter = String(filter || 'all').trim();
+  if (normFilter === 'paired') {
+    filtered = filtered.filter((r) => Boolean(String(r.nfc_uid || '').trim()));
+  } else if (normFilter === 'unpaired') {
+    filtered = filtered.filter((r) => !String(r.nfc_uid || '').trim());
+  } else if (normFilter === 'checked_in' || normFilter === 'checkedIn') {
+    filtered = filtered.filter((r) => Boolean(String(r.checked_in_at || '').trim()));
+  } else if (normFilter === 'with_message' || normFilter === 'withMessage') {
+    filtered = filtered.filter((r) => Boolean(String(r.kiosk_message || '').trim()));
+  }
+
+  const needle = fold(String(search || '').trim());
+  if (needle) {
+    filtered = filtered.filter((r) => {
+      const fullName = `${r.first_name || ''} ${r.last_name || ''}`;
+      const seqStr = `#${r.seq_id || r.id} ${r.seq_id || ''}`;
+      const uidStr = String(r.nfc_uid || '');
+      return (
+        fold(fullName).includes(needle) ||
+        fold(seqStr).includes(needle) ||
+        fold(uidStr).includes(needle)
+      );
+    });
+  }
+
+  const participants = filtered.map((r) => filterKioskParticipantRow(r, allowedColumns));
+  return {
+    summary,
+    participants,
+    rows: participants,
+    total: participants.length
+  };
+}
+
+/**
+ * Generates a unique readable NFC UID (e.g. MC-A1B2C3D4) verified not to exist in registrations.
+ * @returns {string}
+ */
+export function generateUniqueNfcUid() {
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const candidate = `MC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const taken = db.prepare('SELECT 1 FROM registrations WHERE LOWER(nfc_uid) = LOWER(?)').get(candidate);
+    if (!taken) {
+      return candidate;
+    }
+  }
+  throw new Error('Nepodařilo se vygenerovat unikátní NFC UID.');
+}
+
+/**
+ * Updates NFC UID, kiosk personal message, and/or check-in attendance for a participant inside tx() with audit logging.
+ * @param {number} registrationId
+ * @param {object} [options={}]
+ * @returns {object}
+ */
+export function updateKioskData(registrationId, options = {}) {
+  const {
+    nfcUid,
+    nfc_uid: nfcUidSnake,
+    generateUid = false,
+    generate_uid: generateUidSnake = false,
+    kioskMessage,
+    kiosk_message: kioskMessageSnake,
+    checkedIn,
+    checked_in: checkedInSnake,
+    actor = 'Admin',
+    allowedColumns = null
+  } = options;
+
+  const resolvedNfcUid = nfcUid !== undefined ? nfcUid : nfcUidSnake;
+  const resolvedGenerateUid = Boolean(generateUid || generateUidSnake);
+  const resolvedKioskMessage = kioskMessage !== undefined ? kioskMessage : kioskMessageSnake;
+  const resolvedCheckedIn = checkedIn !== undefined ? checkedIn : checkedInSnake;
+
+  const numId = Number(registrationId);
+  return tx(() => {
+    const existing = db.prepare('SELECT * FROM registrations WHERE id = ?').get(numId);
+    if (!existing) {
+      const err = new Error('Účastník nebyl nalezen.');
+      err.status = 404;
+      throw err;
+    }
+
+    const now = nowLocal();
+    const label = `${existing.first_name || ''} ${existing.last_name || ''}`.trim() || `#${existing.seq_id || numId}`;
+
+    let targetUid = resolvedNfcUid;
+    if (resolvedGenerateUid === true) {
+      targetUid = generateUniqueNfcUid();
+    }
+
+    if (targetUid !== undefined) {
+      const cleanUid = String(targetUid ?? '').trim().slice(0, 120);
+      if (cleanUid) {
+        const collision = db
+          .prepare('SELECT id FROM registrations WHERE LOWER(nfc_uid) = LOWER(?) AND id != ?')
+          .get(cleanUid, numId);
+        if (collision) {
+          const err = new Error('Toto NFC UID je již přiřazeno jinému účastníkovi.');
+          err.status = 409;
+          throw err;
+        }
+      }
+
+      const oldUid = String(existing.nfc_uid ?? '');
+      if (oldUid !== cleanUid) {
+        db.prepare('UPDATE registrations SET nfc_uid = ?, updated_at = ? WHERE id = ?').run(cleanUid, now, numId);
+        audit({
+          actor,
+          action: 'update',
+          registrationId: numId,
+          field: 'nfc_uid',
+          oldValue: oldUid,
+          newValue: cleanUid,
+          note: `${label}: NFC UID (${oldUid || 'prázdné'} → ${cleanUid || 'prázdné'})`
+        });
+      }
+    }
+
+    if (resolvedKioskMessage !== undefined) {
+      const cleanMsg = String(resolvedKioskMessage ?? '').trim().slice(0, 500);
+      const oldMsg = String(existing.kiosk_message ?? '');
+      if (oldMsg !== cleanMsg) {
+        db.prepare('UPDATE registrations SET kiosk_message = ?, updated_at = ? WHERE id = ?').run(cleanMsg, now, numId);
+        audit({
+          actor,
+          action: 'update',
+          registrationId: numId,
+          field: 'kiosk_message',
+          oldValue: oldMsg,
+          newValue: cleanMsg,
+          note: `${label}: Osobní vzkaz na kiosek`
+        });
+      }
+    }
+
+    if (resolvedCheckedIn !== undefined) {
+      const oldCheckIn = String(existing.checked_in_at ?? '');
+      const nextCheckIn = resolvedCheckedIn ? (oldCheckIn || now) : '';
+      if (oldCheckIn !== nextCheckIn) {
+        db.prepare('UPDATE registrations SET checked_in_at = ?, updated_at = ? WHERE id = ?').run(nextCheckIn, now, numId);
+        audit({
+          actor,
+          action: 'update',
+          registrationId: numId,
+          field: 'checked_in_at',
+          oldValue: oldCheckIn,
+          newValue: nextCheckIn,
+          note: `${label}: Prezence Check-in (${nextCheckIn ? 'Dorazil' : 'Zrušeno'})`
+        });
+      }
+    }
+
+    const updated = db.prepare('SELECT * FROM registrations WHERE id = ?').get(numId);
+    return filterKioskParticipantRow(updated, allowedColumns);
+  });
+}
+
+/**
+ * Reception desk quick scanner: finds a participant by NFC UID and marks them as checked-in inside tx().
+ * @param {string} uid
+ * @param {{ actor?: string, allowedColumns?: string[]|null }} [options={}]
+ * @returns {{ participant: object, alreadyCheckedIn: boolean }}
+ */
+export function scanAndCheckInByUid(uid, { actor = 'Recepce', allowedColumns = null } = {}) {
+  const cleanUid = String(uid ?? '').trim();
+  if (!cleanUid) {
+    const err = new Error('Zadejte nebo načtěte kód NFC visačky (uid).');
+    err.status = 400;
+    throw err;
+  }
+
+  return tx(() => {
+    const existing = db
+      .prepare("SELECT * FROM registrations WHERE LOWER(nfc_uid) = LOWER(?) AND nfc_uid != '' LIMIT 1")
+      .get(cleanUid);
+
+    if (!existing) {
+      const err = new Error('Visačka s tímto NFC UID není spárovaná s žádným účastníkem.');
+      err.status = 404;
+      throw err;
+    }
+
+    const alreadyCheckedIn = Boolean(String(existing.checked_in_at || '').trim());
+    if (!alreadyCheckedIn) {
+      const now = nowLocal();
+      const label = `${existing.first_name || ''} ${existing.last_name || ''}`.trim() || `#${existing.seq_id || existing.id}`;
+      db.prepare('UPDATE registrations SET checked_in_at = ?, updated_at = ? WHERE id = ?').run(now, now, existing.id);
+      audit({
+        actor,
+        action: 'update',
+        registrationId: existing.id,
+        field: 'checked_in_at',
+        oldValue: '',
+        newValue: now,
+        note: `${label}: Recepční NFC Check-in (${cleanUid})`
+      });
+    }
+
+    const updated = db.prepare('SELECT * FROM registrations WHERE id = ?').get(existing.id);
+    return {
+      participant: filterKioskParticipantRow(updated, allowedColumns),
+      alreadyCheckedIn
+    };
+  });
+}

@@ -35,6 +35,7 @@ import { computeStats } from '../stats.js';
 import { compileEmail, sendEmail, sendBulkEmails, createTransporter, verifySmtp } from '../email.js';
 import { requireAuth, requirePermission, requireSuperadmin } from './admin/middleware.js';
 import { systemRouter } from './admin/system.routes.js';
+import { kioskRouter } from './admin/kiosk.routes.js';
 
 export const adminRouter = express.Router();
 adminRouter.use(requireAuth, express.json({ limit: '200kb' }));
@@ -746,6 +747,7 @@ adminRouter.post('/sync/issues/resolve-all', (req, res) => {
 
 // Backups & Audit routes (sub-router)
 adminRouter.use('/', systemRouter);
+adminRouter.use('/', kioskRouter);
 
 // ========================================================= STATISTIKY ====
 adminRouter.get('/stats', requirePermission('canStats', 'Nemáte oprávnění k prohlížení statistik.'), (req, res) => {

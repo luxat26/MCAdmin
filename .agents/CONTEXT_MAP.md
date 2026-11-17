@@ -13,18 +13,20 @@
 | **L0 (Domain)** | `src/fields.js` | ✅ Modulární (374 ř.) | Single Source of Truth pro 61 polí MC 2026 (`FIELDS`, `GROUPS`, `COLUMNS`, `ACCOMMODATION_CONFIG`). |
 | **L0 (Domain)** | `src/validate.js` | ✅ Modulární (199 ř.) | Normalizace a validace: `normalizePhone`, `capitalizeTitle`, `normalizeValue`, `validateRegistration`, `fold`. |
 | **L0 (Domain)** | `src/stats.js` | ✅ Modulární (422 ř.) | Výpočet statistik `computeStats({ records, allowedColumns, ... })` a věku `calculateAge(birthDate)`. |
-| **L1 (Data)** | `src/db/migrations.js` | ✅ Modulární (269 ř.) | Verzovaný systém SQLite migrací (`schema_migrations`). Exportuje `MIGRATIONS`, `runMigrations(db, tx)`, `getAppliedMigrations(db)`, `syncRegistrationColumns(db)`. |
+| **L1 (Data)** | `src/db/migrations.js` | ✅ Modulární (286 ř.) | Verzovaný systém SQLite migrací (`schema_migrations`, `001_initial_schema`, `002_nfc_kiosk`). Exportuje `MIGRATIONS`, `runMigrations(db, tx)`, `getAppliedMigrations(db)`, `syncRegistrationColumns(db)`. |
 | **L1 (Data)** | `src/db/repos/audit.repo.js` | ✅ Modulární (56 ř.) | Doménový repozitář pro `audit_log` (`queryAuditLogs`, `deleteAuditEntry`, `clearAllAuditLogs`). |
+| **L1 (Data)** | `src/db/repos/kiosk.repo.js` | ✅ Modulární (353 ř.) | Doménový repozitář pro NFC kiosek a prezenci (`KIOSK_PUBLIC_FIELDS`, `KIOSK_ADMIN_OPTIONAL_FIELDS`, `filterKioskParticipantRow`, `findParticipantCardByUid`, `listKioskParticipants`, `generateUniqueNfcUid`, `updateKioskData`, `scanAndCheckInByUid`). |
 | **L1 (Data)** | `src/db.js` | ✅ Modulární (594 ř.) | SQLite `DatabaseSync` (`db`), re-entrantní `tx(fn)` (`BEGIN IMMEDIATE`), CRUD funkce a Time-Travel audit log (`revertAuditAction`, `rollbackAuditTo`). |
 | **L2 (Service)** | `src/auth.js` | ✅ Modulární (370 ř.) | Google OAuth2 verifikace, session cookies (`parseCookies`), granulární práva `permissions(user)`, `publicUser(user)`, tunnel & proxy guard (`isLocalRequest`, `devLoginEnabled`, `PROXY_OR_TUNNEL_HEADERS`). |
 | **L2 (Service)** | `src/email.js` | ✅ Modulární (428 ř.) | Nodemailer SMTP / simulace, SPAYD (`generateSpaydString`), IBAN (`accountToIban`), QR (`generateQrCodeDataUrl`). |
 | **L2 (Service)** | `src/backup.js` & `src/exporters.js` | ✅ Modulární (<100 ř.) | Zálohování SQLite/CSV/JSON do `backups/`, sanitizace CSV proti Formula Injection (`sanitizeCsvCell`, `toCSV`) a export do Excelu (`ExcelJS`). |
 | **L2 (Service)** | `src/sheets.js` | ⚠️ Monolit (1042 ř.) | Obousměrná synchronizace s Google Sheets (respektuje `config.disableSheetsSync`, zápis `RAW`). |
-| **L3 (Routes)** | `src/routes/public.js` | ✅ Modulární (236 ř.) | Veřejné API (`/api/config`, `/api/forms/:slug`, `/api/forms/:slug/rooms`, `POST /api/register`). |
+| **L3 (Routes)** | `src/routes/public.js` | ✅ Modulární (250 ř.) | Veřejné API (`/api/config`, `/api/kiosk/lookup`, `/api/forms/:slug`, `/api/forms/:slug/rooms`, `POST /api/register`). |
 | **L3 (Routes)** | `src/routes/admin/middleware.js` | ✅ Modulární (44 ř.) | Autorizační middleware: `requireAuth`, `requirePermission(permKey, msg)`, `requireSuperadmin`. |
 | **L3 (Routes)** | `src/routes/admin/system.routes.js` | ✅ Modulární (111 ř.) | Sub-router pro `/api/admin/backups*` a `/api/admin/audit*` (Time-Travel revert/rollback). |
-| **L3 (Routes)** | `src/routes/admin.js` | ⚠️ Monolit (1081 ř.) | Hlavní admin router (čeká na vyčlenění registrací, formulářů, uživatelů, ubytování a e-mailů do `src/routes/admin/*.routes.js`). |
-| **L3 (Server)** | `src/server.js` | ✅ Modulární (73 ř.) | Vstupní bod Express 5 serveru (port 3000). |
+| **L3 (Routes)** | `src/routes/admin/kiosk.routes.js` | ✅ Modulární (74 ř.) | Sub-router pro `/api/admin/kiosk/*` (správa NFC UID, osobní vzkazy, recepční Check-in skener). |
+| **L3 (Routes)** | `src/routes/admin.js` | ⚠️ Monolit (1084 ř.) | Hlavní admin router (čeká na vyčlenění registrací, formulářů, uživatelů, ubytování a e-mailů do `src/routes/admin/*.routes.js`). |
+| **L3 (Server)** | `src/server.js` | ✅ Modulární (75 ř.) | Vstupní bod Express 5 serveru (port 3000, veřejné routy `/f/:slug`, `/kiosk`, `/admin`). |
 
 ---
 
@@ -48,4 +50,4 @@
 * **Governance & Charty (`.agents/`)**: `DECISIONS.md` (`ADR-001`–`ADR-008`), `CODING_STANDARDS.md`, `CONTEXT_MAP.md`, `charters/README.md` + 7 chart rolí (`orchestrator`, `spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`).
 * **Statické Fitness Functions (`npm.cmd run check`)**: Kontrolují JS syntaxi, UTF-8 integritu (zákaz `\uFFFD`), 4-vrstvý směr importů (ADR-004), zákaz `db.prepare` v `*.routes.js`, zákaz surového `fetch('/api/admin')` v `windows/*.js`, limit 600 řádků na modul, unikátní `id="..."` v HTML, strukturu 7 chart rolí (`<= 160` řádků) a soulad verze `package.json` $\leftrightarrow$ `public/admin.html`.
 * **Izolovaný Test Runner (`npm.cmd test` $\rightarrow$ `scripts/run-tests.js`)**: Automatizovaný orchestrátor spouštění testů (192 ř.), spouští testovací Express server na portu 3456 s izolovanou SQLite DB `data/test-runner.db`, `DISABLE_SHEETS_SYNC=1`, `ALLOW_DEV_LOGIN=1` a po skončení bezpečně ukončí procesní strom a uklidí dočasnou DB.
-* **Testy (`test/*.test.js`)**: `accommodation.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js` (oprávnění, middleware a ochrana dev-loginu před proxy/tunely), `db.test.js`, `email.test.js`, `form_studio.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `stats.test.js`, `sync.test.js`, `validate.test.js` (validace polí, normalizace a CSV Formula Injection), `workflow-guardrails.test.js`.
+* **Testy (`test/*.test.js`)**: `accommodation.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js` (oprávnění, middleware a ochrana dev-loginu před proxy/tunely), `db.test.js`, `email.test.js`, `form_studio.test.js`, `kiosk.test.js` (NFC kiosek, osobní karta, prezence, GDPR whitelist a Time-Travel), `manual-selection.test.js`, `mc_schema.test.js`, `stats.test.js`, `sync.test.js`, `validate.test.js` (validace polí, normalizace a CSV Formula Injection), `workflow-guardrails.test.js`.
