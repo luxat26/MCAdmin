@@ -34,12 +34,14 @@
 
 | Soubor / Modul | Stav | Hlavní exporty a zodpovědnost |
 | :--- | :--- | :--- |
-| `public/js/admin/core/state.js` | ✅ Modulární (54 ř.) | Centrální reaktivní stav `adminState`, `updateAdminState(patch)`, `resetViewSelectionState()`. |
+| `public/js/admin/core/state.js` | ✅ Modulární (61 ř.) | Centrální reaktivní stav `adminState` (vč. `kioskParticipants`, `kioskSummary`, `kioskSelectedId`, `kioskFilter`, `kioskSearch`), `updateAdminState(patch)`, `resetViewSelectionState()`. |
 | `public/js/admin/core/api.js` | ✅ Modulární (85 ř.) | `escapeHtml(str)`, `apiFetch(url, options)` (`X-Requested-With: fetch`, `_t` cache-buster, `401` redirect), `fmtDate`. |
 | `public/js/admin/core/toast.js` | ✅ Modulární (74 ř.) | Neblokující Win98 akční notifikace `showActionToast(text, type)` / `showToast`, `clearActionToast`. |
 | `public/js/admin/core/window-manager.js` | ✅ Modulární (243 ř.) | Ovládání Win98 oken, modálů, Start menu a hodin (`minimizeAdminWindow`, `restoreAdminWindow`, `openModal`, `closeModal`, `bringToFront`). |
-| `public/js/admin/core/index.js` | ✅ Modulární (111 ř.) | Barrel modul exportující `MCAdminCore` a registrující core funkce i `adminState` na `window.*`. |
-| `public/js/admin.js` | ⚠️ Monolit (3825 ř.) | Hlavní klientská logika Win98 administrace (postupně extrahujeme okna do `public/js/admin/windows/*.js`). |
+| `public/js/admin/core/index.js` | ✅ Modulární (112 ř.) | Barrel modul exportující `MCAdminCore` a registrující core funkce i `adminState` na `window.*`. |
+| `public/js/admin/windows/nfc-kiosk.js` | ✅ Modulární (595 ř.) | Samostatné Win98 okno „NFC Kiosek & Prezence“ v administraci (`openNfcKioskWindow`, `loadKioskParticipants`, `generateKioskUidForSelected`, `saveSelectedKioskUid`, `copySelectedKioskCardUrl`, `toggleSelectedKioskCheckIn`, `saveSelectedKioskMessage`, `submitKioskQuickScan`). |
+| `public/kiosk.html` & `public/js/kiosk.js` | ✅ Modulární (160 / 518 ř.) | Kombinovaný veřejný terminál a Osobní karta účastníka (`/kiosk` a `/kiosk?uid=<kod>`): USB HID čtečka (`handleKioskGlobalKeydown`), Web NFC (`startWebNfcScan`), kompletní karta (`renderParticipantCardHtml`) a 25s auto-reset odpočet (`startKioskCountdown`). |
+| `public/js/admin.js` | ⚠️ Monolit (3836 ř.) | Hlavní klientská logika Win98 administrace (postupně extrahujeme okna do `public/js/admin/windows/*.js`). |
 | `public/js/form.js` | ⚠️ Monolit (1839 ř.) | Form Studio builder a interní správa formulářů v `public/index.html`. |
 | `public/js/participant.js` | ⚠️ Monolit (841 ř.) | Veřejný krokový formulář účastníků v `public/participant.html`. |
 

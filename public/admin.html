@@ -201,6 +201,10 @@
         <div class="icon-img">🔐</div>
         <span>Administrativa</span>
       </div>
+      <div class="desktop-icon" id="kioskDesktopIcon" onclick="openNfcKioskWindow()" title="Otevřít okno NFC Kiosek, osobní karta účastníka a recepční prezence">
+        <div class="icon-img">🪪</div>
+        <span>NFC Kiosek &amp; Prezence</span>
+      </div>
       <div class="desktop-icon" id="desktopIconAbout" onclick="showAboutDialog()" title="O programu Správa registrací 98">
         <div class="icon-img">❓</div>
         <span>O programu</span>
@@ -289,6 +293,10 @@
             <!-- Loaded dynamically from /api/admin/forms -->
           </select>
         </div>
+
+        <button type="button" class="win-btn btn-default" id="kioskHeaderOpenBtn" onclick="openNfcKioskWindow()" style="padding: 2px 10px; font-size: 11px;" title="Otevřít okno NFC Kiosek, párování čipů, vzkazy a recepční Check-in">
+          🪪 NFC Kiosek &amp; Prezence
+        </button>
 
         <!-- Quick Role Switcher for instant testing -->
         <div class="role-switcher-bar" style="margin-left: auto;">
@@ -395,6 +403,9 @@
             <button type="button" class="win-btn" id="presetBtnFinance" onclick="applyColumnPreset('finance')">💰 Finance & Slevy</button>
             <button type="button" class="win-btn" id="presetBtnAll" onclick="applyColumnPreset('all')">🔍 Všechny sloupce</button>
             <div style="flex: 1;"></div>
+            <button type="button" class="win-btn" id="kioskToolbarOpenBtn" onclick="openNfcKioskWindow()" title="Otevřít samostatné okno NFC Kiosek &amp; Prezence">
+              🪪 NFC Kiosek &amp; Prezence
+            </button>
             <button type="button" class="win-btn btn-default" id="btnOpenCardToolbar" onclick="openSelectedRecordModal()" title="Otevře podrobnou Kartu účastníka s rozdělením do záložek">
               📇 Karta účastníka (Detail)
             </button>
@@ -1902,7 +1913,205 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js"></script>
-  <script type="module" src="/js/admin.js?v=20"></script>
+  <!-- ================= MODAL WINDOW: NFC KIOSEK & PREZENCE ================= -->
+  <div class="win-modal-backdrop" id="kioskAdminModalBackdrop" style="display: none;">
+    <div class="win-window modal-content-window" id="kioskAdminWindow" style="width: 1020px; max-width: 96vw; max-height: 92vh;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>🪪</span>
+          <span id="kioskAdminWindowTitle">NFC Kiosek, Osobní karta účastníka &amp; Prezence (Check-in)</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button type="button" class="win-btn-control" id="kioskAdminCloseBtn" onclick="closeNfcKioskWindow()" title="Zavřít okno">×</button>
+        </div>
+      </div>
+
+      <div style="padding: 10px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 8px; overflow-y: auto;">
+
+        <!-- Error / Permission Alert Banner -->
+        <div id="kioskAdminErrorBanner" style="display: none; background: #ffe0e0; border: 2px solid #a00000; color: #800000; padding: 6px 10px; font-weight: bold; font-size: 11px;"></div>
+
+        <!-- 1. Souhrnný přehled (KPI počty) + Otevřít terminál /kiosk -->
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: #ece9d8; padding: 6px 8px; border: 1px inset #fff;">
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px;">
+            <span class="border-sunken" style="background: #fff; padding: 2px 8px;">👥 Všichni: <b id="kioskKpiTotal">0</b></span>
+            <span class="border-sunken" style="background: #e6f2ff; padding: 2px 8px; color: #000080;">🪪 Spárované NFC: <b id="kioskKpiPaired">0</b></span>
+            <span class="border-sunken" style="background: #fff; padding: 2px 8px; color: #555;">⚪ Bez NFC: <b id="kioskKpiUnpaired">0</b></span>
+            <span class="border-sunken" style="background: #e6ffe6; padding: 2px 8px; color: #006400;">✅ Přítomní (Check-in): <b id="kioskKpiCheckedIn">0</b></span>
+            <span class="border-sunken" style="background: #ffffd0; padding: 2px 8px; color: #804000;">📣 Se vzkazem: <b id="kioskKpiWithMessage">0</b></span>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="win-btn" id="kioskRefreshListBtn" onclick="loadKioskParticipants()">🔄 Obnovit</button>
+            <button type="button" class="win-btn btn-default" id="kioskOpenPublicTerminalBtn" onclick="openPublicKioskTerminal()">
+              🖥️ Otevřít veřejný terminál (/kiosk)
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. Rychlý recepční Check-in skener (POST /api/admin/kiosk/scan) -->
+        <fieldset class="win-fieldset" style="padding: 6px 8px;">
+          <legend class="win-legend">⚡ Rychlý recepční Check-in skener (pípnutí spárované visačky při příjezdu)</legend>
+          <form id="kioskQuickScanForm" onsubmit="submitKioskQuickScan(event)" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
+            <label for="kioskQuickScanInput" style="font-size: 11px; font-weight: bold;">NFC UID visačky:</label>
+            <input
+              type="text"
+              id="kioskQuickScanInput"
+              class="win-input"
+              placeholder="Klikněte sem a pípněte NFC visačkou (nebo zadejte MC-... a Enter)"
+              autocomplete="off"
+              style="flex: 1; min-width: 240px; font-family: var(--w98-font-mono); font-weight: bold; background: #ffffe8;"
+            >
+            <button type="submit" class="win-btn btn-default" id="kioskQuickScanSubmitBtn">
+              ✅ Potvrdit příchod (Check-in)
+            </button>
+          </form>
+          <div id="kioskQuickScanResultBox" class="border-sunken" style="display: none; margin-top: 6px; padding: 6px 8px; background: #fff; font-size: 11px;"></div>
+        </fieldset>
+
+        <!-- 3 & 4. Hlavní dvoupanelová část: Seznam účastníků (vlevo) + Detail a editace (vpravo) -->
+        <div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; min-height: 360px;">
+
+          <!-- 3. Filtrování, vyhledávání a tabulka účastníků -->
+          <div style="display: flex; flex-direction: column; gap: 6px; min-height: 0;">
+            <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+              <button type="button" class="win-btn active-preset" id="kioskFilterBtnAll" data-kiosk-filter="all" onclick="setKioskFilter('all')">Všichni</button>
+              <button type="button" class="win-btn" id="kioskFilterBtnPaired" data-kiosk-filter="paired" onclick="setKioskFilter('paired')">🪪 Spárované NFC</button>
+              <button type="button" class="win-btn" id="kioskFilterBtnUnpaired" data-kiosk-filter="unpaired" onclick="setKioskFilter('unpaired')">⚪ Bez NFC</button>
+              <button type="button" class="win-btn" id="kioskFilterBtnCheckedIn" data-kiosk-filter="checked_in" onclick="setKioskFilter('checked_in')">✅ Přítomní</button>
+              <button type="button" class="win-btn" id="kioskFilterBtnWithMessage" data-kiosk-filter="with_message" onclick="setKioskFilter('with_message')">📣 Se vzkazem</button>
+            </div>
+
+            <div style="display: flex; gap: 4px; align-items: center;">
+              <input
+                type="text"
+                id="kioskSearchInput"
+                class="win-input"
+                placeholder="🔍 Hledat jméno, #seq_id nebo NFC UID..."
+                oninput="onKioskSearchInput(this.value)"
+                style="flex: 1;"
+              >
+              <button type="button" class="win-btn" id="kioskClearSearchBtn" onclick="clearKioskSearch()" title="Vymazat hledání">❌</button>
+            </div>
+
+            <div class="win-table-container" style="flex: 1; max-height: 330px; overflow-y: auto; background: #fff;">
+              <table class="win-table" id="kioskParticipantsTable">
+                <thead>
+                  <tr>
+                    <th style="width: 48px;">#ID</th>
+                    <th>Jméno a příjmení</th>
+                    <th>NFC UID</th>
+                    <th>Prezence (Check-in)</th>
+                    <th style="width: 64px;">Vzkaz</th>
+                  </tr>
+                </thead>
+                <tbody id="kioskParticipantsTableBody">
+                  <tr><td colspan="5" style="padding: 12px; text-align: center;">Načítám účastníky...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div style="font-size: 11px; color: #333;" id="kioskParticipantsCountText">Zobrazeno účastníků: 0</div>
+          </div>
+
+          <!-- 4. Detail a editace vybraného účastníka -->
+          <div style="display: flex; flex-direction: column;">
+            <div id="kioskDetailEmptyBox" class="border-sunken" style="background: #fff; padding: 20px; text-align: center; color: #555; font-size: 12px;">
+              👈 Vyberte účastníka v tabulce vlevo pro správu jeho NFC visačky, URL pro čip, prezence a osobního vzkazu.
+            </div>
+
+            <div id="kioskDetailPanel" style="display: none; flex-direction: column; gap: 8px;">
+              <fieldset class="win-fieldset" style="padding: 8px;">
+                <legend class="win-legend">👤 Vybraný účastník &amp; Prezence</legend>
+                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px;">
+                  <div style="font-size: 14px; font-weight: bold; color: #000080;" id="kioskDetailTitleName">—</div>
+                  <button type="button" class="win-btn btn-default" id="kioskDetailCheckInToggleBtn" onclick="toggleSelectedKioskCheckIn()">
+                    ✅ Dorazil na akci (Check-in)
+                  </button>
+                </div>
+                <div id="kioskDetailBadgesBox" class="border-sunken" style="background: #fff; padding: 4px 8px; font-size: 11px;"></div>
+                <div id="kioskDetailErrorBox" style="display: none; margin-top: 6px; padding: 5px 8px; background: #ffe0e0; border: 1px solid #a00000; color: #800000; font-size: 11px; font-weight: bold;"></div>
+              </fieldset>
+
+              <fieldset class="win-fieldset" style="padding: 8px;">
+                <legend class="win-legend">🪪 Párování NFC visačky &amp; URL pro zápis na NFC kartu</legend>
+                <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
+                  <label for="kioskDetailUidInput" style="font-weight: bold;">Kód NFC visačky (<code>nfc_uid</code>):</label>
+                  <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                    <input
+                      type="text"
+                      id="kioskDetailUidInput"
+                      class="win-input"
+                      placeholder="Zadejte / pípněte UID nebo klikněte na Vygenerovat"
+                      oninput="onKioskDetailUidInput(this.value)"
+                      style="flex: 1; min-width: 150px; font-family: var(--w98-font-mono); font-weight: bold;"
+                    >
+                    <button type="button" class="win-btn" id="kioskDetailGenUidBtn" onclick="generateKioskUidForSelected()" title="Vygeneruje unikátní kód MC-XXXXXXXX a uloží jej účastníkovi">
+                      🎲 Vygenerovat UID
+                    </button>
+                    <button type="button" class="win-btn btn-default" id="kioskDetailSaveUidBtn" onclick="saveSelectedKioskUid()">
+                      💾 Uložit UID
+                    </button>
+                    <button type="button" class="win-btn" id="kioskDetailClearUidBtn" onclick="clearSelectedKioskUid()" style="color: #800000;" title="Odpárovat NFC visačku">
+                      🗑️ Vymazat UID
+                    </button>
+                  </div>
+
+                  <label for="kioskDetailCardUrlInput" style="font-weight: bold; margin-top: 4px;">
+                    📲 URL pro zápis na NFC kartu (např. přes aplikaci NFC Tools):
+                  </label>
+                  <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                    <input
+                      type="text"
+                      id="kioskDetailCardUrlInput"
+                      class="win-input"
+                      readonly
+                      placeholder="Nejprve vygenerujte nebo uložte NFC UID..."
+                      style="flex: 1; min-width: 180px; font-family: var(--w98-font-mono); font-size: 11px;"
+                    >
+                    <button type="button" class="win-btn btn-default" id="kioskDetailCopyUrlBtn" onclick="copySelectedKioskCardUrl()">
+                      📋 Kopírovat URL
+                    </button>
+                    <button type="button" class="win-btn" id="kioskDetailPreviewUrlBtn" onclick="openSelectedKioskCardPreview()">
+                      🖥️ Živý náhled karty
+                    </button>
+                  </div>
+                </div>
+              </fieldset>
+
+              <fieldset class="win-fieldset" style="padding: 8px;">
+                <legend class="win-legend">📣 Osobní vzkaz pro účastníka na kiosek (<code>kiosk_message</code>)</legend>
+                <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
+                  <textarea
+                    id="kioskDetailMessageInput"
+                    class="win-textarea"
+                    rows="3"
+                    maxlength="500"
+                    placeholder="Např. Zastav se prosím na recepci pro stravenky / Změna pokoje..."
+                    style="width: 100%; resize: vertical;"
+                  ></textarea>
+                  <div style="display: flex; justify-content: flex-end; gap: 6px;">
+                    <button type="button" class="win-btn" id="kioskDetailClearMessageBtn" onclick="clearSelectedKioskMessage()">
+                      🧹 Vymazat vzkaz
+                    </button>
+                    <button type="button" class="win-btn btn-default" id="kioskDetailSaveMessageBtn" onclick="saveSelectedKioskMessage()">
+                      💾 Uložit vzkaz
+                    </button>
+                  </div>
+                </div>
+              </fieldset>
+            </div>
+          </div>
+
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; border-top: 1px solid #808080; padding-top: 6px;">
+          <button type="button" class="win-btn" onclick="closeNfcKioskWindow()">Zavřít okno</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/admin/core/index.js?v=21"></script>
+  <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=21"></script>
+  <script type="module" src="/js/admin.js?v=21"></script>
 </body>
 </html>

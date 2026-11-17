@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NFC Kiosek &amp; Osobní karta účastníka – Mission Camp 98</title>
+  <link rel="stylesheet" href="/css/win98.css">
+</head>
+<body class="kiosk-body">
+
+  <div class="kiosk-desktop-wrap" id="kioskDesktopWrap">
+    <div class="win-window kiosk-main-window" id="kioskTerminalWindow">
+
+      <!-- Titlebar -->
+      <div class="win-titlebar" id="kioskTitlebar">
+        <div class="win-titlebar-title">
+          <span>🪪</span>
+          <span id="kioskWindowTitle">Mission Camp 98 – NFC Kiosek &amp; Osobní karta účastníka</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button type="button" class="win-btn-control" id="kioskTitleResetBtn" onclick="resetKioskToWelcome()" title="Resetovat na uvítací obrazovku">×</button>
+        </div>
+      </div>
+
+      <!-- Top Reader Status & Countdown Toolbar -->
+      <div class="kiosk-toolbar" id="kioskTopStatusBar">
+        <div class="kiosk-reader-indicator">
+          <span class="kiosk-status-dot" id="kioskReaderDot"></span>
+          <span id="kioskReaderStatusBadge" style="font-weight: bold;">🟢 Čtečka připravena</span>
+          <span id="kioskBufferPreview" class="kiosk-buffer-badge" style="display: none;"></span>
+        </div>
+
+        <!-- Auto-reset 25s Countdown Bar (visible when participant card is open) -->
+        <div id="kioskCountdownContainer" class="kiosk-countdown-bar" style="display: none;">
+          <span id="kioskCountdownLabel">
+            ⏱️ Automatický návrat za <b id="kioskCountdownSeconds">25</b> s
+          </span>
+          <div class="border-sunken kiosk-countdown-track">
+            <div id="kioskCountdownBar" class="kiosk-countdown-fill" style="width: 100%;"></div>
+          </div>
+          <button type="button" class="win-btn" id="kioskPauseCountdownBtn" onclick="toggleKioskCountdownPause()">
+            ⏸️ Pozastavit odpočet / Ponechat otevřené
+          </button>
+          <button type="button" class="win-btn btn-default" id="kioskResetBtn" onclick="resetKioskToWelcome()">
+            🔄 Zavřít / Další účastník
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Content Area -->
+      <div class="kiosk-content-area" id="kioskContentArea">
+
+        <!-- Error Box (404 / 400 / Network error) -->
+        <div id="kioskErrorBox" class="win-fieldset kiosk-error-box" style="display: none;">
+          <div class="kiosk-error-header">
+            <span style="font-size: 28px;">⚠️</span>
+            <div>
+              <div style="font-weight: bold; font-size: 14px; color: #800000;">Visačku se nepodařilo načíst</div>
+              <div id="kioskErrorMessage" style="margin-top: 4px; font-size: 12px; color: #222;"></div>
+            </div>
+          </div>
+          <div style="margin-top: 10px; display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" class="win-btn btn-default" id="kioskErrorBackBtn" onclick="resetKioskToWelcome()">
+              🔄 Zpět na uvítací obrazovku
+            </button>
+          </div>
+        </div>
+
+        <!-- MODE 1: Welcome Screen (/kiosk without ?uid=) -->
+        <div id="kioskWelcomeView" class="kiosk-welcome-view">
+          <div class="border-sunken kiosk-hero-box" id="kioskHeroBox">
+            <div class="kiosk-hero-icon">🪪</div>
+            <h1 class="kiosk-hero-title">🪪 Přilož svou visačku ke čtečce…</h1>
+            <p class="kiosk-hero-subtitle">
+              Přiložte svou NFC visačku k USB čtečce u kiosku nebo načtěte NFC čip svým mobilním telefonem.<br>
+              Okamžitě se zobrazí vaše <b>osobní karta účastníka</b>: rozvrh workshopů (Bloky 1–9), strava a obědy, ubytování a pokoj, tričko i osobní vzkazy od organizátorů.
+            </p>
+
+            <!-- Web NFC (Android Chrome NDEFReader) -->
+            <div id="kioskWebNfcSection" class="kiosk-webnfc-box" style="display: none;">
+              <button type="button" class="win-btn btn-default kiosk-webnfc-btn" id="kioskWebNfcBtn" onclick="startWebNfcScan()">
+                📱 Aktivovat čtení NFC telefonem
+              </button>
+              <div id="kioskWebNfcStatus" style="font-size: 11px; color: #000080; margin-top: 4px;">
+                Váš prohlížeč podporuje Web NFC – klikněte a přiložte visačku k zadní straně telefonu.
+              </div>
+            </div>
+          </div>
+
+          <div class="kiosk-welcome-grid">
+            <!-- Manual / Demo UID Lookup -->
+            <fieldset class="win-fieldset" id="kioskManualFieldset">
+              <legend class="win-legend">⌨️ Ruční / Demo vyzkoušení kódu visačky</legend>
+              <form id="kioskManualForm" onsubmit="submitManualKioskLookup(event)" style="display: flex; flex-direction: column; gap: 8px; padding: 4px;">
+                <label for="kioskManualUidInput" style="font-size: 11px; font-weight: bold;">
+                  Zadejte nebo pípněte NFC UID kód visačky (případně celou URL):
+                </label>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                  <input
+                    type="text"
+                    id="kioskManualUidInput"
+                    class="win-input"
+                    placeholder="Např. MC-A1B2C3D4"
+                    autocomplete="off"
+                    style="flex: 1; min-width: 180px; font-size: 13px; padding: 5px 8px; font-family: var(--w98-font-mono); font-weight: bold;"
+                  >
+                  <button type="submit" class="win-btn btn-default" id="kioskManualSubmitBtn" style="padding: 5px 14px; font-weight: bold;">
+                    🔍 Zobrazit kartu
+                  </button>
+                </div>
+                <div style="font-size: 11px; color: #444; line-height: 1.4;">
+                  💡 <b>Tip pro kiosek:</b> Pokud je k počítači připojena USB čtečka NFC čipů (HID klávesnice), nemusíte klikat do políčka – stačí kdykoliv pípnout visačkou.
+                </div>
+              </form>
+            </fieldset>
+
+            <!-- Organizer Help for NFC Card Writing -->
+            <fieldset class="win-fieldset" id="kioskNfcHelpBox">
+              <legend class="win-legend">📲 Nápověda pro organizátory (Zápis URL na NFC kartu)</legend>
+              <div style="font-size: 11px; line-height: 1.5; padding: 4px; color: #222;">
+                <div><b>1. Osobní karta v mobilu účastníka (bez aplikace):</b></div>
+                <div>
+                  V aplikaci <b>NFC Tools</b> zvolte <i>Write → Add a record → URL / URI</i> a nahrajte na čip adresu ve tvaru:
+                </div>
+                <div class="border-sunken kiosk-url-example" id="kioskExampleOriginUrl">
+                  https://.../kiosk?uid=MC-A1B2C3D4
+                </div>
+                <div style="margin-top: 6px;">
+                  <b>2. Kde vezmu URL pro konkrétního člověka?</b><br>
+                  V <b>Administraci → 🪪 NFC Kiosek &amp; Prezence</b> vygenerujete účastníkovi unikátní <code>nfc_uid</code> a jedním kliknutím zkopírujete jeho přesnou URL pro zápis na NFC kartu.
+                </div>
+              </div>
+            </fieldset>
+          </div>
+        </div>
+
+        <!-- MODE 2: Participant Card View (/kiosk?uid=<kod> or after scan) -->
+        <div id="kioskCardView" class="kiosk-card-view" style="display: none;">
+          <div id="kioskCardContent"></div>
+        </div>
+
+      </div>
+
+      <!-- Bottom Statusbar -->
+      <div class="kiosk-statusbar">
+        <div class="border-well kiosk-status-cell" id="kioskStatusLeft" style="flex: 2;">
+          🟢 Terminál připraven – čekám na přiložení NFC visačky…
+        </div>
+        <div class="border-well kiosk-status-cell" id="kioskStatusRight" style="flex: 1; text-align: right;">
+          Mission Camp 2026 • Windows 98 Kiosk
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script type="module" src="/js/kiosk.js?v=1"></script>
+</body>
+</html>
