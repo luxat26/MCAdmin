@@ -195,8 +195,8 @@ test('NFC Kiosek – Repozitář Vrstvy 1 (src/db/repos/kiosk.repo.js) a Time-Tr
       assert.equal(Object.prototype.hasOwnProperty.call(found, 'accommodation_house'), false);
     });
 
-    await t.test('Time-Travel (ADR-002): revertAuditAction vrátí jak update polí kiosku, tak smazání účastníka včetně nfc_uid, checked_in_at a kiosk_message', () => {
-      // 1. Změníme kiosk_message a následně ji vrátíme přes revertAuditAction
+    await t.test('Time-Travel (ADR-002): revertAuditAction vrátí jak update polí kiosku (nfc_uid, checked_in_at, kiosk_message), tak smazání účastníka', () => {
+      // 1a. Změníme kiosk_message a vrátíme přes revertAuditAction
       updateKioskData(regId1, {
         kioskMessage: 'Nový dočasný vzkaz',
         actor: 'superadmin@test.local'
@@ -207,9 +207,25 @@ test('NFC Kiosek – Repozitář Vrstvy 1 (src/db/repos/kiosk.repo.js) a Time-Tr
         .prepare("SELECT id FROM audit_log WHERE registration_id = ? AND action = 'update' AND field = 'kiosk_message' ORDER BY id DESC LIMIT 1")
         .get(regId1);
       assert.ok(msgAudit);
-
       revertAuditAction(msgAudit.id, 'superadmin@test.local');
       assert.equal(getRegistration(regId1).kiosk_message, 'Dostav se prosím na recepci pro stravenky.');
+
+      // 1b. Změníme nfc_uid a checked_in_at a vrátíme obojí přes revertAuditAction
+      const originalCheckIn = getRegistration(regId1).checked_in_at;
+      updateKioskData(regId1, { nfcUid: 'MC-TEMP0001', checkedIn: false, actor: 'superadmin@test.local' });
+      assert.equal(getRegistration(regId1).nfc_uid, 'MC-TEMP0001');
+      assert.equal(getRegistration(regId1).checked_in_at, '');
+
+      const uidAudit = db
+        .prepare("SELECT id FROM audit_log WHERE registration_id = ? AND action = 'update' AND field = 'nfc_uid' ORDER BY id DESC LIMIT 1")
+        .get(regId1);
+      const chkAudit = db
+        .prepare("SELECT id FROM audit_log WHERE registration_id = ? AND action = 'update' AND field = 'checked_in_at' ORDER BY id DESC LIMIT 1")
+        .get(regId1);
+      revertAuditAction(uidAudit.id, 'superadmin@test.local');
+      revertAuditAction(chkAudit.id, 'superadmin@test.local');
+      assert.equal(getRegistration(regId1).nfc_uid, testUid);
+      assert.equal(getRegistration(regId1).checked_in_at, originalCheckIn);
 
       // 2. Smažeme účastníka a obnovíme ho přes revertAuditAction
       const snapshot = deleteRegistration(regId1);
@@ -232,7 +248,7 @@ test('NFC Kiosek – Repozitář Vrstvy 1 (src/db/repos/kiosk.repo.js) a Time-Tr
       assert.ok(restored);
       assert.equal(restored.nfc_uid, testUid);
       assert.equal(restored.kiosk_message, 'Dostav se prosím na recepci pro stravenky.');
-      assert.ok(restored.checked_in_at.length > 0);
+      assert.equal(restored.checked_in_at, originalCheckIn);
     });
 
     await t.test('scanAndCheckInByUid() označí příchod nepřítomného účastníka a u již přítomného vrátí alreadyCheckedIn = true', () => {
@@ -402,9 +418,48 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
       assert.equal(resConflict.status, 409);
       const conflictData = await resConflict.json();
       assert.match(conflictData.error, /již přiřazeno/i);
+
+      // Neexistující účastník vrátí 404
+      const resNotFound = await fetch(`${BASE}/api/admin/kiosk/participants/999999`, {
+        method: 'PATCH',
+        headers: {
+          Cookie: superCookie,
+          'X-Requested-With': 'fetch',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ kioskMessage: 'Test' })
+      });
+      assert.equal(resNotFound.status, 404);
+      const nfPatchData = await resNotFound.json();
+      assert.match(nfPatchData.error, /nebyl nalezen/i);
+
+      // generateUid: true vygeneruje UID a nfcUid: '' jej odpáruje
+      const resAutoGen = await fetch(`${BASE}/api/admin/kiosk/participants/${regIdB}`, {
+        method: 'PATCH',
+        headers: { Cookie: superCookie, 'X-Requested-With': 'fetch', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ generateUid: true })
+      });
+      assert.equal(resAutoGen.status, 200);
+      const autoGenData = await resAutoGen.json();
+      assert.match(autoGenData.participant.nfc_uid, /^MC-[0-9A-F]{8}$/);
+
+      const resUnpair = await fetch(`${BASE}/api/admin/kiosk/participants/${regIdB}`, {
+        method: 'PATCH',
+        headers: { Cookie: superCookie, 'X-Requested-With': 'fetch', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nfcUid: '' })
+      });
+      assert.equal(resUnpair.status, 200);
+      assert.equal((await resUnpair.json()).participant.nfc_uid, '');
     });
 
-    await t.test('POST /api/admin/kiosk/scan odbaví účastníka podle UID a vrátí 404 pro neznámé UID', async () => {
+    await t.test('POST /api/admin/kiosk/scan odbaví účastníka podle UID, při opakování vrátí alreadyCheckedIn=true a vrátí 400/404 pro neplatné UID', async () => {
+      const resEmptyScan = await fetch(`${BASE}/api/admin/kiosk/scan`, {
+        method: 'POST',
+        headers: { Cookie: superCookie, 'X-Requested-With': 'fetch', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid: '   ' })
+      });
+      assert.equal(resEmptyScan.status, 400);
+
       const resScan = await fetch(`${BASE}/api/admin/kiosk/scan`, {
         method: 'POST',
         headers: {
@@ -419,6 +474,14 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
       assert.equal(scanData.ok, true);
       assert.equal(scanData.alreadyCheckedIn, false);
       assert.ok(scanData.participant.checked_in_at.length > 0);
+
+      const resScanRepeat = await fetch(`${BASE}/api/admin/kiosk/scan`, {
+        method: 'POST',
+        headers: { Cookie: superCookie, 'X-Requested-With': 'fetch', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid: generatedUid.toLowerCase() })
+      });
+      assert.equal(resScanRepeat.status, 200);
+      assert.equal((await resScanRepeat.json()).alreadyCheckedIn, true);
 
       const resUnknown = await fetch(`${BASE}/api/admin/kiosk/scan`, {
         method: 'POST',
@@ -450,7 +513,7 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
     });
 
     await t.test('Veřejný endpoint GET /api/kiosk/lookup vrátí 400 pro prázdné uid, 404 pro neznámé uid a 200 s GDPR-safe kartou pro platné uid', async () => {
-      const resEmpty = await fetch(`${BASE}/api/kiosk/lookup`);
+      const resEmpty = await fetch(`${BASE}/api/kiosk/lookup?uid=%20%20`);
       assert.equal(resEmpty.status, 400);
       const emptyData = await resEmpty.json();
       assert.match(emptyData.error, /uid/i);
@@ -460,7 +523,7 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
       const nfData = await resNotFound.json();
       assert.match(nfData.error, /nebyla nalezena/i);
 
-      const resValid = await fetch(`${BASE}/api/kiosk/lookup?uid=${encodeURIComponent(generatedUid)}`);
+      const resValid = await fetch(`${BASE}/api/kiosk/lookup?uid=${encodeURIComponent(' ' + generatedUid.toLowerCase() + ' ')}`);
       assert.equal(resValid.status, 200);
       const validData = await resValid.json();
       assert.equal(validData.ok, true);
@@ -469,6 +532,9 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
       assert.equal(validData.card.kiosk_message, 'Vítej na Mission Campu 2026!');
       assert.equal(validData.card.is_checked_in, true);
 
+      for (const pubKey of KIOSK_PUBLIC_FIELDS) {
+        assert.ok(Object.prototype.hasOwnProperty.call(validData.card, pubKey), `Chybí povolené pole ${pubKey}`);
+      }
       for (const sKey of SENSITIVE_FIELDS) {
         assert.equal(Object.prototype.hasOwnProperty.call(validData.card, sKey), false);
       }
