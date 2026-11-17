@@ -26,6 +26,34 @@ import {
   maximizeWin
 } from '../public/js/admin/core/window-manager.js';
 import { MCAdminCore } from '../public/js/admin/core/index.js';
+import { adminState, updateAdminState, resetViewSelectionState } from '../public/js/admin/core/state.js';
+import {
+  KIOSK_AUTO_RESET_SECONDS,
+  kioskState,
+  extractUidFromRawInput,
+  extractUidFromNdefEvent,
+  renderParticipantCardHtml,
+  lookupParticipantByUid,
+  toggleKioskCountdownPause,
+  resetKioskToWelcome,
+  stopKioskCountdown,
+  handleKioskGlobalKeydown
+} from '../public/js/kiosk.js';
+import {
+  extractKioskUidInput,
+  buildKioskCardUrl,
+  openNfcKioskWindow,
+  closeNfcKioskWindow,
+  loadKioskParticipants,
+  selectKioskParticipant,
+  generateKioskUidForSelected,
+  saveSelectedKioskUid,
+  clearSelectedKioskUid,
+  toggleSelectedKioskCheckIn,
+  saveSelectedKioskMessage,
+  copySelectedKioskCardUrl,
+  submitKioskQuickScan
+} from '../public/js/admin/windows/nfc-kiosk.js';
 
 describe('Win98 Core: api.js (escapeHtml, apiFetch, fmtDate)', () => {
   it('escapeHtml escapes dangerous HTML characters and handles falsy values', () => {
@@ -292,5 +320,215 @@ describe('Win98 Core: index.js (barrel & MCAdminCore namespace)', () => {
     assert.equal(typeof MCAdminCore.closeAboutDialog, 'function');
     assert.equal(typeof MCAdminCore.openModal, 'function');
     assert.equal(typeof MCAdminCore.closeModal, 'function');
+  });
+});
+
+describe('Issue #34: Public NFC Kiosk Terminal (public/js/kiosk.js)', () => {
+  let domMap;
+  let originalFetch;
+
+  beforeEach(() => {
+    domMap = new Map();
+    const makeEl = (id) => {
+      const el = {
+        id,
+        value: '',
+        textContent: '',
+        innerHTML: '',
+        style: { display: '', width: '' },
+        classList: { classes: new Set(), add(c) { this.classes.add(c); }, remove(c) { this.classes.delete(c); }, contains(c) { return this.classes.has(c); } }
+      };
+      domMap.set(id, el);
+      return el;
+    };
+    [
+      'kioskWelcomeView', 'kioskCardView', 'kioskCardContent', 'kioskErrorBox', 'kioskErrorMessage',
+      'kioskCountdownContainer', 'kioskCountdownSeconds', 'kioskCountdownLabel', 'kioskCountdownBar',
+      'kioskPauseCountdownBtn', 'kioskCardBottomPauseBtn', 'kioskManualUidInput', 'kioskStatusLeft',
+      'kioskBufferPreview', 'kioskExampleOriginUrl', 'kioskWebNfcSection'
+    ].forEach(makeEl);
+    globalThis.document = { getElementById: (id) => domMap.get(id) || null };
+    globalThis.window = {
+      location: { origin: 'http://localhost:3000', search: '' },
+      history: { lastUrl: '', replaceState(_s, _t, url) { this.lastUrl = url; } },
+      addEventListener() {},
+      removeEventListener() {}
+    };
+    originalFetch = globalThis.fetch;
+  });
+
+  afterEach(() => {
+    stopKioskCountdown();
+    globalThis.fetch = originalFetch;
+    delete globalThis.document;
+    delete globalThis.window;
+  });
+
+  it('extracts UID from plain code, URL query string, and Web NFC NDEF events', () => {
+    assert.equal(extractUidFromRawInput('  MC-A1B2C3D4  '), 'MC-A1B2C3D4');
+    assert.equal(extractUidFromRawInput('https://mc2026.cz/kiosk?uid=MC-99887766&foo=1'), 'MC-99887766');
+    assert.equal(extractUidFromRawInput(''), '');
+    assert.equal(extractUidFromNdefEvent({ serialNumber: '04:AA:BB', message: { records: [{ text: 'https://mc2026.cz/kiosk?uid=MC-NDEF1234' }] } }), 'MC-NDEF1234');
+    assert.equal(extractUidFromNdefEvent({ serialNumber: '04:FF:11' }), '04:FF:11');
+  });
+
+  it('renders complete participant card with workshops 1-9, personal message, and XSS protection', () => {
+    const html = renderParticipantCardHtml({
+      id: 7, seq_id: 42, form_title: 'MC 2026', first_name: 'Karel <script>alert(1)</script>', last_name: 'Novák',
+      participant_group: 'Účastník', ticket_type: 'Student', payment_status: 'Zaplaceno',
+      checked_in_at: '2026-10-15 16:00', is_checked_in: true, kiosk_message: 'Zastav se na recepci pro stravenky!',
+      workshop_group: 'Skupina 1', ws_block1: 'Síla biblického příběhu - Jana Polehna',
+      ws_block9: 'Proč (ne)dat život Bohu do rukou - Pavel Novotný', diet: 'Vegetariánská/Veganská',
+      lunch_friday: 'Mac and cheese', accommodation_house: 'Hotel Rada', accommodation_bed: 'Pokoj 03 / Lůžko 1',
+      stay_dates: '15.10. - 18.10.2026', tshirt_wanted: 'Ano', tshirt_size: 'L', tshirt_color: 'Zelené'
+    });
+    assert.ok(html.includes('#42'));
+    assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+    assert.ok(!html.includes('<script>alert(1)</script>'));
+    assert.ok(html.includes('Přítomen na akci'));
+    assert.ok(html.includes('Osobní vzkaz od organizátorů'));
+    assert.ok(html.includes('Zastav se na recepci pro stravenky!'));
+    assert.ok(html.includes('Síla biblického příběhu'));
+    assert.ok(html.includes('Proč (ne)dat život Bohu do rukou'));
+    assert.ok(html.includes('Hotel Rada'));
+    assert.ok(html.includes('Pokoj 03 / Lůžko 1'));
+  });
+
+  it('handles USB HID reader keystrokes + Enter, starts 25s countdown, pauses, and resets to welcome', async () => {
+    globalThis.fetch = async (url) => {
+      assert.match(url, /\/api\/kiosk\/lookup\?uid=MC-HID001/);
+      return new Response(JSON.stringify({ ok: true, card: { id: 10, seq_id: 10, first_name: 'Eva', last_name: 'Čtečková', kiosk_message: 'Vítej Evo!', is_checked_in: true, checked_in_at: '2026-10-15 15:00' } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    for (const ch of 'MC-HID001') handleKioskGlobalKeydown({ key: ch, target: { tagName: 'BODY' } });
+    const card = await handleKioskGlobalKeydown({ key: 'Enter', target: { tagName: 'BODY' }, preventDefault() {} });
+    assert.ok(card);
+    assert.equal(card.first_name, 'Eva');
+    assert.equal(domMap.get('kioskCardView').style.display, 'block');
+    assert.equal(domMap.get('kioskWelcomeView').style.display, 'none');
+    assert.equal(kioskState.countdownRemaining, KIOSK_AUTO_RESET_SECONDS);
+
+    assert.equal(toggleKioskCountdownPause(), true);
+    assert.equal(kioskState.isCountdownPaused, true);
+    assert.equal(toggleKioskCountdownPause(), false);
+
+    resetKioskToWelcome();
+    assert.equal(domMap.get('kioskWelcomeView').style.display, 'flex');
+    assert.equal(domMap.get('kioskCardView').style.display, 'none');
+    assert.equal(globalThis.window.history.lastUrl, '/kiosk');
+
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: 'Visačka nebyla nalezena.' }), { status: 404 });
+    const notFound = await lookupParticipantByUid('MC-MISSING');
+    assert.equal(notFound, null);
+    assert.equal(domMap.get('kioskErrorBox').style.display, 'block');
+    assert.match(domMap.get('kioskErrorMessage').textContent, /nebyla nalezena/i);
+  });
+});
+
+describe('Issue #34: Win98 Admin NFC Kiosk & Prezence Window (nfc-kiosk.js)', () => {
+  let domMap;
+  let originalFetch;
+
+  beforeEach(() => {
+    domMap = new Map();
+    const makeEl = (id) => {
+      const el = {
+        id, value: '', textContent: '', innerHTML: '', style: { display: '' },
+        classList: { classes: new Set(), add(c) { this.classes.add(c); }, remove(c) { this.classes.delete(c); }, contains(c) { return this.classes.has(c); } },
+        focus() {}
+      };
+      domMap.set(id, el);
+      return el;
+    };
+    [
+      'kioskAdminModalBackdrop', 'kioskAdminErrorBanner', 'kioskDetailErrorBox', 'kioskKpiTotal', 'kioskKpiPaired',
+      'kioskKpiUnpaired', 'kioskKpiCheckedIn', 'kioskKpiWithMessage', 'kioskParticipantsTableBody',
+      'kioskParticipantsCountText', 'kioskDetailEmptyBox', 'kioskDetailPanel', 'kioskDetailTitleName',
+      'kioskDetailBadgesBox', 'kioskDetailCheckInToggleBtn', 'kioskDetailUidInput', 'kioskDetailCardUrlInput',
+      'kioskDetailMessageInput', 'kioskQuickScanInput', 'kioskQuickScanResultBox', 'kioskSearchInput', 'winActionToast'
+    ].forEach(makeEl);
+    globalThis.document = {
+      getElementById: (id) => domMap.get(id) || null,
+      querySelectorAll: () => [],
+      createElement: () => makeEl('temp'),
+      body: { appendChild: (el) => el, removeChild: () => {} }
+    };
+    globalThis.window = { location: { origin: 'http://localhost:3000', href: '' }, open() {} };
+    originalFetch = globalThis.fetch;
+    resetViewSelectionState();
+  });
+
+  afterEach(() => {
+    clearActionToast();
+    globalThis.fetch = originalFetch;
+    delete globalThis.document;
+    delete globalThis.window;
+  });
+
+  it('builds NFC card URL and manages participants, UID pairing, check-in, message, and 403 errors via apiFetch', async () => {
+    assert.equal(buildKioskCardUrl('MC-11223344', 'https://mc.cz'), 'https://mc.cz/kiosk?uid=MC-11223344');
+    assert.equal(extractKioskUidInput('https://mc.cz/kiosk?uid=MC-11223344'), 'MC-11223344');
+
+    const sampleParticipant = {
+      id: 55, seq_id: 12, first_name: 'Jan', last_name: 'Adminový', nfc_uid: 'MC-11223344',
+      checked_in_at: '', kiosk_message: 'Původní vzkaz', payment_status: 'Zaplaceno', tshirt_size: 'XL', tshirt_color: 'Zelené'
+    };
+
+    globalThis.fetch = async (url, opts = {}) => {
+      assert.equal(opts.headers['X-Requested-With'], 'fetch');
+      if (url.includes('/api/admin/kiosk/participants?')) {
+        return new Response(JSON.stringify({ ok: true, summary: { total: 1, paired: 1, unpaired: 0, checkedIn: 0, withMessage: 1 }, participants: [sampleParticipant] }), { status: 200 });
+      }
+      if (url.includes('/api/admin/kiosk/generate-uid')) {
+        return new Response(JSON.stringify({ ok: true, nfcUid: 'MC-GEN99999' }), { status: 200 });
+      }
+      if (url.includes('/api/admin/kiosk/participants/55') && opts.method === 'PATCH') {
+        const body = JSON.parse(opts.body);
+        if (body.nfcUid !== undefined) sampleParticipant.nfc_uid = body.nfcUid;
+        if (body.kioskMessage !== undefined) sampleParticipant.kiosk_message = body.kioskMessage;
+        if (body.checkedIn !== undefined) sampleParticipant.checked_in_at = body.checkedIn ? '2026-10-15 17:00' : '';
+        return new Response(JSON.stringify({ ok: true, participant: sampleParticipant }), { status: 200 });
+      }
+      if (url.includes('/api/admin/kiosk/scan')) {
+        sampleParticipant.checked_in_at = '2026-10-15 17:05';
+        return new Response(JSON.stringify({ ok: true, alreadyCheckedIn: false, participant: sampleParticipant }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    };
+
+    await openNfcKioskWindow();
+    assert.equal(domMap.get('kioskAdminModalBackdrop').style.display, 'flex');
+    assert.equal(adminState.kioskSelectedId, 55);
+    assert.equal(domMap.get('kioskKpiTotal').textContent, '1');
+    assert.equal(domMap.get('kioskDetailCardUrlInput').value, 'http://localhost:3000/kiosk?uid=MC-11223344');
+
+    const newUid = await generateKioskUidForSelected();
+    assert.equal(newUid, 'MC-GEN99999');
+    assert.equal(sampleParticipant.nfc_uid, 'MC-GEN99999');
+
+    const copiedUrl = await copySelectedKioskCardUrl();
+    assert.equal(copiedUrl, 'http://localhost:3000/kiosk?uid=MC-GEN99999');
+
+    await toggleSelectedKioskCheckIn();
+    assert.ok(sampleParticipant.checked_in_at.length > 0);
+
+    domMap.get('kioskDetailMessageInput').value = 'Nový vzkaz z testu';
+    await saveSelectedKioskMessage();
+    assert.equal(sampleParticipant.kiosk_message, 'Nový vzkaz z testu');
+
+    domMap.get('kioskQuickScanInput').value = 'MC-GEN99999';
+    const scanRes = await submitKioskQuickScan({ preventDefault() {} });
+    assert.equal(scanRes.ok, true);
+
+    await clearSelectedKioskUid();
+    assert.equal(sampleParticipant.nfc_uid, '');
+
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: 'Nemáte oprávnění upravovat NFC kiosek a prezenci.' }), { status: 403 });
+    domMap.get('kioskDetailUidInput').value = 'MC-FORBIDDEN';
+    const res403 = await saveSelectedKioskUid();
+    assert.equal(res403, null);
+    assert.match(domMap.get('kioskAdminErrorBanner').textContent, /Nemáte oprávnění/i);
+
+    closeNfcKioskWindow();
+    assert.equal(domMap.get('kioskAdminModalBackdrop').style.display, 'none');
   });
 });

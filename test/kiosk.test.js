@@ -539,6 +539,23 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
         assert.equal(Object.prototype.hasOwnProperty.call(validData.card, sKey), false);
       }
     });
+
+    await t.test('Veřejná stránka GET /kiosk vrací 200 OK s Win98 uvítací obrazovkou a unikátními DOM id (Issue #34 AC 1)', async () => {
+      const resPage = await fetch(`${BASE}/kiosk`);
+      assert.equal(resPage.status, 200);
+      const html = await resPage.text();
+      assert.match(html, /Přilož svou visačku ke čtečce/i);
+      assert.match(html, /id="kioskManualUidInput"/);
+      assert.match(html, /id="kioskNfcHelpBox"/);
+      assert.match(html, /id="kioskWebNfcBtn"/);
+      assert.match(html, /\/js\/kiosk\.js/);
+
+      const seenIds = new Set();
+      for (const m of html.matchAll(/\bid="([^"]+)"/g)) {
+        assert.equal(seenIds.has(m[1]), false, `Duplicitní id="${m[1]}" v public/kiosk.html`);
+        seenIds.add(m[1]);
+      }
+    });
   } finally {
     if (regIdA) {
       try { deleteRegistration(regIdA); } catch {}

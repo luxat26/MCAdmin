@@ -30,8 +30,10 @@ import {
   maximizeWin,
   isAdminMinimized,
   isAdminMaximized,
-  setIsAdminMinimized
+  setIsAdminMinimized,
+  updateAdminState
 } from './admin/core/index.js';
+import './admin/windows/nfc-kiosk.js';
 
 let currentUser = null;
 let allMetaColumns = [];
@@ -144,6 +146,12 @@ async function checkAuth() {
     // Default to General preset if allowed, otherwise all available columns
     const defaultCols = COLUMN_PRESETS.general.filter((k) => availableColumns.includes(k));
     selectedColumns = defaultCols.length > 0 ? defaultCols : [...availableColumns];
+    updateAdminState({
+      currentUser,
+      allMetaColumns,
+      availableColumns,
+      selectedColumns
+    });
 
     const perms = currentUser.permissions || {};
     const isSuper = !!perms.superadmin;
@@ -348,6 +356,7 @@ async function loadAdminForms() {
       const active = adminForms.find((f) => f.is_active) || adminForms[0];
       currentFormId = active ? active.id : null;
     }
+    updateAdminState({ adminForms, currentFormId });
 
     const select = document.getElementById('adminFormSelect');
     if (select && adminForms.length) {
@@ -454,6 +463,7 @@ function renderModalCustomFields() {
 
 function onAdminFormChange(formId) {
   currentFormId = formId ? Number(formId) : null;
+  updateAdminState({ currentFormId });
   currentPage = 1;
   loadRegistrations();
   showActionToast('Databáze přepnuta');

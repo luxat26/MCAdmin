@@ -28,7 +28,12 @@ export const adminState = {
   onlySelectedFilterActive: false,
   columnFilters: {},
   columnDistinctValues: {},
-  lastTotalMatchedRows: 0
+  lastTotalMatchedRows: 0,
+  kioskParticipants: [],
+  kioskSummary: null,
+  kioskSelectedId: null,
+  kioskFilter: 'all',
+  kioskSearch: ''
 };
 
 /**
@@ -51,4 +56,5 @@ export function resetViewSelectionState() {
   adminState.selectedRegistrationIds.clear();
   adminState.onlySelectedFilterActive = false;
   adminState.columnFilters = {};
+  adminState.kioskSelectedId = null;
 }
