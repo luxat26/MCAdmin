@@ -1,16 +1,21 @@
 // ==========================================================================
 //  Participant Registration Form Client Logic (/f/:slug)
-//  Independent, clean, modern UI with Win98 soul – zero admin dependencies
+//  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
+
+import {
+  loadAccommodationData,
+  selectHouse,
+  selectBed,
+  clearSelectedBed,
+  updateLivePriceTally,
+} from './participant/accommodation-picker.js';
+
+const THEME_STORAGE_KEY = 'mc_public_theme';
 
 let formMeta = null;
 let wizardSteps = [];
 let currentStepIndex = 0;
-
-// Accommodation state
-let accommodationHouses = [];
-let selectedHouseId = null;
-let selectedBed = null; // { houseName, bedLabel, roomName, priceCzk, priceEur }
 
 const SECTION_DEFS = [
   { id: 'sec-personal', title: '1. Osobní údaje & CASD', groups: ['personal', 'address', 'casd', 'event'] },
@@ -20,12 +25,58 @@ const SECTION_DEFS = [
   { id: 'sec-finance', title: '5. Finance, Slevy & Tričko', groups: ['merch', 'discounts', 'volunteer', 'finance', 'emergency', 'other'], isFinance: true },
 ];
 
-function escapeHtml(str) {
+/**
+ * Escapes HTML special characters to prevent XSS in dynamic templates.
+ * @param {*} str
+ * @returns {string}
+ */
+export function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+/**
+ * Applies the selected Liquid Glass theme ('light' or 'dark') and persists it.
+ * @param {'light'|'dark'} theme
+ */
+export function applyParticipantTheme(theme) {
+  const isDark = theme === 'dark';
+  if (isDark) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+  }
+
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+  } catch {
+    // Ignore storage errors in restricted browsing modes
+  }
+
+  const btn = document.getElementById('participantThemeToggleBtn');
+  if (btn) {
+    btn.textContent = isDark ? '☀️ Světlé sklo' : '🌙 Tmavé sklo';
+    btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+  }
+}
+
+/**
+ * Toggles between Airy Light Glass and Deep Aurora Dark Glass themes.
+ */
+export function toggleParticipantTheme() {
+  const isCurrentlyDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  applyParticipantTheme(isCurrentlyDark ? 'light' : 'dark');
+}
+
+function getSavedTheme() {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
 }
 
 function getSlugFromLocation() {
@@ -37,7 +88,13 @@ function getSlugFromLocation() {
   return params.get('form') || 'hlavni-2026';
 }
 
-async function initParticipantForm() {
+/**
+ * Initializes the participant registration form by loading metadata and rooms.
+ * @returns {Promise<void>}
+ */
+export async function initParticipantForm() {
+  applyParticipantTheme(getSavedTheme());
+
   const slug = getSlugFromLocation();
   const loadingCard = document.getElementById('loadingCard');
   const closedCard = document.getElementById('closedCard');
@@ -80,10 +137,9 @@ async function initParticipantForm() {
     loadingCard.style.display = 'none';
     activeView.style.display = 'block';
 
-    // Načteme živá data pokojů a lůžek na pozadí
-    await loadAccommodationData(slug);
+    await loadAccommodationData(slug, escapeHtml);
     updateLivePriceTally();
-  } catch (err) {
+  } catch {
     loadingCard.style.display = 'none';
     closedCard.style.display = 'block';
     document.getElementById('closedTitle').textContent = 'Chyba načítání formuláře';
@@ -91,364 +147,28 @@ async function initParticipantForm() {
   }
 }
 
-// ------------------------------------------------ Accommodation Data & Picker ----
-async function loadAccommodationData(slug) {
-  try {
-    const res = await fetch(`/api/forms/${encodeURIComponent(slug)}/rooms?_t=${Date.now()}`);
-    if (!res.ok) return;
-    const data = await res.json();
-    if (data.houses && Array.isArray(data.houses)) {
-      accommodationHouses = data.houses;
-      if (!selectedHouseId && accommodationHouses.length > 0) {
-        selectedHouseId = accommodationHouses[0].id;
-      }
-      renderAccommodationPicker();
-    }
-  } catch (err) {
-    console.warn('Chyba při stahování obsazenosti pokojů:', err);
-  }
-}
-
-function selectHouse(houseId) {
-  selectedHouseId = houseId;
-  renderAccommodationPicker();
-}
-
-function selectBed(houseName, bedLabel, priceCzk, priceEur, roomName) {
-  selectedBed = { houseName, bedLabel, roomName, priceCzk: Number(priceCzk || 0), priceEur: Number(priceEur || 0) };
-
-  const houseInput = document.getElementById('f_accommodation_house');
-  const bedInput = document.getElementById('f_accommodation_bed');
-  const accCb = document.getElementById('f_accommodation');
-
-  if (houseInput) houseInput.value = houseName;
-  if (bedInput) bedInput.value = bedLabel;
-  if (accCb) accCb.checked = (houseName !== 'Nepotřebuji ubytování' && bedLabel !== 'Bez ubytování');
-
-  clearSingleFieldError('accommodation_bed');
-  renderAccommodationPicker();
-  updateLivePriceTally();
-}
-
-function clearSelectedBed() {
-  selectedBed = null;
-  const houseInput = document.getElementById('f_accommodation_house');
-  const bedInput = document.getElementById('f_accommodation_bed');
-  const accCb = document.getElementById('f_accommodation');
-
-  if (houseInput) houseInput.value = '';
-  if (bedInput) bedInput.value = '';
-  if (accCb) accCb.checked = false;
-
-  renderAccommodationPicker();
-  updateLivePriceTally();
-}
-
-function renderAccommodationPicker() {
-  const root = document.getElementById('accommodationPickerRoot');
-  if (!root) return;
-
-  if (!accommodationHouses.length) {
-    root.innerHTML = `
-      <div style="padding: 16px; text-align: center; color: var(--text-secondary); font-size: 13.5px;">
-        Načítám přehled ubytovacích kapacit a volných lůžek…
-      </div>
-    `;
-    return;
-  }
-
-  const curHouse = accommodationHouses.find((h) => h.id === selectedHouseId) || accommodationHouses[0];
-
-  // 1. Horní informační panel vybraného lůžka
-  let selectionBannerHtml = '';
-  if (selectedBed) {
-    selectionBannerHtml = `
-      <div class="acc-selection-banner">
-        <div class="acc-selection-info">
-          <span style="font-size: 18px;">🛏️</span>
-          <div>
-            <strong>Vybráno:</strong> ${escapeHtml(selectedBed.houseName)} &bull; ${escapeHtml(selectedBed.bedLabel)}
-            <span style="margin-left: 8px; font-weight: 700; color: #1e3a5f;">(${selectedBed.priceCzk} Kč / ${selectedBed.priceEur} €)</span>
-          </div>
-        </div>
-        <button type="button" class="btn btn-secondary" style="padding: 4px 12px; font-size: 12px;" onclick="clearSelectedBed()">Zrušit / Změnit výběr</button>
-      </div>
-    `;
-  } else {
-    selectionBannerHtml = `
-      <div class="acc-selection-banner" style="background: #fffbeb; border-color: #fde68a;">
-        <div class="acc-selection-info" style="color: #92400e;">
-          <span style="font-size: 18px;">ℹ️</span>
-          <span>Zatím nemáte vybráno žádné lůžko. Klikněte níže na volné lůžko (+) nebo zvolte vlastní ubytování.</span>
-        </div>
-      </div>
-    `;
-  }
-
-  // 2. Záložky / dlaždice objektů
-  const houseTilesHtml = accommodationHouses.map((h) => {
-    const isActive = h.id === curHouse.id;
-    const isSelectedInThisHouse = selectedBed && selectedBed.houseName === h.name;
-    const priceText = h.priceCzk ? `${h.priceCzk} Kč / ${h.priceEur} €` : 'Zdarma';
-    const capText = h.unlimited ? 'Neomezeno' : (h.freeBeds > 0 ? `${h.freeBeds} volných` : 'Vyprodáno');
-
-    return `
-      <div class="acc-house-tile ${isActive ? 'active' : ''}" onclick="selectHouse('${escapeHtml(h.id)}')">
-        <div>
-          <div class="acc-house-tile-title">
-            ${escapeHtml(h.shortName || h.name)}
-            ${isSelectedInThisHouse ? ' <span style="color:#059669; font-size:12px;">✓</span>' : ''}
-          </div>
-          <div class="acc-house-tile-sub">${escapeHtml(h.subtitle || '')}</div>
-        </div>
-        <div class="acc-house-tile-meta">
-          <span class="acc-house-price">${priceText}</span>
-          <span class="acc-house-cap">${capText}</span>
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  // 3. Canvas pokojů pro aktivní objekt
-  let canvasHtml = '';
-  if (curHouse.unlimited) {
-    const isChosen = selectedBed && selectedBed.houseName === curHouse.name;
-    canvasHtml = `
-      <div class="acc-rooms-canvas">
-        <div class="acc-room-card card-unlimited" style="text-align: center; padding: 24px 16px;">
-          <h3 style="margin: 0 0 8px 0; font-size: 16px; font-weight: 700; color: #1e293b;">${escapeHtml(curHouse.name)}</h3>
-          <p style="margin: 0 0 16px 0; font-size: 13.5px; color: #475569; max-width: 480px; margin-inline: auto;">
-            ${escapeHtml(curHouse.subtitle || 'Pokud si zajišťujete nocleh sami nebo na akci dojíždíte, zvolte tuto možnost.')}
-          </p>
-          <button type="button" class="btn ${isChosen ? 'btn-secondary' : 'btn-primary'}" onclick="selectBed('${escapeHtml(curHouse.name)}', '${curHouse.id === 'nepotrebuji' ? 'Bez ubytování' : 'Vlastní ubytování'}', 0, 0, '${escapeHtml(curHouse.name)}')">
-            ${isChosen ? '✓ Tato možnost je vybrána' : `Zvolit ${escapeHtml(curHouse.shortName || curHouse.name)}`}
-          </button>
-        </div>
-      </div>
-    `;
-  } else {
-    const roomCardsHtml = (curHouse.rooms || []).map((r) => {
-      let cardClass = 'acc-room-card';
-      if (r.badgeColor === '#e53935') cardClass += ' card-female';
-      else if (r.badgeColor === '#039be5') cardClass += ' card-male';
-      else if (r.badgeColor === '#5e35b1') cardClass += ' card-family';
-
-      const bedsHtml = (r.beds || []).map((b) => {
-        if (b.isOccupied) {
-          const genderIcon = b.gender === 'Žena' ? ' ♀' : (b.gender === 'Muž' ? ' ♂' : '');
-          const tooltipText = `${b.occupant}${genderIcon}`;
-          return `
-            <div class="acc-bed-item is-occupied" data-tooltip="${escapeHtml(tooltipText)}">
-              <div class="acc-bed-arch occupied" title="${escapeHtml(tooltipText)}"></div>
-              <span class="acc-bed-label">${escapeHtml(b.occupant)}</span>
-            </div>
-          `;
-        }
-
-        const isThisSelected = selectedBed && selectedBed.houseName === curHouse.name && selectedBed.bedLabel === b.bedLabel;
-        if (isThisSelected) {
-          return `
-            <div class="acc-bed-item">
-              <div class="acc-bed-arch selected" title="Vámi vybrané lůžko">
-                <span class="acc-bed-check">✓</span>
-              </div>
-              <span class="acc-bed-label" style="font-weight: 700; color: #047857;">Lůžko ${b.bedIndex}</span>
-            </div>
-          `;
-        }
-
-        return `
-          <div class="acc-bed-item" onclick="selectBed('${escapeHtml(curHouse.name)}', '${escapeHtml(b.bedLabel)}', ${r.priceCzk}, ${r.priceEur}, '${escapeHtml(r.name)}')">
-            <div class="acc-bed-arch available" title="Kliknutím zarezervovat lůžko">
-              <span class="acc-bed-plus">+</span>
-            </div>
-            <span class="acc-bed-label">Lůžko ${b.bedIndex}</span>
-          </div>
-        `;
-      }).join('');
-
-      return `
-        <div class="${cardClass}">
-          <div class="acc-room-header">
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span class="acc-room-name">${escapeHtml(r.name)}</span>
-              ${r.badge ? `<span class="acc-room-badge">${escapeHtml(r.badge)}</span>` : ''}
-            </div>
-            <span class="acc-room-price">${r.priceCzk} Kč &bull; ${r.freeCount} / ${r.bedsCount} volno</span>
-          </div>
-          <div class="acc-beds-row">
-            ${bedsHtml}
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    canvasHtml = `
-      <div class="acc-rooms-canvas">
-        ${roomCardsHtml}
-      </div>
-    `;
-  }
-
-  root.innerHTML = `
-    <div style="font-size: 13px; color: var(--text-secondary); margin-bottom: 2px;">
-      Vyberte si ubytovací objekt a konkrétní volné lůžko (<b>+</b>). Obsazená lůžka zobrazují křestní jméno a iniciálu účastníka pro snadnější domluvu s přáteli.
-    </div>
-    ${selectionBannerHtml}
-    <div class="acc-house-selector">
-      ${houseTilesHtml}
-    </div>
-    ${canvasHtml}
-  `;
-}
-
-// ------------------------------------------------ Live Dynamic Price Tally ----
-function updateLivePriceTally() {
-  const root = document.getElementById('livePriceBreakdownRoot');
-  const form = document.getElementById('participantForm');
-  if (!form) return;
-
-  const ticketType = form.elements.ticket_type?.value || 'Standard';
-  const tshirtWanted = form.elements.tshirt_wanted?.value === 'Ano';
-  const teamRole = form.elements.team_role?.value || '';
-  const hallDonationRaw = form.elements.hall_donation?.value || '0 Kč';
-
-  // 1. Konferenční poplatek
-  let baseFee = 1100;
-  if (ticketType.toLowerCase().includes('sobot') || ticketType === 'Sobotár') {
-    baseFee = 350;
-  }
-
-  // 2. Sleva
-  let discountAmount = 0;
-  let discountLabel = '';
-  if (teamRole.includes('-100%')) {
-    discountAmount = baseFee;
-    discountLabel = `${teamRole} (-100%)`;
-  } else if (teamRole.includes('-50%')) {
-    discountAmount = Math.round(baseFee * 0.5);
-    discountLabel = `${teamRole} (-50%)`;
-  } else if (teamRole.includes('-200 Kč')) {
-    discountAmount = Math.min(baseFee, 200);
-    discountLabel = `${teamRole} (-200 Kč)`;
-  }
-
-  const effectiveConferenceFee = Math.max(0, baseFee - discountAmount);
-
-  // 3. Ubytování
-  const accFee = selectedBed ? Number(selectedBed.priceCzk || 0) : 0;
-
-  // 4. Tričko
-  const tshirtFee = tshirtWanted ? 350 : 0;
-
-  // 5. Příspěvek na provoz haly
-  const hallMatch = hallDonationRaw.match(/(\d+)/);
-  const hallDonationFee = hallMatch ? Number(hallMatch[1]) : 0;
-
-  const totalSum = effectiveConferenceFee + accFee + tshirtFee + hallDonationFee;
-
-  // Zapíšeme do skrytého pole total_price
-  const priceInput = form.elements.total_price;
-  if (priceInput) priceInput.value = `${totalSum} Kč`;
-
-  if (!root) return;
-
-  root.innerHTML = `
-    <div style="font-weight: 700; font-size: 14.5px; color: var(--text-main); margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between;">
-      <span>💰 Předběžná kalkulace přihlášky</span>
-      <span style="font-size: 18px; color: #1e3a5f;">Celkem: ${totalSum} Kč</span>
-    </div>
-    <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px;">
-      <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding-bottom: 4px;">
-        <span style="color: var(--text-secondary);">Základní konferenční poplatek (${escapeHtml(ticketType)}):</span>
-        <span style="font-weight: 600;">${baseFee} Kč</span>
-      </div>
-      ${discountAmount > 0 ? `
-        <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding-bottom: 4px; color: #047857;">
-          <span>Sleva (${escapeHtml(discountLabel)}):</span>
-          <span style="font-weight: 700;">-${discountAmount} Kč</span>
-        </div>
-      ` : ''}
-      <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding-bottom: 4px;">
-        <span style="color: var(--text-secondary);">Ubytování (${escapeHtml(selectedBed?.houseName || 'Zatím nevybráno')}):</span>
-        <span style="font-weight: 600;">${accFee} Kč</span>
-      </div>
-      ${tshirtWanted ? `
-        <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding-bottom: 4px;">
-          <span style="color: var(--text-secondary);">Oficiální tričko MC2026:</span>
-          <span style="font-weight: 600;">350 Kč</span>
-        </div>
-      ` : ''}
-      ${hallDonationFee > 0 ? `
-        <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding-bottom: 4px;">
-          <span style="color: var(--text-secondary);">Dobrovolný dar na provoz haly:</span>
-          <span style="font-weight: 600;">+${hallDonationFee} Kč</span>
-        </div>
-      ` : ''}
-      <div style="display: flex; justify-content: space-between; padding-top: 6px; font-size: 14px; font-weight: 800; color: #0f172a;">
-        <span>Celková částka k úhradě:</span>
-        <span style="color: #1e3a5f; font-size: 16px;">${totalSum} Kč</span>
-      </div>
-    </div>
-  `;
-}
-
-// ------------------------------------------------ Form Field Rendering ----
 function renderFieldControl(f) {
   const reqStar = f.required ? '<span class="required-star">*</span>' : '';
   const isFullWidth = f.type === 'textarea' || f.type === 'bool' || f.key === 'street';
+  const k = escapeHtml(f.key);
 
   if (f.type === 'bool') {
     const text = escapeHtml(f.formLabel || f.label);
-    return `
-      <div class="field-item full-width" data-field-key="${escapeHtml(f.key)}">
-        <label class="checkbox-card" for="f_${escapeHtml(f.key)}">
-          <input type="checkbox" id="f_${escapeHtml(f.key)}" name="${escapeHtml(f.key)}" ${f.required ? 'required' : ''}>
-          <span class="checkbox-card-text">${text}${reqStar}</span>
-        </label>
-        <div class="field-error-msg" id="err-${escapeHtml(f.key)}"></div>
-      </div>
-    `;
+    return `<div class="field-item full-width" data-field-key="${k}"><label class="checkbox-card" for="f_${k}"><input type="checkbox" id="f_${k}" name="${k}" ${f.required ? 'required' : ''}><span class="checkbox-card-text">${text}${reqStar}</span></label><div class="field-error-msg" id="err-${k}"></div></div>`;
   }
 
   let controlHtml = '';
   if (f.type === 'select') {
     const opts = (f.options || []).map((o) => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
-    controlHtml = `
-      <select class="field-select" id="f_${escapeHtml(f.key)}" name="${escapeHtml(f.key)}" ${f.required ? 'required' : ''}>
-        <option value="" disabled selected>Vyberte možnost…</option>
-        ${opts}
-      </select>
-    `;
+    controlHtml = `<select class="field-select" id="f_${k}" name="${k}" ${f.required ? 'required' : ''}><option value="" disabled selected>Vyberte možnost…</option>${opts}</select>`;
   } else if (f.type === 'textarea') {
-    controlHtml = `
-      <textarea class="field-textarea" id="f_${escapeHtml(f.key)}" name="${escapeHtml(f.key)}"
-        ${f.max ? `maxlength="${f.max}"` : ''}
-        ${f.required ? 'required' : ''}
-        placeholder="${escapeHtml(f.placeholder || '')}"></textarea>
-    `;
+    controlHtml = `<textarea class="field-textarea" id="f_${k}" name="${k}" ${f.max ? `maxlength="${f.max}"` : ''} ${f.required ? 'required' : ''} placeholder="${escapeHtml(f.placeholder || '')}"></textarea>`;
   } else {
-    const inputType =
-      f.type === 'email' ? 'email' :
-      f.type === 'tel' ? 'tel' :
-      f.type === 'date' ? 'date' :
-      f.type === 'number' ? 'number' : 'text';
-    controlHtml = `
-      <input class="field-input" id="f_${escapeHtml(f.key)}" name="${escapeHtml(f.key)}"
-        type="${inputType}"
-        ${f.max ? `maxlength="${f.max}"` : ''}
-        ${f.required ? 'required' : ''}
-        placeholder="${escapeHtml(f.placeholder || '')}">
-    `;
+    const inputType = f.type === 'email' ? 'email' : f.type === 'tel' ? 'tel' : f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text';
+    controlHtml = `<input class="field-input" id="f_${k}" name="${k}" type="${inputType}" ${f.max ? `maxlength="${f.max}"` : ''} ${f.required ? 'required' : ''} placeholder="${escapeHtml(f.placeholder || '')}">`;
   }
 
-  return `
-    <div class="field-item ${isFullWidth ? 'full-width' : ''}" data-field-key="${escapeHtml(f.key)}">
-      <label class="field-label" for="f_${escapeHtml(f.key)}">${escapeHtml(f.label)}${reqStar}</label>
-      ${controlHtml}
-      <div class="field-error-msg" id="err-${escapeHtml(f.key)}"></div>
-    </div>
-  `;
+  return `<div class="field-item ${isFullWidth ? 'full-width' : ''}" data-field-key="${k}"><label class="field-label" for="f_${k}">${escapeHtml(f.label)}${reqStar}</label>${controlHtml}<div class="field-error-msg" id="err-${k}"></div></div>`;
 }
 
 function renderFormFields(fields) {
@@ -458,7 +178,6 @@ function renderFormFields(fields) {
   extraConsents.innerHTML = '';
   extraConsents.style.display = 'none';
 
-  // Odfiltrovat consent fields (např. photo_consent) pro umístění k GDPR souhlasu
   const mainFields = [];
   const consentFields = [];
   for (const f of fields) {
@@ -481,25 +200,15 @@ function renderFormFields(fields) {
       const sectionEl = document.createElement('section');
       sectionEl.className = 'form-section';
       sectionEl.dataset.stepSection = sec.id;
-
-      // Další volitelná pole pro ubytování (např. stay_dates)
       const nonBedFields = secFields.filter((f) => f.key !== 'accommodation' && f.key !== 'accommodation_house' && f.key !== 'accommodation_bed');
-
-      sectionEl.innerHTML = `
-        <h2 class="section-title">${escapeHtml(sec.title)}</h2>
+      sectionEl.innerHTML = `<h2 class="section-title">${escapeHtml(sec.title)}</h2>
         <div class="field-item full-width" style="margin-bottom: 10px;">
           <input type="hidden" id="f_accommodation_house" name="accommodation_house" value="">
           <input type="hidden" id="f_accommodation_bed" name="accommodation_bed" value="">
           <input type="checkbox" id="f_accommodation" name="accommodation" value="Ano" style="display: none;">
           <div id="accommodationPickerRoot" class="acc-container"></div>
           <div class="field-error-msg" id="err-accommodation_bed"></div>
-        </div>
-        ${nonBedFields.length ? `
-          <div class="fields-grid" style="margin-top: 14px;">
-            ${nonBedFields.map(renderFieldControl).join('')}
-          </div>
-        ` : ''}
-      `;
+        </div>${nonBedFields.length ? `<div class="fields-grid" style="margin-top: 14px;">${nonBedFields.map(renderFieldControl).join('')}</div>` : ''}`;
       container.appendChild(sectionEl);
       wizardSteps.push({ id: sec.id, title: sec.title, element: sectionEl, fields: secFields, isAccommodation: true });
       continue;
@@ -510,42 +219,27 @@ function renderFormFields(fields) {
     const sectionEl = document.createElement('section');
     sectionEl.className = 'form-section';
     sectionEl.dataset.stepSection = sec.id;
-    sectionEl.innerHTML = `
-      <h2 class="section-title">${escapeHtml(sec.title)}</h2>
-      <div class="fields-grid">
-        ${secFields.map(renderFieldControl).join('')}
-      </div>
-      ${sec.isFinance ? '<div id="livePriceBreakdownRoot" style="margin-top: 18px;"></div>' : ''}
-    `;
+    sectionEl.innerHTML = `<h2 class="section-title">${escapeHtml(sec.title)}</h2>
+      <div class="fields-grid">${secFields.map(renderFieldControl).join('')}</div>
+      ${sec.isFinance ? '<div id="livePriceBreakdownRoot" style="margin-top: 18px;"></div>' : ''}`;
     container.appendChild(sectionEl);
     wizardSteps.push({ id: sec.id, title: sec.title, element: sectionEl, fields: secFields, isFinance: sec.isFinance });
   }
 
-  // Závěrečný krok potvrzení a GDPR
   const consentSec = document.getElementById('consentSection');
-  wizardSteps.push({
-    id: 'consent',
-    title: 'Dokončení',
-    element: consentSec,
-    fields: [...consentFields, { key: 'gdpr_consent', label: 'Souhlas GDPR', type: 'bool', required: true }]
-  });
+  wizardSteps.push({ id: 'consent', title: 'Dokončení', element: consentSec, fields: [...consentFields, { key: 'gdpr_consent', label: 'Souhlas GDPR', type: 'bool', required: true }] });
 
-  // Reaktivní přepočet ceny a promazání chyb při psaní
-  document.getElementById('participantForm').addEventListener('input', (e) => {
+  const form = document.getElementById('participantForm');
+  const priceFields = ['tshirt_wanted', 'team_role', 'hall_donation', 'ticket_type'];
+  form.addEventListener('input', (e) => {
     const name = e.target?.name;
     if (!name) return;
     clearSingleFieldError(name);
-    if (['tshirt_wanted', 'team_role', 'hall_donation', 'ticket_type'].includes(name)) {
-      updateLivePriceTally();
-    }
+    if (priceFields.includes(name)) updateLivePriceTally();
   });
-
-  document.getElementById('participantForm').addEventListener('change', (e) => {
+  form.addEventListener('change', (e) => {
     const name = e.target?.name;
-    if (!name) return;
-    if (['tshirt_wanted', 'team_role', 'hall_donation', 'ticket_type'].includes(name)) {
-      updateLivePriceTally();
-    }
+    if (name && priceFields.includes(name)) updateLivePriceTally();
   });
 }
 
@@ -559,7 +253,7 @@ function setupLayoutMode(mode) {
     singleFooter.style.display = 'none';
     stepsFooter.style.display = 'flex';
     currentStepIndex = 0;
-    updateWizardUI();
+    updateWizardUI(0);
   } else {
     progressBar.style.display = 'none';
     singleFooter.style.display = 'flex';
@@ -570,7 +264,7 @@ function setupLayoutMode(mode) {
   }
 }
 
-function updateWizardUI() {
+function updateWizardUI(direction = 0) {
   const progressBar = document.getElementById('stepsProgressBar');
   progressBar.innerHTML = wizardSteps.map((s, idx) => {
     const stateClass = idx === currentStepIndex ? 'active' : idx < currentStepIndex ? 'completed' : '';
@@ -584,7 +278,14 @@ function updateWizardUI() {
   }).join('');
 
   wizardSteps.forEach((s, idx) => {
-    s.element.style.display = idx === currentStepIndex ? 'block' : 'none';
+    s.element.classList.remove('lg-step-anim-next', 'lg-step-anim-prev');
+    if (idx === currentStepIndex) {
+      s.element.style.display = 'block';
+      if (direction > 0) s.element.classList.add('lg-step-anim-next');
+      else if (direction < 0) s.element.classList.add('lg-step-anim-prev');
+    } else {
+      s.element.style.display = 'none';
+    }
   });
 
   const prevBtn = document.getElementById('prevStepBtn');
@@ -599,7 +300,6 @@ function updateWizardUI() {
   nextBtn.style.display = isLast ? 'none' : 'inline-flex';
   submitStepsBtn.style.display = isLast ? 'inline-flex' : 'none';
 
-  // Při příchodu na finance aktualizovat přehled
   if (wizardSteps[currentStepIndex]?.isFinance) {
     updateLivePriceTally();
   }
@@ -611,7 +311,6 @@ function validateStepFields(stepIndex) {
   let valid = true;
   const form = document.getElementById('participantForm');
 
-  // Ubytovací krok vyžaduje vybrané lůžko nebo variantu ubytování
   if (step.isAccommodation) {
     const bedVal = document.getElementById('f_accommodation_bed')?.value;
     if (!bedVal) {
@@ -637,7 +336,11 @@ function validateStepFields(stepIndex) {
   return valid;
 }
 
-function changeWizardStep(delta) {
+/**
+ * Advances or rewinds the step wizard by delta (+1 or -1).
+ * @param {number} delta
+ */
+export function changeWizardStep(delta) {
   hideErrorBanner();
   if (delta > 0 && !validateStepFields(currentStepIndex)) {
     return;
@@ -645,52 +348,46 @@ function changeWizardStep(delta) {
   const next = currentStepIndex + delta;
   if (next < 0 || next >= wizardSteps.length) return;
   currentStepIndex = next;
-  updateWizardUI();
+  updateWizardUI(delta);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function jumpToWizardStep(targetIdx) {
+/**
+ * Jumps directly to a target wizard step index after validating intermediate steps.
+ * @param {number} targetIdx
+ */
+export function jumpToWizardStep(targetIdx) {
   if (targetIdx === currentStepIndex) return;
+  const direction = targetIdx > currentStepIndex ? 1 : -1;
   if (targetIdx > currentStepIndex) {
     for (let i = currentStepIndex; i < targetIdx; i++) {
       if (!validateStepFields(i)) {
         currentStepIndex = i;
-        updateWizardUI();
+        updateWizardUI(direction);
         return;
       }
     }
   }
   currentStepIndex = targetIdx;
-  updateWizardUI();
+  updateWizardUI(direction);
 }
 
 function clearAllErrors() {
   hideErrorBanner();
-  document.querySelectorAll('.field-error-msg').forEach((el) => {
-    el.textContent = '';
-    el.classList.remove('visible');
-  });
-  document.querySelectorAll('.has-error').forEach((el) => {
-    el.classList.remove('has-error');
-  });
+  document.querySelectorAll('.field-error-msg').forEach((el) => { el.textContent = ''; el.classList.remove('visible'); });
+  document.querySelectorAll('.has-error').forEach((el) => { el.classList.remove('has-error'); });
 }
 
 function clearSingleFieldError(key) {
   const errEl = document.getElementById(`err-${key}`);
-  if (errEl) {
-    errEl.textContent = '';
-    errEl.classList.remove('visible');
-  }
+  if (errEl) { errEl.textContent = ''; errEl.classList.remove('visible'); }
   const inputEl = document.getElementById(`f_${key}`) || document.getElementById(key);
   if (inputEl) inputEl.classList.remove('has-error');
 }
 
 function setFieldError(key, msg) {
   const errEl = document.getElementById(`err-${key}`);
-  if (errEl) {
-    errEl.textContent = msg;
-    errEl.classList.add('visible');
-  }
+  if (errEl) { errEl.textContent = msg; errEl.classList.add('visible'); }
   const inputEl = document.getElementById(`f_${key}`) || document.getElementById(key);
   if (inputEl) inputEl.classList.add('has-error');
 }
@@ -707,7 +404,12 @@ function hideErrorBanner() {
   banner.className = 'alert-banner';
 }
 
-async function onSubmitParticipantForm(e) {
+/**
+ * Handles participant form submission and 409 bed conflict / validation errors.
+ * @param {SubmitEvent} e
+ * @returns {Promise<void>}
+ */
+export async function onSubmitParticipantForm(e) {
   e.preventDefault();
   clearAllErrors();
 
@@ -725,11 +427,7 @@ async function onSubmitParticipantForm(e) {
   for (const f of formMeta.fields || []) {
     const el = form.elements[f.key];
     if (!el) continue;
-    if (f.type === 'bool') {
-      payload[f.key] = el.checked ? 'Ano' : 'Ne';
-    } else {
-      payload[f.key] = String(el.value ?? '').trim();
-    }
+    payload[f.key] = f.type === 'bool' ? (el.checked ? 'Ano' : 'Ne') : String(el.value ?? '').trim();
   }
 
   const btnSingle = document.getElementById('submitBtnSingle');
@@ -746,13 +444,13 @@ async function onSubmitParticipantForm(e) {
     const result = await res.json();
 
     if (res.status === 409) {
-      // Konflikt dvojí rezervace lůžka
       showErrorBanner(result.error || 'Vybrané lůžko bylo právě obsazeno. Vyberte si prosím jiné volné lůžko.');
-      await loadAccommodationData(formMeta.slug);
+      await loadAccommodationData(formMeta.slug, escapeHtml);
       const accStepIdx = wizardSteps.findIndex((s) => s.isAccommodation);
       if (accStepIdx >= 0) {
+        const dir = accStepIdx < currentStepIndex ? -1 : 1;
         currentStepIndex = accStepIdx;
-        updateWizardUI();
+        updateWizardUI(dir);
       }
       return;
     }
@@ -768,8 +466,9 @@ async function onSubmitParticipantForm(e) {
           }
         }
         if (firstErrorStep !== null && firstErrorStep !== currentStepIndex) {
+          const dir = firstErrorStep < currentStepIndex ? -1 : 1;
           currentStepIndex = firstErrorStep;
-          updateWizardUI();
+          updateWizardUI(dir);
         }
         showErrorBanner('Zkontrolujte prosím zvýrazněná pole ve formuláři.');
       } else {
@@ -778,9 +477,8 @@ async function onSubmitParticipantForm(e) {
       return;
     }
 
-    // Úspěch
     renderSuccessConfirmation(result.id, payload);
-  } catch (err) {
+  } catch {
     showErrorBanner('Nepodařilo se odeslat přihlášku. Zkontrolujte prosím připojení k internetu.');
   } finally {
     if (btnSingle) { btnSingle.disabled = false; btnSingle.textContent = 'Odeslat přihlášku'; }
@@ -816,7 +514,10 @@ function renderSuccessConfirmation(regId, payload) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function resetForAnotherRegistration() {
+/**
+ * Resets the form state so the user can submit another registration.
+ */
+export function resetForAnotherRegistration() {
   const form = document.getElementById('participantForm');
   if (form) form.reset();
   clearSelectedBed();
@@ -825,10 +526,13 @@ function resetForAnotherRegistration() {
   document.getElementById('activeFormView').style.display = 'block';
   if (formMeta?.layout_mode === 'steps') {
     currentStepIndex = 0;
-    updateWizardUI();
+    updateWizardUI(-1);
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+
+// Apply saved theme early to minimize FOUC
+applyParticipantTheme(getSavedTheme());
 
 window.changeWizardStep = changeWizardStep;
 window.jumpToWizardStep = jumpToWizardStep;
@@ -837,5 +541,6 @@ window.resetForAnotherRegistration = resetForAnotherRegistration;
 window.selectHouse = selectHouse;
 window.selectBed = selectBed;
 window.clearSelectedBed = clearSelectedBed;
+window.toggleParticipantTheme = toggleParticipantTheme;
 
 window.addEventListener('DOMContentLoaded', initParticipantForm);
