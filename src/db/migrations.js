@@ -178,7 +178,7 @@ export const MIGRATIONS = [
       if (!defForm) {
         db.prepare(`
           INSERT INTO forms (id, slug, title, description, sheet_tab, is_active, layout_mode, fields_config, created_at)
-          VALUES (1, 'hlavni-2026', 'Hlavní registrace 2026', 'Oficiální registrace účastníků na akci MC-2026', 'Registrace', 1, 'single', '{}', ?)
+          VALUES (1, 'hlavni-2026', 'Mission Camp 2026', 'Oficiální registrace účastníků na akci MC-2026', 'Registrace', 1, 'steps', '{}', ?)
         `).run(nowLocal());
       }
 

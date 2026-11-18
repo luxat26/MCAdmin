@@ -9,10 +9,13 @@ if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
 const env = (k, d = '') => (process.env[k] ?? d).toString().trim();
 const resolvePath = (p) => (path.isAbsolute(p) ? p : path.join(ROOT, p));
+const portStr = env('PORT', '3000');
+const railwayDomain = env('RAILWAY_PUBLIC_DOMAIN');
+const defaultBaseUrl = railwayDomain ? `https://${railwayDomain}` : `http://localhost:${portStr}`;
 
 export const config = {
-  port: Number(env('PORT', '3000')),
-  baseUrl: env('BASE_URL', `http://localhost:${env('PORT', '3000')}`).replace(/\/$/, ''),
+  port: Number(portStr),
+  baseUrl: env('BASE_URL', defaultBaseUrl).replace(/\/$/, ''),
   eventName: env('EVENT_NAME', 'Registrace na akci 2026'),
 
   dataDir: resolvePath(env('DATA_DIR', 'data')),
@@ -21,6 +24,7 @@ export const config = {
   backupRetentionDays: Number(env('BACKUP_RETENTION_DAYS', '30')),
   dbPath: env('DB_PATH') ? (env('DB_PATH') === ':memory:' ? ':memory:' : resolvePath(env('DB_PATH'))) : resolvePath(path.join(env('DATA_DIR', 'data'), 'app.db')),
   disableSheetsSync: env('DISABLE_SHEETS_SYNC') === '1' || env('DISABLE_SHEETS_SYNC').toLowerCase() === 'true',
+  seedDemoIfEmpty: env('SEED_DEMO_IF_EMPTY') === '1' && env('NODE_ENV') !== 'test',
 
   // Google přihlášení (OAuth)
   googleClientId: env('GOOGLE_CLIENT_ID'),
@@ -33,6 +37,7 @@ export const config = {
 
   // Google Sheets (service account)
   serviceAccountFile: resolvePath(env('GOOGLE_SERVICE_ACCOUNT_FILE', 'credentials/service-account.json')),
+  serviceAccountJson: env('GOOGLE_SERVICE_ACCOUNT_JSON'),
   sheetId: env('GOOGLE_SHEET_ID'),
   sheetTab: env('GOOGLE_SHEET_TAB', 'Registrace'),
   syncIntervalSeconds: Math.max(10, Number(env('SYNC_INTERVAL_SECONDS', '15'))),

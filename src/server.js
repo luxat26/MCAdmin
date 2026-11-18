@@ -5,6 +5,7 @@ import { DB_FILE } from './db.js';
 import { authRouter, loadUser } from './auth.js';
 import { publicRouter } from './routes/public.js';
 import { adminRouter } from './routes/admin.js';
+import { seedDemoParticipantsIfEmpty } from './db/repos/kiosk.repo.js';
 import { startSyncScheduler, sheetsStatus } from './sheets.js';
 import { scheduleDailyBackup } from './backup.js';
 
@@ -57,6 +58,12 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(config.port, '0.0.0.0', () => {
+  if (config.seedDemoIfEmpty) {
+    const seedRes = seedDemoParticipantsIfEmpty();
+    if (seedRes.seeded) {
+      console.log(`  Cloud Demo Seed: vloženi ${seedRes.count} demo účastníci (NFC: MC-A1B2C3D4, MC-DEMO2026)`);
+    }
+  }
   const s = sheetsStatus();
   console.log('');
   console.log('  ╔══════════════════════════════════════════════╗');

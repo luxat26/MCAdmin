@@ -125,4 +125,49 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
     });
     assert.match(output, /passed syntax, UTF-8, layer, symbol-drift, HTML ID, version, and architectural fitness checks/);
   });
+
+  it('verifies Railway deployment config (Dockerfile, railway.json) and idempotent cloud demo NFC seed', () => {
+    assert.ok(fs.existsSync(path.join(ROOT, 'Dockerfile')), 'Dockerfile must exist');
+    assert.ok(fs.existsSync(path.join(ROOT, '.dockerignore')), '.dockerignore must exist');
+    const railwayPath = path.join(ROOT, 'railway.json');
+    assert.ok(fs.existsSync(railwayPath), 'railway.json must exist');
+    const railwayCfg = JSON.parse(fs.readFileSync(railwayPath, 'utf8'));
+    assert.equal(railwayCfg.build?.builder, 'DOCKERFILE');
+    assert.equal(railwayCfg.deploy?.healthcheckPath, '/api/config');
+
+    const tempDb = path.join(ROOT, 'data', `test-cloud-seed-${Date.now()}.db`);
+    const script = `
+      import assert from 'node:assert/strict';
+      import { getForm } from './src/db.js';
+      import { seedDemoParticipantsIfEmpty, findParticipantCardByUid } from './src/db/repos/kiosk.repo.js';
+      import { config } from './src/config.js';
+      assert.equal(config.baseUrl, 'https://mcadmin-test.up.railway.app');
+      assert.equal(getForm(1).title, 'Mission Camp 2026');
+      assert.equal(getForm(1).layout_mode, 'steps');
+      const first = seedDemoParticipantsIfEmpty();
+      assert.equal(first.seeded, true);
+      assert.equal(first.count, 2);
+      assert.equal(findParticipantCardByUid('MC-A1B2C3D4')?.first_name, 'Eliška');
+      assert.equal(findParticipantCardByUid('MC-DEMO2026')?.first_name, 'Jakub');
+      const second = seedDemoParticipantsIfEmpty();
+      assert.equal(second.seeded, false);
+      assert.equal(second.count, 0);
+    `;
+    try {
+      execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', script], {
+        cwd: ROOT,
+        env: {
+          ...process.env,
+          DB_PATH: tempDb,
+          RAILWAY_PUBLIC_DOMAIN: 'mcadmin-test.up.railway.app',
+          BASE_URL: '',
+          DISABLE_SHEETS_SYNC: '1'
+        }
+      });
+    } finally {
+      for (const suffix of ['', '-wal', '-shm']) {
+        try { fs.rmSync(`${tempDb}${suffix}`, { force: true }); } catch {}
+      }
+    }
+  });
 });

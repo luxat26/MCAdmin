@@ -4,7 +4,7 @@
 
 import crypto from 'node:crypto';
 import { fold, nowLocal } from '../../validate.js';
-import { db, tx, audit } from '../../db.js';
+import { db, tx, audit, insertRegistration } from '../../db.js';
 
 /**
  * Strict whitelist of fields exposed on the public /kiosk terminal and participant card (GDPR safe).
@@ -348,5 +348,112 @@ export function scanAndCheckInByUid(uid, { actor = 'Recepce', allowedColumns = n
       participant: filterKioskParticipantRow(updated, allowedColumns),
       alreadyCheckedIn
     };
+  });
+}
+
+/**
+ * Seeds two realistic demo participants with paired NFC UIDs (`MC-A1B2C3D4`, `MC-DEMO2026`)
+ * inside tx() if and only if the registrations table is completely empty (for fresh cloud previews).
+ * @returns {{ seeded: boolean, count: number, ids: number[] }}
+ */
+export function seedDemoParticipantsIfEmpty() {
+  return tx(() => {
+    const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM registrations').get()?.cnt || 0;
+    if (existingCount > 0) {
+      return { seeded: false, count: 0, ids: [] };
+    }
+
+    const now = nowLocal();
+    const demoRecords = [
+      {
+        uid: 'MC-A1B2C3D4',
+        checkedInAt: now,
+        message: 'Vítej na Mission Campu 2026! Zastav se na recepci pro stravenky a klíče od pokoje.',
+        data: {
+          first_name: 'Eliška',
+          last_name: 'Novotná',
+          email: 'eliska.demo@mc2026.local',
+          phone: '+420 777 100 201',
+          birth_date: '2002-04-15',
+          gender: 'Žena',
+          city: 'Ostrava',
+          zip: '702 00',
+          participant_group: 'Jsem účastník MC (přijedu na celou dobu)',
+          ticket_type: 'Standard',
+          payment_status: 'Zaplaceno',
+          workshop_group: 'Skupina 1',
+          ws_block1: 'Síla biblického příběhu - Jana Polehna',
+          ws_block2: 'Jak svědčit v práci a ve škole - Petr Horák',
+          ws_block3: 'Chvály a modlitební život - MC Worship',
+          diet: 'Vegetariánská/Veganská',
+          lunch_friday: 'Mac and cheese',
+          lunch_sunday: 'Lasagne s boloňskou omáčkou, salát',
+          meals: 'Pátek (S, O, V), Sobota (S, O, V), Neděle (S, O, V), Pondělí (S)',
+          accommodation: 'Ano',
+          accommodation_house: 'Hotel Rada',
+          accommodation_bed: 'Pokoj 01 / Lůžko 1',
+          stay_dates: '3. 6. 2026 – 6. 6. 2026',
+          tshirt_wanted: 'Ano',
+          tshirt_size: 'M',
+          tshirt_color: 'Zelené',
+          small_group_pref: 'Ano - skupinku si vyberu sám',
+          team_role: 'Žádný'
+        }
+      },
+      {
+        uid: 'MC-DEMO2026',
+        checkedInAt: '',
+        message: 'Tvůj pokoj je připravený v Domově mládeže. Přejeme požehnaný čas na campu!',
+        data: {
+          first_name: 'Jakub',
+          last_name: 'Dvořák',
+          email: 'jakub.demo@mc2026.local',
+          phone: '+420 777 200 302',
+          birth_date: '2000-09-21',
+          gender: 'Muž',
+          city: 'Brno',
+          zip: '602 00',
+          participant_group: 'Jsem účastník MC (přijedu na celou dobu)',
+          ticket_type: 'Student',
+          payment_status: 'Zaplaceno',
+          workshop_group: 'Skupina 2',
+          ws_block1: 'Proč (ne)dat život Bohu do rukou - Pavel Novotný',
+          ws_block5: 'Misie v digitálním věku - Lukáš Marek',
+          diet: 'Bez omezení',
+          lunch_friday: 'Švédské kuličky, bramborová kaše, hrášek',
+          lunch_sunday: 'Irský stew (bramborový guláš)',
+          meals: 'Pátek (S, O, V), Sobota (S, O, V), Neděle (S, O, V), Pondělí (S)',
+          accommodation: 'Ano',
+          accommodation_house: 'Domov mládeže – SŠ prof. Zdeňka Matějčka',
+          accommodation_bed: 'Pokoj 01 / Lůžko 1',
+          stay_dates: '3. 6. 2026 – 6. 6. 2026',
+          tshirt_wanted: 'Ano',
+          tshirt_size: 'L',
+          tshirt_color: 'Bílé',
+          small_group_pref: 'Ano - chci být náhodně přiřazen',
+          team_role: 'Žádný'
+        }
+      }
+    ];
+
+    const ids = [];
+    for (const demo of demoRecords) {
+      const id = insertRegistration(demo.data, { gdpr: 'Ano', formId: 1, createdAt: now });
+      db.prepare('UPDATE registrations SET nfc_uid = ?, checked_in_at = ?, kiosk_message = ? WHERE id = ?').run(
+        demo.uid,
+        demo.checkedInAt,
+        demo.message,
+        id
+      );
+      ids.push(id);
+    }
+
+    audit({
+      actor: 'Systém (Cloud Demo)',
+      action: 'seed',
+      note: 'Vloženi 2 demo účastníci s NFC visačkami (MC-A1B2C3D4, MC-DEMO2026)'
+    });
+
+    return { seeded: true, count: ids.length, ids };
   });
 }
