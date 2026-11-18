@@ -7,7 +7,7 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const envFile = path.join(ROOT, '.env');
 if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
-const env = (k, d = '') => (process.env[k] ?? d).toString().trim();
+const env = (k, d = '') => (process.env[k] ?? '').toString().trim() || d;
 const resolvePath = (p) => (path.isAbsolute(p) ? p : path.join(ROOT, p));
 const portStr = env('PORT', '3000');
 const railwayDomain = env('RAILWAY_PUBLIC_DOMAIN');
