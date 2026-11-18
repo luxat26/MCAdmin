@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Registrace účastníka</title>
-  <link rel="stylesheet" href="/css/participant.css?v=3">
+  <link rel="stylesheet" href="/css/participant.css?v=4">
 </head>
 <body>
   <div class="lg-ambient-bg" aria-hidden="true">
@@ -15,7 +15,6 @@
 
   <div class="page-wrapper">
     <div class="lg-topbar">
-      <div class="lg-brand-pill">✨ Mission Camp 2026</div>
       <button type="button" class="lg-theme-btn" id="participantThemeToggleBtn" onclick="toggleParticipantTheme()" aria-label="Přepnout motiv">🌙 Tmavé sklo</button>
     </div>
 
@@ -36,10 +35,8 @@
       <!-- Active Form View -->
       <div id="activeFormView" style="display: none;">
         <header class="event-header">
-          <div class="event-eyebrow">Přihláška účastníka</div>
           <h1 class="event-title" id="eventTitle">Registrace</h1>
           <p class="event-description" id="eventDesc"></p>
-          <div class="required-legend">Pole označená hvězdičkou (<span class="required-star">*</span>) jsou povinná.</div>
         </header>
 
         <!-- Step Wizard Progress Bar (only visible if layout_mode === 'steps') -->
@@ -100,6 +97,6 @@
     </main>
   </div>
 
-  <script type="module" src="/js/participant.js?v=3"></script>
+  <script type="module" src="/js/participant.js?v=4"></script>
 </body>
 </html>
