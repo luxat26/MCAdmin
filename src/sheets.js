@@ -46,15 +46,34 @@ export function sheetsStatus() {
   };
 }
 
+function parseServiceAccountCredentials() {
+  const raw = config.serviceAccountJson;
+  if (!raw) return null;
+  try {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('{')) return JSON.parse(trimmed);
+    return JSON.parse(Buffer.from(trimmed, 'base64').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
 function isConfigured() {
   if (config.disableSheetsSync) return { ok: false, reason: 'Synchronizace vypnuta (DISABLE_SHEETS_SYNC)' };
   if (!config.sheetId) return { ok: false, reason: 'Chybí GOOGLE_SHEET_ID v souboru .env' };
+  if (config.serviceAccountJson) {
+    return parseServiceAccountCredentials()
+      ? { ok: true, reason: null }
+      : { ok: false, reason: 'Neplatný JSON v GOOGLE_SERVICE_ACCOUNT_JSON' };
+  }
   if (!fs.existsSync(config.serviceAccountFile))
     return { ok: false, reason: `Chybí JSON klíč service accountu (${config.serviceAccountFile})` };
   return { ok: true, reason: null };
 }
 
 function serviceAccountEmail() {
+  const inlineCreds = parseServiceAccountCredentials();
+  if (inlineCreds?.client_email) return inlineCreds.client_email;
   try {
     return JSON.parse(fs.readFileSync(config.serviceAccountFile, 'utf8')).client_email ?? null;
   } catch {
@@ -64,7 +83,10 @@ function serviceAccountEmail() {
 
 async function client() {
   if (!authClient) {
-    const auth = new GoogleAuth({ keyFile: config.serviceAccountFile, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
+    const inlineCreds = parseServiceAccountCredentials();
+    const auth = inlineCreds
+      ? new GoogleAuth({ credentials: inlineCreds, scopes: ['https://www.googleapis.com/auth/spreadsheets'] })
+      : new GoogleAuth({ keyFile: config.serviceAccountFile, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
     authClient = await auth.getClient();
   }
   return authClient;

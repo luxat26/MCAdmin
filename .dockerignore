@@ -1,0 +1,13 @@
+node_modules
+data
+backups
+credentials
+.git
+.env
+.env.*
+!.env.example
+scratch
+test
+*.log
+*.db
+*.db-*
