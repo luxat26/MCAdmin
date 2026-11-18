@@ -5,6 +5,7 @@
 
 export const KIOSK_AUTO_RESET_SECONDS = 25;
 const HID_BUFFER_TIMEOUT_MS = 2500;
+const THEME_STORAGE_KEY = 'mc_public_theme';
 
 export const WORKSHOP_BLOCK_LABELS = [
   { key: 'ws_block1', label: 'Pátek dopoledne 1. část (Blok 1)' },
@@ -92,6 +93,48 @@ export function extractUidFromNdefEvent(event) {
 }
 
 /**
+ * Applies the Liquid Glass color theme ('light' or 'dark') to the document root and updates the toggle button.
+ * @param {string} [theme='light']
+ * @returns {'light'|'dark'}
+ */
+export function applyKioskTheme(theme = 'light') {
+  const normalized = theme === 'dark' ? 'dark' : 'light';
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    if (root && typeof root.setAttribute === 'function') {
+      if (normalized === 'dark') root.setAttribute('data-theme', 'dark');
+      else if (typeof root.removeAttribute === 'function') root.removeAttribute('data-theme');
+    }
+    const btn = document.getElementById('kioskThemeToggleBtn');
+    if (btn) {
+      btn.textContent = normalized === 'dark' ? '☀️ Světlý režim' : '🌙 Tmavý režim';
+      if (typeof btn.setAttribute === 'function') {
+        btn.setAttribute('aria-pressed', normalized === 'dark' ? 'true' : 'false');
+      }
+    }
+  }
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, normalized);
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+  }
+  return normalized;
+}
+
+/**
+ * Toggles between Light Airy Liquid Glass and Deep Aurora Dark Glass themes.
+ * @returns {'light'|'dark'}
+ */
+export function toggleKioskTheme() {
+  const isDark =
+    typeof document !== 'undefined' &&
+    document.documentElement?.getAttribute?.('data-theme') === 'dark';
+  return applyKioskTheme(isDark ? 'light' : 'dark');
+}
+
+/**
  * Builds the HTML markup for the complete participant card (Mode 2).
  * @param {object} card
  * @returns {string}
@@ -117,9 +160,11 @@ export function renderParticipantCardHtml(card = {}) {
 
   const workshopRowsHtml = WORKSHOP_BLOCK_LABELS.map(({ key, label }) => {
     const val = String(card[key] || '').trim();
-    return `<tr>
-      <th style="width: 38%; text-align: left; background: #ece9d8;">${escapeHtml(label)}</th>
-      <td style="font-weight: ${val ? 'bold' : 'normal'}; color: ${val ? '#000080' : '#666'};">${val ? escapeHtml(val) : '— Nevybráno —'}</td>
+    const rowClass = val ? 'lg-ws-row-active' : 'lg-ws-row-empty';
+    const cellClass = val ? 'lg-ws-active' : 'lg-ws-empty';
+    return `<tr class="${rowClass}">
+      <th>${escapeHtml(label)}</th>
+      <td class="${cellClass}">${val ? escapeHtml(val) : '— Nevybráno —'}</td>
     </tr>`;
   }).join('');
 
@@ -130,7 +175,7 @@ export function renderParticipantCardHtml(card = {}) {
 
   return `
     ${personalMessageHtml}
-    <div class="border-sunken kiosk-card-header" id="kioskCardHeaderBox">
+    <div class="lg-wallet-pass kiosk-card-header" id="kioskCardHeaderBox">
       <div class="kiosk-card-identity">
         <div class="kiosk-card-avatar">🪪</div>
         <div>
@@ -151,20 +196,20 @@ export function renderParticipantCardHtml(card = {}) {
 
     <div class="kiosk-card-grid">
       <div class="kiosk-card-col">
-        <fieldset class="win-fieldset">
-          <legend class="win-legend">🛏️ Ubytování a pokoj</legend>
-          <table class="win-table kiosk-detail-table">
+        <section class="lg-bento-card">
+          <h3 class="lg-bento-title">🛏️ Ubytování a pokoj</h3>
+          <table class="lg-detail-table">
             <tbody>
               <tr><th>Ubytovací objekt</th><td><b>${escapeHtml(card.accommodation_house || 'Neuvedeno')}</b></td></tr>
-              <tr><th>Pokoj / lůžko</th><td><b style="color: #000080;">${escapeHtml(card.accommodation_bed || 'Nepřiřazeno')}</b></td></tr>
+              <tr><th>Pokoj / lůžko</th><td><b>${escapeHtml(card.accommodation_bed || 'Nepřiřazeno')}</b></td></tr>
               <tr><th>Termín pobytu</th><td>${escapeHtml(card.stay_dates || 'Celá akce')}</td></tr>
             </tbody>
           </table>
-        </fieldset>
+        </section>
 
-        <fieldset class="win-fieldset">
-          <legend class="win-legend">🍽️ Strava a obědy</legend>
-          <table class="win-table kiosk-detail-table">
+        <section class="lg-bento-card">
+          <h3 class="lg-bento-title">🍽️ Strava a obědy</h3>
+          <table class="lg-detail-table">
             <tbody>
               <tr><th>Typ stravy / dieta</th><td><b>${escapeHtml(card.diet || 'Bez omezení')}</b></td></tr>
               <tr><th>Oběd pátek</th><td>${escapeHtml(card.lunch_friday || '—')}</td></tr>
@@ -173,42 +218,40 @@ export function renderParticipantCardHtml(card = {}) {
               ${card.sobotar_meals ? `<tr><th>Sobotární strava</th><td>${escapeHtml(card.sobotar_meals)}</td></tr>` : ''}
             </tbody>
           </table>
-        </fieldset>
+        </section>
 
-        <fieldset class="win-fieldset">
-          <legend class="win-legend">👕 Tričko, skupinka a tým</legend>
-          <table class="win-table kiosk-detail-table">
+        <section class="lg-bento-card">
+          <h3 class="lg-bento-title">👕 Tričko, skupinka a tým</h3>
+          <table class="lg-detail-table">
             <tbody>
               <tr><th>Tričko (velikost, barva)</th><td><b>${escapeHtml(tshirtSummary)}</b></td></tr>
               <tr><th>Malá skupinka</th><td>${escapeHtml(card.small_group_pref || '—')}</td></tr>
               <tr><th>Tým / služba</th><td>${escapeHtml(card.team_role || 'Žádný')}</td></tr>
             </tbody>
           </table>
-        </fieldset>
+        </section>
       </div>
 
       <div class="kiosk-card-col">
-        <fieldset class="win-fieldset" style="height: 100%;">
-          <legend class="win-legend">📚 Rozvrh workshopů (${escapeHtml(card.workshop_group || 'Bloky 1–9')})</legend>
-          <div style="margin-bottom: 6px; font-size: 11px;">
-            <b>Skupina na misijní aktivity:</b>
-            <span class="border-sunken" style="background: #fff; padding: 1px 6px; font-weight: bold;">${escapeHtml(card.workshop_group || 'Nepřiřazeno')}</span>
+        <section class="lg-bento-card">
+          <h3 class="lg-bento-title">📚 Rozvrh workshopů (${escapeHtml(card.workshop_group || 'Bloky 1–9')})</h3>
+          <div class="lg-ws-group-pill">
+            <span>Skupina na misijní aktivity:</span>
+            <span>${escapeHtml(card.workshop_group || 'Nepřiřazeno')}</span>
           </div>
-          <div class="win-table-container">
-            <table class="win-table kiosk-detail-table">
-              <thead><tr><th style="text-align: left;">Časový blok</th><th style="text-align: left;">Zvolený workshop</th></tr></thead>
-              <tbody>${workshopRowsHtml}</tbody>
-            </table>
-          </div>
-        </fieldset>
+          <table class="lg-detail-table">
+            <thead><tr><th>Časový blok</th><th>Zvolený workshop</th></tr></thead>
+            <tbody>${workshopRowsHtml}</tbody>
+          </table>
+        </section>
       </div>
     </div>
 
     <div class="kiosk-card-footer">
-      <button type="button" class="win-btn" id="kioskCardBottomPauseBtn" onclick="toggleKioskCountdownPause()">
+      <button type="button" class="lg-btn" id="kioskCardBottomPauseBtn" onclick="toggleKioskCountdownPause()">
         ${kioskState.isCountdownPaused ? '▶️ Obnovit odpočet (25 s)' : '⏸️ Pozastavit odpočet / Ponechat otevřené'}
       </button>
-      <button type="button" class="win-btn btn-default" id="kioskCardBottomCloseBtn" onclick="resetKioskToWelcome()">
+      <button type="button" class="lg-btn lg-btn-primary" id="kioskCardBottomCloseBtn" onclick="resetKioskToWelcome()">
         🔄 Zavřít / Další účastník
       </button>
     </div>
@@ -488,6 +531,16 @@ export async function startWebNfcScan() {
  */
 export function initKioskTerminal() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  let savedTheme = 'light';
+  if (typeof localStorage !== 'undefined') {
+    try {
+      savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || 'light';
+    } catch {
+      savedTheme = 'light';
+    }
+  }
+  applyKioskTheme(savedTheme);
+
   const originUrlEl = document.getElementById('kioskExampleOriginUrl');
   if (originUrlEl && window.location?.origin) {
     originUrlEl.textContent = `${window.location.origin}/kiosk?uid=MC-A1B2C3D4`;
@@ -510,6 +563,7 @@ if (typeof window !== 'undefined') {
   window.toggleKioskCountdownPause = toggleKioskCountdownPause;
   window.resetKioskToWelcome = resetKioskToWelcome;
   window.startWebNfcScan = startWebNfcScan;
+  window.toggleKioskTheme = toggleKioskTheme;
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', initKioskTerminal);
     else initKioskTerminal();
