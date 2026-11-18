@@ -11,12 +11,14 @@ let formMeta = null;
 let wizardSteps = [];
 let currentStepIndex = 0;
 
+const INTERNAL_HIDDEN_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol', 'referral']);
+
 const SECTION_DEFS = [
-  { id: 'sec-personal', title: '1. Osobní údaje & CASD', groups: ['personal', 'address', 'casd', 'event'] },
-  { id: 'sec-accommodation', title: '2. Ubytování & Pokoje', groups: ['accommodation'], isAccommodation: true },
-  { id: 'sec-catering', title: '3. Kuchyně & Strava', groups: ['catering'] },
-  { id: 'sec-workshops', title: '4. Workshopy & Skupinky', groups: ['workshops', 'groups'] },
-  { id: 'sec-finance', title: '5. Finance, Slevy & Tričko', groups: ['merch', 'discounts', 'volunteer', 'finance', 'emergency', 'other'], isFinance: true },
+  { id: 'sec-personal', title: 'Osobní údaje', groups: ['personal', 'address', 'casd', 'event'] },
+  { id: 'sec-accommodation', title: 'Ubytování', groups: ['accommodation'], isAccommodation: true },
+  { id: 'sec-catering', title: 'Strava', groups: ['catering'] },
+  { id: 'sec-workshops', title: 'Workshopy', groups: ['workshops', 'groups'] },
+  { id: 'sec-finance', title: 'Platba & tričko', groups: ['merch', 'discounts', 'volunteer', 'finance', 'emergency', 'other'], isFinance: true },
 ];
 
 /**
@@ -167,16 +169,27 @@ function renderFieldControl(f) {
   return `<div class="field-item ${isFullWidth ? 'full-width' : ''}" data-field-key="${k}"><label class="field-label" for="f_${k}">${escapeHtml(f.label)}${reqStar}</label>${controlHtml}<div class="field-error-msg" id="err-${k}"></div></div>`;
 }
 
+function updateConditionalFields() {
+  const form = document.getElementById('participantForm');
+  if (!form) return;
+  const showShirt = form.elements.tshirt_wanted?.value === 'Ano';
+  const isSobot = String(form.elements.participant_group?.value || '').toLowerCase().includes('sobot');
+  const toggle = (k, show) => form.querySelector(`[data-field-key="${k}"]`)?.classList.toggle('lg-field-hidden', !show);
+  ['tshirt_size', 'tshirt_color'].forEach((k) => toggle(k, showShirt));
+  ['sobotar_meals', 'stay_afternoon_saturday'].forEach((k) => toggle(k, isSobot));
+}
+
 function renderFormFields(fields) {
   const container = document.getElementById('sectionsContainer');
   const extraConsents = document.getElementById('extraConsentsContainer');
-  container.innerHTML = '';
+  container.innerHTML = '<input type="hidden" id="f_total_price" name="total_price" value="">';
   extraConsents.innerHTML = '';
   extraConsents.style.display = 'none';
 
   const mainFields = [];
   const consentFields = [];
   for (const f of fields) {
+    if (INTERNAL_HIDDEN_KEYS.has(f.key)) continue;
     if (f.key === 'photo_consent') consentFields.push(f);
     else mainFields.push(f);
   }
@@ -236,7 +249,9 @@ function renderFormFields(fields) {
   form.addEventListener('change', (e) => {
     const name = e.target?.name;
     if (name && priceFields.includes(name)) updateLivePriceTally();
+    if (name === 'tshirt_wanted' || name === 'participant_group') updateConditionalFields();
   });
+  updateConditionalFields();
 }
 
 function setupLayoutMode(mode) {
@@ -293,12 +308,7 @@ function updateWizardUI(direction = 0) {
     const isCompleted = idx !== currentStepIndex && isStepComplete(idx);
     const stateClass = idx === currentStepIndex ? 'active' : isCompleted ? 'completed' : '';
     const numContent = isCompleted ? '✓' : idx + 1;
-    return `
-      <div class="step-indicator ${stateClass}" onclick="jumpToWizardStep(${idx})">
-        <span class="step-num">${numContent}</span>
-        <span>${escapeHtml(s.title)}</span>
-      </div>
-    `;
+    return `<div class="step-indicator ${stateClass}" onclick="jumpToWizardStep(${idx})"><span class="step-num">${numContent}</span><span>${escapeHtml(s.title)}</span></div>`;
   }).join('');
 
   wizardSteps.forEach((s, idx) => {
@@ -346,7 +356,7 @@ function validateStepFields(stepIndex) {
   for (const f of step.fields) {
     if (!f.required) continue;
     const el = form.elements[f.key];
-    if (!el) continue;
+    if (!el || el.closest?.('.lg-field-hidden')) continue;
     if (f.type === 'bool') {
       if (!el.checked) {
         setFieldError(f.key, 'Toto potvrzení je povinné.');
@@ -553,12 +563,7 @@ function renderSuccessConfirmation(regId, payload) {
   if (payload.accommodation_house) summaryRows.push({ label: 'Ubytování', val: `${payload.accommodation_house} (${payload.accommodation_bed || ''})` });
   if (payload.total_price) summaryRows.push({ label: 'Předběžná částka', val: payload.total_price });
 
-  summaryBox.innerHTML = summaryRows.map((r) => `
-    <div class="reg-summary-row">
-      <span class="reg-summary-label">${escapeHtml(r.label)}</span>
-      <span class="reg-summary-val">${escapeHtml(r.val)}</span>
-    </div>
-  `).join('');
+  summaryBox.innerHTML = summaryRows.map((r) => `<div class="reg-summary-row"><span class="reg-summary-label">${escapeHtml(r.label)}</span><span class="reg-summary-val">${escapeHtml(r.val)}</span></div>`).join('');
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -569,6 +574,7 @@ function renderSuccessConfirmation(regId, payload) {
 export function resetForAnotherRegistration() {
   const form = document.getElementById('participantForm');
   if (form) form.reset();
+  updateConditionalFields();
   clearSelectedBed();
   clearAllErrors();
   document.getElementById('successCard').style.display = 'none';

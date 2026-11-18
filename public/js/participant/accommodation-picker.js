@@ -190,14 +190,14 @@ export function renderAccommodationPicker() {
             <span class="acc-selection-price">(${selectedBed.priceCzk} Kč / ${selectedBed.priceEur} €)</span>
           </div>
         </div>
-        <button type="button" class="btn btn-secondary acc-selection-clear-btn" onclick="clearSelectedBed()">Zrušit / Změnit výběr</button>
+        <button type="button" class="btn btn-secondary acc-selection-clear-btn" onclick="clearSelectedBed()">Změnit</button>
       </div>
     `
     : `
       <div class="acc-selection-banner is-empty">
         <div class="acc-selection-info">
           <span class="acc-selection-icon">ℹ️</span>
-          <span>Zatím nemáte vybráno žádné lůžko. Klikněte níže na volné lůžko (+) nebo zvolte vlastní ubytování.</span>
+          <span>Vyberte objekt a volné lůžko (+), nebo zvolte vlastní ubytování.</span>
         </div>
       </div>
     `;
@@ -248,9 +248,6 @@ export function renderAccommodationPicker() {
   }
 
   root.innerHTML = `
-    <div class="acc-helper-note">
-      Vyberte si ubytovací objekt a konkrétní volné lůžko (<b>+</b>). Obsazená lůžka zobrazují křestní jméno a iniciálu účastníka pro snadnější domluvu s přáteli.
-    </div>
     ${selectionBannerHtml}
     <div class="acc-house-selector">${houseTilesHtml}</div>
     ${canvasHtml}
@@ -303,8 +300,7 @@ export function updateLivePriceTally() {
   root.innerHTML = `
     <div class="lg-price-card">
       <div class="lg-price-header">
-        <span>💰 Předběžná kalkulace přihlášky</span>
-        <span class="lg-price-header-total">Celkem: ${totalSum} Kč</span>
+        <span>💰 Předběžná cena</span>
       </div>
       <div class="lg-price-list">
         <div class="lg-price-row">
@@ -334,7 +330,7 @@ export function updateLivePriceTally() {
           </div>
         ` : ''}
         <div class="lg-price-total">
-          <span>Celková částka k úhradě:</span>
+          <span>Celkem k úhradě:</span>
           <span class="lg-price-total-val">${totalSum} Kč</span>
         </div>
       </div>
