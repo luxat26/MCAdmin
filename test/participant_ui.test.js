@@ -9,6 +9,7 @@ import {
   updateLivePriceTally
 } from '../public/js/participant/accommodation-picker.js';
 import {
+  initParticipantForm,
   isStepComplete,
   changeWizardStep,
   jumpToWizardStep,
@@ -224,8 +225,8 @@ describe('Non-linear wizard phase jumping & submit validation (public/js/partici
       stepIndex: 0,
       meta: { id: 1, slug: 'hlavni-2026', layout_mode: 'steps', fields: [{ key: 'first_name', type: 'text', required: true }] },
       steps: [
-        { id: 'sec-personal', title: '1. Osobní údaje', element: makeEl('sec0'), fields: [{ key: 'first_name', type: 'text', required: true }] },
-        { id: 'sec-accommodation', title: '2. Ubytování', element: makeEl('sec1'), fields: [], isAccommodation: true },
+        { id: 'sec-personal', title: 'Osobní údaje', element: makeEl('sec0'), fields: [{ key: 'first_name', type: 'text', required: true }] },
+        { id: 'sec-accommodation', title: 'Ubytování', element: makeEl('sec1'), fields: [], isAccommodation: true },
         { id: 'consent', title: 'Dokončení', element: makeEl('sec2'), fields: [{ key: 'gdpr_consent', type: 'bool', required: true }] }
       ]
     });
@@ -254,8 +255,10 @@ describe('Non-linear wizard phase jumping & submit validation (public/js/partici
     assert.equal(isStepComplete(0), false);
     assert.equal(isStepComplete(1), true);
     const barHtml = domMap.get('stepsProgressBar').innerHTML;
-    assert.match(barHtml, /step-indicator completed[\s\S]*2\. Ubytování/);
-    assert.doesNotMatch(barHtml, /step-indicator completed[\s\S]*1\. Osobní údaje/);
+    assert.match(barHtml, /step-indicator completed[\s\S]*Ubytování/);
+    assert.doesNotMatch(barHtml, /step-indicator completed[\s\S]*Osobní údaje/);
+    assert.doesNotMatch(barHtml, /\b1\.\s*Osobní údaje/);
+    assert.doesNotMatch(barHtml, /\b2\.\s*Ubytování/);
   });
 
   it('validates all phases on submit and jumps back to the first incomplete phase without calling fetch', async () => {
@@ -274,5 +277,126 @@ describe('Non-linear wizard phase jumping & submit validation (public/js/partici
     assert.equal(getWizardState().currentStepIndex, 0);
     assert.equal(domMap.get('err-first_name').textContent, 'Toto pole je povinné.');
     assert.match(domMap.get('errorBanner').textContent, /doplňte povinná pole/i);
+  });
+});
+
+describe('Public form rendering: internal hidden fields & concise step titles (public/js/participant.js)', () => {
+  let domMap;
+  let originalFetch;
+
+  const makeClassList = () => ({
+    classes: new Set(),
+    add(c) { this.classes.add(c); },
+    remove(c) { this.classes.delete(c); },
+    toggle(c, force) {
+      if (force === undefined) {
+        if (this.classes.has(c)) this.classes.delete(c);
+        else this.classes.add(c);
+      } else if (force) {
+        this.classes.add(c);
+      } else {
+        this.classes.delete(c);
+      }
+    },
+    contains(c) { return this.classes.has(c); }
+  });
+
+  const makeEl = (id) => ({
+    id,
+    value: '',
+    checked: false,
+    textContent: '',
+    innerHTML: '',
+    className: '',
+    dataset: {},
+    style: { display: '', visibility: '' },
+    children: [],
+    classList: makeClassList(),
+    elements: {},
+    setAttribute() {},
+    removeAttribute() {},
+    getAttribute() { return null; },
+    addEventListener() {},
+    querySelector() { return null; },
+    appendChild(child) {
+      this.children.push(child);
+      this.innerHTML += child.innerHTML || '';
+    }
+  });
+
+  beforeEach(() => {
+    domMap = new Map();
+    [
+      'loadingCard', 'closedCard', 'closedTitle', 'closedText', 'activeFormView',
+      'eventTitle', 'eventDesc', 'participantThemeToggleBtn', 'sectionsContainer',
+      'extraConsentsContainer', 'consentSection', 'participantForm', 'stepsProgressBar',
+      'singlePageFooter', 'stepsFooter', 'prevStepBtn', 'nextStepBtn', 'submitBtnSteps',
+      'stepCounterLabel', 'accommodationPickerRoot', 'livePriceBreakdownRoot',
+      'f_accommodation_house', 'f_accommodation_bed', 'f_accommodation', 'err-accommodation_bed'
+    ].forEach((id) => domMap.set(id, makeEl(id)));
+
+    globalThis.document = {
+      documentElement: makeEl('html'),
+      getElementById: (id) => domMap.get(id) || null,
+      createElement: () => makeEl('section'),
+      querySelectorAll: () => []
+    };
+    globalThis.window = {
+      location: { pathname: '/f/hlavni-2026', search: '' },
+      scrollTo() {}
+    };
+    originalFetch = globalThis.fetch;
+  });
+
+  afterEach(() => {
+    setWizardStateForTest({ steps: [], stepIndex: 0, meta: null });
+    globalThis.fetch = originalFetch;
+    delete globalThis.document;
+    delete globalThis.window;
+  });
+
+  it('omits internal fields from visible #sectionsContainer inputs while keeping hidden #f_total_price and concise step titles', async () => {
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/rooms')) {
+        return new Response(JSON.stringify({ houses: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        id: 1,
+        slug: 'hlavni-2026',
+        title: 'Mission Camp 2026',
+        description: '',
+        is_active: true,
+        layout_mode: 'steps',
+        fields: [
+          { key: 'first_name', label: 'Jméno', type: 'text', group: 'personal', required: true },
+          { key: 'accommodation_bed', label: 'Lůžko', type: 'text', group: 'accommodation', required: false },
+          { key: 'diet', label: 'Strava', type: 'text', group: 'catering', required: false },
+          { key: 'ws_block1', label: 'Blok 1', type: 'text', group: 'workshops', required: false },
+          { key: 'ticket_type', label: 'Vstupné', type: 'select', options: ['Standard'], group: 'finance', required: true },
+          { key: 'total_price', label: 'Celková cena', type: 'text', group: 'finance', required: false },
+          { key: 'payment_status', label: 'Stav platby', type: 'select', options: ['Nezaplaceno'], group: 'finance', required: false },
+          { key: 'variable_symbol', label: 'Variabilní symbol', type: 'text', group: 'finance', required: false },
+          { key: 'referral', label: 'Jak ses dozvěděl', type: 'text', group: 'other', required: false }
+        ]
+      }), { status: 200 });
+    };
+
+    await initParticipantForm();
+
+    const sectionsHtml = domMap.get('sectionsContainer').innerHTML;
+    assert.match(sectionsHtml, /<input type="hidden" id="f_total_price" name="total_price" value="">/);
+    assert.doesNotMatch(sectionsHtml, /data-field-key="total_price"/);
+    assert.doesNotMatch(sectionsHtml, /id="f_payment_status"/);
+    assert.doesNotMatch(sectionsHtml, /id="f_variable_symbol"/);
+    assert.doesNotMatch(sectionsHtml, /id="f_referral"/);
+
+    assert.equal(getWizardState().stepCount, 6);
+
+    const barHtml = domMap.get('stepsProgressBar').innerHTML;
+    for (const title of ['Osobní údaje', 'Ubytování', 'Strava', 'Workshopy', 'Platba &amp; tričko', 'Dokončení']) {
+      assert.ok(barHtml.includes(title), `Chybí název kroku "${title}" v #stepsProgressBar`);
+    }
+    assert.doesNotMatch(barHtml, /\b\d+\.\s*(Osobní údaje|Ubytování|Strava|Workshopy|Platba)/);
+    assert.doesNotMatch(sectionsHtml, /<h2 class="section-title">\s*\d+\./);
   });
 });
