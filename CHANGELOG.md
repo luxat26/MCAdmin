@@ -4,6 +4,19 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [v2.6.1] – 2026-11-18: Liquid Glass Public UI (`/f/:slug` & `/kiosk`) + Modularizace `participant.js`
+* **Cíl milníku**: Převést veřejný registrační formulář (`/f/:slug`) a veřejný NFC kiosek (`/kiosk`) do moderního designu Airy Liquid Glass (světlý výchozí) / Deep Aurora Glass (tmavý přepínač `mc_public_theme`) při 100% zachování interní Windows 98 administrace (`/admin`, `/`) a modularizovat `public/js/participant.js` pod limit 600 řádků.
+* **Klíčové změny**:
+  * **[Issue #38](https://github.com/luxat26/MCAdmin/issues/38) – Veřejný formulář (`/f/:slug`) & modularizace `public/js/participant.js`**:
+    - `public/participant.html` a `public/css/participant.css` přepracovány do Airy/Deep Aurora Liquid Glass (ambientní `.lg-orb-*`, `#participantThemeToggleBtn`, plovoucí glass lišta kroků `.lg-steps-footer`, skleněné karty pokojů a lůžek `.acc-*`, živá kalkulace `.lg-price-card`).
+    - Vyčleněn nový ES6 modul `public/js/participant/accommodation-picker.js` (343 řádků), čímž `public/js/participant.js` klesl z 841 na 547 řádků a byl odebrán ze seznamu `LEGACY_MONOLITHS` v `scripts/check-codebase.js`.
+  * **[Issue #38](https://github.com/luxat26/MCAdmin/issues/38) – Veřejný NFC Kiosek (`/kiosk`)**:
+    - Vytvořen samostatný Liquid Glass stylopis `public/css/kiosk.css` (nahrazující `win98.css` na `/kiosk`), `public/kiosk.html` doplněn o radar NFC pulz, skládací nástroje (`#kioskToolsAccordion`) a přepínač tématu (`#kioskThemeToggleBtn`).
+    - `public/js/kiosk.js` rozšířen o `applyKioskTheme` / `toggleKioskTheme` a Bento / Apple Wallet kartu účastníka (`renderParticipantCardHtml`).
+    - Rozšířeny testy v `test/kiosk.test.js` a `test/admin_core.test.js` a kontrola duplicitních ID v `scripts/check-codebase.js` o `public/kiosk.html`.
+
+---
+
 ## [v2.6.0] – 2026-11-17: NFC Kiosek, Osobní karta účastníka (`/kiosk`) & Prezence (Check-in)
 * **Cíl milníku**: Přidat do systému plnohodnotný prototyp NFC informačního kiosku a osobní karty účastníka (`/kiosk` a `/kiosk?uid=<kod>`), včetně správy párování NFC visaček, rychlé recepční prezence (Check-in) a osobních vzkazů od organizátorů ve Windows 98 administraci.
 * **Klíčové změny**:

@@ -10,7 +10,6 @@ const TEXT_SCAN_DIRS = ['src', 'public', 'scripts', 'test', '.agents'];
 const LEGACY_MONOLITHS = new Set([
   'public/js/admin.js',
   'public/js/form.js',
-  'public/js/participant.js',
   'src/routes/admin.js',
   'src/sheets.js'
 ]);
@@ -271,7 +270,7 @@ for (const rel of jsFiles) {
 }
 
 // 3. Check HTML files for duplicate static id="..." attributes (.agents/CODING_STANDARDS.md)
-for (const htmlRel of ['public/admin.html', 'public/index.html', 'public/participant.html']) {
+for (const htmlRel of ['public/admin.html', 'public/index.html', 'public/participant.html', 'public/kiosk.html']) {
   const htmlAbs = path.join(ROOT, htmlRel);
   if (!fs.existsSync(htmlAbs)) continue;
   const htmlContent = fs.readFileSync(htmlAbs, 'utf8');

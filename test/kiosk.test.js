@@ -540,7 +540,7 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
       }
     });
 
-    await t.test('Veřejná stránka GET /kiosk vrací 200 OK s Win98 uvítací obrazovkou a unikátními DOM id (Issue #34 AC 1)', async () => {
+    await t.test('Veřejná stránka GET /kiosk vrací 200 OK s Liquid Glass (/css/kiosk.css, bez win98.css), /admin drží win98.css a /f/hlavni-2026 vrací Liquid Glass formulář (Issue #34, #38)', async () => {
       const resPage = await fetch(`${BASE}/kiosk`);
       assert.equal(resPage.status, 200);
       const html = await resPage.text();
@@ -548,6 +548,9 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
       assert.match(html, /id="kioskManualUidInput"/);
       assert.match(html, /id="kioskNfcHelpBox"/);
       assert.match(html, /id="kioskWebNfcBtn"/);
+      assert.match(html, /id="kioskThemeToggleBtn"/);
+      assert.match(html, /\/css\/kiosk\.css/);
+      assert.equal(/\/css\/win98\.css/.test(html), false, 'GET /kiosk nesmí načítat /css/win98.css');
       assert.match(html, /\/js\/kiosk\.js/);
 
       const seenIds = new Set();
@@ -559,11 +562,19 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
       const resAdminPage = await fetch(`${BASE}/admin`);
       assert.equal(resAdminPage.status, 200);
       const adminHtml = await resAdminPage.text();
+      assert.match(adminHtml, /\/css\/win98\.css/);
       assert.match(adminHtml, /id="kioskAdminModalBackdrop"/);
       assert.match(adminHtml, /id="kioskDesktopIcon"/);
       assert.match(adminHtml, /id="kioskHeaderOpenBtn"/);
       assert.match(adminHtml, /id="kioskToolbarOpenBtn"/);
       assert.match(adminHtml, /\/js\/admin\/windows\/nfc-kiosk\.js/);
+
+      const resParticipantPage = await fetch(`${BASE}/f/hlavni-2026`);
+      assert.equal(resParticipantPage.status, 200);
+      const participantHtml = await resParticipantPage.text();
+      assert.match(participantHtml, /lg-ambient-bg/);
+      assert.match(participantHtml, /id="participantThemeToggleBtn"/);
+      assert.match(participantHtml, /<script\s+type="module"\s+src="\/js\/participant\.js/);
     });
   } finally {
     if (regIdA) {
