@@ -22,6 +22,7 @@ export const WORKSHOP_BLOCK_LABELS = [
 export const kioskState = {
   currentUid: '',
   currentCard: null,
+  isDirectPassMode: false,
   countdownRemaining: KIOSK_AUTO_RESET_SECONDS,
   isCountdownPaused: false,
   countdownTimer: null,
@@ -158,20 +159,39 @@ export function renderParticipantCardHtml(card = {}) {
        </div>`
     : '';
 
-  const workshopRowsHtml = WORKSHOP_BLOCK_LABELS.map(({ key, label }) => {
-    const val = String(card[key] || '').trim();
-    const rowClass = val ? 'lg-ws-row-active' : 'lg-ws-row-empty';
-    const cellClass = val ? 'lg-ws-active' : 'lg-ws-empty';
-    return `<tr class="${rowClass}">
-      <th>${escapeHtml(label)}</th>
-      <td class="${cellClass}">${val ? escapeHtml(val) : '— Nevybráno —'}</td>
-    </tr>`;
-  }).join('');
+  const activeWorkshops = WORKSHOP_BLOCK_LABELS.filter(({ key }) => String(card[key] || '').trim());
+  const workshopsContentHtml = activeWorkshops.length
+    ? `<table class="lg-detail-table">
+         <thead><tr><th>Časový blok</th><th>Zvolený workshop</th></tr></thead>
+         <tbody>${activeWorkshops.map(({ key, label }) => {
+           const val = String(card[key] || '').trim();
+           return `<tr class="lg-ws-row-active">
+             <th>${escapeHtml(label)}</th>
+             <td class="lg-ws-active">${escapeHtml(val)}</td>
+           </tr>`;
+         }).join('')}</tbody>
+       </table>`
+    : '<p class="lg-empty-note">Zatím nemáte zvolený žádný workshop.</p>';
+
+  const lunchFriday = String(card.lunch_friday || '').trim();
+  const lunchSunday = String(card.lunch_sunday || '').trim();
+  const smallGroup = String(card.small_group_pref || '').trim();
+  const teamRole = String(card.team_role || '').trim();
+  const showSmallGroup = smallGroup && smallGroup !== '—';
+  const showTeamRole = teamRole && !/^žádný$/i.test(teamRole);
 
   const tshirtSummary =
     String(card.tshirt_wanted || '').toLowerCase() === 'ano' || card.tshirt_size || card.tshirt_color
       ? `${card.tshirt_wanted || 'Ano'} (${card.tshirt_size || '—'}, ${card.tshirt_color || '—'})`
       : card.tshirt_wanted || 'Neobjednáno';
+
+  const cardFooterHtml = kioskState.isDirectPassMode
+    ? ''
+    : `<div class="kiosk-card-footer">
+         <button type="button" class="lg-btn lg-btn-primary" id="kioskCardBottomCloseBtn" onclick="resetKioskToWelcome()">
+           🔄 Další účastník
+         </button>
+       </div>`;
 
   return `
     ${personalMessageHtml}
@@ -212,8 +232,8 @@ export function renderParticipantCardHtml(card = {}) {
           <table class="lg-detail-table">
             <tbody>
               <tr><th>Typ stravy / dieta</th><td><b>${escapeHtml(card.diet || 'Bez omezení')}</b></td></tr>
-              <tr><th>Oběd pátek</th><td>${escapeHtml(card.lunch_friday || '—')}</td></tr>
-              <tr><th>Oběd neděle</th><td>${escapeHtml(card.lunch_sunday || '—')}</td></tr>
+              ${lunchFriday ? `<tr><th>Oběd pátek</th><td>${escapeHtml(lunchFriday)}</td></tr>` : ''}
+              ${lunchSunday ? `<tr><th>Oběd neděle</th><td>${escapeHtml(lunchSunday)}</td></tr>` : ''}
               <tr><th>Objednaná jídla</th><td>${escapeHtml(card.meals || 'Standardní stravování')}</td></tr>
               ${card.sobotar_meals ? `<tr><th>Sobotární strava</th><td>${escapeHtml(card.sobotar_meals)}</td></tr>` : ''}
             </tbody>
@@ -225,8 +245,8 @@ export function renderParticipantCardHtml(card = {}) {
           <table class="lg-detail-table">
             <tbody>
               <tr><th>Tričko (velikost, barva)</th><td><b>${escapeHtml(tshirtSummary)}</b></td></tr>
-              <tr><th>Malá skupinka</th><td>${escapeHtml(card.small_group_pref || '—')}</td></tr>
-              <tr><th>Tým / služba</th><td>${escapeHtml(card.team_role || 'Žádný')}</td></tr>
+              ${showSmallGroup ? `<tr><th>Malá skupinka</th><td>${escapeHtml(smallGroup)}</td></tr>` : ''}
+              ${showTeamRole ? `<tr><th>Tým / služba</th><td>${escapeHtml(teamRole)}</td></tr>` : ''}
             </tbody>
           </table>
         </section>
@@ -239,22 +259,12 @@ export function renderParticipantCardHtml(card = {}) {
             <span>Skupina na misijní aktivity:</span>
             <span>${escapeHtml(card.workshop_group || 'Nepřiřazeno')}</span>
           </div>
-          <table class="lg-detail-table">
-            <thead><tr><th>Časový blok</th><th>Zvolený workshop</th></tr></thead>
-            <tbody>${workshopRowsHtml}</tbody>
-          </table>
+          ${workshopsContentHtml}
         </section>
       </div>
     </div>
 
-    <div class="kiosk-card-footer">
-      <button type="button" class="lg-btn" id="kioskCardBottomPauseBtn" onclick="toggleKioskCountdownPause()">
-        ${kioskState.isCountdownPaused ? '▶️ Obnovit odpočet (25 s)' : '⏸️ Pozastavit odpočet / Ponechat otevřené'}
-      </button>
-      <button type="button" class="lg-btn lg-btn-primary" id="kioskCardBottomCloseBtn" onclick="resetKioskToWelcome()">
-        🔄 Zavřít / Další účastník
-      </button>
-    </div>
+    ${cardFooterHtml}
   `;
 }
 
@@ -327,6 +337,26 @@ export function toggleKioskCountdownPause() {
   return kioskState.isCountdownPaused;
 }
 
+function setElDisplay(id, value) {
+  const el = typeof document !== 'undefined' ? document.getElementById(id) : null;
+  if (el) el.style.display = value;
+}
+
+function clearHidBufferPreview() {
+  kioskState.hidBuffer = '';
+  const bufferEl = typeof document !== 'undefined' ? document.getElementById('kioskBufferPreview') : null;
+  if (bufferEl) {
+    bufferEl.style.display = 'none';
+    bufferEl.textContent = '';
+  }
+}
+
+function syncKioskChrome(show) {
+  setElDisplay('kioskTopStatusBar', show ? 'flex' : 'none');
+  setElDisplay('kioskCountdownContainer', show ? 'flex' : 'none');
+  setElDisplay('kioskTitleResetBtn', show ? 'inline-flex' : 'none');
+}
+
 /**
  * Clears the participant card, removes `?uid=` from URL, and returns to the Kiosk welcome screen.
  */
@@ -334,65 +364,47 @@ export function resetKioskToWelcome() {
   stopKioskCountdown();
   kioskState.currentUid = '';
   kioskState.currentCard = null;
-  kioskState.hidBuffer = '';
+  kioskState.isDirectPassMode = false;
   kioskState.isCountdownPaused = false;
+  clearHidBufferPreview();
 
   if (typeof window !== 'undefined' && window.history?.replaceState) {
     window.history.replaceState(null, '', '/kiosk');
   }
   if (typeof document === 'undefined') return;
 
-  const welcomeEl = document.getElementById('kioskWelcomeView');
-  const cardViewEl = document.getElementById('kioskCardView');
+  setElDisplay('kioskWelcomeView', 'flex');
+  setElDisplay('kioskCardView', 'none');
+  setElDisplay('kioskErrorBox', 'none');
+  syncKioskChrome(false);
   const cardContentEl = document.getElementById('kioskCardContent');
-  const errorBoxEl = document.getElementById('kioskErrorBox');
-  const countdownEl = document.getElementById('kioskCountdownContainer');
-  const manualInput = document.getElementById('kioskManualUidInput');
-  const statusLeft = document.getElementById('kioskStatusLeft');
-  const bufferEl = document.getElementById('kioskBufferPreview');
-
-  if (welcomeEl) welcomeEl.style.display = 'flex';
-  if (cardViewEl) cardViewEl.style.display = 'none';
   if (cardContentEl) cardContentEl.innerHTML = '';
-  if (errorBoxEl) errorBoxEl.style.display = 'none';
-  if (countdownEl) countdownEl.style.display = 'none';
+  const manualInput = document.getElementById('kioskManualUidInput');
   if (manualInput) manualInput.value = '';
-  if (bufferEl) {
-    bufferEl.style.display = 'none';
-    bufferEl.textContent = '';
-  }
-  if (statusLeft) statusLeft.textContent = '🟢 Terminál připraven – čekám na přiložení NFC visačky…';
 }
 
 /**
- * Displays a Win98 error box on the kiosk terminal when a UID lookup fails.
+ * Displays an error box on the kiosk terminal when a UID lookup fails.
  * @param {string} message
  */
 export function showKioskError(message) {
   stopKioskCountdown();
   if (typeof document === 'undefined') return;
-  const welcomeEl = document.getElementById('kioskWelcomeView');
-  const cardViewEl = document.getElementById('kioskCardView');
-  const errorBoxEl = document.getElementById('kioskErrorBox');
+  setElDisplay('kioskWelcomeView', 'flex');
+  setElDisplay('kioskCardView', 'none');
+  syncKioskChrome(false);
   const errorMsgEl = document.getElementById('kioskErrorMessage');
-  const countdownEl = document.getElementById('kioskCountdownContainer');
-  const statusLeft = document.getElementById('kioskStatusLeft');
-
-  if (welcomeEl) welcomeEl.style.display = 'flex';
-  if (cardViewEl) cardViewEl.style.display = 'none';
-  if (countdownEl) countdownEl.style.display = 'none';
   if (errorMsgEl) errorMsgEl.textContent = message || 'Visačka nebyla nalezena.';
-  if (errorBoxEl) errorBoxEl.style.display = 'block';
-  if (statusLeft) statusLeft.textContent = `⚠️ Chyba načtení visačky: ${message || 'Neznámá chyba'}`;
+  setElDisplay('kioskErrorBox', 'block');
 }
 
 /**
  * Fetches participant card data from `GET /api/kiosk/lookup?uid=<code >` and renders Mode 2.
  * @param {string} rawInput
- * @param {{ updateHistory?: boolean }} [options={}]
+ * @param {{ updateHistory?: boolean, directPass?: boolean }} [options={}]
  * @returns {Promise<object|null>}
  */
-export async function lookupParticipantByUid(rawInput, { updateHistory = true } = {}) {
+export async function lookupParticipantByUid(rawInput, { updateHistory = true, directPass = false } = {}) {
   const uid = extractUidFromRawInput(rawInput);
   if (!uid) {
     showKioskError('Zadejte nebo načtěte kód NFC visačky (uid).');
@@ -409,30 +421,22 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true } 
 
     kioskState.currentUid = uid;
     kioskState.currentCard = data.card;
+    kioskState.isDirectPassMode = Boolean(directPass);
     if (updateHistory && typeof window !== 'undefined' && window.history?.replaceState) {
       window.history.replaceState(null, '', `/kiosk?uid=${encodeURIComponent(uid)}`);
     }
 
     if (typeof document !== 'undefined') {
-      const welcomeEl = document.getElementById('kioskWelcomeView');
-      const cardViewEl = document.getElementById('kioskCardView');
+      setElDisplay('kioskErrorBox', 'none');
+      setElDisplay('kioskWelcomeView', 'none');
       const cardContentEl = document.getElementById('kioskCardContent');
-      const errorBoxEl = document.getElementById('kioskErrorBox');
-      const countdownEl = document.getElementById('kioskCountdownContainer');
-      const statusLeft = document.getElementById('kioskStatusLeft');
-
-      if (errorBoxEl) errorBoxEl.style.display = 'none';
-      if (welcomeEl) welcomeEl.style.display = 'none';
       if (cardContentEl) cardContentEl.innerHTML = renderParticipantCardHtml(data.card);
-      if (cardViewEl) cardViewEl.style.display = 'block';
-      if (countdownEl) countdownEl.style.display = 'flex';
-      if (statusLeft) {
-        const fullName = `${data.card.first_name || ''} ${data.card.last_name || ''}`.trim();
-        statusLeft.textContent = `🪪 Zobrazena karta: ${fullName} (#${data.card.seq_id || data.card.id})`;
-      }
+      setElDisplay('kioskCardView', 'block');
+      syncKioskChrome(!kioskState.isDirectPassMode);
     }
 
-    startKioskCountdown(KIOSK_AUTO_RESET_SECONDS);
+    if (kioskState.isDirectPassMode) stopKioskCountdown();
+    else startKioskCountdown(KIOSK_AUTO_RESET_SECONDS);
     return data.card;
   } catch (err) {
     showKioskError(`Chyba komunikace se serverem: ${err.message}`);
@@ -470,27 +474,25 @@ export function handleKioskGlobalKeydown(event) {
 
   if (event.key === 'Enter') {
     const code = kioskState.hidBuffer.trim();
-    kioskState.hidBuffer = '';
-    const bufferEl = typeof document !== 'undefined' ? document.getElementById('kioskBufferPreview') : null;
-    if (bufferEl) {
-      bufferEl.style.display = 'none';
-      bufferEl.textContent = '';
-    }
+    clearHidBufferPreview();
     if (code) {
       if (typeof event.preventDefault === 'function') event.preventDefault();
       return lookupParticipantByUid(code);
     }
+    if (!kioskState.currentCard || kioskState.isDirectPassMode) setElDisplay('kioskTopStatusBar', 'none');
     return null;
   }
 
   if (event.key === 'Escape') {
-    kioskState.hidBuffer = '';
+    clearHidBufferPreview();
     if (kioskState.currentCard) resetKioskToWelcome();
+    else setElDisplay('kioskTopStatusBar', 'none');
     return null;
   }
 
   if (typeof event.key === 'string' && event.key.length === 1) {
     kioskState.hidBuffer += event.key;
+    setElDisplay('kioskTopStatusBar', 'flex');
     const bufferEl = typeof document !== 'undefined' ? document.getElementById('kioskBufferPreview') : null;
     if (bufferEl) {
       bufferEl.style.display = 'inline-block';
@@ -553,7 +555,8 @@ export function initKioskTerminal() {
 
   const initialUid = new URLSearchParams(window.location.search || '').get('uid');
   if (initialUid && initialUid.trim()) {
-    lookupParticipantByUid(initialUid.trim(), { updateHistory: false });
+    kioskState.isDirectPassMode = true;
+    lookupParticipantByUid(initialUid.trim(), { updateHistory: false, directPass: true });
   }
 }
 

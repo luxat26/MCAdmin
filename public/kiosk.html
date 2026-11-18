@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>NFC Kiosek &amp; Osobní karta účastníka – Mission Camp 2026</title>
-  <link rel="stylesheet" href="/css/kiosk.css?v=1">
+  <link rel="stylesheet" href="/css/kiosk.css?v=2">
 </head>
 <body class="kiosk-body">
   <div class="lg-ambient-bg" aria-hidden="true">
@@ -20,20 +20,20 @@
       <header class="kiosk-glass-header" id="kioskTitlebar">
         <div class="kiosk-header-brand">
           <span class="kiosk-header-icon" aria-hidden="true">🪪</span>
-          <span class="kiosk-header-title" id="kioskWindowTitle">Mission Camp 2026 – NFC Kiosek &amp; Osobní karta účastníka</span>
+          <span class="kiosk-header-title" id="kioskWindowTitle">Mission Camp 2026</span>
         </div>
         <div class="kiosk-header-actions">
           <button type="button" class="lg-btn lg-btn-ghost" id="kioskThemeToggleBtn" onclick="toggleKioskTheme()" aria-pressed="false" title="Přepnout světlý / tmavý režim">
             🌙 Tmavý režim
           </button>
-          <button type="button" class="lg-btn lg-btn-icon" id="kioskTitleResetBtn" onclick="resetKioskToWelcome()" title="Resetovat na uvítací obrazovku" aria-label="Resetovat na uvítací obrazovku">
+          <button type="button" class="lg-btn lg-btn-icon" id="kioskTitleResetBtn" onclick="resetKioskToWelcome()" title="Resetovat na uvítací obrazovku" aria-label="Resetovat na uvítací obrazovku" style="display: none;">
             ✕
           </button>
         </div>
       </header>
 
-      <!-- Top Reader Status & Countdown Toolbar -->
-      <div class="kiosk-toolbar" id="kioskTopStatusBar">
+      <!-- Top Reader Status & Countdown Toolbar (hidden by default; shown in Kiosk scan mode or HID input) -->
+      <div class="kiosk-toolbar" id="kioskTopStatusBar" style="display: none;">
         <div class="kiosk-reader-indicator">
           <span class="kiosk-status-dot" id="kioskReaderDot"></span>
           <span id="kioskReaderStatusBadge" class="kiosk-reader-badge">🟢 Čtečka připravena</span>
@@ -88,8 +88,7 @@
 
             <h1 class="kiosk-hero-title">🪪 Přilož svou visačku ke čtečce…</h1>
             <p class="kiosk-hero-subtitle">
-              Přiložte svou NFC visačku k USB čtečce u kiosku nebo načtěte NFC čip svým mobilním telefonem.<br>
-              Okamžitě se zobrazí vaše <b>osobní karta účastníka</b>: rozvrh workshopů (Bloky 1–9), strava a obědy, ubytování a pokoj, tričko i osobní vzkazy od organizátorů.
+              Přiložte visačku ke čtečce a hned uvidíte svůj pokoj, stravu i rozvrh workshopů.
             </p>
 
             <!-- Web NFC (Android Chrome NDEFReader) -->
@@ -105,7 +104,7 @@
 
           <details class="lg-glass-accordion" id="kioskToolsAccordion">
             <summary class="lg-glass-accordion-summary">
-              ⌨️ Ruční zadání kódu visačky &amp; Nápověda pro organizátory
+              ⌨️ Zadat kód visačky ručně
             </summary>
             <div class="kiosk-welcome-grid">
               <!-- Manual / Demo UID Lookup -->
@@ -133,23 +132,26 @@
                 </form>
               </fieldset>
 
-              <!-- Organizer Help for NFC Card Writing -->
-              <fieldset class="lg-glass-card kiosk-tool-card" id="kioskNfcHelpBox">
-                <legend class="kiosk-tool-legend">📲 Nápověda pro organizátory (Zápis URL na NFC kartu)</legend>
-                <div class="kiosk-help-content">
-                  <div><b>1. Osobní karta v mobilu účastníka (bez aplikace):</b></div>
-                  <div>
-                    V aplikaci <b>NFC Tools</b> zvolte <i>Write → Add a record → URL / URI</i> a nahrajte na čip adresu ve tvaru:
+              <!-- Organizer Help for NFC Card Writing (tucked away) -->
+              <details class="kiosk-org-help-details">
+                <summary class="kiosk-org-help-summary">Nápověda pro organizátory</summary>
+                <fieldset class="lg-glass-card kiosk-tool-card" id="kioskNfcHelpBox">
+                  <legend class="kiosk-tool-legend">📲 Nápověda pro organizátory (Zápis URL na NFC kartu)</legend>
+                  <div class="kiosk-help-content">
+                    <div><b>1. Osobní karta v mobilu účastníka (bez aplikace):</b></div>
+                    <div>
+                      V aplikaci <b>NFC Tools</b> zvolte <i>Write → Add a record → URL / URI</i> a nahrajte na čip adresu ve tvaru:
+                    </div>
+                    <div class="kiosk-url-example" id="kioskExampleOriginUrl">
+                      https://.../kiosk?uid=MC-A1B2C3D4
+                    </div>
+                    <div class="kiosk-help-step2">
+                      <b>2. Kde vezmu URL pro konkrétního člověka?</b><br>
+                      V <b>Administraci → 🪪 NFC Kiosek &amp; Prezence</b> vygenerujete účastníkovi unikátní <code>nfc_uid</code> a jedním kliknutím zkopírujete jeho přesnou URL pro zápis na NFC kartu.
+                    </div>
                   </div>
-                  <div class="kiosk-url-example" id="kioskExampleOriginUrl">
-                    https://.../kiosk?uid=MC-A1B2C3D4
-                  </div>
-                  <div class="kiosk-help-step2">
-                    <b>2. Kde vezmu URL pro konkrétního člověka?</b><br>
-                    V <b>Administraci → 🪪 NFC Kiosek &amp; Prezence</b> vygenerujete účastníkovi unikátní <code>nfc_uid</code> a jedním kliknutím zkopírujete jeho přesnou URL pro zápis na NFC kartu.
-                  </div>
-                </div>
-              </fieldset>
+                </fieldset>
+              </details>
             </div>
           </details>
         </section>
@@ -161,19 +163,9 @@
 
       </div>
 
-      <!-- Bottom Glass Footer Bar -->
-      <footer class="kiosk-footer-bar">
-        <div class="kiosk-status-cell kiosk-status-left" id="kioskStatusLeft">
-          🟢 Terminál připraven – čekám na přiložení NFC visačky…
-        </div>
-        <div class="kiosk-status-cell kiosk-status-right" id="kioskStatusRight">
-          Mission Camp 2026 • Liquid Glass Kiosk
-        </div>
-      </footer>
-
     </main>
   </div>
 
-  <script type="module" src="/js/kiosk.js?v=2"></script>
+  <script type="module" src="/js/kiosk.js?v=3"></script>
 </body>
 </html>
