@@ -1,6 +1,6 @@
 {
   "name": "mc-registrace",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "private": true,
   "description": "Registrační formulář s adminem, oprávněními po sloupcích a obousměrnou synchronizací do Google Sheets (retro Win98 UI).",
   "type": "module",

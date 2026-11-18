@@ -32,6 +32,8 @@ import {
   kioskState,
   extractUidFromRawInput,
   extractUidFromNdefEvent,
+  applyKioskTheme,
+  toggleKioskTheme,
   renderParticipantCardHtml,
   lookupParticipantByUid,
   submitManualKioskLookup,
@@ -354,9 +356,13 @@ describe('Issue #34: Public NFC Kiosk Terminal (public/js/kiosk.js)', () => {
       'kioskWelcomeView', 'kioskCardView', 'kioskCardContent', 'kioskErrorBox', 'kioskErrorMessage',
       'kioskCountdownContainer', 'kioskCountdownSeconds', 'kioskCountdownLabel', 'kioskCountdownBar',
       'kioskPauseCountdownBtn', 'kioskCardBottomPauseBtn', 'kioskManualUidInput', 'kioskStatusLeft',
-      'kioskBufferPreview', 'kioskExampleOriginUrl', 'kioskWebNfcSection'
-    ].forEach(makeEl);
-    globalThis.document = { getElementById: (id) => domMap.get(id) || null };
+      'kioskBufferPreview', 'kioskExampleOriginUrl', 'kioskWebNfcSection', 'kioskThemeToggleBtn'
+    ].forEach((id) => { const el = makeEl(id); el.attrs = new Map(); el.setAttribute = (k, v) => el.attrs.set(k, v); el.getAttribute = (k) => el.attrs.get(k) ?? null; });
+    const rootAttrs = new Map();
+    globalThis.document = {
+      getElementById: (id) => domMap.get(id) || null,
+      documentElement: { setAttribute: (k, v) => rootAttrs.set(k, v), getAttribute: (k) => rootAttrs.get(k) ?? null, removeAttribute: (k) => rootAttrs.delete(k) }
+    };
     globalThis.window = {
       location: { origin: 'http://localhost:3000', search: '' },
       history: { lastUrl: '', replaceState(_s, _t, url) { this.lastUrl = url; } },
@@ -450,6 +456,17 @@ describe('Issue #34: Public NFC Kiosk Terminal (public/js/kiosk.js)', () => {
     const manualCard = await submitManualKioskLookup({ preventDefault() {} });
     assert.equal(manualCard.id, 11);
     assert.equal(lookedUpUid, 'MC-MANUAL01');
+  });
+
+  it('applies and toggles Liquid Glass theme safely without localStorage (Issue #38)', () => {
+    assert.equal(typeof globalThis.localStorage, 'undefined');
+    const btn = domMap.get('kioskThemeToggleBtn');
+    assert.equal(applyKioskTheme('dark'), 'dark');
+    assert.equal(globalThis.document.documentElement.getAttribute('data-theme'), 'dark');
+    assert.equal(btn.getAttribute('aria-pressed'), 'true');
+    assert.equal(toggleKioskTheme(), 'light');
+    assert.equal(globalThis.document.documentElement.getAttribute('data-theme'), null);
+    assert.equal(btn.getAttribute('aria-pressed'), 'false');
   });
 });
 
