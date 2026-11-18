@@ -8,6 +8,14 @@ import {
   renderAccommodationPicker,
   updateLivePriceTally
 } from '../public/js/participant/accommodation-picker.js';
+import {
+  isStepComplete,
+  changeWizardStep,
+  jumpToWizardStep,
+  onSubmitParticipantForm,
+  getWizardState,
+  setWizardStateForTest
+} from '../public/js/participant.js';
 
 describe('Issue #38: Participant Accommodation Picker & Live Price Tally (accommodation-picker.js)', () => {
   let domMap;
@@ -161,5 +169,110 @@ describe('Issue #38: Participant Accommodation Picker & Live Price Tally (accomm
     assert.ok(priceHtml.includes('Vedoucí &lt;b&gt;team&lt;/b&gt;'));
     assert.ok(!priceHtml.includes('<script>xss</script>'));
     assert.equal(form.elements.total_price.value, '550 Kč');
+  });
+});
+
+describe('Non-linear wizard phase jumping & submit validation (public/js/participant.js)', () => {
+  let domMap;
+  let originalFetch;
+
+  const makeClassList = () => ({
+    classes: new Set(),
+    add(c) { this.classes.add(c); },
+    remove(c) { this.classes.delete(c); },
+    contains(c) { return this.classes.has(c); }
+  });
+
+  const makeEl = (id) => ({
+    id,
+    value: '',
+    checked: false,
+    textContent: '',
+    innerHTML: '',
+    className: '',
+    style: { display: '', visibility: '' },
+    classList: makeClassList(),
+    elements: {}
+  });
+
+  beforeEach(() => {
+    domMap = new Map();
+    [
+      'stepsProgressBar', 'prevStepBtn', 'nextStepBtn', 'submitBtnSteps', 'submitBtnSingle',
+      'stepCounterLabel', 'errorBanner', 'participantForm', 'f_accommodation_bed',
+      'f_accommodation_house', 'f_accommodation', 'err-accommodation_bed',
+      'f_first_name', 'err-first_name', 'gdpr_consent', 'err-gdpr_consent'
+    ].forEach((id) => domMap.set(id, makeEl(id)));
+
+    const form = domMap.get('participantForm');
+    form.elements = {
+      first_name: domMap.get('f_first_name'),
+      accommodation_house: domMap.get('f_accommodation_house'),
+      accommodation_bed: domMap.get('f_accommodation_bed'),
+      accommodation: domMap.get('f_accommodation'),
+      gdpr_consent: domMap.get('gdpr_consent')
+    };
+
+    globalThis.document = {
+      getElementById: (id) => domMap.get(id) || null,
+      querySelectorAll: () => []
+    };
+    globalThis.window = { scrollTo() {} };
+    originalFetch = globalThis.fetch;
+
+    setWizardStateForTest({
+      stepIndex: 0,
+      meta: { id: 1, slug: 'hlavni-2026', layout_mode: 'steps', fields: [{ key: 'first_name', type: 'text', required: true }] },
+      steps: [
+        { id: 'sec-personal', title: '1. Osobní údaje', element: makeEl('sec0'), fields: [{ key: 'first_name', type: 'text', required: true }] },
+        { id: 'sec-accommodation', title: '2. Ubytování', element: makeEl('sec1'), fields: [], isAccommodation: true },
+        { id: 'consent', title: 'Dokončení', element: makeEl('sec2'), fields: [{ key: 'gdpr_consent', type: 'bool', required: true }] }
+      ]
+    });
+  });
+
+  afterEach(() => {
+    setWizardStateForTest({ steps: [], stepIndex: 0, meta: null });
+    globalThis.fetch = originalFetch;
+    delete globalThis.document;
+    delete globalThis.window;
+  });
+
+  it('allows jumping straight to Accommodation before Personal info and moving forward/back freely', () => {
+    // Step 0 has empty required first_name, yet jumping to step 1 (Accommodation) must succeed
+    jumpToWizardStep(1);
+    assert.equal(getWizardState().currentStepIndex, 1);
+    assert.equal(domMap.get('stepCounterLabel').textContent, 'Krok 2 z 3');
+    assert.equal(domMap.get('err-first_name').textContent, '');
+
+    // Fill bed in step 1, then advance via changeWizardStep(1) to step 2 without filling step 0
+    domMap.get('f_accommodation_bed').value = 'Pokoj 01 / Lůžko 1';
+    changeWizardStep(1);
+    assert.equal(getWizardState().currentStepIndex, 2);
+
+    // Step 0 is incomplete, step 1 (Accommodation) shows completed checkmark in progress bar
+    assert.equal(isStepComplete(0), false);
+    assert.equal(isStepComplete(1), true);
+    const barHtml = domMap.get('stepsProgressBar').innerHTML;
+    assert.match(barHtml, /step-indicator completed[\s\S]*2\. Ubytování/);
+    assert.doesNotMatch(barHtml, /step-indicator completed[\s\S]*1\. Osobní údaje/);
+  });
+
+  it('validates all phases on submit and jumps back to the first incomplete phase without calling fetch', async () => {
+    let fetchCalled = false;
+    globalThis.fetch = async () => { fetchCalled = true; return new Response('{}', { status: 200 }); };
+
+    // Jump to final step with step 1 completed, but step 0 missing required first_name
+    domMap.get('f_accommodation_bed').value = 'Pokoj 01 / Lůžko 1';
+    domMap.get('gdpr_consent').checked = true;
+    jumpToWizardStep(2);
+    assert.equal(getWizardState().currentStepIndex, 2);
+
+    await onSubmitParticipantForm({ preventDefault() {} });
+
+    assert.equal(fetchCalled, false);
+    assert.equal(getWizardState().currentStepIndex, 0);
+    assert.equal(domMap.get('err-first_name').textContent, 'Toto pole je povinné.');
+    assert.match(domMap.get('errorBanner').textContent, /doplňte povinná pole/i);
   });
 });
