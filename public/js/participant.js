@@ -3,13 +3,7 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import {
-  loadAccommodationData,
-  selectHouse,
-  selectBed,
-  clearSelectedBed,
-  updateLivePriceTally,
-} from './participant/accommodation-picker.js';
+import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally } from './participant/accommodation-picker.js';
 
 const THEME_STORAGE_KEY = 'mc_public_theme';
 
@@ -43,6 +37,7 @@ export function escapeHtml(str) {
  * @param {'light'|'dark'} theme
  */
 export function applyParticipantTheme(theme) {
+  if (typeof document === 'undefined') return;
   const isDark = theme === 'dark';
   if (isDark) {
     document.documentElement.setAttribute('data-theme', 'dark');
@@ -67,6 +62,7 @@ export function applyParticipantTheme(theme) {
  * Toggles between Airy Light Glass and Deep Aurora Dark Glass themes.
  */
 export function toggleParticipantTheme() {
+  if (typeof document === 'undefined') return;
   const isCurrentlyDark = document.documentElement.getAttribute('data-theme') === 'dark';
   applyParticipantTheme(isCurrentlyDark ? 'light' : 'dark');
 }
@@ -264,11 +260,39 @@ function setupLayoutMode(mode) {
   }
 }
 
+/**
+ * Checks without mutating error DOM whether a wizard step's required fields (or bed selection) are filled.
+ * @param {number} stepIndex
+ * @returns {boolean}
+ */
+export function isStepComplete(stepIndex) {
+  const step = wizardSteps[stepIndex];
+  if (!step || typeof document === 'undefined') return false;
+  const form = document.getElementById('participantForm');
+  if (!form) return false;
+  if (step.isAccommodation && !document.getElementById('f_accommodation_bed')?.value) return false;
+
+  let hasReq = !!step.isAccommodation;
+  let hasAny = false;
+  for (const f of step.fields || []) {
+    const el = form.elements?.[f.key];
+    if (!el) continue;
+    const filled = f.type === 'bool' ? !!el.checked : !!String(el.value || '').trim();
+    if (filled) hasAny = true;
+    if (f.required) {
+      hasReq = true;
+      if (!filled) return false;
+    }
+  }
+  return hasReq || hasAny;
+}
+
 function updateWizardUI(direction = 0) {
   const progressBar = document.getElementById('stepsProgressBar');
   progressBar.innerHTML = wizardSteps.map((s, idx) => {
-    const stateClass = idx === currentStepIndex ? 'active' : idx < currentStepIndex ? 'completed' : '';
-    const numContent = idx < currentStepIndex ? '✓' : idx + 1;
+    const isCompleted = idx !== currentStepIndex && isStepComplete(idx);
+    const stateClass = idx === currentStepIndex ? 'active' : isCompleted ? 'completed' : '';
+    const numContent = isCompleted ? '✓' : idx + 1;
     return `
       <div class="step-indicator ${stateClass}" onclick="jumpToWizardStep(${idx})">
         <span class="step-num">${numContent}</span>
@@ -337,39 +361,47 @@ function validateStepFields(stepIndex) {
 }
 
 /**
- * Advances or rewinds the step wizard by delta (+1 or -1).
+ * Advances or rewinds the step wizard by delta (+1 or -1) without blocking on unfinished phases.
  * @param {number} delta
  */
 export function changeWizardStep(delta) {
   hideErrorBanner();
-  if (delta > 0 && !validateStepFields(currentStepIndex)) {
-    return;
-  }
   const next = currentStepIndex + delta;
   if (next < 0 || next >= wizardSteps.length) return;
   currentStepIndex = next;
   updateWizardUI(delta);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (typeof window !== 'undefined') window.scrollTo?.({ top: 0, behavior: 'smooth' });
 }
 
 /**
- * Jumps directly to a target wizard step index after validating intermediate steps.
+ * Jumps directly to any target wizard phase index without blocking on unfinished phases.
  * @param {number} targetIdx
  */
 export function jumpToWizardStep(targetIdx) {
-  if (targetIdx === currentStepIndex) return;
+  if (targetIdx < 0 || targetIdx >= wizardSteps.length || targetIdx === currentStepIndex) return;
+  hideErrorBanner();
   const direction = targetIdx > currentStepIndex ? 1 : -1;
-  if (targetIdx > currentStepIndex) {
-    for (let i = currentStepIndex; i < targetIdx; i++) {
-      if (!validateStepFields(i)) {
-        currentStepIndex = i;
-        updateWizardUI(direction);
-        return;
-      }
-    }
-  }
   currentStepIndex = targetIdx;
   updateWizardUI(direction);
+  if (typeof window !== 'undefined') window.scrollTo?.({ top: 0, behavior: 'smooth' });
+}
+
+/**
+ * Returns current wizard navigation state snapshot.
+ * @returns {{ currentStepIndex: number, stepCount: number, formMeta: object|null }}
+ */
+export function getWizardState() {
+  return { currentStepIndex, stepCount: wizardSteps.length, formMeta };
+}
+
+/**
+ * Sets internal wizard state for isolated unit tests.
+ * @param {{ steps?: Array, stepIndex?: number, meta?: object|null }} [state={}]
+ */
+export function setWizardStateForTest({ steps, stepIndex, meta } = {}) {
+  if (Array.isArray(steps)) wizardSteps = steps;
+  if (typeof stepIndex === 'number') currentStepIndex = stepIndex;
+  if (meta !== undefined) formMeta = meta;
 }
 
 function clearAllErrors() {
@@ -412,6 +444,23 @@ function hideErrorBanner() {
 export async function onSubmitParticipantForm(e) {
   e.preventDefault();
   clearAllErrors();
+
+  if (wizardSteps.length > 0) {
+    let firstInvalidStep = null;
+    for (let i = 0; i < wizardSteps.length; i++) {
+      if (!validateStepFields(i) && firstInvalidStep === null) firstInvalidStep = i;
+    }
+    if (firstInvalidStep !== null) {
+      if (formMeta?.layout_mode === 'steps' && wizardSteps.length > 1) {
+        const dir = firstInvalidStep < currentStepIndex ? -1 : 1;
+        currentStepIndex = firstInvalidStep;
+        updateWizardUI(dir);
+      }
+      showErrorBanner('Před odesláním přihlášky prosím doplňte povinná pole ve zvýrazněné fázi.');
+      if (typeof window !== 'undefined') window.scrollTo?.({ top: 0, behavior: 'smooth' });
+      return;
+    }
+  }
 
   const form = document.getElementById('participantForm');
   const payload = {
@@ -531,16 +580,8 @@ export function resetForAnotherRegistration() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// Apply saved theme early to minimize FOUC
-applyParticipantTheme(getSavedTheme());
-
-window.changeWizardStep = changeWizardStep;
-window.jumpToWizardStep = jumpToWizardStep;
-window.onSubmitParticipantForm = onSubmitParticipantForm;
-window.resetForAnotherRegistration = resetForAnotherRegistration;
-window.selectHouse = selectHouse;
-window.selectBed = selectBed;
-window.clearSelectedBed = clearSelectedBed;
-window.toggleParticipantTheme = toggleParticipantTheme;
-
-window.addEventListener('DOMContentLoaded', initParticipantForm);
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  applyParticipantTheme(getSavedTheme());
+  Object.assign(window, { changeWizardStep, jumpToWizardStep, onSubmitParticipantForm, resetForAnotherRegistration, selectHouse, selectBed, clearSelectedBed, toggleParticipantTheme });
+  window.addEventListener('DOMContentLoaded', initParticipantForm);
+}
