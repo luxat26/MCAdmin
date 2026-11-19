@@ -4,8 +4,12 @@
    ========================================================================== */
 
 :root {
+  color-scheme: light;
   --lg-bg-base: #eef4fb;
   --lg-bg-gradient: radial-gradient(circle at 12% 10%, #e0f2fe 0%, #eef4fb 48%, #f4effa 100%);
+  --lg-scroll-thumb: rgba(100, 116, 139, 0.34);
+  --lg-scroll-thumb-hover: rgba(2, 132, 199, 0.56);
+  --lg-selection-bg: rgba(2, 132, 199, 0.22);
   --lg-orb-1: rgba(56, 189, 248, 0.38);
   --lg-orb-2: rgba(129, 140, 248, 0.32);
   --lg-orb-3: rgba(45, 212, 191, 0.28);
@@ -50,8 +54,12 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --lg-bg-base: #060b16;
   --lg-bg-gradient: radial-gradient(circle at 18% 12%, #0f1f3d 0%, #070d1a 52%, #130e26 100%);
+  --lg-scroll-thumb: rgba(148, 163, 184, 0.3);
+  --lg-scroll-thumb-hover: rgba(56, 189, 248, 0.58);
+  --lg-selection-bg: rgba(56, 189, 248, 0.28);
   --lg-orb-1: rgba(14, 165, 233, 0.26);
   --lg-orb-2: rgba(139, 92, 246, 0.24);
   --lg-orb-3: rgba(20, 184, 166, 0.2);
@@ -89,7 +97,45 @@
   --lg-shadow-card: 0 12px 30px rgba(0, 0, 0, 0.32), 0 1px 4px rgba(0, 0, 0, 0.2);
 }
 
-*, *::before, *::after { box-sizing: border-box; }
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lg-scroll-thumb) transparent;
+}
+
+::selection { background: var(--lg-selection-bg); color: var(--lg-text-main); }
+
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; margin: 4px; }
+::-webkit-scrollbar-thumb {
+  background: var(--lg-scroll-thumb);
+  border-radius: 999px;
+  border: 2.5px solid transparent;
+  background-clip: content-box;
+  transition: background-color 0.2s ease;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--lg-scroll-thumb-hover);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-corner { background: transparent; }
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--lg-text-main);
+  box-shadow: 0 0 0 1000px var(--lg-card-bg-strong) inset, 0 0 0 1px var(--lg-card-border);
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--lg-accent-soft);
+}
 
 html, body {
   margin: 0;
@@ -356,21 +402,51 @@ html, body {
   cursor: pointer;
   list-style: none;
   user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: background-color 0.18s ease, color 0.18s ease;
 }
+.lg-glass-accordion-summary:hover { background: var(--lg-card-bg-strong); color: var(--lg-text-main); }
+.lg-glass-accordion-summary::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0.72;
+  margin-top: -3px;
+}
+.lg-glass-accordion[open] > .lg-glass-accordion-summary::after { transform: rotate(-135deg); margin-top: 3px; }
 .lg-glass-accordion-summary::-webkit-details-marker { display: none; }
 .kiosk-welcome-grid { display: grid; grid-template-columns: 1fr; gap: 14px; padding: 4px 18px 18px; }
 .kiosk-org-help-details { margin-top: 2px; }
 .kiosk-org-help-summary {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   font-size: 12px;
   font-weight: 600;
   color: var(--lg-text-muted);
   cursor: pointer;
+  list-style: none;
   user-select: none;
   padding: 4px 2px;
 }
+.kiosk-org-help-summary::-webkit-details-marker { display: none; }
+.kiosk-org-help-summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.8px solid currentColor;
+  border-bottom: 1.8px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.kiosk-org-help-details[open] > .kiosk-org-help-summary::before { transform: rotate(45deg); }
 .kiosk-org-help-summary:hover { color: var(--lg-text-secondary); }
 .kiosk-org-help-details[open] .kiosk-org-help-summary { margin-bottom: 10px; }
 .kiosk-tool-card { margin: 0; padding: 16px 18px; }

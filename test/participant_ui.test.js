@@ -1,5 +1,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   participantAccState,
   selectHouse,
@@ -8,6 +10,10 @@ import {
   renderAccommodationPicker,
   updateLivePriceTally
 } from '../public/js/participant/accommodation-picker.js';
+import {
+  formatIsoToCzechDate,
+  parseFlexibleDateToIso
+} from '../public/js/participant/liquid-controls.js';
 import {
   initParticipantForm,
   isStepComplete,
@@ -398,5 +404,52 @@ describe('Public form rendering: internal hidden fields & concise step titles (p
     }
     assert.doesNotMatch(barHtml, /\b\d+\.\s*(Osobní údaje|Ubytování|Strava|Workshopy|Platba)/);
     assert.doesNotMatch(sectionsHtml, /<h2 class="section-title">\s*\d+\./);
+  });
+});
+
+describe('Liquid Glass native-chrome replacement (liquid-controls.js, participant.css, kiosk.css)', () => {
+  it('parses and formats Czech and ISO dates accurately and rejects impossible calendar dates', () => {
+    assert.equal(formatIsoToCzechDate('2004-04-09'), '09. 04. 2004');
+    assert.equal(formatIsoToCzechDate(''), '');
+    assert.equal(parseFlexibleDateToIso('9. 4. 2004'), '2004-04-09');
+    assert.equal(parseFlexibleDateToIso('15.11.1999'), '1999-11-15');
+    assert.equal(parseFlexibleDateToIso('2026-06-03'), '2026-06-03');
+    assert.equal(parseFlexibleDateToIso('31. 02. 2026'), '');
+    assert.equal(parseFlexibleDateToIso('neplatné'), '');
+  });
+
+  it('styles Liquid Glass scrollbars, custom select/date popovers, custom checkboxes, autofill and color-scheme in public CSS', () => {
+    const participantCss = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'participant.css'), 'utf8');
+    const kioskCss = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'kiosk.css'), 'utf8');
+
+    for (const token of [
+      'color-scheme: light;',
+      'color-scheme: dark;',
+      '::-webkit-scrollbar',
+      '::-webkit-scrollbar-thumb',
+      'scrollbar-width: thin;',
+      ':-webkit-autofill',
+      'appearance: none;',
+      '.lg-select-trigger',
+      '.lg-popover',
+      '.lg-select-list',
+      '.lg-select-option',
+      '.lg-calendar-popover',
+      '.lg-cal-year-grid'
+    ]) {
+      assert.ok(participantCss.includes(token), `participant.css postrádá "${token}"`);
+    }
+
+    for (const token of [
+      'color-scheme: light;',
+      'color-scheme: dark;',
+      '::-webkit-scrollbar',
+      '::-webkit-scrollbar-thumb',
+      'scrollbar-width: thin;',
+      ':-webkit-autofill',
+      '.lg-glass-accordion[open] > .lg-glass-accordion-summary::after'
+    ]) {
+      assert.ok(kioskCss.includes(token), `kiosk.css postrádá "${token}"`);
+    }
   });
 });

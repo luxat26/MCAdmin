@@ -2,6 +2,7 @@
    Participant Registration Form – Airy Liquid Glass & Deep Aurora Glass
    ========================================================================== */
 :root {
+  color-scheme: light;
   --bg-page: #eef2ff;
   --bg-mesh: radial-gradient(circle at 12% 14%, rgba(56, 189, 248, 0.24), transparent 44%),
              radial-gradient(circle at 86% 18%, rgba(168, 85, 247, 0.2), transparent 42%),
@@ -9,6 +10,12 @@
   --glass-bg: rgba(255, 255, 255, 0.68);
   --glass-bg-strong: rgba(255, 255, 255, 0.84);
   --glass-bg-subtle: rgba(255, 255, 255, 0.48);
+  --glass-popover-bg: rgba(255, 255, 255, 0.84);
+  --glass-popover-border: rgba(255, 255, 255, 0.88);
+  --glass-popover-shadow: 0 24px 54px -12px rgba(15, 23, 42, 0.2), 0 6px 18px -4px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --scroll-thumb: rgba(100, 116, 139, 0.34);
+  --scroll-thumb-hover: rgba(37, 99, 235, 0.56);
+  --selection-bg: rgba(37, 99, 235, 0.22);
   --glass-blur: blur(24px) saturate(180%);
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --glass-border: rgba(255, 255, 255, 0.78);
@@ -42,6 +49,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-page: #070b19;
   --bg-mesh: radial-gradient(circle at 14% 12%, rgba(56, 189, 248, 0.18), transparent 46%),
              radial-gradient(circle at 86% 20%, rgba(168, 85, 247, 0.2), transparent 44%),
@@ -49,6 +57,12 @@
   --glass-bg: rgba(15, 23, 42, 0.66);
   --glass-bg-strong: rgba(30, 41, 59, 0.78);
   --glass-bg-subtle: rgba(15, 23, 42, 0.44);
+  --glass-popover-bg: rgba(15, 23, 42, 0.86);
+  --glass-popover-border: rgba(255, 255, 255, 0.18);
+  --glass-popover-shadow: 0 26px 60px -10px rgba(0, 0, 0, 0.68), 0 8px 22px -4px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --scroll-thumb: rgba(148, 163, 184, 0.3);
+  --scroll-thumb-hover: rgba(96, 165, 250, 0.58);
+  --selection-bg: rgba(96, 165, 250, 0.3);
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --glass-border: rgba(255, 255, 255, 0.14);
   --glass-ring: 0 0 0 1px rgba(255, 255, 255, 0.05);
@@ -77,7 +91,55 @@
   --orb-3: rgba(16, 185, 129, 0.22);
 }
 
-*, *::before, *::after { box-sizing: border-box; }
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+::selection { background: var(--selection-bg); color: var(--text-main); }
+
+/* Liquid Glass Scrollbars (Chrome / Edge / Safari / Windows) */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; margin: 4px; }
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 999px;
+  border: 2.5px solid transparent;
+  background-clip: content-box;
+  transition: background-color 0.2s ease;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* Remove ugly browser number spinners & resize triangle */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+textarea::-webkit-resizer { background: transparent; }
+
+/* Override harsh Chrome/Edge autofill highlight */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill {
+  -webkit-text-fill-color: var(--text-main);
+  box-shadow: 0 0 0 1000px var(--glass-bg-strong) inset, 0 0 0 1px var(--input-border);
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
 
 html, body {
   margin: 0;
@@ -179,7 +241,9 @@ html, body {
 .steps-progress {
   display: flex; align-items: center; justify-content: space-between;
   padding: 8px 10px; margin-bottom: 18px; gap: 4px; overflow-x: auto;
+  scrollbar-width: none;
 }
+.steps-progress::-webkit-scrollbar { display: none; }
 .step-indicator {
   display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600;
   color: var(--text-muted); white-space: nowrap; cursor: pointer;
@@ -258,8 +322,262 @@ html, body {
   transition: border-color 0.18s ease, background-color 0.18s ease;
 }
 .checkbox-card:hover { background: var(--glass-bg-strong); border-color: var(--accent); }
-.checkbox-card input[type="checkbox"] { width: 18px; height: 18px; margin: 2px 0 0 0; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+.checkbox-card input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 21px;
+  height: 21px;
+  margin: 1px 0 0 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  border-radius: 7px;
+  background: var(--input-bg);
+  border: 1.5px solid var(--input-border);
+  box-shadow: var(--glass-highlight), 0 1px 3px rgba(15, 23, 42, 0.06);
+  display: inline-grid;
+  place-content: center;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.14s ease;
+}
+.checkbox-card input[type="checkbox"]::after {
+  content: "";
+  width: 11px;
+  height: 11px;
+  transform: scale(0);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  background: #ffffff;
+  clip-path: polygon(14% 48%, 0 62%, 42% 100%, 100% 22%, 85% 9%, 41% 72%);
+}
+.checkbox-card input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.checkbox-card input[type="checkbox"]:checked::after { transform: scale(1); }
+.checkbox-card input[type="checkbox"]:active { transform: scale(0.92); }
+.checkbox-card input[type="checkbox"].has-error { border-color: var(--danger); background: var(--danger-bg); }
 .checkbox-card-text { font-size: 14px; color: var(--text-main); line-height: 1.45; }
+
+/* ==========================================================================
+   Custom Liquid Glass Select Dropdown & Calendar Date Picker
+   ========================================================================== */
+.lg-native-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  pointer-events: none !important;
+}
+
+.lg-select-wrap,
+.lg-date-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.lg-select-trigger {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 15px;
+  font-family: inherit;
+  text-align: left;
+  color: var(--text-main);
+  background: var(--input-bg);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-input);
+  box-shadow: var(--glass-highlight), 0 2px 6px rgba(15, 23, 42, 0.04);
+  cursor: pointer;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+.lg-select-trigger:hover { background: var(--glass-bg-strong); border-color: var(--accent); }
+.lg-select-trigger.is-open,
+.lg-select-trigger:focus-visible {
+  border-color: var(--accent);
+  background: var(--glass-bg-strong);
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--glass-highlight);
+}
+.lg-select-trigger.is-placeholder .lg-select-value { color: var(--text-muted); }
+.lg-select-trigger.has-error { border-color: var(--danger); background: var(--danger-bg); }
+.lg-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-select-chevron { display: inline-flex; align-items: center; color: var(--text-muted); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease; flex-shrink: 0; }
+.lg-select-trigger.is-open .lg-select-chevron { transform: rotate(180deg); color: var(--accent); }
+
+/* Floating Glass Popover Portal (Select & Calendar) */
+.lg-popover {
+  position: fixed;
+  z-index: 9999;
+  background: var(--glass-popover-bg);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid var(--glass-popover-border);
+  border-radius: 16px;
+  box-shadow: var(--glass-popover-shadow), var(--glass-ring);
+  opacity: 0;
+  transform: translateY(-6px) scale(0.975);
+  transform-origin: top center;
+  transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+.lg-popover.is-top { transform: translateY(6px) scale(0.975); transform-origin: bottom center; }
+.lg-popover.is-visible { opacity: 1; transform: translateY(0) scale(1); }
+
+.lg-select-list {
+  max-height: var(--lg-pop-max-h, 280px);
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lg-select-option {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 14.5px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.lg-select-option:hover,
+.lg-select-option.is-highlighted {
+  background: var(--glass-bg-subtle);
+  border-color: var(--glass-border);
+}
+.lg-select-option.is-selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  border-color: rgba(37, 99, 235, 0.24);
+}
+.lg-select-option-label { flex: 1; line-height: 1.35; }
+.lg-select-option-check { display: inline-flex; align-items: center; color: var(--accent); flex-shrink: 0; }
+
+/* Custom Liquid Glass Date Input & Calendar */
+.lg-date-wrap {
+  display: flex;
+  align-items: center;
+  background: var(--input-bg);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-input);
+  box-shadow: var(--glass-highlight), 0 2px 6px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+.lg-date-wrap:hover { background: var(--glass-bg-strong); }
+.lg-date-wrap:focus-within,
+.lg-date-wrap.is-open {
+  border-color: var(--accent);
+  background: var(--glass-bg-strong);
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--glass-highlight);
+}
+.lg-date-wrap.has-error { border-color: var(--danger); background: var(--danger-bg); }
+.lg-date-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 15px;
+  padding: 10px 4px 10px 13px;
+  outline: none;
+}
+.lg-date-input::placeholder { color: var(--text-muted); }
+.lg-date-input:focus-visible { box-shadow: none; }
+.lg-date-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 4px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.lg-date-trigger-btn:hover { background: var(--accent-soft); color: var(--accent); }
+
+.lg-calendar-popover { padding: 12px; }
+.lg-cal-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
+.lg-cal-nav-btn {
+  width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--glass-border);
+  background: var(--glass-bg-subtle); color: var(--text-main); font-size: 18px; line-height: 1;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.lg-cal-nav-btn:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.lg-cal-title-btn {
+  flex: 1; padding: 6px 10px; border-radius: 10px; border: 1px solid transparent;
+  background: transparent; color: var(--text-main); font-family: inherit; font-size: 14px; font-weight: 700;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.lg-cal-title-btn:hover { background: var(--glass-bg-subtle); border-color: var(--glass-border); }
+.lg-cal-title-btn.is-year-mode .lg-chevron-svg { transform: rotate(180deg); color: var(--accent); }
+
+.lg-cal-weekdays {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px;
+  margin-bottom: 6px; text-align: center; font-size: 11px; font-weight: 700; color: var(--text-muted);
+}
+.lg-cal-days-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.lg-cal-day-btn {
+  height: 34px; border-radius: 10px; border: 1px solid transparent; background: transparent;
+  color: var(--text-main); font-family: inherit; font-size: 13.5px; font-weight: 600;
+  cursor: pointer; transition: background-color 0.14s ease, transform 0.12s ease, border-color 0.14s ease;
+}
+.lg-cal-day-btn:hover { background: var(--glass-bg-subtle); border-color: var(--glass-border); }
+.lg-cal-day-btn.is-today { border-color: var(--accent); color: var(--accent); }
+.lg-cal-day-btn.is-selected {
+  background: var(--accent); color: #ffffff; border-color: var(--accent); box-shadow: var(--accent-glow);
+}
+
+.lg-cal-year-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+  max-height: 214px; overflow-y: auto; padding: 2px;
+}
+.lg-cal-year-btn {
+  padding: 8px 4px; border-radius: 10px; border: 1px solid transparent; background: transparent;
+  color: var(--text-main); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.lg-cal-year-btn:hover { background: var(--glass-bg-subtle); border-color: var(--glass-border); }
+.lg-cal-year-btn.is-selected { background: var(--accent); color: #ffffff; box-shadow: var(--accent-glow); }
+
+.lg-cal-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--divider);
+}
+.lg-cal-foot-btn {
+  padding: 5px 12px; border-radius: 999px; border: 1px solid transparent; background: transparent;
+  color: var(--text-secondary); font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.lg-cal-foot-btn:hover { background: var(--glass-bg-subtle); color: var(--text-main); }
+.lg-cal-foot-btn.is-accent { color: var(--accent); background: var(--accent-soft); }
+.lg-cal-foot-btn.is-accent:hover { background: var(--accent); color: #ffffff; }
 
 .field-error-msg { display: none; margin-top: 5px; font-size: 12.5px; color: var(--danger); font-weight: 600; }
 .field-error-msg.visible { display: block; }
