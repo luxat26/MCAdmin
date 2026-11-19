@@ -119,20 +119,28 @@
 <body>
 
   <!-- Desktop Icons -->
-  <div class="desktop-icons">
-    <div class="desktop-icon" onclick="focusApp()" title="Přejít do studia registračního formuláře">
+  <div class="desktop-icons" id="studioDesktopIcons">
+    <div class="desktop-icon" id="studioDesktopIconReg" onclick="focusApp()" title="Přejít do studia registračního formuláře">
       <div class="icon-img">📝</div>
       <span>Formulář a studio</span>
     </div>
-    <div class="desktop-icon" onclick="openPublicFormsManager()" title="Zobrazit historii formulářů a databází">
+    <div class="desktop-icon" id="studioDesktopIconDatabases" onclick="openPublicFormsManager()" title="Zobrazit historii formulářů a databází">
       <div class="icon-img">📁</div>
       <span>Databáze</span>
     </div>
-    <a href="/admin" class="desktop-icon" style="text-decoration:none;" title="Přejít do administrativy">
+    <a href="/admin?open=admin" class="desktop-icon" id="studioDesktopIconAdmin" style="text-decoration:none;" title="Přejít do administrativy">
       <div class="icon-img">🔐</div>
       <span>Administrativa</span>
     </a>
-    <div class="desktop-icon" onclick="showAboutDialog()" title="O programu">
+    <a href="/admin?open=kiosk" class="desktop-icon" id="studioDesktopIconKiosk" style="text-decoration:none; display: none;" title="Přejít do NFC Kiosku &amp; Prezence">
+      <div class="icon-img">🪪</div>
+      <span>NFC Kiosek &amp; Prezence</span>
+    </a>
+    <a href="/admin?open=service" class="desktop-icon" id="studioDesktopIconService" style="text-decoration:none; display: none;" title="Přejít do Servisního režimu">
+      <div class="icon-img">🛠️</div>
+      <span>Servis</span>
+    </a>
+    <div class="desktop-icon" id="studioDesktopIconAbout" onclick="showAboutDialog()" title="O programu">
       <div class="icon-img">❓</div>
       <span>O programu</span>
     </div>
@@ -155,7 +163,7 @@
       <!-- Menubar & Mode Switcher -->
       <div class="win-menubar" style="align-items: center; flex-wrap: wrap; gap: 8px;">
         <!-- 3-Mode Switcher for Leaders (Builder first as requested) -->
-        <div style="display: flex; gap: 4px; align-items: center; background: #e0e0e0; padding: 2px 4px; border: 1px solid #808080;">
+        <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center; background: #e0e0e0; padding: 2px 4px; border: 1px solid #808080;">
           <button type="button" class="win-btn" id="modeBuilderBtn" onclick="switchFormMode('builder')" style="padding: 2px 8px; font-weight: bold; background: #ffffaa;" title="Upravit otázky, povinná pole, vzhled a přidat vlastní otázky">
             🎨 Upravit formulář &amp; otázky
           </button>
@@ -537,7 +545,7 @@
           <div style="font-weight: bold; font-size: 11px; margin-bottom: 6px; color: #000080;">
             ✏️ Přejmenovat a upravit databázi / formulář:
           </div>
-          <div style="display: grid; grid-template-columns: 1.3fr 1fr 1fr auto; gap: 6px; align-items: end;">
+          <div class="rename-form-grid">
             <div>
               <label style="font-size: 10px; display: block; font-weight: bold;">Název databáze / formuláře:</label>
               <input type="text" id="pubRenameFormTitle" class="win-input" style="width: 100%; font-size: 11px;">
@@ -623,6 +631,6 @@
   </div>
 
   <script type="module" src="/js/client-error-reporter.js?v=1"></script>
-  <script src="/js/form.js?v=18"></script>
+  <script src="/js/form.js?v=19"></script>
 </body>
 </html>

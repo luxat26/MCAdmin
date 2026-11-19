@@ -4,6 +4,23 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [v2.7.0] – 2026-11-19: Modulární Win98 plocha, 2-úrovňová oprávnění, Okno Servis, Google Drive zálohy & Seed 500
+* **Cíl milníku**: Rozdělit správu systému na 5 samostatných modulových pracovišť na Win98 ploše a ve Start menu, zavést 2-úrovňová práva, soustředit servisní agendu do samostatného okna **Servis**, přidat automatické zálohy na **Google Disk** a generátor 500 demo účastníků.
+* **Klíčové změny**:
+  * **DB migrace `004_modular_permissions` & 2-úrovňová práva (`src/db/migrations.js`, `src/auth.js`)**:
+    - Idempotentní migrace přidávající do `users` sloupce `access_admin`, `access_databases`, `access_studio`, `access_kiosk` (výchozí `1`) a `can_manage_databases`, `can_manage_studio`, `can_edit_kiosk` (výchozí `0`).
+    - `permissions()` a `publicUser()` implementují 2-úrovňová oprávnění a sjednocený klíč `canService` (`canSync`, `canBackups`, `canAudit`, `canManageUsers`).
+    - Striktní modulové guardy v `src/routes/admin.js`, `src/routes/admin/kiosk.routes.js` a `src/server.js` (`GET /` přesměruje na `/admin`, pokud chybí `accessStudio`); běžný admin s `canService` smí spravovat běžné adminy, ale dostane `403` při zásahu do účtu `superadmin` nebo povýšení na `superadmin`.
+  * **Google Drive zálohy (`src/services/drive-backup.service.js`, `src/backup.js`, `src/auth.js`, `src/routes/admin/system.routes.js`)**:
+    - Nová služba Vrstvy 2 (`parseDriveFolderId`, `getDriveBackupPublicStatus` bez úniku `refreshToken`, `saveDriveBackupTokens`, `updateDriveBackupSettings`, `disconnectDriveBackup`, `uploadBackupToDrive`) + OAuth flow `/auth/google/drive-connect` a endpointy `/api/admin/backups/drive-*`, `/api/admin/backups/:name/upload-drive`.
+  * **Deterministický Seed 500 (`src/services/seed.service.js`, `scripts/seed.js`, `src/config.js`, `src/server.js`)**:
+    - Extrakce `seedParticipants()` uvnitř `tx()` zachovávající demo NFC kódy `MC-A1B2C3D4` a `MC-DEMO2026` i reálné uživatele; přidán endpoint `POST /api/admin/service/seed` (`canService`) a `AUTO_SEED_MIN_COUNT`.
+  * **Win98 Plocha, Taskbar, Start menu & Okno Servis (`public/admin.html`, `public/index.html`, `public/js/admin/windows/service-window.js`, `public/js/admin/core/window-manager.js`, `public/js/admin.js`, `public/js/form.js`, `public/css/win98.css`)**:
+    - 5 modulových ikon na ploše i ve Start menu, spodní `#winTaskbar` s přepínáním oken a `#startMenu`, zúžení `#adminTabs` pouze na `Registrace`, `Statistika`, `Pošta`, odstranění nadbytečných Kiosk tlačítek z Administrativy a přesun servisních karet (`logs`, `users`, `sync`, `backups`, `audit`) + Drive záloh a tlačítka `#srvSeed500Btn` do samostatného `#serviceWindow`.
+    - Nový 2-úrovňový modál oprávnění a kompletní pokrytí v `test/v27-workspaces.test.js`.
+
+---
+
 ## [v2.6.2] – 2026-11-19: Oprava Google OAuth na Railway + Interní servisní chybový log (`canService`)
 * **Cíl milníku**: Zprovoznit Google OAuth přihlášení na cloudovém prostředí Railway, zpřehlednit přihlašovací obrazovku mimo localhost a přidat interní sběr a export aplikačních chyb přístupný výhradně uživatelům se servisním oprávněním (`canService` / `superadmin`).
 * **Klíčové změny**:

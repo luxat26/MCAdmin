@@ -28,6 +28,7 @@ import {
   closeWin,
   minimizeWin,
   maximizeWin,
+  showDesktop,
   isAdminMinimized,
   isAdminMaximized,
   setIsAdminMinimized,
@@ -35,6 +36,14 @@ import {
 } from './admin/core/index.js';
 import './admin/windows/nfc-kiosk.js';
 import { loadServiceLogs } from './admin/windows/service-logs.js';
+import {
+  openServiceWindow,
+  closeServiceWindow,
+  minimizeServiceWindow,
+  toggleServiceMinimize,
+  switchServiceTab,
+  loadDriveBackupStatus
+} from './admin/windows/service-window.js';
 
 let currentUser = null;
 let allMetaColumns = [];
@@ -83,12 +92,65 @@ const COLUMN_PRESETS = {
 let syncIntervalSec = 60;
 let syncCountdownRemaining = 60;
 let syncTimerHandle = null;
+let adminWorkspaceLoaded = false;
+let lastLoadedBackups = [];
+
+function getUserPermissionsFlags(user = currentUser) {
+  const perms = user?.permissions || {};
+  const isSuper = !!perms.superadmin;
+  return {
+    isSuper,
+    accessAdmin: isSuper || (perms.accessAdmin !== undefined ? !!perms.accessAdmin : true),
+    canService: isSuper || !!perms.canService,
+    accessDatabases: isSuper || (perms.accessDatabases !== undefined ? !!perms.accessDatabases : true),
+    accessStudio: isSuper || (perms.accessStudio !== undefined ? !!perms.accessStudio : true),
+    accessKiosk: isSuper || (perms.accessKiosk !== undefined ? !!perms.accessKiosk : true),
+    canManageDatabases: isSuper || (perms.canManageDatabases !== undefined ? !!perms.canManageDatabases : Boolean(perms.canCreate || perms.canEdit || perms.canDelete)),
+    canManageStudio: isSuper || (perms.canManageStudio !== undefined ? !!perms.canManageStudio : Boolean(perms.canCreate || perms.canEdit)),
+    canEditKiosk: isSuper || (perms.canEditKiosk !== undefined ? !!perms.canEditKiosk : !!perms.canEdit),
+    canCreate: isSuper || !!perms.canCreate,
+    canEdit: isSuper || !!perms.canEdit,
+    canDelete: isSuper || !!perms.canDelete,
+    canExport: isSuper || !!perms.canExport,
+    canStats: isSuper || !!perms.canStats,
+    canEmail: isSuper || !!perms.canEmail
+  };
+}
+
+async function openAdminWorkspace() {
+  const flags = getUserPermissionsFlags();
+  if (!flags.accessAdmin) {
+    showActionToast('Nemáte oprávnění k modulu Administrativa.', 'error');
+    return false;
+  }
+  restoreAdminWindow();
+  if (!adminWorkspaceLoaded) {
+    adminWorkspaceLoaded = true;
+    await loadAdminForms();
+    await loadSavedViews();
+    await loadRegistrations();
+    updateVisibleColBadge();
+    updateManualSelectionUI();
+  }
+  return true;
+}
+
+async function reloadAdminDataIfLoaded() {
+  const flags = getUserPermissionsFlags();
+  if (flags.accessAdmin || flags.accessDatabases) {
+    await loadAdminForms();
+  }
+  if (flags.accessAdmin && adminWorkspaceLoaded) {
+    await loadRegistrations(false);
+  }
+}
 
 // Win98 core utilities (updateTrayClock, showActionToast, apiFetch) imported from ./admin/core/index.js
 
 // ------------------------------------------------------------- Auth ----
 async function checkAuth() {
   try {
+    adminWorkspaceLoaded = false;
     const res = await fetch(`/api/me?_t=${Date.now()}`, {
       headers: { 'X-Requested-With': 'fetch' }
     });
@@ -97,6 +159,8 @@ async function checkAuth() {
     renderModalCustomFields();
 
     const deskIcons = document.getElementById('desktopIcons');
+    const taskbar = document.getElementById('winTaskbar');
+    const startMenu = document.getElementById('startMenu');
     const devLoginAvailable = Boolean(data.devLogin);
     const devLoginBox = document.getElementById('devLoginBox');
     if (devLoginBox) devLoginBox.style.display = devLoginAvailable ? 'block' : 'none';
@@ -127,10 +191,13 @@ async function checkAuth() {
     }
 
     if (!data.user) {
-      // Not logged in -> show login screen, hide desktop icons
+      // Not logged in -> show login screen, hide desktop icons & taskbar
       if (deskIcons) deskIcons.style.display = 'none';
+      if (taskbar) taskbar.style.display = 'none';
+      if (startMenu) startMenu.style.display = 'none';
+      closeAdminWindow();
+      closeServiceWindow();
       document.getElementById('loginScreen').style.display = 'flex';
-      document.getElementById('adminWindow').style.display = 'none';
       const googleSec = document.getElementById('googleLoginSection');
       if (googleSec) {
         googleSec.style.display = 'block';
@@ -138,8 +205,6 @@ async function checkAuth() {
           googleSec.innerHTML = '<div style="background:#fff4cc;border:1px solid #b58900;padding:8px;font-size:11px;color:#6b4400;">⚠️ Google OAuth přihlášení není na tomto serveru nakonfigurováno (chybí GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).</div>';
         }
       }
-      const taskBtn = document.getElementById('taskbarAdminBtn');
-      if (taskBtn) taskBtn.style.display = 'none';
       return;
     }
 
@@ -148,12 +213,13 @@ async function checkAuth() {
     // Pending approval state
     if (currentUser.status === 'pending') {
       if (deskIcons) deskIcons.style.display = 'none';
+      if (taskbar) taskbar.style.display = 'none';
+      if (startMenu) startMenu.style.display = 'none';
+      closeAdminWindow();
+      closeServiceWindow();
       document.getElementById('loginScreen').style.display = 'flex';
-      document.getElementById('adminWindow').style.display = 'none';
       document.getElementById('pendingAlert').style.display = 'block';
       document.getElementById('googleLoginSection').style.display = 'none';
-      const taskBtn = document.getElementById('taskbarAdminBtn');
-      if (taskBtn) taskBtn.style.display = 'none';
       return;
     }
 
@@ -165,13 +231,26 @@ async function checkAuth() {
 
     // Authenticated active session
     if (deskIcons) deskIcons.style.display = 'flex';
+    if (taskbar) taskbar.style.display = 'flex';
     document.getElementById('loginScreen').style.display = 'none';
-    restoreAdminWindow();
+    closeAdminWindow();
+    closeServiceWindow();
 
-    // Title & user info
+    // Titles & user info
     const userName = currentUser.name || currentUser.email || 'Uživatel';
-    document.getElementById('adminTitle').textContent = `Administrativa - ${userName}`;
-    document.getElementById('userBadgeEmail').textContent = currentUser.name ? `${currentUser.name} (${currentUser.email})` : currentUser.email;
+    const userBadgeText = currentUser.name ? `${currentUser.name} (${currentUser.email})` : currentUser.email;
+    const adminTitleEl = document.getElementById('adminTitle');
+    if (adminTitleEl) adminTitleEl.textContent = `Administrativa - ${userName}`;
+    const serviceTitleEl = document.getElementById('serviceWindowTitle');
+    if (serviceTitleEl) serviceTitleEl.textContent = `Servis - ${userName}`;
+    const formsTitleEl = document.getElementById('adminFormsManagerTitle');
+    if (formsTitleEl) formsTitleEl.textContent = `Databáze - ${userName}`;
+    const badgeEl = document.getElementById('userBadgeEmail');
+    if (badgeEl) badgeEl.textContent = userBadgeText;
+    const srvBadgeEl = document.getElementById('serviceUserBadge');
+    if (srvBadgeEl) srvBadgeEl.textContent = userBadgeText;
+    const taskbarUserEl = document.getElementById('taskbarUserLabel');
+    if (taskbarUserEl) taskbarUserEl.textContent = userName;
 
     // Role switcher dropdown state
     const roleSel = document.getElementById('roleSwitcherSelect');
@@ -179,7 +258,6 @@ async function checkAuth() {
 
     // Permissions setup
     availableColumns = currentUser.permissions.columns || [];
-    // Default to General preset if allowed, otherwise all available columns
     const defaultCols = COLUMN_PRESETS.general.filter((k) => availableColumns.includes(k));
     selectedColumns = defaultCols.length > 0 ? defaultCols : [...availableColumns];
     updateAdminState({
@@ -189,37 +267,33 @@ async function checkAuth() {
       selectedColumns
     });
 
-    const perms = currentUser.permissions || {};
-    const isSuper = !!perms.superadmin;
-    const canCreate = isSuper || !!perms.canCreate;
-    const canEdit = isSuper || !!perms.canEdit;
-    const canDelete = isSuper || !!perms.canDelete;
-    const canExport = isSuper || !!perms.canExport;
-    const canSync = isSuper || !!perms.canSync;
-    const canBackups = isSuper || !!perms.canBackups;
-    const canAudit = isSuper || !!perms.canAudit;
-    const canStats = isSuper || !!perms.canStats;
-    const canEmail = isSuper || !!perms.canEmail;
-    const canService = isSuper || !!perms.canService;
+    const flags = getUserPermissionsFlags(currentUser);
 
-    // Export buttons visibility
+    // 5 Desktop icons & Start menu visibility
+    const setVisibleFlex = (id, visible) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = visible ? 'flex' : 'none';
+    };
+    setVisibleFlex('desktopIconReg', flags.accessStudio);
+    setVisibleFlex('startMenuStudioItem', flags.accessStudio);
+    setVisibleFlex('desktopIconForms', flags.accessDatabases);
+    setVisibleFlex('startMenuDatabasesItem', flags.accessDatabases);
+    setVisibleFlex('desktopIconAdmin', flags.accessAdmin);
+    setVisibleFlex('startMenuAdminItem', flags.accessAdmin);
+    setVisibleFlex('kioskDesktopIcon', flags.accessKiosk);
+    setVisibleFlex('startMenuKioskItem', flags.accessKiosk);
+    setVisibleFlex('desktopIconService', flags.canService);
+    setVisibleFlex('startMenuServiceItem', flags.canService);
+
+    // Controls inside Administrativa window
     const exportGroup = document.getElementById('exportBtnGroup');
-    if (exportGroup) {
-      exportGroup.style.display = canExport ? 'flex' : 'none';
-    }
-
-    // New registration button
+    if (exportGroup) exportGroup.style.display = flags.canExport ? 'flex' : 'none';
     const newRegBtn = document.getElementById('newRegToolbarBtn');
-    if (newRegBtn) {
-      newRegBtn.style.display = canCreate ? 'inline-block' : 'none';
-    }
-
-    // Fast cell edit button
+    if (newRegBtn) newRegBtn.style.display = flags.canCreate ? 'inline-block' : 'none';
     const fastEditBtn = document.getElementById('toggleFastEditBtn');
-    if (fastEditBtn) {
-      fastEditBtn.style.display = canEdit ? 'inline-block' : 'none';
-    }
-    if (!canEdit) {
+    if (fastEditBtn) fastEditBtn.style.display = flags.canEdit ? 'inline-block' : 'none';
+
+    if (!flags.canEdit) {
       fastCellEditActive = false;
       const tc = document.getElementById('tableContainer');
       if (tc) tc.classList.remove('edit-mode-active');
@@ -228,60 +302,67 @@ async function checkAuth() {
       if (fastEditBtn) fastEditBtn.classList.remove('btn-fast-edit-active');
     }
 
-    // Forms management buttons
-    const newFormBtn = document.getElementById('adminNewFormBtn');
-    if (newFormBtn) newFormBtn.style.display = canCreate ? 'inline-block' : 'none';
     const mgrNewFormBtn = document.getElementById('mgrNewFormBtn');
-    if (mgrNewFormBtn) mgrNewFormBtn.style.display = canCreate ? 'inline-block' : 'none';
-
-    // Tabs visibility based on granular permissions
-    const tabUsers = document.querySelector('#adminTabs [data-view="users"]');
-    if (tabUsers) tabUsers.style.display = isSuper ? 'inline-block' : 'none';
-
-    const tabSync = document.querySelector('#adminTabs [data-view="sync"]');
-    if (tabSync) tabSync.style.display = canSync ? 'inline-block' : 'none';
-
-    const tabBackups = document.querySelector('#adminTabs [data-view="backups"]');
-    if (tabBackups) tabBackups.style.display = canBackups ? 'inline-block' : 'none';
-
-    const tabAudit = document.querySelector('#adminTabs [data-view="audit"]');
-    if (tabAudit) tabAudit.style.display = canAudit ? 'inline-block' : 'none';
+    if (mgrNewFormBtn) mgrNewFormBtn.style.display = flags.canManageDatabases ? 'inline-block' : 'none';
 
     const tabStats = document.querySelector('#adminTabs [data-view="stats"]');
-    if (tabStats) tabStats.style.display = canStats ? 'inline-block' : 'none';
-
+    if (tabStats) tabStats.style.display = flags.canStats ? 'inline-block' : 'none';
     const tabEmail = document.querySelector('#adminTabs [data-view="email"]');
-    if (tabEmail) tabEmail.style.display = canEmail ? 'inline-block' : 'none';
-
-    const tabService = document.querySelector('#adminTabs [data-view="service"]');
-    if (tabService) tabService.style.display = canService ? 'inline-block' : 'none';
-
-    const desktopIconService = document.getElementById('desktopIconServiceLogs');
-    if (desktopIconService) desktopIconService.style.display = canService ? 'flex' : 'none';
-
+    if (tabEmail) tabEmail.style.display = flags.canEmail ? 'inline-block' : 'none';
     const btnMailFiltered = document.getElementById('btnMailFiltered');
-    if (btnMailFiltered) btnMailFiltered.style.display = canEmail ? 'inline-block' : 'none';
+    if (btnMailFiltered) btnMailFiltered.style.display = flags.canEmail ? 'inline-block' : 'none';
 
-    // Start menu items
-    document.querySelectorAll('#startMenu .super-only').forEach((el) => {
-      el.style.display = isSuper ? 'flex' : 'none';
-    });
-
-    // Statusbar text (if present)
-    const permInfoEl = document.getElementById('adminPermInfo');
-    if (permInfoEl) {
-      permInfoEl.textContent = isSuper
-        ? 'Práva: Plný přístup (Superadmin)'
-        : `Práva: ${availableColumns.length} sloupců | Nová: ${canCreate ? 'Ano' : 'Ne'} | Edit: ${canEdit ? 'Ano' : 'Ne'} | Mazání: ${canDelete ? 'Ano' : 'Ne'} | Export: ${canExport ? 'Ano' : 'Ne'}`;
+    // Drive OAuth return toast notifications
+    const driveConnected = urlParams.get('drive_connected');
+    const driveError = urlParams.get('drive_error');
+    if (driveConnected === '1') {
+      showActionToast('Google Disk byl úspěšně připojen k zálohám!', 'success');
+    } else if (driveError) {
+      showActionToast(`Připojení Google Disku selhalo: ${driveError}`, 'error');
     }
 
-    // Load forms, saved views & table data
-    await loadAdminForms();
-    await loadSavedViews();
-    await loadRegistrations();
-    updateVisibleColBadge();
-    updateManualSelectionUI();
+    const openParam = urlParams.get('open');
+    const tabParam = urlParams.get('tab');
 
+    if (openParam === 'service' && flags.canService) {
+      if (flags.accessAdmin || flags.accessDatabases) {
+        await loadAdminForms();
+        await loadSavedViews();
+      }
+      openServiceWindow(tabParam || 'logs');
+    } else if (openParam === 'kiosk' && flags.accessKiosk) {
+      if (flags.accessAdmin || flags.accessDatabases) {
+        await loadAdminForms();
+        await loadSavedViews();
+      }
+      window.openNfcKioskWindow?.();
+    } else if (openParam === 'admin' && flags.accessAdmin) {
+      await openAdminWorkspace();
+    } else {
+      const enabledCount = [
+        flags.accessAdmin,
+        flags.canService,
+        flags.accessDatabases,
+        flags.accessStudio,
+        flags.accessKiosk
+      ].filter(Boolean).length;
+
+      if (enabledCount === 1 && flags.accessAdmin) {
+        await openAdminWorkspace();
+      } else if (enabledCount === 1 && flags.canService) {
+        openServiceWindow('logs');
+      } else {
+        // 2+ modules (or only Kiosk/Databáze/Studio): leave clean Win98 desktop visible
+        if (flags.accessAdmin || flags.accessDatabases) {
+          await loadAdminForms();
+          await loadSavedViews();
+        }
+      }
+    }
+
+    if ((driveConnected || driveError || openParam || tabParam) && window.history?.replaceState) {
+      window.history.replaceState({}, '', '/admin');
+    }
   } catch (err) {
     console.error('checkAuth error:', err);
   }
@@ -312,17 +393,22 @@ function onRoleSwitcherChange(email) {
 // Bulletproof Logout
 async function logout() {
   currentUser = null;
+  adminWorkspaceLoaded = false;
   document.cookie = 'mc_sid=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT;';
-  const adminWin = document.getElementById('adminWindow');
-  if (adminWin) adminWin.style.display = 'none';
+  closeAdminWindow();
+  closeServiceWindow();
+  const deskIcons = document.getElementById('desktopIcons');
+  if (deskIcons) deskIcons.style.display = 'none';
+  const taskbar = document.getElementById('winTaskbar');
+  if (taskbar) taskbar.style.display = 'none';
+  const startMenu = document.getElementById('startMenu');
+  if (startMenu) startMenu.style.display = 'none';
   const loginScr = document.getElementById('loginScreen');
   if (loginScr) loginScr.style.display = 'flex';
   const pendAlert = document.getElementById('pendingAlert');
   if (pendAlert) pendAlert.style.display = 'none';
   const googleSec = document.getElementById('googleLoginSection');
   if (googleSec) googleSec.style.display = 'block';
-  const taskBtn = document.getElementById('taskbarAdminBtn');
-  if (taskBtn) taskBtn.style.display = 'none';
 
   try {
     await fetch(`/auth/logout?_t=${Date.now()}`, {
@@ -338,8 +424,13 @@ async function logout() {
 
 // Win98 window management functions imported from ./admin/core/index.js
 
-function switchToTab(view) {
-  restoreAdminWindow();
+async function switchToTab(view) {
+  if (['service', 'logs', 'users', 'sync', 'backups', 'audit'].includes(view)) {
+    openServiceWindow(view === 'service' ? 'logs' : view);
+    return;
+  }
+  const ok = await openAdminWorkspace();
+  if (!ok) return;
   const tab = document.querySelector(`#adminTabs .win-tab[data-view="${view}"]`);
   if (tab) tab.click();
 }
@@ -351,18 +442,13 @@ function initTabs() {
       document.querySelectorAll('#adminTabs .win-tab').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
       const view = tab.dataset.view;
-      document.querySelectorAll('.view-panel').forEach((p) => (p.style.display = 'none'));
+      document.querySelectorAll('#adminWindow .view-panel').forEach((p) => (p.style.display = 'none'));
       const panel = document.getElementById(`view-${view}`);
       if (panel) panel.style.display = 'flex';
 
       if (view === 'registrations') loadRegistrations();
-      if (view === 'users') loadUsers();
-      if (view === 'sync') loadSyncStatus();
-      if (view === 'backups') loadBackups();
-      if (view === 'audit') loadAuditLog();
       if (view === 'stats') loadStats();
       if (view === 'email') loadEmailModule();
-      if (view === 'service') loadServiceLogs();
     });
   });
 }
@@ -580,7 +666,9 @@ async function submitCreateForm(e) {
     currentFormId = data.form?.id || data.id;
     const select = document.getElementById('adminFormSelect');
     if (select) select.value = currentFormId;
-    await loadRegistrations();
+    if (getUserPermissionsFlags().accessAdmin && adminWorkspaceLoaded) {
+      await loadRegistrations();
+    }
     openFormsManagerModal();
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
@@ -602,8 +690,7 @@ function openFormsManagerModal() {
 
   const newBtn = document.getElementById('mgrNewFormBtn');
   if (newBtn) {
-    const canCreate = currentUser && (currentUser.permissions?.canCreate || currentUser.permissions?.superadmin);
-    newBtn.style.display = canCreate ? 'inline-block' : 'none';
+    newBtn.style.display = getUserPermissionsFlags().canManageDatabases ? 'inline-block' : 'none';
   }
 
   loadAdminForms();
@@ -622,8 +709,9 @@ function renderFormsManagerTable() {
     tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 14px; color: #666;">Žádné databáze k dispozici.</td></tr>';
     return;
   }
-  const canEditForm = currentUser && (currentUser.permissions?.canEdit || currentUser.permissions?.canCreate || currentUser.permissions?.superadmin);
-  const canDeleteForm = currentUser && (currentUser.permissions?.canDelete || currentUser.permissions?.superadmin);
+  const flags = getUserPermissionsFlags();
+  const canManageDb = flags.canManageDatabases;
+  const canSwitchToAdmin = flags.accessAdmin;
 
   tbody.innerHTML = adminForms.map((f) => {
     const cnt = f.registration_count ?? f.reg_count ?? 0;
@@ -638,17 +726,17 @@ function renderFormsManagerTable() {
           ${f.is_active ? '<span class="badge-tag badge-green">Otevřeno</span>' : '<span class="badge-tag badge-red">Uzavřeno</span>'}
         </td>
         <td style="white-space: nowrap; text-align: center;">
-          ${currentUser ? `
+          ${canSwitchToAdmin ? `
             <button class="win-btn" style="padding: 1px 6px; font-size: 11px;" onclick="selectFormFromManager(${f.id})">
               ${f.id === currentFormId ? '✔ Zvoleno' : 'Přepnout'}
             </button>
           ` : ''}
-          ${canEditForm ? `
+          ${canManageDb ? `
             <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px;" onclick="openRenameFormBox(${f.id})" title="Přejmenovat databázi, URL nebo list v Sheets">
               ✏️ Přejmenovat
             </button>
           ` : ''}
-          ${canDeleteForm && f.id !== 1 ? `
+          ${canManageDb && f.id !== 1 ? `
             <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px; color: #a00;" onclick="deleteAdminForm(${f.id})" title="Smazat tuto databázi a její formulář">
               🗑️ Smazat
             </button>
@@ -716,21 +804,27 @@ async function deleteAdminForm(formId) {
     }
     closeRenameFormBox();
     await loadAdminForms();
-    await loadRegistrations();
+    if (getUserPermissionsFlags().accessAdmin && adminWorkspaceLoaded) {
+      await loadRegistrations();
+    }
     showActionToast(`Databáze „${f.title}“ byla smazána`);
   } catch (err) {
     showActionToast(err.message, 'error');
   }
 }
 
-function selectFormFromManager(formId) {
+async function selectFormFromManager(formId) {
   currentFormId = formId;
+  updateAdminState({ currentFormId });
   const select = document.getElementById('adminFormSelect');
   if (select) select.value = formId;
   closeFormsManagerModal();
-  openAdminWindow();
-  currentPage = 1;
-  loadRegistrations();
+  const wasLoaded = adminWorkspaceLoaded;
+  const opened = await openAdminWorkspace();
+  if (opened && wasLoaded) {
+    currentPage = 1;
+    await loadRegistrations();
+  }
   showActionToast('Databáze přepnuta');
 }
 
@@ -2185,55 +2279,78 @@ async function saveRecordForm(e) {
   }
 }
 
-// ================================================= SUPERADMIN: USERS ====
+// ================================================= SERVICE: USERS ====
 async function loadUsers(isManual = false) {
   try {
     const res = await apiFetch('/api/admin/users');
     const users = await res.json();
     const tbody = document.getElementById('usersTableBody');
     if (!tbody) return;
+    if (!res.ok) {
+      showActionToast(users?.error || 'Nepodařilo se načíst uživatele.', 'error');
+      return;
+    }
     if (isManual) showActionToast('Seznam uživatelů obnoven');
+
+    const actorIsSuper = !!currentUser?.permissions?.superadmin;
 
     tbody.innerHTML = users.map((u) => {
       const isPending = u.status === 'pending';
-      const isSuper = u.role === 'superadmin';
+      const isTargetSuper = u.role === 'superadmin';
+      const isLockedForActor = isTargetSuper && !actorIsSuper;
+      const p = u.permissions || {};
+      const hasAdminMod = isTargetSuper || (u.accessAdmin !== undefined ? !!u.accessAdmin : (p.accessAdmin !== undefined ? !!p.accessAdmin : true));
+      const hasServiceMod = isTargetSuper || !!u.canService || !!p.canService;
+      const hasKioskMod = isTargetSuper || (u.accessKiosk !== undefined ? !!u.accessKiosk : (p.accessKiosk !== undefined ? !!p.accessKiosk : true));
+      const hasDbMod = isTargetSuper || (u.accessDatabases !== undefined ? !!u.accessDatabases : (p.accessDatabases !== undefined ? !!p.accessDatabases : true));
+      const hasStudioMod = isTargetSuper || (u.accessStudio !== undefined ? !!u.accessStudio : (p.accessStudio !== undefined ? !!p.accessStudio : true));
+
+      const canEditKiosk = isTargetSuper || (u.canEditKiosk !== undefined ? !!u.canEditKiosk : !!p.canEditKiosk);
+      const canManageDb = isTargetSuper || (u.canManageDatabases !== undefined ? !!u.canManageDatabases : !!p.canManageDatabases);
+      const canManageStudio = isTargetSuper || (u.canManageStudio !== undefined ? !!u.canManageStudio : !!p.canManageStudio);
 
       return `
         <tr style="${isPending ? 'background: #fff8e0;' : ''}">
           <td style="font-weight: bold; text-align: center;">${u.id}</td>
           <td><b>${escapeHtml(u.name || '—')}</b></td>
           <td>${escapeHtml(u.email)}</td>
-          <td><span class="badge-tag ${isSuper ? 'badge-blue' : ''}">${u.role}</span></td>
+          <td><span class="badge-tag ${isTargetSuper ? 'badge-blue' : ''}">${escapeHtml(u.role)}</span></td>
           <td>
             <span class="badge-tag ${u.status === 'active' ? 'badge-green' : isPending ? 'badge-yellow' : 'badge-red'}">
-              ${isPending ? '⏳ Čeká na schválení' : u.status}
+              ${isPending ? '⏳ Čeká na schválení' : escapeHtml(u.status)}
             </span>
           </td>
           <td style="font-size: 10px;">
-            ${isSuper ? '<i>Všechny (Superadmin)</i>' : `<b>${u.rawColumns?.length || 0}</b> sloupců`}
+            ${isTargetSuper ? '<i>Všechny (Superadmin)</i>' : hasAdminMod ? `<b>${u.rawColumns?.length || 0}</b> sloupců` : '<span style="color:#888;">—</span>'}
           </td>
           <td style="font-size: 11px;">
-            ${isSuper ? '<span class="badge-tag badge-blue">Plný přístup</span>' : `
-              ${u.canCreate ? '<span class="badge-tag badge-blue" title="Může vytvářet nové">➕ Nová</span> ' : ''}
-              ${u.canEdit ? '<span class="badge-tag badge-green" title="Může upravovat buňky">✏️ Edit</span> ' : ''}
-              ${u.canDelete ? '<span class="badge-tag badge-red" title="Může mazat řádky">❌ Smazat</span> ' : ''}
-              ${u.canExport ? '<span class="badge-tag" title="Může exportovat CSV/Excel">📄 Export</span>' : ''}
-              ${!u.canCreate && !u.canEdit && !u.canDelete && !u.canExport ? '<span style="color:#888;">—</span>' : ''}
+            ${isTargetSuper ? '<span class="badge-tag badge-blue">Plný přístup</span>' : `
+              ${hasAdminMod && u.canCreate ? '<span class="badge-tag badge-blue" title="Může vytvářet nové registrace">➕ Nová</span> ' : ''}
+              ${hasAdminMod && u.canEdit ? '<span class="badge-tag badge-green" title="Může upravovat data">✏️ Edit</span> ' : ''}
+              ${hasAdminMod && u.canDelete ? '<span class="badge-tag badge-red" title="Může mazat záznamy">❌ Smazat</span> ' : ''}
+              ${hasAdminMod && u.canExport ? '<span class="badge-tag" title="Může exportovat">📄 Export</span> ' : ''}
+              ${hasAdminMod && u.canStats ? '<span class="badge-tag" title="Statistika">📈 Stat</span> ' : ''}
+              ${hasAdminMod && u.canEmail ? '<span class="badge-tag" title="Pošta">✉️ Pošta</span> ' : ''}
+              ${hasKioskMod && canEditKiosk ? '<span class="badge-tag" title="Párování NFC a Check-in">🪪 Edit Kiosek</span> ' : ''}
+              ${hasDbMod && canManageDb ? '<span class="badge-tag" title="Zakládání a mazání databází">📁 Správa DB</span> ' : ''}
+              ${hasStudioMod && canManageStudio ? '<span class="badge-tag" title="Úprava otázek ve studiu">📝 Edit Studio</span>' : ''}
+              ${(!hasAdminMod || (!u.canCreate && !u.canEdit && !u.canDelete && !u.canExport && !u.canStats && !u.canEmail)) && !(hasKioskMod && canEditKiosk) && !(hasDbMod && canManageDb) && !(hasStudioMod && canManageStudio) ? '<span style="color:#888;">Pouze čtení</span>' : ''}
             `}
           </td>
           <td style="font-size: 11px;">
-            ${isSuper ? '<span class="badge-tag badge-blue">Všechny moduly</span>' : `
-              ${u.canSync ? '<span class="badge-tag badge-green" title="Google Sheets Sync">🔄 Sync</span> ' : ''}
-              ${u.canBackups ? '<span class="badge-tag" title="Zálohy">💾 Zálohy</span> ' : ''}
-              ${u.canAudit ? '<span class="badge-tag" title="Audit log">📜 Audit</span> ' : ''}
-              ${u.canStats ? '<span class="badge-tag" title="Statistika">📈 Statistika</span> ' : ''}
-              ${u.canEmail ? '<span class="badge-tag" title="Pošta">✉️ Pošta</span> ' : ''}
-              ${u.canService ? '<span class="badge-tag badge-blue" title="Servisní chybové logy">🛠️ Servis</span>' : ''}
-              ${!u.canSync && !u.canBackups && !u.canAudit && !u.canStats && !u.canEmail && !u.canService ? '<span style="color:#888;">Pouze data</span>' : ''}
+            ${isTargetSuper ? '<span class="badge-tag badge-blue">Všechny moduly</span>' : `
+              ${hasAdminMod ? '<span class="badge-tag badge-blue">🔐 Admin</span> ' : ''}
+              ${hasServiceMod ? '<span class="badge-tag badge-green">🛠️ Servis</span> ' : ''}
+              ${hasKioskMod ? '<span class="badge-tag">🪪 Kiosek</span> ' : ''}
+              ${hasDbMod ? '<span class="badge-tag">📁 Databáze</span> ' : ''}
+              ${hasStudioMod ? '<span class="badge-tag">📝 Studio</span>' : ''}
+              ${!hasAdminMod && !hasServiceMod && !hasKioskMod && !hasDbMod && !hasStudioMod ? '<span style="color:#888;">Žádný modul</span>' : ''}
             `}
           </td>
           <td style="white-space: nowrap;">
-            ${isPending ? `
+            ${isLockedForActor ? `
+              <span class="badge-tag" style="background:#eee;color:#555;border:1px solid #999;">🔒 Pouze superadmin</span>
+            ` : isPending ? `
               <button class="win-btn btn-default" style="padding: 1px 6px; font-weight: bold; background: #c6efce;" data-action="approve-user" data-user-id="${u.id}" onclick="openUserPermModal(${u.id}, true)">
                 ✔ Schválit přístup
               </button>
@@ -2260,6 +2377,36 @@ async function loadUsers(isManual = false) {
 }
 
 let cachedUserForPerm = null;
+function setDetailContainerDisabled(boxId, disabled) {
+  const box = document.getElementById(boxId);
+  if (!box) return;
+  box.style.opacity = disabled ? '0.45' : '1';
+  box.querySelectorAll('input, button, select').forEach((el) => {
+    el.disabled = Boolean(disabled);
+  });
+}
+
+function onModulePermToggle() {
+  const roleVal = document.getElementById('permUserRole')?.value;
+  const isSuperRole = roleVal === 'superadmin';
+  const adminOn = isSuperRole || Boolean(document.getElementById('permAccessAdmin')?.checked);
+  const kioskOn = isSuperRole || Boolean(document.getElementById('permAccessKiosk')?.checked);
+  const dbOn = isSuperRole || Boolean(document.getElementById('permAccessDatabases')?.checked);
+  const studioOn = isSuperRole || Boolean(document.getElementById('permAccessStudio')?.checked);
+
+  if (isSuperRole) {
+    for (const id of ['permAccessAdmin', 'permUserCanService', 'permAccessKiosk', 'permAccessDatabases', 'permAccessStudio']) {
+      const el = document.getElementById(id);
+      if (el) el.checked = true;
+    }
+  }
+
+  setDetailContainerDisabled('permAdminDetailsBox', !adminOn || isSuperRole);
+  setDetailContainerDisabled('permKioskDetailsBox', !kioskOn || isSuperRole);
+  setDetailContainerDisabled('permDatabasesDetailsBox', !dbOn || isSuperRole);
+  setDetailContainerDisabled('permStudioDetailsBox', !studioOn || isSuperRole);
+}
+
 async function openUserPermModal(userId, isApproving = false) {
   try {
     const res = await apiFetch('/api/admin/users');
@@ -2270,26 +2417,52 @@ async function openUserPermModal(userId, isApproving = false) {
       return;
     }
 
+    const actorIsSuper = !!currentUser?.permissions?.superadmin;
+    if (u.role === 'superadmin' && !actorIsSuper) {
+      showActionToast('Pouze superadmin smí upravovat účty superadminů.', 'error');
+      return;
+    }
+
     cachedUserForPerm = u;
+    const p = u.permissions || {};
     document.getElementById('permUserId').value = userId;
     document.getElementById('userPermModalTitle').textContent = isApproving
       ? `✔ Schválení administrátora: ${u.name || u.email}`
       : `⚙️ Oprávnění uživatele: ${u.name || u.email}`;
 
-    document.getElementById('permUserRole').value = u.role;
+    const roleSel = document.getElementById('permUserRole');
+    if (roleSel) {
+      roleSel.value = u.role;
+      const superOpt = roleSel.querySelector('option[value="superadmin"]');
+      if (superOpt) superOpt.disabled = !actorIsSuper;
+    }
     document.getElementById('permUserStatus').value = isApproving ? 'active' : u.status;
-    document.getElementById('permUserCanCreate').checked = isApproving ? true : !!u.canCreate;
-    document.getElementById('permUserCanEdit').checked = isApproving ? true : !!u.canEdit;
-    document.getElementById('permUserCanDelete').checked = !!u.canDelete;
-    document.getElementById('permUserCanExport').checked = isApproving ? true : !!u.canExport;
-    document.getElementById('permUserCanSync').checked = !!u.canSync;
-    document.getElementById('permUserCanBackups').checked = !!u.canBackups;
-    document.getElementById('permUserCanAudit').checked = !!u.canAudit;
-    document.getElementById('permUserCanStats').checked = isApproving ? true : !!u.canStats;
-    const permEmailEl = document.getElementById('permUserCanEmail');
-    if (permEmailEl) permEmailEl.checked = isApproving ? true : !!u.canEmail;
-    const permServiceEl = document.getElementById('permUserCanService');
-    if (permServiceEl) permServiceEl.checked = !!u.canService;
+
+    const setChk = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = Boolean(val);
+    };
+
+    const accessAdmin = isApproving ? true : (u.accessAdmin !== undefined ? !!u.accessAdmin : (p.accessAdmin !== undefined ? !!p.accessAdmin : true));
+    const accessKiosk = isApproving ? true : (u.accessKiosk !== undefined ? !!u.accessKiosk : (p.accessKiosk !== undefined ? !!p.accessKiosk : true));
+    const accessDatabases = isApproving ? true : (u.accessDatabases !== undefined ? !!u.accessDatabases : (p.accessDatabases !== undefined ? !!p.accessDatabases : true));
+    const accessStudio = isApproving ? true : (u.accessStudio !== undefined ? !!u.accessStudio : (p.accessStudio !== undefined ? !!p.accessStudio : true));
+
+    setChk('permAccessAdmin', accessAdmin);
+    setChk('permUserCanCreate', isApproving ? true : !!u.canCreate);
+    setChk('permUserCanEdit', isApproving ? true : !!u.canEdit);
+    setChk('permUserCanDelete', !!u.canDelete);
+    setChk('permUserCanExport', isApproving ? true : !!u.canExport);
+    setChk('permUserCanStats', isApproving ? true : !!u.canStats);
+    setChk('permUserCanEmail', isApproving ? true : !!u.canEmail);
+    setChk('permUserCanService', !!u.canService);
+
+    setChk('permAccessKiosk', accessKiosk);
+    setChk('permCanEditKiosk', isApproving ? true : (u.canEditKiosk !== undefined ? !!u.canEditKiosk : (p.canEditKiosk !== undefined ? !!p.canEditKiosk : !!u.canEdit)));
+    setChk('permAccessDatabases', accessDatabases);
+    setChk('permCanManageDatabases', isApproving ? false : (u.canManageDatabases !== undefined ? !!u.canManageDatabases : !!p.canManageDatabases));
+    setChk('permAccessStudio', accessStudio);
+    setChk('permCanManageStudio', isApproving ? false : (u.canManageStudio !== undefined ? !!u.canManageStudio : !!p.canManageStudio));
 
     const rawCols = new Set(u.rawColumns || []);
     const grid = document.getElementById('permUserColsGrid');
@@ -2300,11 +2473,11 @@ async function openUserPermModal(userId, isApproving = false) {
       </label>
     `).join('');
 
-    // If approving and no columns were assigned, default to all columns
     if (isApproving && !rawCols.size) {
       setUserColsPreset('all', true);
     }
 
+    onModulePermToggle();
     document.getElementById('userPermModalBackdrop').style.display = 'flex';
   } catch (err) {
     showActionToast('Chyba při otevírání oprávnění: ' + err.message, 'error');
@@ -2339,19 +2512,32 @@ async function saveUserPermChanges() {
   const cols = [];
   document.querySelectorAll('.user-perm-col-check:checked').forEach((cb) => cols.push(cb.value));
 
+  const accessAdmin = !!document.getElementById('permAccessAdmin')?.checked;
+  const canService = !!document.getElementById('permUserCanService')?.checked;
+  const accessKiosk = !!document.getElementById('permAccessKiosk')?.checked;
+  const accessDatabases = !!document.getElementById('permAccessDatabases')?.checked;
+  const accessStudio = !!document.getElementById('permAccessStudio')?.checked;
+
   const body = {
     role: document.getElementById('permUserRole').value,
     status: document.getElementById('permUserStatus').value,
-    canCreate: document.getElementById('permUserCanCreate').checked,
-    canEdit: document.getElementById('permUserCanEdit').checked,
-    canDelete: document.getElementById('permUserCanDelete').checked,
-    canExport: document.getElementById('permUserCanExport').checked,
-    canSync: document.getElementById('permUserCanSync').checked,
-    canBackups: document.getElementById('permUserCanBackups').checked,
-    canAudit: document.getElementById('permUserCanAudit').checked,
-    canStats: document.getElementById('permUserCanStats').checked,
-    canEmail: document.getElementById('permUserCanEmail')?.checked || false,
-    canService: document.getElementById('permUserCanService')?.checked || false,
+    accessAdmin,
+    canCreate: accessAdmin && !!document.getElementById('permUserCanCreate')?.checked,
+    canEdit: accessAdmin && !!document.getElementById('permUserCanEdit')?.checked,
+    canDelete: accessAdmin && !!document.getElementById('permUserCanDelete')?.checked,
+    canExport: accessAdmin && !!document.getElementById('permUserCanExport')?.checked,
+    canStats: accessAdmin && !!document.getElementById('permUserCanStats')?.checked,
+    canEmail: accessAdmin && !!document.getElementById('permUserCanEmail')?.checked,
+    canService,
+    canSync: canService,
+    canBackups: canService,
+    canAudit: canService,
+    accessKiosk,
+    canEditKiosk: accessKiosk && !!document.getElementById('permCanEditKiosk')?.checked,
+    accessDatabases,
+    canManageDatabases: accessDatabases && !!document.getElementById('permCanManageDatabases')?.checked,
+    accessStudio,
+    canManageStudio: accessStudio && !!document.getElementById('permCanManageStudio')?.checked,
     columns: cols,
   };
 
@@ -2466,7 +2652,7 @@ async function triggerSyncNow() {
     if (!res.ok) throw new Error(data.error);
     showActionToast('Synchronizace dokončena');
     await loadSyncStatus();
-    loadRegistrations();
+    await reloadAdminDataIfLoaded();
   } catch (err) {
     showActionToast('Chyba synchronizace: ' + err.message, 'error');
   } finally {
@@ -2537,28 +2723,40 @@ async function resolveAllIssues() {
   loadSyncIssues();
 }
 
-// ================================================= SUPERADMIN: BACKUPS ====
+// ================================================= SERVICE: BACKUPS ====
+function renderBackupsTable(backups = lastLoadedBackups) {
+  const tbody = document.getElementById('backupsTableBody');
+  if (!tbody) return;
+  const rows = Array.isArray(backups) ? backups : [];
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #666; padding: 12px;">Zatím nebyly vytvořeny žádné zálohy.</td></tr>';
+    return;
+  }
+
+  const driveConnected = Boolean(window?.MCAdminCore?.adminState?.driveBackup?.connected);
+
+  tbody.innerHTML = rows.map((b) => `
+    <tr>
+      <td><b>${escapeHtml(b.name)}</b></td>
+      <td>${(b.size / 1024).toFixed(1)} KB</td>
+      <td><a href="/api/admin/backups/${encodeURIComponent(b.name)}/database.sqlite" class="win-btn" style="text-decoration:none;" onclick="showActionToast('Stahování SQLite...')">💾 Stáhnout SQLite</a></td>
+      <td><a href="/api/admin/backups/${encodeURIComponent(b.name)}/registrace.csv" class="win-btn" style="text-decoration:none;" onclick="showActionToast('Stahování CSV...')">📄 Stáhnout CSV</a></td>
+      <td><a href="/api/admin/backups/${encodeURIComponent(b.name)}/registrace.json" class="win-btn" style="text-decoration:none;" onclick="showActionToast('Stahování JSON...')">📋 Stáhnout JSON</a></td>
+      <td>
+        <button type="button" class="win-btn" style="padding: 1px 8px; font-size: 11px;" onclick="uploadBackupToDriveNow('${escapeHtml(b.name)}')" ${driveConnected ? '' : 'disabled title="Nejprve připojte Google Disk níže"'}>
+          ☁️ Nahrát na Disk
+        </button>
+      </td>
+    </tr>
+  `).join('');
+}
+
 async function loadBackups() {
   try {
     const res = await apiFetch('/api/admin/backups');
     const backups = await res.json();
-    const tbody = document.getElementById('backupsTableBody');
-    if (!tbody) return;
-
-    if (!backups.length) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #666; padding: 12px;">Zatím nebyly vytvořeny žádné zálohy.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = backups.map((b) => `
-      <tr>
-        <td><b>${escapeHtml(b.name)}</b></td>
-        <td>${(b.size / 1024).toFixed(1)} KB</td>
-        <td><a href="/api/admin/backups/${b.name}/database.sqlite" class="win-btn" style="text-decoration:none;" onclick="showActionToast('Stahování SQLite...')">💾 Stáhnout SQLite</a></td>
-        <td><a href="/api/admin/backups/${b.name}/registrace.csv" class="win-btn" style="text-decoration:none;" onclick="showActionToast('Stahování CSV...')">📄 Stáhnout CSV</a></td>
-        <td><a href="/api/admin/backups/${b.name}/registrace.json" class="win-btn" style="text-decoration:none;" onclick="showActionToast('Stahování JSON...')">📋 Stáhnout JSON</a></td>
-      </tr>
-    `).join('');
+    lastLoadedBackups = Array.isArray(backups) ? backups : [];
+    renderBackupsTable(lastLoadedBackups);
   } catch (err) {
     console.error('loadBackups error:', err);
   }
@@ -2569,8 +2767,15 @@ async function createBackupNow() {
     const res = await apiFetch('/api/admin/backups', { method: 'POST' });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
-    showActionToast(`Záloha ${data.name} vytvořena`);
-    loadBackups();
+    if (data.drive?.ok) {
+      showActionToast(`Záloha ${data.name} vytvořena a nahrána na Google Disk`);
+    } else {
+      showActionToast(`Záloha ${data.name} vytvořena`);
+    }
+    await loadBackups();
+    if (typeof loadDriveBackupStatus === 'function') {
+      await loadDriveBackupStatus();
+    }
   } catch (err) {
     showActionToast('Chyba při vytváření zálohy: ' + err.message, 'error');
   }
@@ -2654,8 +2859,7 @@ async function revertAuditEntry(id) {
 
     showActionToast('Změna byla úspěšně vrácena');
     await loadAuditLog();
-    await loadRegistrations();
-    await loadAdminForms();
+    await reloadAdminDataIfLoaded();
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
   }
@@ -2673,8 +2877,7 @@ async function rollbackToAuditEntry(targetId, ts) {
     const count = data.result?.count ?? 0;
     showActionToast(`Návrat v čase dokončen (vráceno ${count} akcí)`);
     await loadAuditLog();
-    await loadRegistrations();
-    await loadAdminForms();
+    await reloadAdminDataIfLoaded();
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
   }
@@ -3778,6 +3981,7 @@ window.exportData = exportData;
 window.loadUsers = loadUsers;
 window.openUserPermModal = openUserPermModal;
 window.closeUserPermModal = closeUserPermModal;
+window.onModulePermToggle = onModulePermToggle;
 window.setUserColsPreset = setUserColsPreset;
 window.saveUserPermChanges = saveUserPermChanges;
 window.deleteUser = deleteUser;
@@ -3788,6 +3992,7 @@ window.loadSyncIssues = loadSyncIssues;
 window.resolveIssue = resolveIssue;
 window.resolveAllIssues = resolveAllIssues;
 window.loadBackups = loadBackups;
+window.renderBackupsTable = renderBackupsTable;
 window.createBackupNow = createBackupNow;
 window.loadAuditLog = loadAuditLog;
 window.minimizeAdminWindow = minimizeAdminWindow;
@@ -3795,7 +4000,9 @@ window.restoreAdminWindow = restoreAdminWindow;
 window.toggleAdminMinimize = toggleAdminMinimize;
 window.toggleMaximizeAdminWindow = toggleMaximizeAdminWindow;
 window.closeAdminWindow = closeAdminWindow;
-window.openAdminWindow = openAdminWindow;
+window.openAdminWindow = openAdminWorkspace;
+window.showDesktop = showDesktop;
+window.reloadAdminDataIfLoaded = reloadAdminDataIfLoaded;
 window.dismissClosedDialog = dismissClosedDialog;
 window.toggleStartMenu = toggleStartMenu;
 window.switchToTab = switchToTab;
@@ -3865,6 +4072,9 @@ window.initStatsSubTabs = initStatsSubTabs;
 // Automatické tiché obnovování tabulky na pozadí (každých 15 s), aby změny z Google Sheets byly hned vidět
 setInterval(() => {
   if (!currentUser || currentUser.status !== 'active') return;
+  if (!getUserPermissionsFlags().accessAdmin) return;
+  const adminWin = document.getElementById('adminWindow');
+  if (!adminWin || adminWin.style.display === 'none') return;
   const regView = document.getElementById('view-registrations');
   if (!regView || regView.style.display === 'none') return;
   // Nepřekreslovat, pokud uživatel zrovna upravuje buňku v tabulce

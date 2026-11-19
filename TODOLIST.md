@@ -43,4 +43,5 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 | **Release `v2.6.0`** | **NFC Kiosek, Osobní karta účastníka (`/kiosk`) & Prezence (Check-in)** | [PR #35](https://github.com/luxat26/MCAdmin/pull/35), [PR #36](https://github.com/luxat26/MCAdmin/pull/36) | ✅ Merged (`228/228` testů OK) |
 | [#38](https://github.com/luxat26/MCAdmin/issues/38) | **[FEAT/UI] Liquid Glass Public UI Redesign (`/f/:slug` & `/kiosk`) + Modularizace `participant.js`** | [PR #39](https://github.com/luxat26/MCAdmin/pull/39) | ✅ Merged (`232/232` testů OK, Light/Dark Glass, `accommodation-picker.js`) |
 | **Release `v2.6.1`** | **Liquid Glass UI pro účastníky (`/f/:slug` & `/kiosk`) při zachování Win98 administrace** | [PR #39](https://github.com/luxat26/MCAdmin/pull/39) | ✅ Merged (`232/232` testů OK) |
-| **Release `v2.6.2`** | **Oprava Google OAuth na Railway + Interní servisní chybový log (`canService`)** | PR (v přípravě) | 🔄 Ověřování |
+| **Release `v2.6.2`** | **Oprava Google OAuth na Railway + Interní servisní chybový log (`canService`)** | [PR #44](https://github.com/luxat26/MCAdmin/pull/44) | ✅ Merged |
+| **Release `v2.7.0`** | **Modulární Win98 plocha, 2-úrovňová práva, Okno Servis (`service-window.js`), Google Drive zálohy & Seed 500** | `feat/modular-workspaces-service-drive-v2.7.0` | ✅ Ověřeno (`257/257` testů OK) |

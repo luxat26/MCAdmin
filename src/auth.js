@@ -4,6 +4,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { config, googleLoginConfigured } from './config.js';
 import { db, audit } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
+import { saveDriveBackupTokens } from './services/drive-backup.service.js';
 import { COLUMNS, COLUMN_KEYS } from './fields.js';
 import { nowLocal } from './validate.js';
 
@@ -85,6 +86,15 @@ export function permissions(user) {
   if (!user || user.status !== 'active') {
     return {
       columns: [],
+      accessAdmin: false,
+      accessDatabases: false,
+      accessStudio: false,
+      accessKiosk: false,
+      canService: false,
+      canManageUsers: false,
+      canManageDatabases: false,
+      canManageStudio: false,
+      canEditKiosk: false,
       canExport: false,
       canEdit: false,
       canDelete: false,
@@ -94,13 +104,21 @@ export function permissions(user) {
       canAudit: false,
       canStats: false,
       canEmail: false,
-      canService: false,
       superadmin: false
     };
   }
   if (user.role === 'superadmin') {
     return {
       columns: [...COLUMN_KEYS],
+      accessAdmin: true,
+      accessDatabases: true,
+      accessStudio: true,
+      accessKiosk: true,
+      canService: true,
+      canManageUsers: true,
+      canManageDatabases: true,
+      canManageStudio: true,
+      canEditKiosk: true,
       canExport: true,
       canEdit: true,
       canDelete: true,
@@ -110,7 +128,6 @@ export function permissions(user) {
       canAudit: true,
       canStats: true,
       canEmail: true,
-      canService: true,
       superadmin: true
     };
   }
@@ -121,16 +138,28 @@ export function permissions(user) {
   const allowed = new Set(cols);
   return {
     columns: COLUMN_KEYS.filter((k) => allowed.has(k)), // pořadí podle konfigurace
+    accessAdmin: user.access_admin === undefined ? true : !!user.access_admin,
+    accessDatabases: user.access_databases === undefined ? true : !!user.access_databases,
+    accessStudio: user.access_studio === undefined ? true : !!user.access_studio,
+    accessKiosk: user.access_kiosk === undefined ? true : !!user.access_kiosk,
+    canService: !!user.can_service,
+    canManageUsers: !!user.can_service,
+    canManageDatabases: user.can_manage_databases !== undefined
+      ? !!user.can_manage_databases
+      : Boolean(user.can_create || user.can_edit || user.can_delete),
+    canManageStudio: user.can_manage_studio !== undefined
+      ? !!user.can_manage_studio
+      : Boolean(user.can_create || user.can_edit),
+    canEditKiosk: user.can_edit_kiosk !== undefined ? !!user.can_edit_kiosk : !!user.can_edit,
     canExport: !!user.can_export,
     canEdit: !!user.can_edit,
     canDelete: !!user.can_delete,
     canCreate: !!user.can_create,
-    canSync: !!user.can_sync,
-    canBackups: !!user.can_backups,
-    canAudit: !!user.can_audit,
+    canSync: Boolean(user.can_service || user.can_sync),
+    canBackups: Boolean(user.can_service || user.can_backups),
+    canAudit: Boolean(user.can_service || user.can_audit),
     canStats: !!user.can_stats,
     canEmail: !!user.can_email,
-    canService: !!user.can_service,
     superadmin: false,
   };
 }
@@ -155,6 +184,18 @@ export function publicUser(u) {
         return [];
       }
     })(),
+    accessAdmin: u.access_admin === undefined ? true : !!u.access_admin,
+    accessDatabases: u.access_databases === undefined ? true : !!u.access_databases,
+    accessStudio: u.access_studio === undefined ? true : !!u.access_studio,
+    accessKiosk: u.access_kiosk === undefined ? true : !!u.access_kiosk,
+    canManageUsers: !!u.can_service,
+    canManageDatabases: u.can_manage_databases !== undefined
+      ? !!u.can_manage_databases
+      : Boolean(u.can_create || u.can_edit || u.can_delete),
+    canManageStudio: u.can_manage_studio !== undefined
+      ? !!u.can_manage_studio
+      : Boolean(u.can_create || u.can_edit),
+    canEditKiosk: u.can_edit_kiosk !== undefined ? !!u.can_edit_kiosk : !!u.can_edit,
     canExport: !!u.can_export,
     canEdit: !!u.can_edit,
     canDelete: !!u.can_delete,
@@ -301,10 +342,51 @@ authRouter.get('/auth/google', (req, res) => {
   res.redirect(client.generateAuthUrl({ scope: ['openid', 'email', 'profile'], state, prompt: 'select_account' }));
 });
 
+authRouter.get('/auth/google/drive-connect', (req, res) => {
+  if (!req.user) {
+    if (String(req.headers.accept || '').includes('text/html')) return res.redirect('/admin');
+    return res.status(401).json({ error: 'Nejste přihlášeni.' });
+  }
+  const perms = permissions(req.user);
+  if (!perms.canService && !perms.superadmin) {
+    return res.status(403).json({ error: 'Nemáte servisní oprávnění k připojení Google Disku.' });
+  }
+  if (!googleLoginConfigured()) {
+    insertServiceLog({
+      level: 'error',
+      source: 'auth',
+      method: req.method,
+      path: req.originalUrl || '/auth/google/drive-connect',
+      statusCode: 503,
+      actor: actorOf(req.user),
+      message: 'Google Drive OAuth není nakonfigurován (chybí GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).'
+    });
+    return res.redirect('/admin?open=service&tab=backups&drive_error=' + encodeURIComponent('Google OAuth není nakonfigurován v .env.'));
+  }
+  const state = `drive:${crypto.randomBytes(16).toString('hex')}`;
+  setCookie(res, STATE_COOKIE, state, { maxAge: 600, req });
+  const redirectUri = `${getRequestBaseUrl(req)}/auth/google/callback`;
+  const client = new OAuth2Client(config.googleClientId, config.googleClientSecret, redirectUri);
+  res.redirect(
+    client.generateAuthUrl({
+      scope: ['openid', 'email', 'https://www.googleapis.com/auth/drive.file'],
+      state,
+      access_type: 'offline',
+      prompt: 'consent',
+      include_granted_scopes: true,
+    })
+  );
+});
+
 authRouter.get('/auth/google/callback', async (req, res) => {
   const redirectUri = `${getRequestBaseUrl(req)}/auth/google/callback`;
+  const cookieState = parseCookies(req)[STATE_COOKIE];
+  const isDriveFlow = String(cookieState || req.query.state || '').startsWith('drive:');
+  const failRedirect = (errStr) => isDriveFlow
+    ? `/admin?open=service&tab=backups&drive_error=${encodeURIComponent(errStr)}`
+    : `/admin?login_error=${encodeURIComponent(errStr)}`;
+
   try {
-    const state = parseCookies(req)[STATE_COOKIE];
     clearCookie(res, STATE_COOKIE, req);
     if (req.query.error) {
       const oauthErr = String(req.query.error);
@@ -315,11 +397,11 @@ authRouter.get('/auth/google/callback', async (req, res) => {
         path: '/auth/google/callback',
         statusCode: 400,
         message: `Google OAuth vrátil chybu: ${oauthErr}`,
-        details: { error: oauthErr, description: req.query.error_description || '', redirectUri }
+        details: { error: oauthErr, description: req.query.error_description || '', redirectUri, isDriveFlow }
       });
-      return res.redirect('/admin?login_error=' + encodeURIComponent(oauthErr));
+      return res.redirect(failRedirect(oauthErr));
     }
-    if (!state || state !== req.query.state) {
+    if (!cookieState || cookieState !== req.query.state) {
       insertServiceLog({
         level: 'warn',
         source: 'auth',
@@ -327,9 +409,9 @@ authRouter.get('/auth/google/callback', async (req, res) => {
         path: '/auth/google/callback',
         statusCode: 400,
         message: 'Google OAuth callback selhal: neplatný nebo chybějící stavový token (state cookie).',
-        details: { hasCookieState: Boolean(state), hasQueryState: Boolean(req.query.state), redirectUri }
+        details: { hasCookieState: Boolean(cookieState), hasQueryState: Boolean(req.query.state), redirectUri, isDriveFlow }
       });
-      return res.redirect('/admin?login_error=' + encodeURIComponent('invalid_state'));
+      return res.redirect(failRedirect('invalid_state'));
     }
     if (!req.query.code) {
       insertServiceLog({
@@ -339,15 +421,34 @@ authRouter.get('/auth/google/callback', async (req, res) => {
         path: '/auth/google/callback',
         statusCode: 400,
         message: 'Google OAuth callback neobsahoval autorizační kód (code).',
-        details: { redirectUri }
+        details: { redirectUri, isDriveFlow }
       });
-      return res.redirect('/admin?login_error=' + encodeURIComponent('missing_code'));
+      return res.redirect(failRedirect('missing_code'));
     }
 
     const client = new OAuth2Client(config.googleClientId, config.googleClientSecret, redirectUri);
     const { tokens } = await client.getToken(String(req.query.code));
-    const ticket = await client.verifyIdToken({ idToken: tokens.id_token, audience: config.googleClientId });
-    const p = ticket.getPayload();
+    const ticket = tokens.id_token
+      ? await client.verifyIdToken({ idToken: tokens.id_token, audience: config.googleClientId })
+      : null;
+    const p = ticket ? ticket.getPayload() : null;
+
+    if (isDriveFlow) {
+      const driveStatus = saveDriveBackupTokens({
+        email: p?.email || '',
+        refreshToken: tokens.refresh_token || ''
+      });
+      if (!driveStatus.connected) {
+        throw new Error('Google neposkytl obnovovací token (refresh_token) pro trvalé připojení Disku.');
+      }
+      audit({
+        actor: req.user ? actorOf(req.user) : (p?.email || 'Systém'),
+        action: 'drive_connect',
+        note: `Připojen Google Disk pro zálohy (${driveStatus.email || 'účet Google'})`
+      });
+      return res.redirect('/admin?open=service&tab=backups&drive_connected=1');
+    }
+
     if (!p?.email || !p.email_verified) {
       insertServiceLog({
         level: 'warn',
@@ -386,15 +487,16 @@ authRouter.get('/auth/google/callback', async (req, res) => {
       method: req.method,
       path: '/auth/google/callback',
       statusCode: 500,
-      message: `Přihlášení přes Google selhalo: ${e.message}`,
+      message: `${isDriveFlow ? 'Připojení Google Disku' : 'Přihlášení přes Google'} selhalo: ${e.message}`,
       details: {
         redirectUri,
+        isDriveFlow,
         code: e.code || null,
         responseData: e.response?.data || null,
         stack: e.stack || String(e)
       }
     });
-    res.redirect('/admin?login_error=' + encodeURIComponent(e.message || 'oauth_failed'));
+    res.redirect(failRedirect(e.message || 'oauth_failed'));
   }
 });
 

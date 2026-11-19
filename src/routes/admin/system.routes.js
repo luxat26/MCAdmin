@@ -11,7 +11,14 @@ import {
 } from '../../db/repos/service-log.repo.js';
 import { actorOf } from '../../auth.js';
 import { requestSync } from '../../sheets.js';
-import { createBackup, listBackups, backupFilePath } from '../../backup.js';
+import { createBackupWithDriveSync, listBackups, backupFilePath } from '../../backup.js';
+import {
+  getDriveBackupPublicStatus,
+  updateDriveBackupSettings,
+  disconnectDriveBackup,
+  uploadBackupToDrive
+} from '../../services/drive-backup.service.js';
+import { seedParticipants } from '../../services/seed.service.js';
 import { requirePermission, requireSuperadmin } from './middleware.js';
 
 let appVersion = '';
@@ -33,11 +40,61 @@ systemRouter.get(
 systemRouter.post(
   '/backups',
   requirePermission('canBackups', 'Nemáte oprávnění vytvářet zálohy.'),
-  (_req, res) => {
+  async (_req, res) => {
     try {
-      res.json({ ok: true, name: createBackup('manual') });
+      const { name, drive } = await createBackupWithDriveSync('manual');
+      res.json({ ok: true, name, drive });
     } catch (e) {
       res.status(500).json({ error: e.message });
+    }
+  }
+);
+
+systemRouter.get(
+  '/backups/drive-status',
+  requirePermission('canBackups', 'Nemáte oprávnění ke správě záloh.'),
+  (_req, res) => {
+    res.json({ ok: true, drive: getDriveBackupPublicStatus() });
+  }
+);
+
+systemRouter.post(
+  '/backups/drive-config',
+  requirePermission('canBackups', 'Nemáte oprávnění ke správě záloh.'),
+  (req, res) => {
+    try {
+      const b = req.body || {};
+      const folderInput = b.folderInput !== undefined ? b.folderInput : (b.folderUrl !== undefined ? b.folderUrl : b.folderId);
+      const drive = updateDriveBackupSettings({ folderInput, autoUpload: b.autoUpload });
+      res.json({ ok: true, drive });
+    } catch (e) {
+      res.status(400).json({ error: e.message });
+    }
+  }
+);
+
+systemRouter.post(
+  '/backups/drive-disconnect',
+  requirePermission('canBackups', 'Nemáte oprávnění ke správě záloh.'),
+  (_req, res) => {
+    const drive = disconnectDriveBackup();
+    res.json({ ok: true, drive });
+  }
+);
+
+systemRouter.post(
+  '/backups/:name/upload-drive',
+  requirePermission('canBackups', 'Nemáte oprávnění ke správě záloh.'),
+  async (req, res) => {
+    try {
+      const result = await uploadBackupToDrive(req.params.name);
+      const drive = getDriveBackupPublicStatus();
+      if (!result.ok) {
+        return res.status(400).json({ error: result.reason || 'Google Disk není připojen.', result, drive });
+      }
+      res.json({ ok: true, result, drive });
+    } catch (e) {
+      res.status(500).json({ error: e.message, drive: getDriveBackupPublicStatus() });
     }
   }
 );
@@ -161,5 +218,24 @@ systemRouter.delete(
   (_req, res) => {
     const result = clearServiceLogs();
     res.json({ ok: true, ...result });
+  }
+);
+
+systemRouter.post(
+  '/service/seed',
+  requirePermission('canService', 'Nemáte servisní oprávnění ke generování testovacích dat.'),
+  (req, res) => {
+    try {
+      const count = Math.min(2000, Math.max(1, Number(req.body?.count) || 500));
+      const result = seedParticipants({
+        count,
+        mode: 'replace',
+        actor: actorOf(req.user)
+      });
+      requestSync(500);
+      res.json({ ok: true, ...result });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
   }
 );
