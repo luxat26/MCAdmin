@@ -4,13 +4,12 @@
 // ==========================================================================
 
 import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally } from './participant/accommodation-picker.js';
+import { enhanceLiquidControls, syncLiquidControls, syncLiquidControlError, closeAllLiquidPopovers } from './participant/liquid-controls.js';
 
 const THEME_STORAGE_KEY = 'mc_public_theme';
-
 let formMeta = null;
 let wizardSteps = [];
 let currentStepIndex = 0;
-
 const INTERNAL_HIDDEN_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol', 'referral']);
 
 const SECTION_DEFS = [
@@ -251,6 +250,7 @@ function renderFormFields(fields) {
     if (name && priceFields.includes(name)) updateLivePriceTally();
     if (name === 'tshirt_wanted' || name === 'participant_group') updateConditionalFields();
   });
+  enhanceLiquidControls(form);
   updateConditionalFields();
 }
 
@@ -375,6 +375,7 @@ function validateStepFields(stepIndex) {
  * @param {number} delta
  */
 export function changeWizardStep(delta) {
+  closeAllLiquidPopovers();
   hideErrorBanner();
   const next = currentStepIndex + delta;
   if (next < 0 || next >= wizardSteps.length) return;
@@ -389,6 +390,7 @@ export function changeWizardStep(delta) {
  */
 export function jumpToWizardStep(targetIdx) {
   if (targetIdx < 0 || targetIdx >= wizardSteps.length || targetIdx === currentStepIndex) return;
+  closeAllLiquidPopovers();
   hideErrorBanner();
   const direction = targetIdx > currentStepIndex ? 1 : -1;
   currentStepIndex = targetIdx;
@@ -424,14 +426,14 @@ function clearSingleFieldError(key) {
   const errEl = document.getElementById(`err-${key}`);
   if (errEl) { errEl.textContent = ''; errEl.classList.remove('visible'); }
   const inputEl = document.getElementById(`f_${key}`) || document.getElementById(key);
-  if (inputEl) inputEl.classList.remove('has-error');
+  if (inputEl) { inputEl.classList.remove('has-error'); syncLiquidControlError(inputEl, false); }
 }
 
 function setFieldError(key, msg) {
   const errEl = document.getElementById(`err-${key}`);
   if (errEl) { errEl.textContent = msg; errEl.classList.add('visible'); }
   const inputEl = document.getElementById(`f_${key}`) || document.getElementById(key);
-  if (inputEl) inputEl.classList.add('has-error');
+  if (inputEl) { inputEl.classList.add('has-error'); syncLiquidControlError(inputEl, true); }
 }
 
 function showErrorBanner(msg) {
@@ -572,8 +574,9 @@ function renderSuccessConfirmation(regId, payload) {
  * Resets the form state so the user can submit another registration.
  */
 export function resetForAnotherRegistration() {
+  closeAllLiquidPopovers();
   const form = document.getElementById('participantForm');
-  if (form) form.reset();
+  if (form) { form.reset(); syncLiquidControls(form); }
   updateConditionalFields();
   clearSelectedBed();
   clearAllErrors();

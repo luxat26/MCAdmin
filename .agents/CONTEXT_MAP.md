@@ -45,7 +45,8 @@
 | `public/js/client-error-reporter.js` | ✅ Modulární | Lehký sběrač neošetřených JS chyb prohlížeče pro veřejný formulář, kiosek a studio (`POST /api/client-error`). |
 | `public/kiosk.html`, `public/css/kiosk.css` & `public/js/kiosk.js` | ✅ Modulární (179 / 528 / 571 ř.) | Veřejný Liquid Glass NFC kiosek a osobní karta účastníka (`/kiosk` a `/kiosk?uid=<kod>`): Light/Dark Glass (`applyKioskTheme`, `toggleKioskTheme`), USB HID čtečka (`handleKioskGlobalKeydown`), Web NFC (`startWebNfcScan`), Apple Wallet / Bento karta (`renderParticipantCardHtml`) a 25s auto-reset (`startKioskCountdown`). |
 | `public/js/participant/accommodation-picker.js` | ✅ Modulární (343 ř.) | Interaktivní Liquid Glass mapa ubytování a živá kalkulačka ceny (`participantAccState`, `loadAccommodationData`, `selectHouse`, `selectBed`, `clearSelectedBed`, `renderAccommodationPicker`, `updateLivePriceTally`). |
-| `public/js/participant.js` | ✅ Modulární (547 ř.) | Veřejný Liquid Glass krokový formulář účastníků v `public/participant.html` & `public/css/participant.css` (Light/Dark Glass `mc_public_theme`, směrové animace kroků). |
+| `public/js/participant/liquid-controls.js` | ✅ Modulární | Vlastní Liquid Glass ovládací prvky pro veřejný formulář (plovoucí glass select dropdowny, český glass kalendář s výběrem roku, sync chyb a resetu: `enhanceLiquidControls`, `syncLiquidControls`, `closeAllLiquidPopovers`, `formatIsoToCzechDate`, `parseFlexibleDateToIso`). |
+| `public/js/participant.js` | ✅ Modulární | Veřejný Liquid Glass krokový formulář účastníků v `public/participant.html` & `public/css/participant.css` (Light/Dark Glass `mc_public_theme`, směrové animace kroků). |
 | `public/js/admin.js` | ⚠️ Monolit (3836 ř.) | Hlavní klientská logika Win98 administrace (postupně extrahujeme okna do `public/js/admin/windows/*.js`). |
 | `public/js/form.js` | ⚠️ Monolit (1839 ř.) | Form Studio builder a interní správa formulářů v `public/index.html`. |
 
