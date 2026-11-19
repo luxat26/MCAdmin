@@ -14,18 +14,20 @@
     }
     .desktop-area {
       flex: 1;
-      padding: 8px;
+      padding: 8px 8px 36px 8px;
       display: flex;
       flex-direction: column;
       position: relative;
-      overflow: hidden;
+      overflow-y: auto;
+      overflow-x: hidden;
     }
     .main-admin-window {
       position: fixed;
       top: 0;
       left: 0;
+      bottom: 30px;
       width: 100vw !important;
-      height: 100vh !important;
+      height: calc(100vh - 30px) !important;
       margin: 0 !important;
       display: flex;
       flex-direction: column;
@@ -205,9 +207,9 @@
         <div class="icon-img">🪪</div>
         <span>NFC Kiosek &amp; Prezence</span>
       </div>
-      <div class="desktop-icon" id="desktopIconServiceLogs" onclick="openServiceLogsTab()" style="display: none;" title="Interní servisní chybový log a diagnostika (pouze servisní oprávnění)">
+      <div class="desktop-icon" id="desktopIconService" onclick="openServiceWindow('logs')" style="display: none;" title="Otevřít servisní okno (servisní log, uživatelé, sync, zálohy a audit)">
         <div class="icon-img">🛠️</div>
-        <span>Servisní log</span>
+        <span>Servis</span>
       </div>
       <div class="desktop-icon" id="desktopIconAbout" onclick="showAboutDialog()" title="O programu Správa registrací 98">
         <div class="icon-img">❓</div>
@@ -288,22 +290,19 @@
           <span id="adminTitle">Administrativa</span>
         </div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeAdminWindow()" title="Zavřít okno">×</button>
+          <button type="button" class="win-btn-control" onclick="minimizeAdminWindow()" title="Minimalizovat okno">—</button>
+          <button type="button" class="win-btn-control" onclick="closeAdminWindow()" title="Zavřít okno">×</button>
         </div>
       </div>
 
       <!-- Header Controls: Database Selector, Role Switcher, Logout -->
-      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; background: var(--w98-gray); border-bottom: 1px solid #808080;">
+      <div class="win-header-bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; background: var(--w98-gray); border-bottom: 1px solid #808080;">
         <div style="display: flex; align-items: center; gap: 4px;">
           <label for="adminFormSelect" style="font-weight: bold; font-size: 11px;">📁 Databáze:</label>
           <select id="adminFormSelect" class="win-select" style="font-size: 11px; max-width: 220px;" onchange="onAdminFormChange(this.value)">
             <!-- Loaded dynamically from /api/admin/forms -->
           </select>
         </div>
-
-        <button type="button" class="win-btn btn-default" id="kioskHeaderOpenBtn" onclick="openNfcKioskWindow()" style="padding: 2px 10px; font-size: 11px;" title="Otevřít okno NFC Kiosek, párování čipů, vzkazy a recepční Check-in">
-          🪪 NFC Kiosek &amp; Prezence
-        </button>
 
         <!-- Quick Role Switcher for instant testing (localhost only) -->
         <div class="role-switcher-bar" id="roleSwitcherBar" style="margin-left: auto; display: none;">
@@ -325,13 +324,8 @@
       <!-- Main Navigation Tabs -->
       <div class="win-tabs" id="adminTabs">
         <button class="win-tab active" data-view="registrations">📊 Registrace</button>
-        <button class="win-tab super-only" data-view="users" style="display: none;">👥 Uživatelé & Práva</button>
-        <button class="win-tab super-only" data-view="sync" style="display: none;">🔄 Google Sheets Sync</button>
-        <button class="win-tab super-only" data-view="backups" style="display: none;">💾 Zálohy</button>
-        <button class="win-tab super-only" data-view="audit" style="display: none;">📜 Audit log</button>
         <button class="win-tab super-only" data-view="stats" id="tabStats" style="display: none;">📈 Statistika</button>
         <button class="win-tab super-only" data-view="email" id="tabEmail" style="display: none;">✉️ Pošta</button>
-        <button class="win-tab super-only" data-view="service" id="tabService" style="display: none;">🛠️ Servisní log</button>
       </div>
 
       <!-- Content Area -->
@@ -411,9 +405,6 @@
             <button type="button" class="win-btn" id="presetBtnFinance" onclick="applyColumnPreset('finance')">💰 Finance & Slevy</button>
             <button type="button" class="win-btn" id="presetBtnAll" onclick="applyColumnPreset('all')">🔍 Všechny sloupce</button>
             <div style="flex: 1;"></div>
-            <button type="button" class="win-btn" id="kioskToolbarOpenBtn" onclick="openNfcKioskWindow()" title="Otevřít samostatné okno NFC Kiosek &amp; Prezence">
-              🪪 NFC Kiosek &amp; Prezence
-            </button>
             <button type="button" class="win-btn btn-default" id="btnOpenCardToolbar" onclick="openSelectedRecordModal()" title="Otevře podrobnou Kartu účastníka s rozdělením do záložek">
               📇 Karta účastníka (Detail)
             </button>
@@ -474,179 +465,6 @@
               <button class="win-btn" id="prevPageBtn" onclick="prevPage()">◄ Předchozí</button>
               <span id="pageNumberText">1 / 1</span>
               <button class="win-btn" id="nextPageBtn" onclick="nextPage()">Další ►</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- ================= VIEW 2: UŽIVATELÉ & PRÁVA (SUPERADMIN) ================= -->
-        <div id="view-users" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
-          <div style="padding: 8px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-              <div>
-                <h3>👥 Správa administrátorů a oprávnění</h3>
-                <p style="font-size: 11px; color: #333; margin-top: 2px;">
-                  Schvalujte nové žádosti o přístup a přidělujte konkrétním adminům práva na vybrané sloupce a akce.
-                </p>
-              </div>
-              <button class="win-btn" onclick="loadUsers(true)">🔄 Obnovit seznam</button>
-            </div>
-
-            <div class="win-table-container" style="max-height: calc(100vh - 220px);">
-              <table class="win-table" id="usersTable">
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>Jméno</th>
-                    <th>E-mail</th>
-                    <th>Role</th>
-                    <th>Stav</th>
-                    <th>Povolené sloupce</th>
-                    <th>Akce nad daty</th>
-                    <th>Povolené moduly</th>
-                    <th>Akce</th>
-                  </tr>
-                </thead>
-                <tbody id="usersTableBody">
-                  <!-- Rendered via JS -->
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <!-- ================= VIEW 3: GOOGLE SHEETS SYNC (SUPERADMIN) ================= -->
-        <div id="view-sync" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
-          <div style="padding: 10px;">
-            <h3 style="margin-bottom: 6px;">🔄 Obousměrná synchronizace Google Sheets</h3>
-            <p style="font-size: 11px; margin-bottom: 12px; color: #333;">
-              Změny z webu se posílají do tabulky ihned. Změny z Google Sheets se stahují na pozadí dle časovače.
-            </p>
-
-            <!-- Unified Sync Status Card -->
-            <div class="sync-status-card border-sunken" id="syncStatusBox">
-              <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                <div>
-                  <div style="font-size: 13px; font-weight: bold; margin-bottom: 6px;" id="syncStateTitle">
-                    Stav synchronizace: Načítám...
-                  </div>
-                  <div id="syncDetails" style="line-height: 1.6;">
-                    Zjišťuji stav propojení se službou Google Sheets...
-                  </div>
-                </div>
-                <div style="display: flex; gap: 6px; flex-shrink: 0;">
-                  <button class="win-btn btn-default" onclick="triggerSyncNow()" id="syncNowBtn">
-                    <span>⚡ Synchronizovat teď</span>
-                  </button>
-                  <button class="win-btn" onclick="triggerForcePush()" id="forcePushBtn" title="Přepíše Google Sheets kompletně podle databáze">
-                    <span>⚠️ Přepsat Sheets podle DB</span>
-                  </button>
-                </div>
-              </div>
-
-              <!-- Live Countdown Progress Bar -->
-              <div style="margin-top: 12px; border-top: 1px solid #d4d0c8; padding-top: 8px;">
-                <div style="display: flex; justify-content: space-between; font-weight: bold;">
-                  <span>⏱️ Příští automatická kontrola Sheets:</span>
-                  <span id="syncCountdownText">za 60 sekund</span>
-                </div>
-                <div class="sync-progress-bar">
-                  <div class="sync-progress-fill" id="syncProgressFill"></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Sync Issues Table -->
-            <div style="display: flex; justify-content: space-between; align-items: center; margin: 14px 0 6px 0;">
-              <h4 style="margin: 0;">⚠️ Problémy se synchronizací (neplatné hodnoty ze Sheets)</h4>
-              <button class="win-btn" onclick="resolveAllIssues()">Označit vše za vyřešené</button>
-            </div>
-            <div class="win-table-container" style="max-height: 240px;">
-              <table class="win-table" id="issuesTable">
-                <thead>
-                  <tr>
-                    <th>Čas</th>
-                    <th>Druh problému</th>
-                    <th>Řádek v Sheets</th>
-                    <th>ID registrace</th>
-                    <th>Sloupec</th>
-                    <th>Hodnota</th>
-                    <th>Důvod zamítnutí</th>
-                    <th>Akce</th>
-                  </tr>
-                </thead>
-                <tbody id="issuesTableBody">
-                  <tr><td colspan="8" style="text-align: center; color: #666;">Žádné chyby synchronizace.</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <!-- ================= VIEW 4: ZÁLOHY (SUPERADMIN) ================= -->
-        <div id="view-backups" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
-          <div style="padding: 10px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-              <div>
-                <h3>💾 Bezpečnostní zálohy systému</h3>
-                <p style="font-size: 11px; color: #444;">Automatické zálohy probíhají každou noc ve 3:00. Ukládá se SQLite databáze, CSV a JSON.</p>
-              </div>
-              <button class="win-btn btn-default" onclick="createBackupNow()">
-                <span>📦 Vytvořit zálohu teď</span>
-              </button>
-            </div>
-
-            <div class="win-table-container" style="max-height: 400px;">
-              <table class="win-table" id="backupsTable">
-                <thead>
-                  <tr>
-                    <th>Název zálohy</th>
-                    <th>Celková velikost</th>
-                    <th>Konzistentní DB</th>
-                    <th>Normalizované CSV</th>
-                    <th>Strukturovaný JSON</th>
-                  </tr>
-                </thead>
-                <tbody id="backupsTableBody">
-                  <!-- Rendered via JS -->
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <!-- ================= VIEW 5: AUDIT LOG (SUPERADMIN) ================= -->
-        <div id="view-audit" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
-          <div style="padding: 10px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-              <h3>📜 Audit log (historie všech změn)</h3>
-              <div style="display: flex; gap: 6px;">
-                <button class="win-btn" id="clearAuditLogBtn" onclick="clearAllAuditLog()" style="display: none; color: #a00; font-weight: bold;" title="Trvale vymazat celou historii audit logu">🗑 Promazat celý audit log</button>
-                <button class="win-btn" onclick="loadAuditLog(true)">🔄 Obnovit</button>
-              </div>
-            </div>
-            <p style="font-size: 11px; margin-bottom: 10px; color: #444;">
-              Zaznamenává se každá vytvořená registrace, úprava buňky z webu nebo Google Sheets, smazání či export.
-            </p>
-
-            <div class="win-table-container" style="flex: 1; max-height: calc(100vh - 240px);">
-              <table class="win-table" id="auditTable">
-                <thead>
-                  <tr>
-                    <th>Čas</th>
-                    <th>Kdo provedl</th>
-                    <th>Akce</th>
-                    <th>ID registrace</th>
-                    <th>Sloupec</th>
-                    <th>Původní hodnota</th>
-                    <th>Nová hodnota</th>
-                    <th>Poznámka</th>
-                    <th id="auditActionTh" style="text-align: center; width: 200px; display: none;">Akce & Návrat v čase</th>
-                  </tr>
-                </thead>
-                <tbody id="auditTableBody">
-                  <!-- Rendered via JS -->
-                </tbody>
-              </table>
             </div>
           </div>
         </div>
@@ -713,7 +531,7 @@
               </div>
 
               <!-- Mřížka přehledu a financí -->
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 10px;">
+              <div class="stats-grid-responsive" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 10px;">
                 <fieldset class="win-fieldset">
                   <legend class="win-legend">💳 Stav plateb účastníků</legend>
                   <div id="chartStatsPaymentStatus"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
@@ -746,7 +564,7 @@
               <div style="background: #ffffd0; border: 1px solid #c0a000; padding: 8px 12px; margin-bottom: 10px; font-size: 11px;">
                 🧑‍🍳 <b>Informace pro šéfkuchaře a personál výdejny:</b> Počty porcí a rozpad hlavních chodů.
               </div>
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px;">
+              <div class="stats-grid-responsive" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px;">
                 <fieldset class="win-fieldset">
                   <legend class="win-legend">🥘 Pátek – Volba oběda</legend>
                   <div id="chartStatsLunchFri"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
@@ -786,19 +604,19 @@
 
             <!-- PODZÁLOŽKA 4: WORKSHOPY (BLOKY 1–9) -->
             <div id="stats-sub-workshops" class="stats-subtab-panel" style="display: none;">
-              <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+              <div class="stats-ws-row">
                 <fieldset class="win-fieldset" style="flex: 1;">
                   <legend class="win-legend">👥 Skupiny na misijní aktivity &amp; workshopy</legend>
                   <div id="chartStatsWsGroups"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
                 </fieldset>
-                <fieldset class="win-fieldset" style="width: 260px;">
+                <fieldset class="win-fieldset">
                   <legend class="win-legend">🕒 Sobotní odpoledne (Sobotár)</legend>
                   <div id="chartStatsStaySat"><div style="color: #666; font-size: 11px; padding: 6px;">Načítám...</div></div>
                 </fieldset>
               </div>
 
               <!-- 9 Bloků workshopů -->
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 10px;">
+              <div class="stats-grid-responsive" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 10px;">
                 <fieldset class="win-fieldset"><legend class="win-legend">📖 Pátek dopoledne 1. část (BLOK 1)</legend><div id="chartStatsBlok1"></div></fieldset>
                 <fieldset class="win-fieldset"><legend class="win-legend">📖 Pátek dopoledne 2. část (BLOK 2)</legend><div id="chartStatsBlok2"></div></fieldset>
                 <fieldset class="win-fieldset"><legend class="win-legend">📖 Pátek odpoledne 1. část (BLOK 3)</legend><div id="chartStatsBlok3"></div></fieldset>
@@ -851,7 +669,7 @@
 
             <!-- PODZÁLOŽKA 6: DOBROVOLNÍCI & POMOC -->
             <div id="stats-sub-volunteers" class="stats-subtab-panel" style="display: none;">
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px;">
+              <div class="stats-grid-responsive" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px;">
                 <fieldset class="win-fieldset">
                   <legend class="win-legend">🤝 Oblasti ochoty pomoci na MC</legend>
                   <div id="chartStatsVolunteerAreas"></div>
@@ -976,7 +794,7 @@
               </div>
 
               <!-- Dvouoknový editor (vlevo text, vpravo živý náhled) -->
-              <div style="flex: 1; height: 100%; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; overflow: hidden;">
+              <div class="email-compose-split">
                 <div style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;">
                   <label for="emailBodyInput" style="flex-shrink: 0; font-weight: bold; font-size: 11px; margin-bottom: 2px;">
                     Obsah zprávy (editovatelný text šablony):
@@ -1024,7 +842,7 @@
 
             <!-- SUBTAB 2: SPRÁVA ŠABLON -->
             <div id="email-subtab-templates" class="email-subtab-panel" style="display: none; flex-direction: column; height: 100%; overflow-y: auto;">
-              <div style="display: grid; grid-template-columns: 280px 1fr; gap: 10px; height: 100%;">
+              <div class="email-templates-split">
                 <!-- Seznam šablon -->
                 <div style="display: flex; flex-direction: column;">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
@@ -1072,7 +890,7 @@
             <!-- SUBTAB 3: NASTAVENÍ SMTP A BANKA -->
             <div id="email-subtab-settings" class="email-subtab-panel" style="display: none; flex-direction: column; height: 100%; overflow-y: auto;">
               <form id="emailConfigForm" onsubmit="saveEmailSettingsForm(event)">
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
+                <div class="email-settings-grid">
 
                   <!-- SMTP Nastavení -->
                   <fieldset class="win-fieldset">
@@ -1157,7 +975,7 @@
 
                       <fieldset class="win-fieldset" style="margin-top: 4px; padding: 6px;">
                         <legend class="win-legend">Ceny dle typu vstupenky (Kč)</legend>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;">
+                        <div class="email-ticket-prices-grid">
                           <div>
                             <label>Standard:</label>
                             <input type="number" id="cfgPriceStandard" class="win-input" style="width: 100%;" placeholder="800">
@@ -1200,10 +1018,42 @@
           </div>
         </div>
 
-        <!-- ================= VIEW 8: SERVISNÍ CHYBOVÝ LOG (canService / superadmin) ================= -->
-        <div id="view-service" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: hidden;">
+      </div>
+    </div>
+
+    <!-- ================= STANDALONE SERVICE WINDOW (canService / superadmin) ================= -->
+    <div id="serviceWindow" class="win-window main-admin-window maximized" style="display: none;">
+      <div class="win-titlebar" id="serviceTitlebar">
+        <div class="win-titlebar-title">
+          <span>🛠️</span>
+          <span id="serviceWindowTitle">Servis</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button type="button" class="win-btn-control" onclick="minimizeServiceWindow()" title="Minimalizovat okno">—</button>
+          <button type="button" class="win-btn-control" onclick="closeServiceWindow()" title="Zavřít okno">×</button>
+        </div>
+      </div>
+
+      <div class="win-header-bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; background: var(--w98-gray); border-bottom: 1px solid #808080;">
+        <span style="font-size: 11px; font-weight: bold; color: #000080;">🛠️ Servisní režim &amp; Správa systému</span>
+        <span id="serviceUserBadge" style="font-size: 11px; color: #333;"></span>
+        <button type="button" class="win-btn" id="serviceLogoutBtn" onclick="logout()" style="margin-left: auto; padding: 1px 8px; font-size: 11px; font-weight: bold; background: #e0e0e0;">
+          🚪 Odhlásit
+        </button>
+      </div>
+
+      <div class="win-tabs" id="serviceTabs">
+        <button type="button" class="win-tab active" data-srvview="logs" id="tabService" onclick="switchServiceTab('logs')">🛠️ Servisní log</button>
+        <button type="button" class="win-tab" data-srvview="users" id="srvTabUsers" onclick="switchServiceTab('users')">👥 Uživatelé &amp; Práva</button>
+        <button type="button" class="win-tab" data-srvview="sync" id="srvTabSync" onclick="switchServiceTab('sync')">🔄 Google Sheets Sync</button>
+        <button type="button" class="win-tab" data-srvview="backups" id="srvTabBackups" onclick="switchServiceTab('backups')">💾 Zálohy &amp; Disk</button>
+        <button type="button" class="win-tab" data-srvview="audit" id="srvTabAudit" onclick="switchServiceTab('audit')">📜 Audit log</button>
+      </div>
+
+      <div class="admin-content-area win-tab-body">
+        <!-- ================= VIEW: SERVISNÍ CHYBOVÝ LOG ================= -->
+        <div id="view-service" class="view-panel" style="display: flex; flex-direction: column; height: 100%; overflow: hidden;">
           <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; height: 100%; overflow: hidden;">
-            <!-- Horní hlavička a hlavní tlačítko pro kopírování error logu -->
             <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;">
               <div>
                 <h3 style="margin: 0;">🛠️ Servisní chybový log &amp; diagnostika</h3>
@@ -1220,7 +1070,6 @@
               </div>
             </div>
 
-            <!-- KPI přehled + Filtry -->
             <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: #ece9d8; padding: 5px 8px; border: 1px inset #fff; font-size: 11px;">
               <div style="display: flex; flex-wrap: wrap; gap: 6px;">
                 <span class="border-sunken" style="background: #fff; padding: 2px 7px;">📊 Celkem: <b id="srvKpiTotal">0</b></span>
@@ -1252,8 +1101,7 @@
               </div>
             </div>
 
-            <!-- Hlavní tabulka + Detailní inspektor -->
-            <div style="flex: 1; min-height: 0; display: grid; grid-template-rows: 1.3fr 1fr; gap: 8px;">
+            <div class="service-logs-split">
               <div class="win-table-container" style="height: 100%; overflow: auto; background: #fff;">
                 <table class="win-table" id="srvLogsTable">
                   <thead>
@@ -1274,7 +1122,7 @@
 
               <fieldset class="win-fieldset" style="display: flex; flex-direction: column; min-height: 0; padding: 6px 8px;">
                 <legend class="win-legend">🔎 Detail vybrané chyby (Stack trace &amp; technické údaje)</legend>
-                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 11px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 11px; flex-wrap: wrap;">
                   <div id="srvDetailMeta" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                     Vyberte záznam v tabulce výše.
                   </div>
@@ -1291,6 +1139,224 @@
           </div>
         </div>
 
+        <!-- ================= VIEW: UŽIVATELÉ & PRÁVA ================= -->
+        <div id="view-users" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
+          <div style="padding: 8px;">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+              <div>
+                <h3>👥 Správa administrátorů a oprávnění</h3>
+                <p style="font-size: 11px; color: #333; margin-top: 2px;">
+                  Schvalujte nové žádosti o přístup a přidělujte konkrétním adminům práva na moduly, akce a sloupce.
+                </p>
+              </div>
+              <button type="button" class="win-btn" onclick="loadUsers(true)">🔄 Obnovit seznam</button>
+            </div>
+
+            <div class="win-table-container" style="max-height: calc(100vh - 220px);">
+              <table class="win-table" id="usersTable">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Jméno</th>
+                    <th>E-mail</th>
+                    <th>Role</th>
+                    <th>Stav</th>
+                    <th>Povolené sloupce</th>
+                    <th>Akce nad daty</th>
+                    <th>Povolené moduly</th>
+                    <th>Akce</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTableBody">
+                  <!-- Rendered via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= VIEW: GOOGLE SHEETS SYNC ================= -->
+        <div id="view-sync" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
+          <div style="padding: 10px;">
+            <h3 style="margin-bottom: 6px;">🔄 Obousměrná synchronizace Google Sheets</h3>
+            <p style="font-size: 11px; margin-bottom: 12px; color: #333;">
+              Změny z webu se posílají do tabulky ihned. Změny z Google Sheets se stahují na pozadí dle časovače.
+            </p>
+
+            <div class="sync-status-card border-sunken" id="syncStatusBox">
+              <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                <div>
+                  <div style="font-size: 13px; font-weight: bold; margin-bottom: 6px;" id="syncStateTitle">
+                    Stav synchronizace: Načítám...
+                  </div>
+                  <div id="syncDetails" style="line-height: 1.6;">
+                    Zjišťuji stav propojení se službou Google Sheets...
+                  </div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0;">
+                  <button type="button" class="win-btn btn-default" onclick="triggerSyncNow()" id="syncNowBtn">
+                    <span>⚡ Synchronizovat teď</span>
+                  </button>
+                  <button type="button" class="win-btn" onclick="triggerForcePush()" id="forcePushBtn" title="Přepíše Google Sheets kompletně podle databáze">
+                    <span>⚠️ Přepsat Sheets podle DB</span>
+                  </button>
+                </div>
+              </div>
+
+              <div style="margin-top: 12px; border-top: 1px solid #d4d0c8; padding-top: 8px;">
+                <div style="display: flex; justify-content: space-between; font-weight: bold;">
+                  <span>⏱️ Příští automatická kontrola Sheets:</span>
+                  <span id="syncCountdownText">za 60 sekund</span>
+                </div>
+                <div class="sync-progress-bar">
+                  <div class="sync-progress-fill" id="syncProgressFill"></div>
+                </div>
+              </div>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin: 14px 0 6px 0;">
+              <h4 style="margin: 0;">⚠️ Problémy se synchronizací (neplatné hodnoty ze Sheets)</h4>
+              <button type="button" class="win-btn" onclick="resolveAllIssues()">Označit vše za vyřešené</button>
+            </div>
+            <div class="win-table-container" style="max-height: 240px;">
+              <table class="win-table" id="issuesTable">
+                <thead>
+                  <tr>
+                    <th>Čas</th>
+                    <th>Druh problému</th>
+                    <th>Řádek v Sheets</th>
+                    <th>ID registrace</th>
+                    <th>Sloupec</th>
+                    <th>Hodnota</th>
+                    <th>Důvod zamítnutí</th>
+                    <th>Akce</th>
+                  </tr>
+                </thead>
+                <tbody id="issuesTableBody">
+                  <tr><td colspan="8" style="text-align: center; color: #666;">Žádné chyby synchronizace.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= VIEW: ZÁLOHY & GOOGLE DISK ================= -->
+        <div id="view-backups" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
+          <div style="padding: 10px;">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px;">
+              <div>
+                <h3>💾 Bezpečnostní zálohy systému</h3>
+                <p style="font-size: 11px; color: #444;">Automatické zálohy probíhají každou noc ve 3:00. Ukládá se SQLite databáze, CSV a JSON.</p>
+              </div>
+              <button type="button" class="win-btn btn-default" onclick="createBackupNow()">
+                <span>📦 Vytvořit zálohu teď</span>
+              </button>
+            </div>
+
+            <div class="win-table-container" style="max-height: 300px; margin-bottom: 12px;">
+              <table class="win-table" id="backupsTable">
+                <thead>
+                  <tr>
+                    <th>Název zálohy</th>
+                    <th>Celková velikost</th>
+                    <th>Konzistentní DB</th>
+                    <th>Normalizované CSV</th>
+                    <th>Strukturovaný JSON</th>
+                    <th>☁️ Disk</th>
+                  </tr>
+                </thead>
+                <tbody id="backupsTableBody">
+                  <!-- Rendered via JS -->
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Google Drive Backups Fieldset -->
+            <fieldset class="win-fieldset" id="driveBackupFieldset" style="margin-bottom: 10px;">
+              <legend class="win-legend">☁️ Automatické zálohy na Google Disk</legend>
+              <div id="driveStatusText" style="font-size: 11px; margin-bottom: 8px;">Načítám stav Google Disku...</div>
+
+              <div class="drive-config-row" style="margin-bottom: 8px;">
+                <a href="/auth/google/drive-connect" class="win-btn btn-default" id="driveConnectBtn" style="text-decoration: none;">
+                  🔗 Připojit Google Disk
+                </a>
+                <button type="button" class="win-btn" id="driveDisconnectBtn" onclick="disconnectDriveBackup()" style="display: none; color: #900000;">
+                  🔌 Odpojit Google Disk
+                </button>
+              </div>
+
+              <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
+                <div>
+                  <label for="driveFolderInput" style="font-weight: bold; display: block; margin-bottom: 3px;">
+                    URL nebo ID cílové složky na Google Disku (prázdné = automatická složka „MCAdmin Zálohy“):
+                  </label>
+                  <div class="drive-config-row">
+                    <input type="text" id="driveFolderInput" class="win-input" placeholder="https://drive.google.com/drive/folders/..." style="flex: 1; min-width: 220px;">
+                    <button type="button" class="win-btn btn-default" onclick="saveDriveBackupConfig()">💾 Uložit nastavení Disku</button>
+                  </div>
+                </div>
+                <label class="win-checkbox-label">
+                  <input type="checkbox" class="win-checkbox" id="driveAutoUploadCheck" checked>
+                  <span>Automaticky nahrávat nové denní i ruční zálohy na Google Disk</span>
+                </label>
+              </div>
+
+              <div id="driveLastStatusText" class="border-sunken" style="background: #fff; padding: 6px 8px; font-size: 11px; margin-top: 8px; line-height: 1.5;">
+                Načítám stav uploadů...
+              </div>
+            </fieldset>
+
+            <!-- Demo Seed 500 Fieldset -->
+            <fieldset class="win-fieldset" id="serviceSeedFieldset" style="margin-bottom: 0;">
+              <legend class="win-legend">🎲 Testovací data (500 účastníků)</legend>
+              <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px;">
+                <span>
+                  Vygeneruje 500 realistických účastníků pro testování (zachová demo NFC kódy <code>MC-A1B2C3D4</code> a <code>MC-DEMO2026</code> i stávající administrátory).
+                </span>
+                <button type="button" class="win-btn" id="srvSeed500Btn" onclick="triggerServiceSeed500()">
+                  🎲 Naplnit 500 testovacích účastníků
+                </button>
+              </div>
+            </fieldset>
+          </div>
+        </div>
+
+        <!-- ================= VIEW: AUDIT LOG ================= -->
+        <div id="view-audit" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: auto;">
+          <div style="padding: 10px;">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+              <h3>📜 Audit log (historie všech změn)</h3>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                <button type="button" class="win-btn" id="clearAuditLogBtn" onclick="clearAllAuditLog()" style="display: none; color: #a00; font-weight: bold;" title="Trvale vymazat celou historii audit logu">🗑 Promazat celý audit log</button>
+                <button type="button" class="win-btn" onclick="loadAuditLog(true)">🔄 Obnovit</button>
+              </div>
+            </div>
+            <p style="font-size: 11px; margin-bottom: 10px; color: #444;">
+              Zaznamenává se každá vytvořená registrace, úprava buňky z webu nebo Google Sheets, smazání či export.
+            </p>
+
+            <div class="win-table-container" style="flex: 1; max-height: calc(100vh - 240px);">
+              <table class="win-table" id="auditTable">
+                <thead>
+                  <tr>
+                    <th>Čas</th>
+                    <th>Kdo provedl</th>
+                    <th>Akce</th>
+                    <th>ID registrace</th>
+                    <th>Sloupec</th>
+                    <th>Původní hodnota</th>
+                    <th>Nová hodnota</th>
+                    <th>Poznámka</th>
+                    <th id="auditActionTh" style="text-align: center; width: 200px; display: none;">Akce & Návrat v čase</th>
+                  </tr>
+                </thead>
+                <tbody id="auditTableBody">
+                  <!-- Rendered via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -1325,7 +1391,7 @@
 
           <!-- Tab 1: Osobní údaje & CASD -->
           <div id="modal-sec-personal" class="modal-form-tab-panel" style="display: block;">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div class="modal-form-grid">
               <div class="form-group" data-col="first_name">
                 <label style="font-weight: bold; font-size: 11px;">Jméno:</label>
                 <input class="win-input" id="m_first_name" name="first_name" type="text" required>
@@ -1391,7 +1457,7 @@
 
           <!-- Tab 2: Strava & Jídelníček -->
           <div id="modal-sec-catering" class="modal-form-tab-panel" style="display: none;">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div class="modal-form-grid">
               <div class="form-group" data-col="participant_group" style="grid-column: 1 / -1;">
                 <label style="font-weight: bold; font-size: 11px;">Skupina účastníka:</label>
                 <select class="win-select" id="m_participant_group" name="participant_group">
@@ -1441,7 +1507,7 @@
 
           <!-- Tab 3: Ubytování -->
           <div id="modal-sec-accommodation" class="modal-form-tab-panel" style="display: none;">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div class="modal-form-grid">
               <div class="form-group" data-col="accommodation_house" style="grid-column: 1 / -1;">
                 <label style="font-weight: bold; font-size: 11px;">Ubytovací objekt:</label>
                 <select class="win-select" id="m_accommodation_house" name="accommodation_house">
@@ -1472,7 +1538,7 @@
 
           <!-- Tab 4: Workshopy & Skupinky -->
           <div id="modal-sec-workshops" class="modal-form-tab-panel" style="display: none;">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+            <div class="modal-form-grid" style="margin-bottom: 8px;">
               <div class="form-group" data-col="workshop_group">
                 <label style="font-weight: bold; font-size: 11px;">Skupina workshopů / misie:</label>
                 <select class="win-select" id="m_workshop_group" name="workshop_group">
@@ -1524,7 +1590,7 @@
 
           <!-- Tab 5: Finance, Slevy & Tričko -->
           <div id="modal-sec-finance" class="modal-form-tab-panel" style="display: none;">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div class="modal-form-grid">
               <div class="form-group" data-col="total_price">
                 <label style="font-weight: bold; font-size: 11px; color: #000080;">Celková částka k úhradě (Kč):</label>
                 <input class="win-input" id="m_total_price" name="total_price" type="text" style="font-weight: bold;">
@@ -1620,7 +1686,7 @@
 
           <!-- Tab 6: Vzkazy & Ostatní -->
           <div id="modal-sec-other" class="modal-form-tab-panel" style="display: none;">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div class="modal-form-grid">
               <div class="form-group" data-col="referral_source" style="grid-column: 1 / -1;">
                 <label style="font-weight: bold; font-size: 11px;">Jak ses o MC dozvěděl:</label>
                 <select class="win-select" id="m_referral_source" name="referral_source">
@@ -1772,30 +1838,30 @@
 
   <!-- ================= MODAL: SPRÁVA PRÁV UŽIVATELE / SCHVÁLENÍ ================= -->
   <div class="win-modal-backdrop" id="userPermModalBackdrop">
-    <div class="win-window modal-content-window" style="width: 580px;">
+    <div class="win-window modal-content-window" style="width: 680px; max-width: 95vw; max-height: 92vh;">
       <div class="win-titlebar">
         <div class="win-titlebar-title">
           <span>⚙️</span>
           <span id="userPermModalTitle">Nastavení oprávnění uživatele</span>
         </div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeUserPermModal()">×</button>
+          <button type="button" class="win-btn-control" onclick="closeUserPermModal()">×</button>
         </div>
       </div>
-      <div style="padding: 10px; background: var(--w98-gray);">
+      <div style="padding: 10px; background: var(--w98-gray); overflow-y: auto; flex: 1;">
         <input type="hidden" id="permUserId" value="">
 
-        <div style="display: flex; gap: 14px; margin-bottom: 10px;">
+        <div class="perm-header-row">
           <div>
-            <label style="font-weight: bold; font-size: 11px;">Role uživatele:</label>
-            <select id="permUserRole" class="win-select" style="width: 160px;">
+            <label for="permUserRole" style="font-weight: bold; font-size: 11px;">Role uživatele:</label>
+            <select id="permUserRole" class="win-select" style="width: 170px;" onchange="onModulePermToggle()">
               <option value="admin">Administrátor</option>
               <option value="superadmin">Superadmin (plný přístup)</option>
             </select>
           </div>
           <div>
-            <label style="font-weight: bold; font-size: 11px;">Stav účtu:</label>
-            <select id="permUserStatus" class="win-select" style="width: 170px;">
+            <label for="permUserStatus" style="font-weight: bold; font-size: 11px;">Stav účtu:</label>
+            <select id="permUserStatus" class="win-select" style="width: 175px;">
               <option value="active">Aktivní (má přístup)</option>
               <option value="pending">Čeká na schválení</option>
               <option value="disabled">Zablokován (bez přístupu)</option>
@@ -1803,77 +1869,110 @@
           </div>
         </div>
 
-        <!-- Permissions: Data Actions -->
+        <!-- Modul 1: Administrativa -->
         <fieldset class="win-fieldset" style="margin-bottom: 8px;">
-          <legend class="win-legend">⚡ Oprávnění pro akce nad daty</legend>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px;">
+          <legend class="win-legend">🔐 1. Modul Administrativa</legend>
+          <label class="win-checkbox-label" style="font-weight: bold;">
+            <input type="checkbox" class="win-checkbox" id="permAccessAdmin" onchange="onModulePermToggle()">
+            <span>Povolit přístup do modulu Administrativa (přehled registrací, statistiky, pošta)</span>
+          </label>
+          <div id="permAdminDetailsBox" style="margin-top: 8px; padding-left: 14px; border-left: 2px dotted #808080;">
+            <div class="perm-actions-grid" style="margin-bottom: 8px;">
+              <label class="win-checkbox-label">
+                <input type="checkbox" class="win-checkbox" id="permUserCanCreate">
+                <span>➕ Může vytvářet nové registrace</span>
+              </label>
+              <label class="win-checkbox-label">
+                <input type="checkbox" class="win-checkbox" id="permUserCanEdit">
+                <span>✏️ Může upravovat data a buňky</span>
+              </label>
+              <label class="win-checkbox-label">
+                <input type="checkbox" class="win-checkbox" id="permUserCanDelete">
+                <span>❌ Může trvale mazat záznamy</span>
+              </label>
+              <label class="win-checkbox-label">
+                <input type="checkbox" class="win-checkbox" id="permUserCanExport">
+                <span>📄 Může exportovat (CSV / Excel / Sheets)</span>
+              </label>
+              <label class="win-checkbox-label">
+                <input type="checkbox" class="win-checkbox" id="permUserCanStats">
+                <span>📈 Záložka Statistika</span>
+              </label>
+              <label class="win-checkbox-label">
+                <input type="checkbox" class="win-checkbox" id="permUserCanEmail">
+                <span>✉️ Záložka Pošta</span>
+              </label>
+            </div>
+            <div style="font-weight: bold; font-size: 11px; margin-bottom: 4px;">Povolené sloupce (data která tento admin uvidí):</div>
+            <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px;">
+              <button type="button" class="win-btn" onclick="setUserColsPreset('all')">Všechny sloupce</button>
+              <button type="button" class="win-btn" onclick="setUserColsPreset('contacts')">Jen kontakty</button>
+              <button type="button" class="win-btn" onclick="setUserColsPreset('logistics')">Jen logistika</button>
+              <button type="button" class="win-btn" onclick="setUserColsPreset('none')">Vyčistit</button>
+            </div>
+            <div class="perm-grid border-sunken" id="permUserColsGrid">
+              <!-- Checkboxes generated by JS -->
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Modul 2: Servis -->
+        <fieldset class="win-fieldset" style="margin-bottom: 8px;">
+          <legend class="win-legend">🛠️ 2. Modul Servis</legend>
+          <label class="win-checkbox-label" style="font-weight: bold;">
+            <input type="checkbox" class="win-checkbox" id="permUserCanService" onchange="onModulePermToggle()">
+            <span>Povolit celý modul Servis (servisní log, správa běžných adminů, Google Sheets Sync, zálohy &amp; Disk, audit log)</span>
+          </label>
+        </fieldset>
+
+        <!-- Modul 3: NFC Kiosek & Prezence -->
+        <fieldset class="win-fieldset" style="margin-bottom: 8px;">
+          <legend class="win-legend">🪪 3. Modul NFC Kiosek &amp; Prezence</legend>
+          <label class="win-checkbox-label" style="font-weight: bold;">
+            <input type="checkbox" class="win-checkbox" id="permAccessKiosk" onchange="onModulePermToggle()">
+            <span>Povolit modul NFC Kiosek &amp; Prezence</span>
+          </label>
+          <div id="permKioskDetailsBox" style="margin-top: 6px; padding-left: 18px;">
             <label class="win-checkbox-label">
-              <input type="checkbox" class="win-checkbox" id="permUserCanCreate">
-              <span>➕ Může vytvářet nové registrace</span>
-            </label>
-            <label class="win-checkbox-label">
-              <input type="checkbox" class="win-checkbox" id="permUserCanEdit">
-              <span>✏️ Může upravovat data a buňky</span>
-            </label>
-            <label class="win-checkbox-label">
-              <input type="checkbox" class="win-checkbox" id="permUserCanDelete">
-              <span>❌ Může trvale mazat záznamy</span>
-            </label>
-            <label class="win-checkbox-label">
-              <input type="checkbox" class="win-checkbox" id="permUserCanExport">
-              <span>📄 Může exportovat (CSV / Excel)</span>
+              <input type="checkbox" class="win-checkbox" id="permCanEditKiosk">
+              <span>Párování čipů, vzkazy a Check-in prezence</span>
             </label>
           </div>
         </fieldset>
 
-        <!-- Permissions: Modules Visibility -->
+        <!-- Modul 4: Databáze -->
         <fieldset class="win-fieldset" style="margin-bottom: 8px;">
-          <legend class="win-legend">👁️ Přístup k modulům a záložkám</legend>
-          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; padding: 4px;">
+          <legend class="win-legend">📁 4. Modul Databáze</legend>
+          <label class="win-checkbox-label" style="font-weight: bold;">
+            <input type="checkbox" class="win-checkbox" id="permAccessDatabases" onchange="onModulePermToggle()">
+            <span>Povolit modul Databáze (přehled akcí a přepínání databází)</span>
+          </label>
+          <div id="permDatabasesDetailsBox" style="margin-top: 6px; padding-left: 18px;">
             <label class="win-checkbox-label">
-              <input type="checkbox" class="win-checkbox" id="permUserCanSync">
-              <span>🔄 Google Sheets Sync</span>
-            </label>
-            <label class="win-checkbox-label">
-              <input type="checkbox" class="win-checkbox" id="permUserCanBackups">
-              <span>💾 Zálohy systému</span>
-            </label>
-            <label class="win-checkbox-label">
-              <input type="checkbox" class="win-checkbox" id="permUserCanAudit">
-              <span>📜 Audit log</span>
-            </label>
-            <label class="win-checkbox-label">
-              <input type="checkbox" class="win-checkbox" id="permUserCanStats">
-              <span>📈 Statistika</span>
-            </label>
-            <label class="win-checkbox-label">
-              <input type="checkbox" class="win-checkbox" id="permUserCanEmail">
-              <span>✉️ Pošta</span>
-            </label>
-            <label class="win-checkbox-label">
-              <input type="checkbox" class="win-checkbox" id="permUserCanService">
-              <span>🛠️ Servisní logy</span>
+              <input type="checkbox" class="win-checkbox" id="permCanManageDatabases">
+              <span>Zakládání, přejmenování a mazání databází</span>
             </label>
           </div>
         </fieldset>
 
+        <!-- Modul 5: Formulář a studio -->
         <fieldset class="win-fieldset" style="margin-bottom: 8px;">
-          <legend class="win-legend">Povolené sloupce (data která tento admin uvidí)</legend>
-          <div style="display: flex; gap: 4px; margin-bottom: 6px;">
-            <button type="button" class="win-btn" onclick="setUserColsPreset('all')">Všechny sloupce</button>
-            <button type="button" class="win-btn" onclick="setUserColsPreset('contacts')">Jen kontakty</button>
-            <button type="button" class="win-btn" onclick="setUserColsPreset('logistics')">Jen logistika</button>
-            <button type="button" class="win-btn" onclick="setUserColsPreset('none')">Vyčistit</button>
-          </div>
-          <div class="perm-grid border-sunken" id="permUserColsGrid">
-            <!-- Checkboxes generated by JS -->
+          <legend class="win-legend">📝 5. Modul Formulář a studio</legend>
+          <label class="win-checkbox-label" style="font-weight: bold;">
+            <input type="checkbox" class="win-checkbox" id="permAccessStudio" onchange="onModulePermToggle()">
+            <span>Povolit modul Formulář a studio (náhled a testovací vyplnění)</span>
+          </label>
+          <div id="permStudioDetailsBox" style="margin-top: 6px; padding-left: 18px;">
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permCanManageStudio">
+              <span>Úprava otázek, možností a vlastních polí</span>
+            </label>
           </div>
         </fieldset>
-
-        <div style="display: flex; justify-content: flex-end; gap: 6px;">
-          <button class="win-btn" onclick="closeUserPermModal()">Storno</button>
-          <button class="win-btn btn-default" onclick="saveUserPermChanges()">💾 Uložit oprávnění</button>
-        </div>
+      </div>
+      <div style="padding: 8px 10px; background: var(--w98-gray); border-top: 1px solid #808080; display: flex; justify-content: flex-end; gap: 6px;">
+        <button type="button" class="win-btn" onclick="closeUserPermModal()">Storno</button>
+        <button type="button" class="win-btn btn-default" onclick="saveUserPermChanges()">💾 Uložit oprávnění</button>
       </div>
     </div>
   </div>
@@ -1942,7 +2041,7 @@
           <div style="font-weight: bold; font-size: 11px; margin-bottom: 6px; color: #000080;">
             ✏️ Přejmenovat a upravit databázi / formulář:
           </div>
-          <div style="display: grid; grid-template-columns: 1.3fr 1fr 1fr auto; gap: 6px; align-items: end;">
+          <div class="rename-form-grid">
             <div>
               <label style="font-size: 10px; display: block; font-weight: bold;">Název databáze / formuláře:</label>
               <input type="text" id="renameFormTitle" class="win-input" style="width: 100%; font-size: 11px;">
@@ -2004,7 +2103,7 @@
           <div style="font-size: 38px; line-height: 1;">💻</div>
           <div style="flex: 1; font-size: 11px; line-height: 1.5;">
             <b style="font-size: 12px;">Systém registrací a správy dat MC 2026</b><br>
-            Verze 2.6.2 (Windows 98 Retro Edition)<br>
+            Verze 2.7.0 (Windows 98 Retro Edition)<br>
             Copyright © 2026 MC Team. Všechna práva vyhrazena.<br><br>
             Tento systém umožňuje bezpečnou správu účastníků s granulárními právy pro jednotlivé administrátory, historii databází a automatickou obousměrnou synchronizaci s Google Sheets.
           </div>
@@ -2072,7 +2171,7 @@
         </fieldset>
 
         <!-- 3 & 4. Hlavní dvoupanelová část: Seznam účastníků (vlevo) + Detail a editace (vpravo) -->
-        <div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; min-height: 360px;">
+        <div class="kiosk-admin-split-grid">
 
           <!-- 3. Filtrování, vyhledávání a tabulka účastníků -->
           <div style="display: flex; flex-direction: column; gap: 6px; min-height: 0;">
@@ -2213,9 +2312,65 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=22"></script>
-  <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=22"></script>
-  <script type="module" src="/js/admin/windows/service-logs.js?v=22"></script>
-  <script type="module" src="/js/admin.js?v=22"></script>
+  <!-- ================= WINDOWS 98 START MENU & TASKBAR ================= -->
+  <div class="win-start-menu" id="startMenu" style="display: none;">
+    <div class="start-menu-sidebar">MCAdmin 98</div>
+    <div class="start-menu-items">
+      <a href="/" class="start-menu-item" id="startMenuStudioItem" style="display: none;">
+        <span>📝</span><span>Formulář a studio</span>
+      </a>
+      <div class="start-menu-item" id="startMenuDatabasesItem" onclick="openFormsManagerModal(); toggleStartMenu();" style="display: none;">
+        <span>📁</span><span>Databáze</span>
+      </div>
+      <div class="start-menu-item" id="startMenuAdminItem" onclick="openAdminWindow(); toggleStartMenu();" style="display: none;">
+        <span>🔐</span><span>Administrativa</span>
+      </div>
+      <div class="start-menu-item" id="startMenuKioskItem" onclick="openNfcKioskWindow(); toggleStartMenu();" style="display: none;">
+        <span>🪪</span><span>NFC Kiosek &amp; Prezence</span>
+      </div>
+      <div class="start-menu-item" id="startMenuServiceItem" onclick="openServiceWindow('logs'); toggleStartMenu();" style="display: none;">
+        <span>🛠️</span><span>Servis</span>
+      </div>
+      <div class="start-menu-divider"></div>
+      <div class="start-menu-item" onclick="showDesktop()">
+        <span>🖥️</span><span>Plocha</span>
+      </div>
+      <div class="start-menu-item" onclick="showAboutDialog(); toggleStartMenu();">
+        <span>❓</span><span>O programu</span>
+      </div>
+      <div class="start-menu-divider"></div>
+      <div class="start-menu-item" onclick="logout()">
+        <span>🚪</span><span>Odhlásit</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="win-taskbar" id="winTaskbar" style="display: none;">
+    <button type="button" class="win-start-btn" id="startBtn" onclick="toggleStartMenu()">
+      <span>🪟</span><span>Start</span>
+    </button>
+    <button type="button" class="win-btn" id="taskbarDesktopBtn" onclick="showDesktop()" style="height: 22px; min-height: 22px; padding: 2px 8px; font-size: 11px;" title="Minimalizovat okna a zobrazit plochu">
+      🖥️ Plocha
+    </button>
+    <div class="win-taskbar-tasks">
+      <button type="button" class="win-task-item" id="taskbarAdminBtn" onclick="toggleAdminMinimize()" style="display: none;">
+        🔐 Administrativa
+      </button>
+      <button type="button" class="win-task-item" id="taskbarServiceBtn" onclick="toggleServiceMinimize()" style="display: none;">
+        🛠️ Servis
+      </button>
+    </div>
+    <div class="win-tray">
+      <span id="taskbarUserLabel" style="max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
+      <button type="button" class="win-btn" id="taskbarLogoutBtn" onclick="logout()" style="height: 18px; min-height: 18px; padding: 0 5px; font-size: 10px;" title="Odhlásit se">🚪 Odhlásit</button>
+      <span id="trayClock" style="font-weight: bold;">00:00</span>
+    </div>
+  </div>
+
+  <script type="module" src="/js/admin/core/index.js?v=23"></script>
+  <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=23"></script>
+  <script type="module" src="/js/admin/windows/service-logs.js?v=23"></script>
+  <script type="module" src="/js/admin/windows/service-window.js?v=23"></script>
+  <script type="module" src="/js/admin.js?v=23"></script>
 </body>
 </html>

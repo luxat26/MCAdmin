@@ -11,8 +11,11 @@ import { requirePermission } from './middleware.js';
 
 export const kioskRouter = express.Router();
 
+const requireKioskAccess = requirePermission('accessKiosk', 'Nemáte oprávnění k modulu NFC Kiosek & Prezence.');
+const requireKioskEdit = requirePermission('canEditKiosk', 'Nemáte oprávnění upravovat NFC kiosek a prezenci.');
+
 // =================================================== NFC KIOSEK & PREZENCE ====
-kioskRouter.get('/kiosk/participants', (req, res) => {
+kioskRouter.get('/kiosk/participants', requireKioskAccess, (req, res) => {
   const result = listKioskParticipants({
     formId: req.query.formId || req.query.form_id,
     filter: req.query.filter,
@@ -24,7 +27,8 @@ kioskRouter.get('/kiosk/participants', (req, res) => {
 
 kioskRouter.post(
   '/kiosk/generate-uid',
-  requirePermission('canEdit', 'Nemáte oprávnění generovat NFC UID.'),
+  requireKioskAccess,
+  requireKioskEdit,
   (_req, res) => {
     try {
       const nfcUid = generateUniqueNfcUid();
@@ -37,7 +41,8 @@ kioskRouter.post(
 
 kioskRouter.patch(
   '/kiosk/participants/:id',
-  requirePermission('canEdit', 'Nemáte oprávnění upravovat NFC kiosek a prezenci.'),
+  requireKioskAccess,
+  requireKioskEdit,
   (req, res) => {
     try {
       const updated = updateKioskData(Number(req.params.id), {
@@ -56,7 +61,8 @@ kioskRouter.patch(
 
 kioskRouter.post(
   '/kiosk/scan',
-  requirePermission('canEdit', 'Nemáte oprávnění provádět prezenci (Check-in).'),
+  requireKioskAccess,
+  requireKioskEdit,
   (req, res) => {
     const uid = req.body?.uid ?? req.body?.nfcUid ?? req.body?.nfc_uid;
     try {

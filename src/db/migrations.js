@@ -257,6 +257,26 @@ export const MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS idx_service_logs_level_source ON service_logs(level, source);
       `);
     }
+  },
+  {
+    name: '004_modular_permissions',
+    up(db) {
+      const userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map((r) => r.name));
+      const columns = [
+        ['access_admin', 'INTEGER NOT NULL DEFAULT 1'],
+        ['access_databases', 'INTEGER NOT NULL DEFAULT 1'],
+        ['access_studio', 'INTEGER NOT NULL DEFAULT 1'],
+        ['access_kiosk', 'INTEGER NOT NULL DEFAULT 1'],
+        ['can_manage_databases', 'INTEGER NOT NULL DEFAULT 0'],
+        ['can_manage_studio', 'INTEGER NOT NULL DEFAULT 0'],
+        ['can_edit_kiosk', 'INTEGER NOT NULL DEFAULT 0'],
+      ];
+      for (const [col, def] of columns) {
+        if (!userCols.has(col)) {
+          db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
+        }
+      }
+    }
   }
 ];
 

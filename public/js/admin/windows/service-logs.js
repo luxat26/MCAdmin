@@ -333,7 +333,9 @@ export async function clearAllServiceLogs() {
  * Switches directly to the Service Error Log tab from desktop icon or Start menu.
  */
 export function openServiceLogsTab() {
-  if (typeof window !== 'undefined' && typeof window.switchToTab === 'function') {
+  if (typeof window !== 'undefined' && typeof window.openServiceWindow === 'function') {
+    window.openServiceWindow('logs');
+  } else if (typeof window !== 'undefined' && typeof window.switchToTab === 'function') {
     window.switchToTab('service');
   }
 }

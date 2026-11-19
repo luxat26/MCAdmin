@@ -433,6 +433,10 @@ function openParticipantPreview(customSlug) {
 
 async function toggleFormActiveQuick() {
   if (!currentForm) return;
+  if (!hasStudioManagePerm()) {
+    showActionToast('Nemáte oprávnění měnit stav formuláře', 'error');
+    return;
+  }
   const nextActive = currentForm.is_active ? 0 : 1;
   try {
     const res = await fetch(`/api/admin/forms/${currentForm.id}`, {
@@ -459,13 +463,28 @@ async function toggleFormActiveQuick() {
   }
 }
 
+function hasStudioAccessPerm() {
+  const p = currentUser?.permissions || {};
+  return Boolean(p.superadmin || (p.accessStudio !== undefined ? p.accessStudio : true));
+}
+
+function hasStudioManagePerm() {
+  const p = currentUser?.permissions || {};
+  return Boolean(p.superadmin || (p.canManageStudio !== undefined ? p.canManageStudio : (p.canCreate || p.canEdit)));
+}
+
+function hasDatabasesManagePerm() {
+  const p = currentUser?.permissions || {};
+  return Boolean(p.superadmin || (p.canManageDatabases !== undefined ? p.canManageDatabases : (p.canCreate || p.canEdit || p.canDelete)));
+}
+
 // Check if current session is an admin
 async function checkAdminSession() {
   try {
     const res = await fetch(`/api/me?_t=${Date.now()}`);
     const data = await res.json();
     currentUser = data.user;
-    if (!currentUser) {
+    if (!currentUser || currentUser.status !== 'active' || !hasStudioAccessPerm()) {
       window.location.href = '/admin';
       return;
     }
@@ -476,20 +495,50 @@ async function checkAdminSession() {
       titleEl.textContent = `Formulář a studio - ${userName}`;
     }
 
-    const canCreate = currentUser && (currentUser.permissions?.canCreate || currentUser.permissions?.superadmin);
+    const perms = currentUser.permissions || {};
+    const isSuper = !!perms.superadmin;
+    const accessDatabases = isSuper || (perms.accessDatabases !== undefined ? !!perms.accessDatabases : true);
+    const accessAdmin = isSuper || (perms.accessAdmin !== undefined ? !!perms.accessAdmin : true);
+    const accessKiosk = isSuper || (perms.accessKiosk !== undefined ? !!perms.accessKiosk : true);
+    const canService = isSuper || !!perms.canService;
+    const canManageStudio = hasStudioManagePerm();
+    const canManageDb = hasDatabasesManagePerm();
+    const canEditRecords = isSuper || !!perms.canEdit;
+
+    const setIconVis = (id, show) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = show ? 'flex' : 'none';
+    };
+    setIconVis('studioDesktopIconDatabases', accessDatabases);
+    setIconVis('studioDesktopIconAdmin', accessAdmin);
+    setIconVis('studioDesktopIconKiosk', accessKiosk);
+    setIconVis('studioDesktopIconService', canService);
+
+    const builderBtn = document.getElementById('modeBuilderBtn');
+    if (builderBtn) {
+      builderBtn.style.display = canManageStudio ? 'inline-flex' : 'none';
+      builderBtn.disabled = !canManageStudio;
+    }
+    const editBtn = document.getElementById('modeEditBtn');
+    if (editBtn) {
+      editBtn.style.display = canEditRecords ? 'inline-flex' : 'none';
+      editBtn.disabled = !canEditRecords;
+    }
+    const statusToggleBtn = document.getElementById('quickStatusToggleBtn');
+    if (statusToggleBtn) statusToggleBtn.disabled = !canManageStudio;
+
     const newBtn = document.getElementById('publicNewFormBtn');
-    if (newBtn) newBtn.style.display = canCreate ? 'inline-block' : 'none';
+    if (newBtn) newBtn.style.display = canManageDb ? 'inline-block' : 'none';
 
     const modalNewBtn = document.getElementById('modalCreateNewFormBtn');
-    if (modalNewBtn) modalNewBtn.style.display = canCreate ? 'inline-block' : 'none';
+    if (modalNewBtn) modalNewBtn.style.display = canManageDb ? 'inline-block' : 'none';
   } catch (e) {
     currentUser = null;
   }
 }
 
 // ---------------------------------------------------- Mode Switcher Logic ----
-function switchFormMode(mode) {
-  currentMode = mode;
+function switchFormMode(mode, { silent = false } = {}) {
   const fillBtn = document.getElementById('modeFillBtn');
   const builderBtn = document.getElementById('modeBuilderBtn');
   const editBtn = document.getElementById('modeEditBtn');
@@ -500,6 +549,18 @@ function switchFormMode(mode) {
   const builderView = document.getElementById('builderModeView');
   const submitBtn = document.getElementById('submitBtn');
 
+  if (mode === 'builder' && !hasStudioManagePerm()) {
+    if (!silent) showActionToast('Nemáte oprávnění upravovat šablonu formuláře', 'error');
+    if (currentMode !== 'fill') switchFormMode('fill', { silent: true });
+    return;
+  }
+  if (mode === 'edit' && (!currentUser || (!currentUser.permissions?.canEdit && !currentUser.permissions?.superadmin))) {
+    if (!silent) showActionToast('Nemáte oprávnění upravovat záznamy', 'error');
+    return;
+  }
+
+  currentMode = mode;
+
   [fillBtn, builderBtn, editBtn].forEach((b) => {
     if (!b) return;
     b.style.background = '';
@@ -507,10 +568,6 @@ function switchFormMode(mode) {
   });
 
   if (mode === 'builder') {
-    if (!currentUser || (!currentUser.permissions?.canEdit && !currentUser.permissions?.canCreate && !currentUser.permissions?.superadmin)) {
-      showActionToast('Nemáte oprávnění upravovat šablonu formuláře', 'error');
-      return;
-    }
     if (builderBtn) {
       builderBtn.style.background = '#ffffaa';
       builderBtn.style.fontWeight = 'bold';
@@ -521,12 +578,8 @@ function switchFormMode(mode) {
     if (builderView) builderView.style.display = 'flex';
     renderFormBuilder();
     updateFormHeaderInfo();
-    showActionToast('Editor formuláře aktivní');
+    if (!silent) showActionToast('Editor formuláře aktivní');
   } else if (mode === 'edit') {
-    if (!currentUser || (!currentUser.permissions?.canEdit && !currentUser.permissions?.superadmin)) {
-      showActionToast('Nemáte oprávnění upravovat záznamy', 'error');
-      return;
-    }
     if (editBtn) {
       editBtn.style.background = '#ffffaa';
       editBtn.style.fontWeight = 'bold';
@@ -539,7 +592,7 @@ function switchFormMode(mode) {
     if (idInput) idInput.focus();
     if (submitBtn) submitBtn.innerHTML = '<span>💾 Uložit úpravy záznamu</span>';
     updateFormHeaderInfo();
-    showActionToast('Režim úprav záznamu aktivní');
+    if (!silent) showActionToast('Režim úprav záznamu aktivní');
   } else {
     // 'fill' mode
     if (fillBtn) {
@@ -553,7 +606,7 @@ function switchFormMode(mode) {
     clearEditRecord(false);
     if (submitBtn) submitBtn.innerHTML = '<span>💾 Odeslat registraci</span>';
     updateFormHeaderInfo();
-    showActionToast('Testovací vyplňovací mód');
+    if (!silent) showActionToast('Testovací vyplňovací mód');
   }
 }
 
@@ -1018,6 +1071,10 @@ function builderToggleAllFields(state) {
 
 async function saveFormBuilderConfig() {
   if (!currentForm) return;
+  if (!hasStudioManagePerm()) {
+    showActionToast('Nemáte oprávnění upravovat šablonu formuláře', 'error');
+    return;
+  }
   const title = document.getElementById('builderFormTitle')?.value.trim();
   const description = document.getElementById('builderFormDesc')?.value.trim() || '';
   const layoutMode = 'steps';
@@ -1083,6 +1140,10 @@ async function saveFormBuilderConfig() {
 
 // ------------------------------------------------ Edit Field Modal & Delete ----
 function openEditFieldModal(key) {
+  if (!hasStudioManagePerm()) {
+    showActionToast('Nemáte oprávnění upravovat otázky formuláře', 'error');
+    return;
+  }
   const fields = getEffectiveFieldsForCurrentForm();
   const f = fields.find((x) => x.key === key);
   if (!f) return;
@@ -1228,6 +1289,10 @@ async function submitEditFieldModal(e) {
 }
 
 async function deleteFieldFromBuilder(key) {
+  if (!hasStudioManagePerm()) {
+    showActionToast('Nemáte oprávnění mazat otázky formuláře', 'error');
+    return;
+  }
   if (['first_name', 'last_name', 'email'].includes(key)) {
     showActionToast('Základní identifikační pole nelze smazat', 'error');
     return;
@@ -1265,6 +1330,10 @@ async function deleteFieldFromBuilder(key) {
 
 // ------------------------------------------------ Custom Fields Modal ----
 function openAddCustomFieldModal() {
+  if (!hasStudioManagePerm()) {
+    showActionToast('Nemáte oprávnění přidávat vlastní otázky', 'error');
+    return;
+  }
   document.getElementById('cfLabel').value = '';
   document.getElementById('cfType').value = 'text';
   document.getElementById('cfGroup').value = 'event';
@@ -1467,8 +1536,7 @@ function renderPublicFormsTable() {
     tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 12px; color: #666;">Žádné akce k dispozici.</td></tr>';
     return;
   }
-  const canEditForm = currentUser && (currentUser.permissions?.canEdit || currentUser.permissions?.canCreate || currentUser.permissions?.superadmin);
-  const canDeleteForm = currentUser && (currentUser.permissions?.canDelete || currentUser.permissions?.superadmin);
+  const canManageDb = hasDatabasesManagePerm();
 
   tbody.innerHTML = availableForms.map((f) => {
     const cnt = f.registration_count ?? f.reg_count ?? 0;
@@ -1486,12 +1554,12 @@ function renderPublicFormsTable() {
           <button class="win-btn" style="padding: 1px 6px; font-size: 11px;" onclick="selectPublicFormFromModal('${escapeHtml(f.slug)}')">
             ${f.id === currentForm?.id ? '✔ Aktivní' : 'Vybrat'}
           </button>
-          ${canEditForm ? `
+          ${canManageDb ? `
             <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px;" onclick="openPubRenameFormBox(${f.id})" title="Přejmenovat databázi, URL nebo list v Sheets">
               ✏️ Přejmenovat
             </button>
           ` : ''}
-          ${canDeleteForm && f.id !== 1 ? `
+          ${canManageDb && f.id !== 1 ? `
             <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px; color: #a00;" onclick="deletePublicForm(${f.id})" title="Smazat tuto databázi a její formulář">
               🗑️ Smazat
             </button>
@@ -1605,7 +1673,7 @@ function selectPublicFormFromModal(slug) {
 }
 
 function openPublicCreateFormDialog() {
-  if (!currentUser || (!currentUser.permissions?.canCreate && !currentUser.permissions?.superadmin)) {
+  if (!hasDatabasesManagePerm()) {
     showActionToast('Nemáte oprávnění zakládat nové formuláře', 'error');
     return;
   }
@@ -1772,18 +1840,19 @@ window.addEventListener('DOMContentLoaded', async () => {
   const params = new URLSearchParams(window.location.search);
   const editId = params.get('edit');
   const modeParam = params.get('mode');
-  if (editId) {
-    switchFormMode('edit');
+  const canEditRecords = Boolean(currentUser?.permissions?.superadmin || currentUser?.permissions?.canEdit);
+  if (editId && canEditRecords) {
+    switchFormMode('edit', { silent: true });
     const idInput = document.getElementById('editRecordIdInput');
     if (idInput) {
       idInput.value = editId;
       loadRecordById();
     }
-  } else if (modeParam === 'fill') {
-    switchFormMode('fill');
+  } else if (modeParam === 'fill' || !hasStudioManagePerm()) {
+    switchFormMode('fill', { silent: true });
   } else {
     // Default to 'builder' as primary mode in Form Studio
-    switchFormMode('builder');
+    switchFormMode('builder', { silent: true });
   }
 });
 

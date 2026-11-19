@@ -25,6 +25,7 @@ export const config = {
   dbPath: env('DB_PATH') ? (env('DB_PATH') === ':memory:' ? ':memory:' : resolvePath(env('DB_PATH'))) : resolvePath(path.join(env('DATA_DIR', 'data'), 'app.db')),
   disableSheetsSync: env('DISABLE_SHEETS_SYNC') === '1' || env('DISABLE_SHEETS_SYNC').toLowerCase() === 'true',
   seedDemoIfEmpty: env('SEED_DEMO_IF_EMPTY') === '1' && env('NODE_ENV') !== 'test',
+  autoSeedMinCount: env('NODE_ENV') === 'test' ? 0 : (Number(env('AUTO_SEED_MIN_COUNT', '0')) || 0),
 
   // Google přihlášení (OAuth)
   googleClientId: env('GOOGLE_CLIENT_ID'),

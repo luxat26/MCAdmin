@@ -565,8 +565,8 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
       assert.match(adminHtml, /\/css\/win98\.css/);
       assert.match(adminHtml, /id="kioskAdminModalBackdrop"/);
       assert.match(adminHtml, /id="kioskDesktopIcon"/);
-      assert.match(adminHtml, /id="kioskHeaderOpenBtn"/);
-      assert.match(adminHtml, /id="kioskToolbarOpenBtn"/);
+      assert.doesNotMatch(adminHtml, /id="kioskHeaderOpenBtn"/);
+      assert.doesNotMatch(adminHtml, /id="kioskToolbarOpenBtn"/);
       assert.match(adminHtml, /\/js\/admin\/windows\/nfc-kiosk\.js/);
 
       const resParticipantPage = await fetch(`${BASE}/f/hlavni-2026`);

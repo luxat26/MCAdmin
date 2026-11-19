@@ -4,6 +4,7 @@ import { config } from './config.js';
 import { db, allRegistrations, audit } from './db.js';
 import { COLUMNS } from './fields.js';
 import { toCSV } from './exporters.js';
+import { getDriveBackupPublicStatus, uploadBackupToDrive } from './services/drive-backup.service.js';
 
 const NAME_RE = /^\d{4}-\d{2}-\d{2}_\d{6}(-[a-z]+)?$/;
 const FILE_RE = /^(database\.sqlite|registrace\.csv|registrace\.json)$/;
@@ -78,17 +79,42 @@ export function backupFilePath(name, file) {
   return fs.existsSync(p) ? p : null;
 }
 
+/**
+ * Creates a local backup and optionally uploads it to Google Drive when connected and autoUpload is enabled.
+ * @param {string} [reason='manual']
+ * @returns {Promise<{ name: string, drive: object|null }>}
+ */
+export async function createBackupWithDriveSync(reason = 'manual') {
+  const name = createBackup(reason);
+  if (process.env.NODE_ENV === 'test') {
+    return { name, drive: { ok: false, skipped: true, reason: 'Testovací režim.' } };
+  }
+  let drive = null;
+  try {
+    const status = getDriveBackupPublicStatus();
+    if (status.connected && status.autoUpload) {
+      drive = await uploadBackupToDrive(name);
+    } else {
+      drive = {
+        ok: false,
+        skipped: true,
+        reason: !status.connected ? 'Google Disk není připojen.' : 'Automatické nahrávání je vypnuto.'
+      };
+    }
+  } catch (err) {
+    drive = { ok: false, error: err?.message || String(err) };
+  }
+  return { name, drive };
+}
+
 export function scheduleDailyBackup() {
   const next = new Date();
   next.setHours(config.backupHour, 0, 0, 0);
   if (next <= new Date()) next.setDate(next.getDate() + 1);
   setTimeout(() => {
-    try {
-      const name = createBackup('auto');
-      console.log(`[záloha] vytvořena ${name}`);
-    } catch (e) {
-      console.error('[záloha] chyba:', e);
-    }
+    createBackupWithDriveSync('auto')
+      .then(({ name }) => console.log(`[záloha] vytvořena ${name}`))
+      .catch((e) => console.error('[záloha] chyba:', e));
     scheduleDailyBackup();
   }, next - Date.now()).unref?.();
   return next;

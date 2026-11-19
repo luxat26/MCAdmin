@@ -1,13 +1,14 @@
 import path from 'node:path';
 import express from 'express';
 import { config, googleLoginConfigured, ROOT } from './config.js';
-import { DB_FILE } from './db.js';
-import { authRouter, loadUser } from './auth.js';
+import { DB_FILE, db } from './db.js';
+import { authRouter, loadUser, permissions } from './auth.js';
 import { publicRouter } from './routes/public.js';
 import { adminRouter } from './routes/admin.js';
 import { seedDemoParticipantsIfEmpty } from './db/repos/kiosk.repo.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
-import { startSyncScheduler, sheetsStatus } from './sheets.js';
+import { seedParticipants } from './services/seed.service.js';
+import { startSyncScheduler, sheetsStatus, requestSync } from './sheets.js';
 import { scheduleDailyBackup } from './backup.js';
 
 const app = express();
@@ -112,7 +113,7 @@ app.get('/r/:slug', (req, res) => res.redirect(`/f/${encodeURIComponent(req.para
 
 // Interní Win98 prostředí (plocha a editor formuláře na /) je zamčené pouze pro přihlášené vedoucí/adminy
 app.get(['/', '/index', '/index.html'], (req, res) => {
-  if (!req.user || req.user.status !== 'active') {
+  if (!req.user || req.user.status !== 'active' || !permissions(req.user).accessStudio) {
     return res.redirect('/admin');
   }
   res.sendFile(path.join(pub, 'index.html'));
@@ -140,7 +141,15 @@ app.use((err, req, res, _next) => {
 });
 
 app.listen(config.port, '0.0.0.0', () => {
-  if (config.seedDemoIfEmpty) {
+  if (config.autoSeedMinCount > 0 && process.env.NODE_ENV !== 'test') {
+    const row = db.prepare('SELECT COUNT(*) AS n FROM registrations').get();
+    const existingCount = Number(row?.n || 0);
+    if (existingCount < 50) {
+      const seedRes = seedParticipants({ count: config.autoSeedMinCount, mode: 'replace', actor: 'Cloud Seed' });
+      requestSync(2000);
+      console.log(`  Cloud Auto-Seed: vloženo ${seedRes.count} účastníků (původně ${existingCount})`);
+    }
+  } else if (config.seedDemoIfEmpty) {
     const seedRes = seedDemoParticipantsIfEmpty();
     if (seedRes.seeded) {
       console.log(`  Cloud Demo Seed: vloženi ${seedRes.count} demo účastníci (NFC: MC-A1B2C3D4, MC-DEMO2026)`);

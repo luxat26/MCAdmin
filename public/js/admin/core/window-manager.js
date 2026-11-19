@@ -4,6 +4,7 @@
 
 export let isAdminMinimized = false;
 export let isAdminMaximized = true;
+export let isServiceMinimized = true;
 
 /**
  * Updates the minimized state tracker.
@@ -27,6 +28,14 @@ export function setIsAdminMaximized(val) {
  */
 export function getAdminWindowState() {
   return { isAdminMinimized, isAdminMaximized };
+}
+
+/**
+ * Returns current Service window state.
+ * @returns {{ isServiceMinimized: boolean }}
+ */
+export function getServiceWindowState() {
+  return { isServiceMinimized };
 }
 
 /**
@@ -72,11 +81,16 @@ export function restoreAdminWindow() {
   if (typeof document === 'undefined') return;
   const win = document.getElementById('adminWindow');
   const taskBtn = document.getElementById('taskbarAdminBtn');
-  if (win) win.style.display = 'flex';
+  const srvBtn = document.getElementById('taskbarServiceBtn');
+  if (win) {
+    win.style.display = 'flex';
+    bringToFront(win);
+  }
   if (taskBtn) {
     taskBtn.style.display = 'inline-flex';
     taskBtn.classList.add('active');
   }
+  if (srvBtn) srvBtn.classList.remove('active');
   isAdminMinimized = false;
 }
 
@@ -109,7 +123,10 @@ export function closeAdminWindow() {
   const win = document.getElementById('adminWindow');
   const taskBtn = document.getElementById('taskbarAdminBtn');
   if (win) win.style.display = 'none';
-  if (taskBtn) taskBtn.style.display = 'none';
+  if (taskBtn) {
+    taskBtn.style.display = 'none';
+    taskBtn.classList.remove('active');
+  }
   isAdminMinimized = true;
 }
 
@@ -118,6 +135,68 @@ export function closeAdminWindow() {
  */
 export function openAdminWindow() {
   restoreAdminWindow();
+}
+
+/**
+ * Opens or restores the standalone Service window (#serviceWindow) in the taskbar.
+ */
+export function openServiceWindowDom() {
+  if (typeof document === 'undefined') return;
+  const win = document.getElementById('serviceWindow');
+  const taskBtn = document.getElementById('taskbarServiceBtn');
+  const adminBtn = document.getElementById('taskbarAdminBtn');
+  if (win) {
+    win.style.display = 'flex';
+    bringToFront(win);
+  }
+  if (taskBtn) {
+    taskBtn.style.display = 'inline-flex';
+    taskBtn.classList.add('active');
+  }
+  if (adminBtn) adminBtn.classList.remove('active');
+  isServiceMinimized = false;
+}
+
+/**
+ * Minimizes the standalone Service window (#serviceWindow) into the taskbar.
+ */
+export function minimizeServiceWindowDom() {
+  if (typeof document === 'undefined') return;
+  const win = document.getElementById('serviceWindow');
+  const taskBtn = document.getElementById('taskbarServiceBtn');
+  if (win) win.style.display = 'none';
+  if (taskBtn) taskBtn.classList.remove('active');
+  isServiceMinimized = true;
+}
+
+/**
+ * Closes the standalone Service window (#serviceWindow) and hides its taskbar button.
+ */
+export function closeServiceWindowDom() {
+  if (typeof document === 'undefined') return;
+  const win = document.getElementById('serviceWindow');
+  const taskBtn = document.getElementById('taskbarServiceBtn');
+  if (win) win.style.display = 'none';
+  if (taskBtn) {
+    taskBtn.style.display = 'none';
+    taskBtn.classList.remove('active');
+  }
+  isServiceMinimized = true;
+}
+
+/**
+ * Shows the clean Win98 desktop by hiding/minimizing open windows and modals.
+ */
+export function showDesktop() {
+  if (typeof document === 'undefined') return;
+  minimizeAdminWindow();
+  minimizeServiceWindowDom();
+  for (const id of ['kioskAdminModalBackdrop', 'formsManagerModalBackdrop', 'startMenu']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+  const startBtn = document.getElementById('startBtn');
+  if (startBtn) startBtn.classList.remove('active');
 }
 
 /**
@@ -237,7 +316,13 @@ export function maximizeWin(winId) {
   bringToFront(winId);
 }
 
-// Auto-start clock in browser environments
-if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  startTrayClock();
+// Auto-start clock in browser environments and register new desktop helpers on window
+if (typeof window !== 'undefined') {
+  window.showDesktop = showDesktop;
+  window.openServiceWindowDom = openServiceWindowDom;
+  window.minimizeServiceWindowDom = minimizeServiceWindowDom;
+  window.closeServiceWindowDom = closeServiceWindowDom;
+  if (typeof document !== 'undefined') {
+    startTrayClock();
+  }
 }

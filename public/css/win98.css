@@ -554,9 +554,17 @@ input, select, textarea, button {
   body {
     padding: 0;
   }
-  .win-window {
+  .win-window.main-admin-window,
+  .win-window.app-window {
     width: 100% !important;
-    height: calc(100vh - 28px) !important;
+    height: calc(100vh - 30px) !important;
+  }
+  .win-window.modal-content-window,
+  .win-window.win-dialog {
+    width: 96vw !important;
+    max-width: 96vw !important;
+    max-height: calc(100vh - 38px) !important;
+    height: auto !important;
   }
 }
 
@@ -1277,5 +1285,217 @@ input, select, textarea, button {
   }
   .kiosk-card-name {
     font-size: 17px;
+  }
+}
+
+/* ==========================================================================
+   v2.7.0 Modular Desktop, Service Mode & Responsive Layouts
+   ========================================================================== */
+.win-table-container {
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+.kiosk-admin-split-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 10px;
+  min-height: 360px;
+}
+
+.service-logs-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 1.3fr 1fr;
+  gap: 8px;
+}
+
+.email-compose-split {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.email-templates-split {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 10px;
+  height: 100%;
+}
+
+.email-settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.email-ticket-prices-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+
+.perm-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 10px;
+}
+
+.perm-actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+}
+
+.modal-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.rename-form-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr auto;
+  gap: 6px;
+  align-items: end;
+}
+
+.stats-ws-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.stats-ws-row > fieldset:last-child {
+  width: 260px;
+  flex-shrink: 0;
+}
+
+.drive-config-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .win-tabs {
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    max-width: 100%;
+    scrollbar-width: thin;
+  }
+  .win-tab {
+    flex-shrink: 0;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .kiosk-admin-split-grid,
+  .email-compose-split,
+  .email-templates-split,
+  .email-settings-grid {
+    grid-template-columns: 1fr;
+    height: auto;
+    overflow: visible;
+  }
+  #email-subtab-compose {
+    overflow-y: auto !important;
+  }
+  .email-compose-split > div {
+    min-height: 210px;
+    height: auto !important;
+  }
+  .service-logs-split {
+    display: flex;
+    flex-direction: column;
+    min-height: auto;
+  }
+  #view-service > div {
+    overflow-y: auto !important;
+  }
+  .service-logs-split .win-table-container {
+    min-height: 200px;
+    max-height: 40vh;
+  }
+  .service-logs-split fieldset {
+    min-height: 170px;
+  }
+}
+
+@media (max-width: 768px) {
+  .desktop-icons:not([style*="none"]) {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    position: relative;
+    top: auto;
+    left: auto;
+    width: 100%;
+    padding: 12px;
+    gap: 14px;
+    justify-items: center;
+  }
+  .desktop-icon {
+    width: 100%;
+    max-width: 104px;
+  }
+  .rename-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats-ws-row {
+    flex-direction: column;
+  }
+  .stats-ws-row > fieldset:last-child {
+    width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .perm-actions-grid,
+  .modal-form-grid,
+  .email-ticket-prices-grid,
+  .perm-grid,
+  .stats-grid-responsive {
+    grid-template-columns: 1fr !important;
+  }
+  .perm-header-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .filter-bar,
+  .preset-views-bar,
+  .win-header-bar {
+    gap: 4px;
+    padding: 4px;
+  }
+  .filter-bar input[type="text"],
+  .filter-bar select {
+    max-width: 100%;
+  }
+  #taskbarUserLabel {
+    display: none;
+  }
+  .win-task-item {
+    max-width: 105px;
+    padding: 2px 5px;
+  }
+  .win-tray {
+    padding: 2px 4px;
+    gap: 4px;
+  }
+  .win-start-menu {
+    max-width: calc(100vw - 8px);
+  }
+  .action-toast-text {
+    white-space: normal;
   }
 }

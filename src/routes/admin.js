@@ -199,6 +199,11 @@ const project = (rows, cols) =>
     ])
   );
 
+adminRouter.use(
+  ['/registrations', '/export', '/column-values', '/stats', '/email'],
+  requirePermission('accessAdmin', 'Nemáte oprávnění k modulu Administrativa.')
+);
+
 adminRouter.get('/registrations', async (req, res) => {
   if (req.query.sync === '1') {
     await runSync().catch(() => {});
@@ -451,9 +456,19 @@ adminRouter.get('/forms', (_req, res) => {
 });
 
 adminRouter.post('/forms', async (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canCreate) return res.status(403).json({ error: 'Nemáte oprávnění vytvářet nové formuláře.' });
+  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canCreate) {
+    return res.status(403).json({ error: 'Nemáte oprávnění vytvářet nové formuláře.' });
+  }
   const title = String(req.body?.title || '').trim().slice(0, 80);
   if (!title) return res.status(400).json({ error: 'Zadejte název formuláře.' });
+  const slug = String(req.body?.slug || title)
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60);
   const description = String(req.body?.description || '').trim().slice(0, 200);
   const sheetTab = String(req.body?.sheetTab || req.body?.sheet_tab || title).trim().slice(0, 30);
   const layoutMode = 'steps';
@@ -474,7 +489,7 @@ adminRouter.post('/forms', async (req, res) => {
 });
 
 adminRouter.patch('/forms/:id', async (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
     return res.status(403).json({ error: 'Nemáte oprávnění upravovat nastavení formulářů.' });
   }
   const id = Number(req.params.id);
@@ -506,7 +521,7 @@ adminRouter.patch('/forms/:id', async (req, res) => {
 });
 
 adminRouter.delete('/forms/:id', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canDelete) {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canDelete) {
     return res.status(403).json({ error: 'Nemáte oprávnění mazat databáze a formuláře.' });
   }
   try {
@@ -524,7 +539,7 @@ adminRouter.get('/custom-fields', (_req, res) => {
 });
 
 adminRouter.post('/custom-fields', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
     return res.status(403).json({ error: 'Nemáte oprávnění přidávat vlastní otázky.' });
   }
   try {
@@ -538,7 +553,7 @@ adminRouter.post('/custom-fields', (req, res) => {
 });
 
 adminRouter.delete('/custom-fields/:key', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
     return res.status(403).json({ error: 'Nemáte oprávnění mazat vlastní otázky.' });
   }
   try {
@@ -600,9 +615,9 @@ adminRouter.delete('/views/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// ======================================================= SUPERADMIN: USERS ====
+// ======================================================= SERVIS: USERS ====
 const su = express.Router();
-su.use(requireSuperadmin);
+su.use(requirePermission('canService', 'Přístup ke správě uživatelů vyžaduje servisní oprávnění.'));
 adminRouter.use('/users', su);
 
 su.get('/', (_req, res) => {
@@ -615,47 +630,64 @@ su.patch('/:id', (req, res) => {
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   if (!u) return res.status(404).json({ error: 'Uživatel nenalezen.' });
   const b = req.body ?? {};
+  if (!req.perms.superadmin && (u.role === 'superadmin' || b.role === 'superadmin')) {
+    return res.status(403).json({ error: 'Pouze superadmin smí upravovat nebo mazat účty superadminů.' });
+  }
   const self = id === req.user.id;
   const role = ['admin', 'superadmin'].includes(b.role) ? b.role : u.role;
   const status = ['pending', 'active', 'disabled'].includes(b.status) ? b.status : u.status;
   if (self && (role !== u.role || status !== u.status)) return res.status(400).json({ error: 'Vlastní roli ani stav nelze měnit.' });
   const columns = Array.isArray(b.columns) ? b.columns.filter((k) => COLUMN_KEYS.includes(k)) : JSON.parse(u.columns);
+  const nextService = b.canService === undefined ? (u.can_service || 0) : (b.canService ? 1 : 0);
   const next = {
     role,
     status,
     columns: JSON.stringify(columns),
+    access_admin: b.accessAdmin === undefined ? (u.access_admin ?? 1) : (b.accessAdmin ? 1 : 0),
+    access_databases: b.accessDatabases === undefined ? (u.access_databases ?? 1) : (b.accessDatabases ? 1 : 0),
+    access_studio: b.accessStudio === undefined ? (u.access_studio ?? 1) : (b.accessStudio ? 1 : 0),
+    access_kiosk: b.accessKiosk === undefined ? (u.access_kiosk ?? 1) : (b.accessKiosk ? 1 : 0),
+    can_manage_databases: b.canManageDatabases === undefined ? (u.can_manage_databases ?? 0) : (b.canManageDatabases ? 1 : 0),
+    can_manage_studio: b.canManageStudio === undefined ? (u.can_manage_studio ?? 0) : (b.canManageStudio ? 1 : 0),
+    can_edit_kiosk: b.canEditKiosk === undefined ? (u.can_edit_kiosk ?? 0) : (b.canEditKiosk ? 1 : 0),
     can_export: b.canExport === undefined ? u.can_export : b.canExport ? 1 : 0,
     can_edit: b.canEdit === undefined ? u.can_edit : b.canEdit ? 1 : 0,
     can_delete: b.canDelete === undefined ? u.can_delete : b.canDelete ? 1 : 0,
     can_create: b.canCreate === undefined ? (u.can_create || 0) : b.canCreate ? 1 : 0,
-    can_sync: b.canSync === undefined ? (u.can_sync || 0) : b.canSync ? 1 : 0,
-    can_backups: b.canBackups === undefined ? (u.can_backups || 0) : b.canBackups ? 1 : 0,
-    can_audit: b.canAudit === undefined ? (u.can_audit || 0) : b.canAudit ? 1 : 0,
+    can_sync: b.canSync !== undefined ? (b.canSync ? 1 : 0) : (b.canService !== undefined ? nextService : (u.can_sync || 0)),
+    can_backups: b.canBackups !== undefined ? (b.canBackups ? 1 : 0) : (b.canService !== undefined ? nextService : (u.can_backups || 0)),
+    can_audit: b.canAudit !== undefined ? (b.canAudit ? 1 : 0) : (b.canService !== undefined ? nextService : (u.can_audit || 0)),
     can_stats: b.canStats === undefined ? (u.can_stats || 0) : b.canStats ? 1 : 0,
     can_email: b.canEmail === undefined ? (u.can_email || 0) : b.canEmail ? 1 : 0,
-    can_service: b.canService === undefined ? (u.can_service || 0) : b.canService ? 1 : 0,
+    can_service: nextService,
   };
-  db.prepare(`
-    UPDATE users SET
-      role = ?, status = ?, columns = ?,
-      can_export = ?, can_edit = ?, can_delete = ?,
-      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?, can_service = ?
-    WHERE id = ?
-  `).run(
-    next.role, next.status, next.columns,
-    next.can_export, next.can_edit, next.can_delete,
-    next.can_create, next.can_sync, next.can_backups, next.can_audit, next.can_stats, next.can_email, next.can_service,
-    id
-  );
-  if (status !== 'active') destroyUserSessions(id);
-  const changes = Object.keys(next).filter((k) => String(next[k]) !== String(u[k]));
-  if (changes.length) {
-    audit({
-      actor: actorOf(req.user),
-      action: 'user_permissions',
-      note: `${u.email}: ` + changes.map((k) => `${k}: ${u[k]} → ${next[k]}`).join('; '),
-    });
-  }
+  tx(() => {
+    db.prepare(`
+      UPDATE users SET
+        role = ?, status = ?, columns = ?,
+        access_admin = ?, access_databases = ?, access_studio = ?, access_kiosk = ?,
+        can_manage_databases = ?, can_manage_studio = ?, can_edit_kiosk = ?,
+        can_export = ?, can_edit = ?, can_delete = ?,
+        can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?, can_service = ?
+      WHERE id = ?
+    `).run(
+      next.role, next.status, next.columns,
+      next.access_admin, next.access_databases, next.access_studio, next.access_kiosk,
+      next.can_manage_databases, next.can_manage_studio, next.can_edit_kiosk,
+      next.can_export, next.can_edit, next.can_delete,
+      next.can_create, next.can_sync, next.can_backups, next.can_audit, next.can_stats, next.can_email, next.can_service,
+      id
+    );
+    if (status !== 'active') destroyUserSessions(id);
+    const changes = Object.keys(next).filter((k) => String(next[k]) !== String(u[k]));
+    if (changes.length) {
+      audit({
+        actor: actorOf(req.user),
+        action: 'user_permissions',
+        note: `${u.email}: ` + changes.map((k) => `${k}: ${u[k]} → ${next[k]}`).join('; '),
+      });
+    }
+  });
   res.json(publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
 });
 
@@ -664,30 +696,51 @@ su.post('/:id/approve', (req, res) => {
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   if (!u) return res.status(404).json({ error: 'Uživatel nenalezen.' });
   const b = req.body ?? {};
+  if (!req.perms.superadmin && (u.role === 'superadmin' || b.role === 'superadmin')) {
+    return res.status(403).json({ error: 'Pouze superadmin smí upravovat nebo mazat účty superadminů.' });
+  }
   const role = ['admin', 'superadmin'].includes(b.role) ? b.role : 'admin';
   const columns = Array.isArray(b.columns) && b.columns.length
     ? b.columns.filter((k) => COLUMN_KEYS.includes(k))
     : [...COLUMN_KEYS];
+  const accessAdmin = b.accessAdmin !== undefined ? (b.accessAdmin ? 1 : 0) : 1;
+  const accessDatabases = b.accessDatabases !== undefined ? (b.accessDatabases ? 1 : 0) : 1;
+  const accessStudio = b.accessStudio !== undefined ? (b.accessStudio ? 1 : 0) : 1;
+  const accessKiosk = b.accessKiosk !== undefined ? (b.accessKiosk ? 1 : 0) : 1;
+  const canManageDatabases = b.canManageDatabases ? 1 : 0;
+  const canManageStudio = b.canManageStudio ? 1 : 0;
+  const canEditKiosk = b.canEditKiosk ? 1 : 0;
   const canExport = b.canExport !== undefined ? (b.canExport ? 1 : 0) : 1;
   const canEdit = b.canEdit !== undefined ? (b.canEdit ? 1 : 0) : 1;
   const canDelete = b.canDelete ? 1 : 0;
   const canCreate = b.canCreate !== undefined ? (b.canCreate ? 1 : 0) : 1;
-  const canSync = b.canSync ? 1 : 0;
-  const canBackups = b.canBackups ? 1 : 0;
-  const canAudit = b.canAudit ? 1 : 0;
+  const canService = b.canService ? 1 : 0;
+  const canSync = b.canSync !== undefined ? (b.canSync ? 1 : 0) : canService;
+  const canBackups = b.canBackups !== undefined ? (b.canBackups ? 1 : 0) : canService;
+  const canAudit = b.canAudit !== undefined ? (b.canAudit ? 1 : 0) : canService;
   const canStats = b.canStats ? 1 : 0;
   const canEmail = b.canEmail ? 1 : 0;
-  const canService = b.canService ? 1 : 0;
 
-  db.prepare(`
-    UPDATE users SET
-      status = 'active', role = ?, columns = ?,
-      can_export = ?, can_edit = ?, can_delete = ?,
-      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?, can_service = ?
-    WHERE id = ?
-  `).run(role, JSON.stringify(columns), canExport, canEdit, canDelete, canCreate, canSync, canBackups, canAudit, canStats, canEmail, canService, id);
+  tx(() => {
+    db.prepare(`
+      UPDATE users SET
+        status = 'active', role = ?, columns = ?,
+        access_admin = ?, access_databases = ?, access_studio = ?, access_kiosk = ?,
+        can_manage_databases = ?, can_manage_studio = ?, can_edit_kiosk = ?,
+        can_export = ?, can_edit = ?, can_delete = ?,
+        can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?, can_service = ?
+      WHERE id = ?
+    `).run(
+      role, JSON.stringify(columns),
+      accessAdmin, accessDatabases, accessStudio, accessKiosk,
+      canManageDatabases, canManageStudio, canEditKiosk,
+      canExport, canEdit, canDelete,
+      canCreate, canSync, canBackups, canAudit, canStats, canEmail, canService,
+      id
+    );
 
-  audit({ actor: actorOf(req.user), action: 'user_approved', note: `Schválen uživatel ${u.email} (${role}, ${columns.length} sloupců)` });
+    audit({ actor: actorOf(req.user), action: 'user_approved', note: `Schválen uživatel ${u.email} (${role}, ${columns.length} sloupců)` });
+  });
   res.json(publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
 });
 
@@ -696,9 +749,14 @@ su.delete('/:id', (req, res) => {
   if (id === req.user.id) return res.status(400).json({ error: 'Nelze smazat vlastní účet.' });
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   if (!u) return res.status(404).json({ error: 'Uživatel nenalezen.' });
-  db.prepare('DELETE FROM users WHERE id = ?').run(id);
-  destroyUserSessions(id);
-  audit({ actor: actorOf(req.user), action: 'user_deleted', note: `Smazán účet ${u.email}` });
+  if (!req.perms.superadmin && u.role === 'superadmin') {
+    return res.status(403).json({ error: 'Pouze superadmin smí upravovat nebo mazat účty superadminů.' });
+  }
+  tx(() => {
+    db.prepare('DELETE FROM users WHERE id = ?').run(id);
+    destroyUserSessions(id);
+    audit({ actor: actorOf(req.user), action: 'user_deleted', note: `Smazán účet ${u.email}` });
+  });
   res.json({ ok: true });
 });
 
