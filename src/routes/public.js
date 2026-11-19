@@ -1,6 +1,7 @@
 import express from 'express';
 import { db, audit, insertRegistration, getRegistration, allForms, getForm, getFormBySlug } from '../db.js';
 import { findParticipantCardByUid } from '../db/repos/kiosk.repo.js';
+import { insertServiceLog } from '../db/repos/service-log.repo.js';
 import { FIELDS, GROUPS, COLUMNS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { validateRegistration } from '../validate.js';
 import { requestSync } from '../sheets.js';
@@ -244,6 +245,49 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
   requestSync();
   sendAutoConfirmEmail(rec).catch((err) => console.warn('[email] Chyba automatického potvrzení:', err));
   res.json({ ok: true, id: seqId, seqId, internalId, formId: form.id, formTitle: form.title });
+});
+
+// Rate-limit pro klientský sběr chyb do interního servisního logu (max 25 / min na IP)
+const clientErrHits = new Map();
+const CLIENT_ERR_WINDOW_MS = 60 * 1000;
+const CLIENT_ERR_MAX = 25;
+function clientErrorRateLimited(ip) {
+  const now = Date.now();
+  const list = (clientErrHits.get(ip) ?? []).filter((t) => now - t < CLIENT_ERR_WINDOW_MS);
+  list.push(now);
+  clientErrHits.set(ip, list);
+  return list.length > CLIENT_ERR_MAX;
+}
+
+/**
+ * Příjem klientských JS chyb a selhání z prohlížeče (zápis do interního servisního logu).
+ * Čtení logů zůstává striktně chráněno servisním oprávněním (canService / superadmin).
+ */
+publicRouter.post('/api/client-error', express.json({ limit: '16kb' }), (req, res) => {
+  if (clientErrorRateLimited(req.ip)) {
+    return res.status(429).json({ ok: false, error: 'Příliš mnoho hlášení chyb.' });
+  }
+  const b = req.body ?? {};
+  const msg = String(b.message || '').trim();
+  if (!msg) return res.status(400).json({ ok: false, error: 'Chybí text chyby.' });
+
+  const level = b.level === 'warn' ? 'warn' : 'error';
+  const actor = req.user ? `${req.user.name || req.user.email} <${req.user.email}>` : `Klient (${req.ip || 'neznámá IP'})`;
+  const id = insertServiceLog({
+    level,
+    source: 'client',
+    method: 'CLIENT',
+    path: String(b.path || req.get('referer') || '').slice(0, 300),
+    statusCode: Number(b.statusCode) || null,
+    actor,
+    message: msg,
+    details: {
+      stack: b.stack || '',
+      context: b.context || '',
+      userAgent: req.get('user-agent') || ''
+    }
+  });
+  res.json({ ok: true, id });
 });
 
 

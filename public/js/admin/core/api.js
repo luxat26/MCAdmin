@@ -17,6 +17,62 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+const reportedTroubleKeys = new Set();
+
+/**
+ * Sends a non-blocking client trouble report to POST /api/client-error so internal
+ * service logs capture browser runtime errors and HTTP 5xx failures.
+ * Deduplicated per session to prevent feedback loops.
+ *
+ * @param {{ message?: string, stack?: string, context?: string, statusCode?: number|null, level?: 'error'|'warn', path?: string }} [payload={}]
+ */
+export function reportClientTrouble(payload = {}) {
+  try {
+    if (typeof fetch !== 'function' || typeof window === 'undefined') return;
+    const message = String(payload.message || '').trim();
+    if (!message) return;
+    const path = String(payload.path || window.location?.pathname || '').slice(0, 200);
+    const dedupKey = `${payload.level || 'error'}|${path}|${message.slice(0, 140)}`;
+    if (reportedTroubleKeys.has(dedupKey) || reportedTroubleKeys.size > 40) return;
+    reportedTroubleKeys.add(dedupKey);
+
+    fetch('/api/client-error', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
+      keepalive: true,
+      body: JSON.stringify({
+        level: payload.level || 'error',
+        message: message.slice(0, 800),
+        stack: String(payload.stack || '').slice(0, 4000),
+        context: String(payload.context || 'admin').slice(0, 200),
+        statusCode: payload.statusCode ?? null,
+        path
+      })
+    }).catch(() => {});
+  } catch {}
+}
+
+if (typeof window !== 'undefined' && !window.__mcClientErrorListenerAttached) {
+  window.__mcClientErrorListenerAttached = true;
+  window.addEventListener('error', (event) => {
+    reportClientTrouble({
+      level: 'error',
+      context: 'admin:window.error',
+      message: event?.message || 'Nezachycená JS chyba v administraci',
+      stack: event?.error?.stack || `${event?.filename || ''}:${event?.lineno || 0}:${event?.colno || 0}`
+    });
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event?.reason;
+    reportClientTrouble({
+      level: 'error',
+      context: 'admin:unhandledrejection',
+      message: reason?.message || String(reason || 'Neošetřené zamítnutí Promise'),
+      stack: reason?.stack || ''
+    });
+  });
+}
+
 /**
  * Standard CSRF-protected and cache-busted fetch wrapper for MCAdmin API endpoints.
  * Automatically appends _t timestamp, sets X-Requested-With and Content-Type headers,
@@ -44,6 +100,15 @@ export async function apiFetch(url, options = {}) {
       window.location.href = '/admin?unauthorized=1';
     }
     throw new Error('Nepřihlášen');
+  }
+  if (res.status >= 500 && !String(url).includes('/api/client-error')) {
+    reportClientTrouble({
+      level: 'error',
+      context: 'admin:apiFetch',
+      statusCode: res.status,
+      path: String(url),
+      message: `API požadavek selhal (${res.status}) na ${options.method || 'GET'} ${url}`
+    });
   }
   return res;
 }

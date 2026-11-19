@@ -633,17 +633,18 @@ su.patch('/:id', (req, res) => {
     can_audit: b.canAudit === undefined ? (u.can_audit || 0) : b.canAudit ? 1 : 0,
     can_stats: b.canStats === undefined ? (u.can_stats || 0) : b.canStats ? 1 : 0,
     can_email: b.canEmail === undefined ? (u.can_email || 0) : b.canEmail ? 1 : 0,
+    can_service: b.canService === undefined ? (u.can_service || 0) : b.canService ? 1 : 0,
   };
   db.prepare(`
     UPDATE users SET
       role = ?, status = ?, columns = ?,
       can_export = ?, can_edit = ?, can_delete = ?,
-      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?
+      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?, can_service = ?
     WHERE id = ?
   `).run(
     next.role, next.status, next.columns,
     next.can_export, next.can_edit, next.can_delete,
-    next.can_create, next.can_sync, next.can_backups, next.can_audit, next.can_stats, next.can_email,
+    next.can_create, next.can_sync, next.can_backups, next.can_audit, next.can_stats, next.can_email, next.can_service,
     id
   );
   if (status !== 'active') destroyUserSessions(id);
@@ -676,14 +677,15 @@ su.post('/:id/approve', (req, res) => {
   const canAudit = b.canAudit ? 1 : 0;
   const canStats = b.canStats ? 1 : 0;
   const canEmail = b.canEmail ? 1 : 0;
+  const canService = b.canService ? 1 : 0;
 
   db.prepare(`
     UPDATE users SET
       status = 'active', role = ?, columns = ?,
       can_export = ?, can_edit = ?, can_delete = ?,
-      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?
+      can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?, can_service = ?
     WHERE id = ?
-  `).run(role, JSON.stringify(columns), canExport, canEdit, canDelete, canCreate, canSync, canBackups, canAudit, canStats, canEmail, id);
+  `).run(role, JSON.stringify(columns), canExport, canEdit, canDelete, canCreate, canSync, canBackups, canAudit, canStats, canEmail, canService, id);
 
   audit({ actor: actorOf(req.user), action: 'user_approved', note: `Schválen uživatel ${u.email} (${role}, ${columns.length} sloupců)` });
   res.json(publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));

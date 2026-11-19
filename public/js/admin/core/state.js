@@ -33,7 +33,13 @@ export const adminState = {
   kioskSummary: null,
   kioskSelectedId: null,
   kioskFilter: 'all',
-  kioskSearch: ''
+  kioskSearch: '',
+  serviceLogs: [],
+  serviceLogsSummary: { totalAll: 0, errors: 0, warnings: 0, bySource: {} },
+  serviceLogsSelectedId: null,
+  serviceLogsLevel: 'all',
+  serviceLogsSource: 'all',
+  serviceLogsSearch: ''
 };
 
 /**

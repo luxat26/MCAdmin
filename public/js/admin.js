@@ -34,6 +34,7 @@ import {
   updateAdminState
 } from './admin/core/index.js';
 import './admin/windows/nfc-kiosk.js';
+import { loadServiceLogs } from './admin/windows/service-logs.js';
 
 let currentUser = null;
 let allMetaColumns = [];
@@ -96,12 +97,47 @@ async function checkAuth() {
     renderModalCustomFields();
 
     const deskIcons = document.getElementById('desktopIcons');
+    const devLoginAvailable = Boolean(data.devLogin);
+    const devLoginBox = document.getElementById('devLoginBox');
+    if (devLoginBox) devLoginBox.style.display = devLoginAvailable ? 'block' : 'none';
+    const roleSwitcherBar = document.getElementById('roleSwitcherBar');
+    if (roleSwitcherBar) roleSwitcherBar.style.display = devLoginAvailable ? 'inline-flex' : 'none';
+    const logoutBtn = document.getElementById('logoutBtn');
+    if (logoutBtn) logoutBtn.style.marginLeft = devLoginAvailable ? '0' : 'auto';
+    const pendingDevSwitchBtn = document.getElementById('pendingDevSwitchBtn');
+    if (pendingDevSwitchBtn) pendingDevSwitchBtn.style.display = devLoginAvailable ? 'inline-block' : 'none';
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const loginErr = urlParams.get('login_error');
+    const loginErrBox = document.getElementById('loginErrorAlert');
+    if (loginErrBox) {
+      if (loginErr) {
+        const errMap = {
+          access_denied: 'Přihlášení přes Google bylo zrušeno uživatelem.',
+          invalid_state: 'Platnost přihlašovací relace vypršela (neplatný OAuth stav). Zkuste se přihlásit znovu.',
+          missing_code: 'Google nevrátil autorizační kód. Zkuste se přihlásit znovu.',
+          email_unverified: 'E-mail tohoto Google účtu není ověřený.'
+        };
+        const readable = errMap[loginErr] || `Přihlášení přes Google selhalo: ${loginErr}`;
+        loginErrBox.textContent = `⚠️ ${readable}`;
+        loginErrBox.style.display = 'block';
+      } else {
+        loginErrBox.style.display = 'none';
+      }
+    }
 
     if (!data.user) {
       // Not logged in -> show login screen, hide desktop icons
       if (deskIcons) deskIcons.style.display = 'none';
       document.getElementById('loginScreen').style.display = 'flex';
       document.getElementById('adminWindow').style.display = 'none';
+      const googleSec = document.getElementById('googleLoginSection');
+      if (googleSec) {
+        googleSec.style.display = 'block';
+        if (!data.googleLogin) {
+          googleSec.innerHTML = '<div style="background:#fff4cc;border:1px solid #b58900;padding:8px;font-size:11px;color:#6b4400;">⚠️ Google OAuth přihlášení není na tomto serveru nakonfigurováno (chybí GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).</div>';
+        }
+      }
       const taskBtn = document.getElementById('taskbarAdminBtn');
       if (taskBtn) taskBtn.style.display = 'none';
       return;
@@ -164,6 +200,7 @@ async function checkAuth() {
     const canAudit = isSuper || !!perms.canAudit;
     const canStats = isSuper || !!perms.canStats;
     const canEmail = isSuper || !!perms.canEmail;
+    const canService = isSuper || !!perms.canService;
 
     // Export buttons visibility
     const exportGroup = document.getElementById('exportBtnGroup');
@@ -215,6 +252,12 @@ async function checkAuth() {
 
     const tabEmail = document.querySelector('#adminTabs [data-view="email"]');
     if (tabEmail) tabEmail.style.display = canEmail ? 'inline-block' : 'none';
+
+    const tabService = document.querySelector('#adminTabs [data-view="service"]');
+    if (tabService) tabService.style.display = canService ? 'inline-block' : 'none';
+
+    const desktopIconService = document.getElementById('desktopIconServiceLogs');
+    if (desktopIconService) desktopIconService.style.display = canService ? 'flex' : 'none';
 
     const btnMailFiltered = document.getElementById('btnMailFiltered');
     if (btnMailFiltered) btnMailFiltered.style.display = canEmail ? 'inline-block' : 'none';
@@ -319,6 +362,7 @@ function initTabs() {
       if (view === 'audit') loadAuditLog();
       if (view === 'stats') loadStats();
       if (view === 'email') loadEmailModule();
+      if (view === 'service') loadServiceLogs();
     });
   });
 }
@@ -2182,8 +2226,10 @@ async function loadUsers(isManual = false) {
               ${u.canSync ? '<span class="badge-tag badge-green" title="Google Sheets Sync">🔄 Sync</span> ' : ''}
               ${u.canBackups ? '<span class="badge-tag" title="Zálohy">💾 Zálohy</span> ' : ''}
               ${u.canAudit ? '<span class="badge-tag" title="Audit log">📜 Audit</span> ' : ''}
-              ${u.canStats ? '<span class="badge-tag" title="Statistika">📈 Statistika</span>' : ''}
-              ${!u.canSync && !u.canBackups && !u.canAudit && !u.canStats ? '<span style="color:#888;">Pouze data</span>' : ''}
+              ${u.canStats ? '<span class="badge-tag" title="Statistika">📈 Statistika</span> ' : ''}
+              ${u.canEmail ? '<span class="badge-tag" title="Pošta">✉️ Pošta</span> ' : ''}
+              ${u.canService ? '<span class="badge-tag badge-blue" title="Servisní chybové logy">🛠️ Servis</span>' : ''}
+              ${!u.canSync && !u.canBackups && !u.canAudit && !u.canStats && !u.canEmail && !u.canService ? '<span style="color:#888;">Pouze data</span>' : ''}
             `}
           </td>
           <td style="white-space: nowrap;">
@@ -2242,6 +2288,8 @@ async function openUserPermModal(userId, isApproving = false) {
     document.getElementById('permUserCanStats').checked = isApproving ? true : !!u.canStats;
     const permEmailEl = document.getElementById('permUserCanEmail');
     if (permEmailEl) permEmailEl.checked = isApproving ? true : !!u.canEmail;
+    const permServiceEl = document.getElementById('permUserCanService');
+    if (permServiceEl) permServiceEl.checked = !!u.canService;
 
     const rawCols = new Set(u.rawColumns || []);
     const grid = document.getElementById('permUserColsGrid');
@@ -2303,6 +2351,7 @@ async function saveUserPermChanges() {
     canAudit: document.getElementById('permUserCanAudit').checked,
     canStats: document.getElementById('permUserCanStats').checked,
     canEmail: document.getElementById('permUserCanEmail')?.checked || false,
+    canService: document.getElementById('permUserCanService')?.checked || false,
     columns: cols,
   };
 

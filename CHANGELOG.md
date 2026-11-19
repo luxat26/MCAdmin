@@ -4,6 +4,20 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [v2.6.2] – 2026-11-19: Oprava Google OAuth na Railway + Interní servisní chybový log (`canService`)
+* **Cíl milníku**: Zprovoznit Google OAuth přihlášení na cloudovém prostředí Railway, zpřehlednit přihlašovací obrazovku mimo localhost a přidat interní sběr a export aplikačních chyb přístupný výhradně uživatelům se servisním oprávněním (`canService` / `superadmin`).
+* **Klíčové změny**:
+  * **Google OAuth & Login UX**:
+    - Nastaveny cloudové proměnné `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` a `SUPERADMIN_EMAILS` na Railway službě `mcadmin-web`.
+    - Dynamická detekce HTTPS cookies (`isSecureCookie(req)` s ohledem na `x-forwarded-proto`), detailní logování OAuth chyb a čisté přesměrování chyb callbacku na `/admin?login_error=...` se zobrazením srozumitelného banneru `#loginErrorAlert`.
+    - Na produkčních / proxy doménách (`devLogin: false`) jsou vývojářské přepínače rolí a testovací tlačítka (`#devLoginBox`, `#roleSwitcherBar`, `#pendingDevSwitchBtn`) automaticky skryty.
+  * **Interní servisní chybový log (`can_service` / `canService`)**:
+    - Přidána idempotentní DB migrace `003_service_error_logs` (`users.can_service`, tabulka `service_logs` + indexy) a repozitář Vrstvy 1 `src/db/repos/service-log.repo.js` s redakcí citlivých klíčů/cookies/hesel, rotací na max. 2000 záznamů a formátovačem `formatServiceLogsForCopy()`.
+    - Globální zachytávání chyb: HTTP 5xx & API/Auth potíže v `src/server.js`, OAuth chyby v `src/auth.js`, Sheets sync chyby v `src/sheets.js`, e-mailové chyby v `src/email.js`, neošetřené `unhandledRejection` / `uncaughtExceptionMonitor` a klientský sběr JS chyb přes `POST /api/client-error` (`public/js/client-error-reporter.js` + `apiFetch`).
+    - Přidány chráněné admin endpointy `GET /api/admin/service-logs`, `GET /api/admin/service-logs/export` a `DELETE /api/admin/service-logs` (`requirePermission('canService', ...)`), správa práva `🛠️ Servisní logy` v modal okně oprávnění uživatele a Win98 modul `public/js/admin/windows/service-logs.js` s tlačítkem **„📋 Kopírovat error log“**.
+
+---
+
 ## [v2.6.1] – 2026-11-18: Liquid Glass Public UI (`/f/:slug` & `/kiosk`) + Modularizace `participant.js`
 * **Cíl milníku**: Převést veřejný registrační formulář (`/f/:slug`) a veřejný NFC kiosek (`/kiosk`) do moderního designu Airy Liquid Glass (světlý výchozí) / Deep Aurora Glass (tmavý přepínač `mc_public_theme`) při 100% zachování interní Windows 98 administrace (`/admin`, `/`) a modularizovat `public/js/participant.js` pod limit 600 řádků.
 * **Klíčové změny**:

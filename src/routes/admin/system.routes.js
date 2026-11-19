@@ -1,10 +1,23 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import express from 'express';
+import { config, ROOT } from '../../config.js';
 import { revertAuditAction, rollbackAuditTo } from '../../db.js';
 import { queryAuditLogs, deleteAuditEntry, clearAllAuditLogs } from '../../db/repos/audit.repo.js';
+import {
+  queryServiceLogs,
+  formatServiceLogsForCopy,
+  clearServiceLogs
+} from '../../db/repos/service-log.repo.js';
 import { actorOf } from '../../auth.js';
 import { requestSync } from '../../sheets.js';
 import { createBackup, listBackups, backupFilePath } from '../../backup.js';
 import { requirePermission, requireSuperadmin } from './middleware.js';
+
+let appVersion = '';
+try {
+  appVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version || '';
+} catch {}
 
 export const systemRouter = express.Router();
 
@@ -107,5 +120,46 @@ systemRouter.delete(
   (_req, res) => {
     clearAllAuditLogs();
     res.json({ ok: true, cleared: true });
+  }
+);
+
+// =================================================== SERVISNÍ CHYBOVÝ LOG ====
+systemRouter.get(
+  '/service-logs',
+  requirePermission('canService', 'Nemáte servisní oprávnění k zobrazení chybových logů.'),
+  (req, res) => {
+    const result = queryServiceLogs({
+      page: req.query.page,
+      pageSize: req.query.pageSize || 100,
+      level: req.query.level,
+      source: req.query.source,
+      search: req.query.q || req.query.search
+    });
+    res.json(result);
+  }
+);
+
+systemRouter.get(
+  '/service-logs/export',
+  requirePermission('canService', 'Nemáte servisní oprávnění k exportu chybových logů.'),
+  (req, res) => {
+    const exported = formatServiceLogsForCopy({
+      limit: req.query.limit || 50,
+      level: req.query.level,
+      source: req.query.source,
+      search: req.query.q || req.query.search,
+      appVersion,
+      baseUrl: config.baseUrl
+    });
+    res.json({ ok: true, ...exported });
+  }
+);
+
+systemRouter.delete(
+  '/service-logs',
+  requirePermission('canService', 'Nemáte servisní oprávnění k promazání chybových logů.'),
+  (_req, res) => {
+    const result = clearServiceLogs();
+    res.json({ ok: true, ...result });
   }
 );

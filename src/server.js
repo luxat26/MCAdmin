@@ -6,12 +6,35 @@ import { authRouter, loadUser } from './auth.js';
 import { publicRouter } from './routes/public.js';
 import { adminRouter } from './routes/admin.js';
 import { seedDemoParticipantsIfEmpty } from './db/repos/kiosk.repo.js';
+import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { startSyncScheduler, sheetsStatus } from './sheets.js';
 import { scheduleDailyBackup } from './backup.js';
 
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 'loopback');
+
+// Interní zachycení neočekávaných chyb procesu do servisního logu
+process.on('unhandledRejection', (reason) => {
+  const err = reason instanceof Error ? reason : new Error(String(reason));
+  console.error('[process] unhandledRejection:', err);
+  insertServiceLog({
+    level: 'error',
+    source: 'system',
+    message: `UnhandledRejection: ${err.message}`,
+    details: err.stack || String(reason)
+  });
+});
+
+process.on('uncaughtExceptionMonitor', (err) => {
+  console.error('[process] uncaughtException:', err);
+  insertServiceLog({
+    level: 'error',
+    source: 'system',
+    message: `UncaughtException: ${err?.message || String(err)}`,
+    details: err?.stack || String(err)
+  });
+});
 
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -30,6 +53,53 @@ app.use((_req, res, next) => {
 });
 
 app.use(loadUser);
+
+// Automatický zachytávač HTTP chyb a selhání do interního servisního logu
+app.use((req, res, next) => {
+  let capturedErrorBody = null;
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    if (body && typeof body === 'object' && body.error) {
+      capturedErrorBody = body;
+    }
+    return origJson(body);
+  };
+
+  res.on('finish', () => {
+    const status = res.statusCode;
+    const reqPath = req.originalUrl || req.url || '';
+    if (status < 400) return;
+    if (res.locals?.serviceLogged) return;
+    if (reqPath.startsWith('/api/client-error')) return;
+    if (reqPath.startsWith('/auth/google')) return; // auth.js loguje detailně samo
+
+    const isServerErr = status >= 500;
+    const isAuthTrouble = reqPath.startsWith('/auth/') && status >= 400 && status !== 403;
+    const isApiTrouble = reqPath.startsWith('/api/') && status >= 400 && status !== 401 && status !== 404;
+
+    if (!isServerErr && !isAuthTrouble && !isApiTrouble) return;
+
+    const actor = req.user ? `${req.user.name || req.user.email} <${req.user.email}>` : '';
+    const source = reqPath.startsWith('/auth/') ? 'auth' : 'server';
+    const message = capturedErrorBody?.error
+      ? `HTTP ${status}: ${capturedErrorBody.error}`
+      : `HTTP ${status} na ${req.method} ${reqPath}`;
+
+    insertServiceLog({
+      level: isServerErr ? 'error' : 'warn',
+      source,
+      method: req.method,
+      path: reqPath,
+      statusCode: status,
+      actor,
+      message,
+      details: capturedErrorBody || ''
+    });
+  });
+
+  next();
+});
+
 app.use(authRouter);
 app.use(publicRouter);
 app.use('/api/admin', adminRouter);
@@ -52,8 +122,20 @@ app.get('/admin', (_req, res) => res.sendFile(path.join(pub, 'admin.html')));
 app.get('/kiosk', (_req, res) => res.sendFile(path.join(pub, 'kiosk.html')));
 app.use(express.static(pub, { index: false, extensions: ['html'] }));
 
-app.use((err, _req, res, _next) => {
+app.use((err, req, res, _next) => {
   console.error(err);
+  res.locals.serviceLogged = true;
+  const actor = req.user ? `${req.user.name || req.user.email} <${req.user.email}>` : '';
+  insertServiceLog({
+    level: 'error',
+    source: 'server',
+    method: req.method,
+    path: req.originalUrl || req.url || '',
+    statusCode: 500,
+    actor,
+    message: err?.message || 'Interní chyba serveru.',
+    details: err?.stack || String(err)
+  });
   res.status(500).json({ error: 'Interní chyba serveru.' });
 });
 

@@ -232,6 +232,31 @@ export const MIGRATIONS = [
       }
       db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_registrations_nfc_uid ON registrations(nfc_uid) WHERE nfc_uid != ''");
     }
+  },
+  {
+    name: '003_service_error_logs',
+    up(db) {
+      const userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map((r) => r.name));
+      if (!userCols.has('can_service')) {
+        db.exec('ALTER TABLE users ADD COLUMN can_service INTEGER NOT NULL DEFAULT 0');
+      }
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS service_logs (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          ts TEXT NOT NULL,
+          level TEXT NOT NULL DEFAULT 'error',
+          source TEXT NOT NULL DEFAULT 'server',
+          method TEXT NOT NULL DEFAULT '',
+          path TEXT NOT NULL DEFAULT '',
+          status_code INTEGER,
+          actor TEXT NOT NULL DEFAULT '',
+          message TEXT NOT NULL,
+          details TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_service_logs_ts ON service_logs(ts);
+        CREATE INDEX IF NOT EXISTS idx_service_logs_level_source ON service_logs(level, source);
+      `);
+    }
   }
 ];
 
