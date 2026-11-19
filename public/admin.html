@@ -205,6 +205,10 @@
         <div class="icon-img">🪪</div>
         <span>NFC Kiosek &amp; Prezence</span>
       </div>
+      <div class="desktop-icon" id="desktopIconServiceLogs" onclick="openServiceLogsTab()" style="display: none;" title="Interní servisní chybový log a diagnostika (pouze servisní oprávnění)">
+        <div class="icon-img">🛠️</div>
+        <span>Servisní log</span>
+      </div>
       <div class="desktop-icon" id="desktopIconAbout" onclick="showAboutDialog()" title="O programu Správa registrací 98">
         <div class="icon-img">❓</div>
         <span>O programu</span>
@@ -229,6 +233,9 @@
             </div>
           </div>
 
+          <!-- Login error notice (e.g. Google OAuth callback error) -->
+          <div id="loginErrorAlert" style="display: none; background: #ffe0e0; border: 2px solid #a00000; color: #800000; padding: 8px 10px; font-size: 12px; margin-bottom: 12px; line-height: 1.4;"></div>
+
           <!-- Google Login button -->
           <div id="googleLoginSection" style="text-align: center; margin-bottom: 12px;">
             <a href="/auth/google" class="win-btn btn-default" style="padding: 8px 18px; font-size: 13px; text-decoration: none;">
@@ -243,12 +250,12 @@
             Jakmile vám superadmin schválí přístup a přiřadí sloupce, budete moci data prohlížet.
             <div style="margin-top: 8px; display: flex; gap: 6px;">
               <button class="win-btn" onclick="logout()">Odhlásit se</button>
-              <button class="win-btn" onclick="devSwitchTo('superadmin@test.local')">Přepnout na Superadmina</button>
+              <button class="win-btn" id="pendingDevSwitchBtn" onclick="devSwitchTo('superadmin@test.local')">Přepnout na Superadmina</button>
             </div>
           </div>
 
           <!-- Dev / Localhost Quick Login -->
-          <div class="dev-login-box" id="devLoginBox">
+          <div class="dev-login-box" id="devLoginBox" style="display: none;">
             <div style="font-weight: bold; margin-bottom: 8px; font-size: 11px;">
               🎭 Rychlé přihlášení (1 kliknutím otestujete různé úrovně oprávnění):
             </div>
@@ -298,8 +305,8 @@
           🪪 NFC Kiosek &amp; Prezence
         </button>
 
-        <!-- Quick Role Switcher for instant testing -->
-        <div class="role-switcher-bar" style="margin-left: auto;">
+        <!-- Quick Role Switcher for instant testing (localhost only) -->
+        <div class="role-switcher-bar" id="roleSwitcherBar" style="margin-left: auto; display: none;">
           <span>🎭 <b>Test role:</b></span>
           <select id="roleSwitcherSelect" class="win-select" style="font-size: 11px; padding: 1px 3px;" onchange="onRoleSwitcherChange(this.value)">
             <option value="">-- Přepnout uživatele --</option>
@@ -310,7 +317,7 @@
           </select>
         </div>
 
-        <button class="win-btn" id="logoutBtn" onclick="logout()" style="padding: 1px 8px; font-size: 11px; font-weight: bold; background: #e0e0e0;">
+        <button class="win-btn" id="logoutBtn" onclick="logout()" style="margin-left: auto; padding: 1px 8px; font-size: 11px; font-weight: bold; background: #e0e0e0;">
           Odhlásit (<span id="userBadgeEmail">admin</span>) 🚪
         </button>
       </div>
@@ -324,6 +331,7 @@
         <button class="win-tab super-only" data-view="audit" style="display: none;">📜 Audit log</button>
         <button class="win-tab super-only" data-view="stats" id="tabStats" style="display: none;">📈 Statistika</button>
         <button class="win-tab super-only" data-view="email" id="tabEmail" style="display: none;">✉️ Pošta</button>
+        <button class="win-tab super-only" data-view="service" id="tabService" style="display: none;">🛠️ Servisní log</button>
       </div>
 
       <!-- Content Area -->
@@ -1192,6 +1200,97 @@
           </div>
         </div>
 
+        <!-- ================= VIEW 8: SERVISNÍ CHYBOVÝ LOG (canService / superadmin) ================= -->
+        <div id="view-service" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: hidden;">
+          <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; height: 100%; overflow: hidden;">
+            <!-- Horní hlavička a hlavní tlačítko pro kopírování error logu -->
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;">
+              <div>
+                <h3 style="margin: 0;">🛠️ Servisní chybový log &amp; diagnostika</h3>
+                <p style="font-size: 11px; color: #444; margin: 2px 0 0 0;">
+                  Interní evidence chyb serveru, OAuth přihlášení, Google Sheets sync, e-mailů a klientského JS (přístup jen se servisním oprávněním).
+                </p>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                <button type="button" class="win-btn btn-default" id="srvCopyAllBtn" onclick="copyServiceErrorLog()" style="font-weight: bold; padding: 3px 12px;" title="Zkopíruje přehledný error log do schránky pro okamžité vložení do chatu">
+                  📋 Kopírovat error log
+                </button>
+                <button type="button" class="win-btn" id="srvRefreshBtn" onclick="loadServiceLogs(true)">🔄 Obnovit</button>
+                <button type="button" class="win-btn" id="srvClearAllBtn" onclick="clearAllServiceLogs()" style="color: #900000;" title="Promazat uložené servisní logy">🧹 Promazat log</button>
+              </div>
+            </div>
+
+            <!-- KPI přehled + Filtry -->
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: #ece9d8; padding: 5px 8px; border: 1px inset #fff; font-size: 11px;">
+              <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                <span class="border-sunken" style="background: #fff; padding: 2px 7px;">📊 Celkem: <b id="srvKpiTotal">0</b></span>
+                <span class="border-sunken" style="background: #ffe8e8; padding: 2px 7px; color: #900000;">❌ Chyby: <b id="srvKpiErrors">0</b></span>
+                <span class="border-sunken" style="background: #fff8dc; padding: 2px 7px; color: #805000;">⚠️ Varování: <b id="srvKpiWarnings">0</b></span>
+                <span class="border-sunken" style="background: #eef4ff; padding: 2px 7px; color: #000080;">🔐 OAuth: <b id="srvKpiAuth">0</b></span>
+                <span class="border-sunken" style="background: #fff; padding: 2px 7px; color: #333;">🌐 Klient: <b id="srvKpiClient">0</b></span>
+              </div>
+
+              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
+                <label for="srvFilterLevel" style="font-weight: bold;">Úroveň:</label>
+                <select id="srvFilterLevel" class="win-select" onchange="onServiceLogsFilterChange()" style="font-size: 11px;">
+                  <option value="all">Všechny</option>
+                  <option value="error">Jen chyby (ERROR)</option>
+                  <option value="warn">Jen varování (WARN)</option>
+                </select>
+                <label for="srvFilterSource" style="font-weight: bold;">Zdroj:</label>
+                <select id="srvFilterSource" class="win-select" onchange="onServiceLogsFilterChange()" style="font-size: 11px;">
+                  <option value="all">Všechny zdroje</option>
+                  <option value="auth">🔐 OAuth / Auth</option>
+                  <option value="server">🖥️ Server</option>
+                  <option value="client">🌐 Prohlížeč (JS)</option>
+                  <option value="sheets">📗 Google Sheets</option>
+                  <option value="email">✉️ E-mail</option>
+                  <option value="system">⚙️ Systém</option>
+                </select>
+                <input type="text" id="srvFilterSearch" class="win-input" placeholder="🔍 Hledat v logu..." oninput="onServiceLogsFilterChange()" style="width: 150px; font-size: 11px;">
+                <button type="button" class="win-btn" id="srvClearSearchBtn" onclick="clearServiceLogsSearch()" style="padding: 1px 5px;" title="Vymazat hledání">❌</button>
+              </div>
+            </div>
+
+            <!-- Hlavní tabulka + Detailní inspektor -->
+            <div style="flex: 1; min-height: 0; display: grid; grid-template-rows: 1.3fr 1fr; gap: 8px;">
+              <div class="win-table-container" style="height: 100%; overflow: auto; background: #fff;">
+                <table class="win-table" id="srvLogsTable">
+                  <thead>
+                    <tr>
+                      <th style="width: 130px;">Čas</th>
+                      <th style="width: 66px;">Úroveň</th>
+                      <th style="width: 110px;">Zdroj</th>
+                      <th style="width: 220px;">Endpoint / Cesta</th>
+                      <th>Zpráva chyby</th>
+                      <th style="width: 140px;">Uživatel</th>
+                    </tr>
+                  </thead>
+                  <tbody id="srvLogsTableBody">
+                    <tr><td colspan="6" style="text-align: center; padding: 14px;">Načítám servisní log...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <fieldset class="win-fieldset" style="display: flex; flex-direction: column; min-height: 0; padding: 6px 8px;">
+                <legend class="win-legend">🔎 Detail vybrané chyby (Stack trace &amp; technické údaje)</legend>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 11px;">
+                  <div id="srvDetailMeta" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    Vyberte záznam v tabulce výše.
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                    <span id="srvLogsCountText" style="color: #555; font-size: 10px;">Zobrazeno záznamů: 0</span>
+                    <button type="button" class="win-btn" id="srvCopySingleBtn" onclick="copySelectedServiceLogDetail()" disabled style="padding: 1px 8px; font-size: 11px;">
+                      📋 Kopírovat detail
+                    </button>
+                  </div>
+                </div>
+                <pre id="srvDetailPre" class="border-sunken" style="flex: 1; margin: 0; padding: 8px; background: #fff; overflow: auto; font-family: var(--w98-font-mono); font-size: 11px; white-space: pre-wrap; word-break: break-word; user-select: text;">Žádný záznam není vybrán.</pre>
+              </fieldset>
+            </div>
+          </div>
+        </div>
+
       </div>
     </div>
   </div>
@@ -1751,6 +1850,10 @@
               <input type="checkbox" class="win-checkbox" id="permUserCanEmail">
               <span>✉️ Pošta</span>
             </label>
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanService">
+              <span>🛠️ Servisní logy</span>
+            </label>
           </div>
         </fieldset>
 
@@ -1901,7 +2004,7 @@
           <div style="font-size: 38px; line-height: 1;">💻</div>
           <div style="flex: 1; font-size: 11px; line-height: 1.5;">
             <b style="font-size: 12px;">Systém registrací a správy dat MC 2026</b><br>
-            Verze 2.6.1 (Windows 98 Retro Edition)<br>
+            Verze 2.6.2 (Windows 98 Retro Edition)<br>
             Copyright © 2026 MC Team. Všechna práva vyhrazena.<br><br>
             Tento systém umožňuje bezpečnou správu účastníků s granulárními právy pro jednotlivé administrátory, historii databází a automatickou obousměrnou synchronizaci s Google Sheets.
           </div>
@@ -2110,8 +2213,9 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=21"></script>
-  <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=21"></script>
-  <script type="module" src="/js/admin.js?v=21"></script>
+  <script type="module" src="/js/admin/core/index.js?v=22"></script>
+  <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=22"></script>
+  <script type="module" src="/js/admin/windows/service-logs.js?v=22"></script>
+  <script type="module" src="/js/admin.js?v=22"></script>
 </body>
 </html>

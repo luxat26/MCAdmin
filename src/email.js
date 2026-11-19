@@ -6,6 +6,7 @@ import {
   getRegistration,
   audit
 } from './db.js';
+import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { nowLocal } from './validate.js';
 
 /**
@@ -361,6 +362,12 @@ export async function sendAutoConfirmEmail(registration) {
     return res;
   } catch (err) {
     console.error('Chyba při odesílání automatického potvrzení registrace:', err);
+    insertServiceLog({
+      level: 'error',
+      source: 'email',
+      message: `Chyba automatického potvrzovacího e-mailu pro ${registration?.email || 'neznámý e-mail'}: ${err.message}`,
+      details: err.stack || String(err)
+    });
     return null;
   }
 }
@@ -415,6 +422,13 @@ export async function sendBulkEmails({ recipients, template, customSubject, cust
       results.failed++;
       results.errors.push({ email: rec.email, error: err.message });
       console.warn(`[Bulk email] Chyba při odesílání na ${rec.email}:`, err.message);
+      insertServiceLog({
+        level: 'error',
+        source: 'email',
+        actor,
+        message: `Hromadný e-mail selhal pro ${rec.email}: ${err.message}`,
+        details: err.stack || String(err)
+      });
     }
   }
 

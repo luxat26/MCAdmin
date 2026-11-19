@@ -19,6 +19,7 @@ import crypto from 'node:crypto';
 import { GoogleAuth } from 'google-auth-library';
 import { config } from './config.js';
 import { db, tx, audit, allRegistrations, allForms, insertRegistration, updateRegistrationField, deleteRegistration, kvGet, kvSet } from './db.js';
+import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { COLUMNS, COLUMN_BY_KEY, FIELDS } from './fields.js';
 import { normalizeValue, validateRegistration, fold, nowLocal } from './validate.js';
 
@@ -868,6 +869,12 @@ export async function runSync() {
     return result;
   } catch (e) {
     console.error('[sync] chyba:', e.message);
+    insertServiceLog({
+      level: 'error',
+      source: 'sheets',
+      message: `Chyba synchronizace Google Sheets: ${e.message}`,
+      details: e.stack || String(e)
+    });
     const prev = kvGet('sync_status', {});
     kvSet('sync_status', { ...prev, lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: 'error', lastError: e.message });
     throw e;

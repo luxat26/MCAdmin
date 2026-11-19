@@ -3,13 +3,20 @@ import express from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import { config, googleLoginConfigured } from './config.js';
 import { db, audit } from './db.js';
+import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { COLUMNS, COLUMN_KEYS } from './fields.js';
 import { nowLocal } from './validate.js';
 
 const SESSION_COOKIE = 'mc_sid';
 const STATE_COOKIE = 'mc_oauth_state';
 const SESSION_DAYS = 7;
-const secure = config.baseUrl.startsWith('https://');
+const secureByConfig = config.baseUrl.startsWith('https://');
+
+function isSecureCookie(req) {
+  if (secureByConfig) return true;
+  const proto = String(req?.headers?.['x-forwarded-proto'] || req?.protocol || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
+}
 
 // ------------------------------------------------------------- cookies ----
 export function parseCookies(req) {
@@ -21,15 +28,15 @@ export function parseCookies(req) {
   return out;
 }
 
-function setCookie(res, name, value, { maxAge, httpOnly = true } = {}) {
+function setCookie(res, name, value, { maxAge, httpOnly = true, req = null } = {}) {
   const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'SameSite=Lax'];
   if (httpOnly) parts.push('HttpOnly');
-  if (secure) parts.push('Secure');
+  if (isSecureCookie(req)) parts.push('Secure');
   if (maxAge !== undefined) parts.push(`Max-Age=${maxAge}`);
   res.append('Set-Cookie', parts.join('; '));
 }
 
-function clearCookie(res, name) {
+function clearCookie(res, name, req = null) {
   const parts = [
     `${name}=`,
     'Path=/',
@@ -37,14 +44,14 @@ function clearCookie(res, name) {
     'Max-Age=0',
     'SameSite=Lax'
   ];
-  if (secure) parts.push('Secure');
+  if (isSecureCookie(req)) parts.push('Secure');
   res.append('Set-Cookie', parts.join('; '));
 }
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 // ------------------------------------------------------------ sessions ----
-function createSession(res, userId) {
+function createSession(res, userId, req = null) {
   const token = crypto.randomBytes(32).toString('base64url');
   db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(
     sha256(token),
@@ -52,7 +59,7 @@ function createSession(res, userId) {
     Date.now() + SESSION_DAYS * 86400_000
   );
   db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(nowLocal(), userId);
-  setCookie(res, SESSION_COOKIE, token, { maxAge: SESSION_DAYS * 86400 });
+  setCookie(res, SESSION_COOKIE, token, { maxAge: SESSION_DAYS * 86400, req });
 }
 
 export function destroyUserSessions(userId) {
@@ -87,6 +94,7 @@ export function permissions(user) {
       canAudit: false,
       canStats: false,
       canEmail: false,
+      canService: false,
       superadmin: false
     };
   }
@@ -102,6 +110,7 @@ export function permissions(user) {
       canAudit: true,
       canStats: true,
       canEmail: true,
+      canService: true,
       superadmin: true
     };
   }
@@ -121,6 +130,7 @@ export function permissions(user) {
     canAudit: !!user.can_audit,
     canStats: !!user.can_stats,
     canEmail: !!user.can_email,
+    canService: !!user.can_service,
     superadmin: false,
   };
 }
@@ -154,6 +164,7 @@ export function publicUser(u) {
     canAudit: !!u.can_audit,
     canStats: !!u.can_stats,
     canEmail: !!u.can_email,
+    canService: !!u.can_service,
   };
 }
 
@@ -271,27 +282,84 @@ function getRequestBaseUrl(req) {
 }
 
 authRouter.get('/auth/google', (req, res) => {
-  if (!googleLoginConfigured()) return res.status(503).send('Google přihlášení není nastaveno (chybí GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET v .env).');
+  if (!googleLoginConfigured()) {
+    insertServiceLog({
+      level: 'error',
+      source: 'auth',
+      method: req.method,
+      path: req.originalUrl || '/auth/google',
+      statusCode: 503,
+      message: 'Google OAuth není nakonfigurován (chybí GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).',
+      details: { baseUrl: getRequestBaseUrl(req) }
+    });
+    return res.status(503).send('Google přihlášení není nastaveno (chybí GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET v .env).');
+  }
   const state = crypto.randomBytes(16).toString('hex');
-  setCookie(res, STATE_COOKIE, state, { maxAge: 600 });
+  setCookie(res, STATE_COOKIE, state, { maxAge: 600, req });
   const redirectUri = `${getRequestBaseUrl(req)}/auth/google/callback`;
   const client = new OAuth2Client(config.googleClientId, config.googleClientSecret, redirectUri);
   res.redirect(client.generateAuthUrl({ scope: ['openid', 'email', 'profile'], state, prompt: 'select_account' }));
 });
 
 authRouter.get('/auth/google/callback', async (req, res) => {
+  const redirectUri = `${getRequestBaseUrl(req)}/auth/google/callback`;
   try {
     const state = parseCookies(req)[STATE_COOKIE];
-    clearCookie(res, STATE_COOKIE);
-    if (!state || state !== req.query.state) return res.status(400).send('Neplatný stav přihlášení – zkuste to znovu.');
-    if (req.query.error) return res.redirect('/admin?login_error=' + encodeURIComponent(String(req.query.error)));
+    clearCookie(res, STATE_COOKIE, req);
+    if (req.query.error) {
+      const oauthErr = String(req.query.error);
+      insertServiceLog({
+        level: 'warn',
+        source: 'auth',
+        method: req.method,
+        path: '/auth/google/callback',
+        statusCode: 400,
+        message: `Google OAuth vrátil chybu: ${oauthErr}`,
+        details: { error: oauthErr, description: req.query.error_description || '', redirectUri }
+      });
+      return res.redirect('/admin?login_error=' + encodeURIComponent(oauthErr));
+    }
+    if (!state || state !== req.query.state) {
+      insertServiceLog({
+        level: 'warn',
+        source: 'auth',
+        method: req.method,
+        path: '/auth/google/callback',
+        statusCode: 400,
+        message: 'Google OAuth callback selhal: neplatný nebo chybějící stavový token (state cookie).',
+        details: { hasCookieState: Boolean(state), hasQueryState: Boolean(req.query.state), redirectUri }
+      });
+      return res.redirect('/admin?login_error=' + encodeURIComponent('invalid_state'));
+    }
+    if (!req.query.code) {
+      insertServiceLog({
+        level: 'warn',
+        source: 'auth',
+        method: req.method,
+        path: '/auth/google/callback',
+        statusCode: 400,
+        message: 'Google OAuth callback neobsahoval autorizační kód (code).',
+        details: { redirectUri }
+      });
+      return res.redirect('/admin?login_error=' + encodeURIComponent('missing_code'));
+    }
 
-    const redirectUri = `${getRequestBaseUrl(req)}/auth/google/callback`;
     const client = new OAuth2Client(config.googleClientId, config.googleClientSecret, redirectUri);
     const { tokens } = await client.getToken(String(req.query.code));
     const ticket = await client.verifyIdToken({ idToken: tokens.id_token, audience: config.googleClientId });
     const p = ticket.getPayload();
-    if (!p?.email || !p.email_verified) return res.status(403).send('E-mail Google účtu není ověřený.');
+    if (!p?.email || !p.email_verified) {
+      insertServiceLog({
+        level: 'warn',
+        source: 'auth',
+        method: req.method,
+        path: '/auth/google/callback',
+        statusCode: 403,
+        message: 'Google OAuth přihlášení zamítnuto: e-mail účtu není ověřený.',
+        details: { email: p?.email || null, emailVerified: Boolean(p?.email_verified) }
+      });
+      return res.redirect('/admin?login_error=' + encodeURIComponent('email_unverified'));
+    }
 
     const email = p.email.toLowerCase();
     const isSuper = config.superadminEmails.includes(email);
@@ -308,11 +376,25 @@ authRouter.get('/auth/google/callback', async (req, res) => {
         db.prepare("UPDATE users SET role = 'superadmin', status = 'active' WHERE id = ?").run(user.id);
       }
     }
-    createSession(res, user.id);
+    createSession(res, user.id, req);
     res.redirect('/admin');
   } catch (e) {
     console.error('[auth] Google callback:', e);
-    res.status(500).send('Přihlášení přes Google selhalo: ' + e.message);
+    insertServiceLog({
+      level: 'error',
+      source: 'auth',
+      method: req.method,
+      path: '/auth/google/callback',
+      statusCode: 500,
+      message: `Přihlášení přes Google selhalo: ${e.message}`,
+      details: {
+        redirectUri,
+        code: e.code || null,
+        responseData: e.response?.data || null,
+        stack: e.stack || String(e)
+      }
+    });
+    res.redirect('/admin?login_error=' + encodeURIComponent(e.message || 'oauth_failed'));
   }
 });
 
@@ -329,7 +411,7 @@ authRouter.post('/auth/dev/login', express.json(), (req, res) => {
   if (userId) user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(userId));
   else if (email) user = db.prepare('SELECT * FROM users WHERE email = ?').get(String(email).trim().toLowerCase());
   if (!user) return res.status(404).json({ error: 'Uživatel nenalezen.' });
-  createSession(res, user.id);
+  createSession(res, user.id, req);
   res.json({ ok: true, user: publicUser(user) });
 });
 
@@ -341,7 +423,7 @@ authRouter.post('/auth/dev/switch', express.json(), (req, res) => {
   if (userId) user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(userId));
   else if (email) user = db.prepare('SELECT * FROM users WHERE email = ?').get(String(email).trim().toLowerCase());
   if (!user) return res.status(404).json({ error: 'Uživatel nenalezen.' });
-  createSession(res, user.id);
+  createSession(res, user.id, req);
   res.json({ ok: true, user: publicUser(user) });
 });
 
@@ -349,8 +431,8 @@ authRouter.post('/auth/dev/switch', express.json(), (req, res) => {
 authRouter.all('/auth/logout', (req, res) => {
   const token = parseCookies(req)[SESSION_COOKIE];
   if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
-  clearCookie(res, SESSION_COOKIE);
-  clearCookie(res, STATE_COOKIE);
+  clearCookie(res, SESSION_COOKIE, req);
+  clearCookie(res, STATE_COOKIE, req);
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   if (req.method === 'GET' || req.query.redirect === '1') {
     return res.redirect('/admin?logout=1');
