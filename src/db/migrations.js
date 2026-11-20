@@ -277,6 +277,39 @@ export const MIGRATIONS = [
         }
       }
     }
+  },
+  {
+    name: '005_kiosk_modes',
+    up(db) {
+      const regCols = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((r) => r.name));
+      if (!regCols.has('tshirt_picked_up_at')) {
+        db.exec("ALTER TABLE registrations ADD COLUMN tshirt_picked_up_at TEXT NOT NULL DEFAULT ''");
+      }
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS kiosk_modes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          slug TEXT NOT NULL UNIQUE,
+          name TEXT NOT NULL,
+          icon TEXT NOT NULL DEFAULT '📌',
+          require_paid INTEGER NOT NULL DEFAULT 0,
+          check_field TEXT NOT NULL DEFAULT '',
+          check_expected TEXT NOT NULL DEFAULT '',
+          created_by TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS kiosk_mode_logs (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          mode_id INTEGER NOT NULL REFERENCES kiosk_modes(id) ON DELETE CASCADE,
+          registration_id INTEGER NOT NULL REFERENCES registrations(id) ON DELETE CASCADE,
+          scanned_at TEXT NOT NULL,
+          scanned_by TEXT NOT NULL DEFAULT '',
+          override_note TEXT NOT NULL DEFAULT '',
+          UNIQUE(mode_id, registration_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_kiosk_mode_logs_mode ON kiosk_mode_logs(mode_id);
+        CREATE INDEX IF NOT EXISTS idx_kiosk_mode_logs_reg ON kiosk_mode_logs(registration_id);
+      `);
+    }
   }
 ];
 

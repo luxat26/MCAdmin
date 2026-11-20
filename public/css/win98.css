@@ -1520,3 +1520,41 @@ input, select, textarea, button {
     white-space: normal;
   }
 }
+
+
+/* NFC Kiosk Live Scanner Result Card (Win98 High-Contrast Station Feedback) */
+.kiosk-scan-result-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  min-height: 150px;
+  padding: 16px 14px;
+  box-shadow: inset 1px 1px #808080, inset -1px -1px #fff, inset 2px 2px #000, inset -2px -2px #dfdfdf;
+  background: #fff;
+}
+.kiosk-scan-result-card.scan-idle {
+  background: #f5f5f5;
+}
+.kiosk-scan-result-card.scan-ok {
+  background: #dcffdc;
+  border: 2px solid #007700;
+}
+.kiosk-scan-result-card.scan-warn {
+  background: #fff1cc;
+  border: 2px solid #b86e00;
+}
+.kiosk-scan-result-card.scan-error {
+  background: #ffd8d8;
+  border: 2px solid #a00000;
+}
+.kiosk-tshirt-callout {
+  font-size: 20px;
+  font-weight: bold;
+  color: #000080;
+  background: #fff;
+  padding: 4px 14px;
+  border: 2px solid #000080;
+}

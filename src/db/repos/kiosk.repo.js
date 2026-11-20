@@ -77,6 +77,7 @@ export function filterKioskParticipantRow(row, allowedColumns = null) {
     form_id: row.form_id,
     nfc_uid: row.nfc_uid ?? '',
     checked_in_at: row.checked_in_at ?? '',
+    tshirt_picked_up_at: row.tshirt_picked_up_at ?? '',
     kiosk_message: row.kiosk_message ?? ''
   };
 
@@ -140,6 +141,7 @@ export function listKioskParticipants({
     paired: allRows.filter((r) => Boolean(String(r.nfc_uid || '').trim())).length,
     unpaired: allRows.filter((r) => !String(r.nfc_uid || '').trim()).length,
     checkedIn: allRows.filter((r) => Boolean(String(r.checked_in_at || '').trim())).length,
+    tshirtPickedUp: allRows.filter((r) => Boolean(String(r.tshirt_picked_up_at || '').trim())).length,
     withMessage: allRows.filter((r) => Boolean(String(r.kiosk_message || '').trim())).length
   };
 
@@ -151,6 +153,8 @@ export function listKioskParticipants({
     filtered = filtered.filter((r) => !String(r.nfc_uid || '').trim());
   } else if (normFilter === 'checked_in' || normFilter === 'checkedIn') {
     filtered = filtered.filter((r) => Boolean(String(r.checked_in_at || '').trim()));
+  } else if (normFilter === 'tshirt_picked_up' || normFilter === 'tshirtPickedUp') {
+    filtered = filtered.filter((r) => Boolean(String(r.tshirt_picked_up_at || '').trim()));
   } else if (normFilter === 'with_message' || normFilter === 'withMessage') {
     filtered = filtered.filter((r) => Boolean(String(r.kiosk_message || '').trim()));
   }
