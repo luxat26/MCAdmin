@@ -163,11 +163,11 @@ export function renderKioskParticipantDetail() {
   const checkInBtn = document.getElementById('kioskDetailCheckInToggleBtn');
   if (checkInBtn) checkInBtn.textContent = checkedIn ? '⏳ Zrušit Check-in' : '✅ Dorazil na akci (Check-in)';
   const uidInput = document.getElementById('kioskDetailUidInput');
-  if (uidInput) uidInput.value = uid;
+  if (uidInput && document.activeElement !== uidInput) uidInput.value = uid;
   const urlInput = document.getElementById('kioskDetailCardUrlInput');
   if (urlInput) urlInput.value = uid ? buildKioskCardUrl(uid) : '';
   const msgInput = document.getElementById('kioskDetailMessageInput');
-  if (msgInput) msgInput.value = p.kiosk_message || '';
+  if (msgInput && document.activeElement !== msgInput) msgInput.value = p.kiosk_message || '';
   if (typeof window !== 'undefined') window.loadSelectedParticipantModes?.(p.id);
 }
 
@@ -240,13 +240,13 @@ export async function loadKioskParticipants(options = {}) {
 export async function openNfcKioskWindow() {
   showKioskAdminError('');
   openModal('kioskAdminModalBackdrop');
-  if (typeof window !== 'undefined') window.loadKioskModes?.();
+  if (typeof window !== 'undefined') { window.loadKioskModes?.(); window.startKioskLiveSync?.(); }
   if (Array.isArray(adminState.kioskParticipants) && adminState.kioskParticipants.length > 0) renderKioskAdminWindow();
   await loadKioskParticipants();
 }
 
 export function closeNfcKioskWindow() {
-  if (typeof window !== 'undefined') window.stopKioskWebNfcScanner?.();
+  if (typeof window !== 'undefined') { window.stopKioskWebNfcScanner?.(); window.stopKioskLiveSync?.(); }
   closeModal('kioskAdminModalBackdrop');
 }
 

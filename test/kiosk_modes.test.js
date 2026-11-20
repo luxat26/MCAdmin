@@ -159,6 +159,19 @@ test('NFC Kiosk režimy: migrace 005, Dorazil, Výdej trička, vlastní režimy 
       body: JSON.stringify({ modeSlug: customMode.slug, completed: false })
     });
     assert.equal(resToggle.status, 200);
+
+    // 5. SSE live stream endpoint: 401 bez přihlášení, 200 text/event-stream pro přihlášeného
+    const resSseUnauth = await fetch(`${BASE}/api/admin/kiosk/events`);
+    assert.equal(resSseUnauth.status, 401);
+
+    const sseCtrl = new AbortController();
+    const resSse = await fetch(`${BASE}/api/admin/kiosk/events`, {
+      headers: { Cookie: staffCookie },
+      signal: sseCtrl.signal
+    });
+    assert.equal(resSse.status, 200);
+    assert.match(resSse.headers.get('content-type') || '', /text\/event-stream/i);
+    sseCtrl.abort();
   } finally {
     if (createdModeId) {
       try { db.prepare('DELETE FROM kiosk_modes WHERE id = ?').run(createdModeId); } catch {}
