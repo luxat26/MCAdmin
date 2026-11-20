@@ -299,6 +299,7 @@ export function selectKioskParticipant(id) {
   } else {
     renderKioskParticipantsTable();
   }
+  if (typeof document !== 'undefined') document.getElementById('kioskAdminSplitGrid')?.classList?.add('mobile-detail-open');
   renderKioskParticipantDetail();
 }
 

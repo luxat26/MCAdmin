@@ -1558,3 +1558,199 @@ input, select, textarea, button {
   padding: 4px 14px;
   border: 2px solid #000080;
 }
+
+
+/* NFC Kiosk Mode Bar, Filter Chips, One-Tap Pairing & Mobile-First Master-Detail */
+.kiosk-mode-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px 0 8px;
+  background: var(--w98-gray);
+  flex-wrap: wrap;
+}
+.kiosk-mode-tabs-scroll {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.kiosk-mode-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 4px;
+  flex-shrink: 0;
+}
+.kiosk-window-body {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  background: var(--w98-gray);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+.kiosk-list-col,
+.kiosk-detail-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  min-width: 0;
+}
+.kiosk-detail-col {
+  overflow-y: auto;
+}
+.kiosk-filter-chips-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.kiosk-participants-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: auto;
+  background: #fff;
+}
+.kiosk-mobile-back-btn {
+  display: none;
+  width: 100%;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: bold;
+  justify-content: center;
+}
+.kiosk-one-tap-btn {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: bold;
+  background: #e6f2ff;
+  color: #000080;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.3;
+}
+.kiosk-pair-success-flash {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #d8ffda;
+  border: 2px solid #007a00;
+  color: #004d00;
+}
+.kiosk-pair-check-icon {
+  font-size: 28px;
+  line-height: 1;
+}
+
+@media (max-width: 900px) {
+  #kioskAdminWindow,
+  #kioskAdminWindow * {
+    box-sizing: border-box;
+  }
+  .kiosk-mode-tabs-bar {
+    padding: 4px 6px 4px 6px;
+    gap: 4px;
+  }
+  .kiosk-mode-tabs-scroll {
+    width: 100%;
+    flex-basis: 100%;
+    flex-wrap: nowrap;
+    padding-bottom: 2px;
+  }
+  .kiosk-mode-bar-actions {
+    width: 100%;
+    justify-content: flex-end;
+    padding-bottom: 0;
+  }
+  .kiosk-window-body {
+    padding: 6px;
+    overflow: hidden;
+  }
+  .kiosk-admin-split-grid {
+    display: flex !important;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden !important;
+  }
+  .kiosk-admin-split-grid .kiosk-list-col {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  .kiosk-admin-split-grid .kiosk-detail-col {
+    display: none;
+  }
+  .kiosk-admin-split-grid.mobile-detail-open .kiosk-list-col {
+    display: none;
+  }
+  .kiosk-admin-split-grid.mobile-detail-open .kiosk-detail-col {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 12px;
+  }
+  .kiosk-mobile-back-btn {
+    display: inline-flex;
+  }
+  .kiosk-filter-chips-bar .win-btn {
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+  #kioskParticipantsTable {
+    width: 100%;
+    table-layout: fixed;
+  }
+  #kioskParticipantsTable th,
+  #kioskParticipantsTable td {
+    padding: 5px 4px;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #kioskParticipantsTable th:nth-child(1),
+  #kioskParticipantsTable td:nth-child(1) {
+    width: 42px;
+  }
+  #kioskParticipantsTable th:nth-child(5),
+  #kioskParticipantsTable td:nth-child(5) {
+    display: none;
+  }
+  #kioskScannerWorkspacePanel {
+    max-width: 100% !important;
+    overflow-y: auto;
+  }
+  #kioskWebNfcToggleBtn {
+    width: 100%;
+    min-height: 46px;
+    white-space: normal;
+  }
+  #kioskModeScanForm {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+  #kioskModeScanInput {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .kiosk-scan-result-card {
+    padding: 14px 10px;
+    min-height: 130px;
+  }
+}
