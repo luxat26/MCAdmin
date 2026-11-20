@@ -6,6 +6,14 @@ import {
   scanAndCheckInByUid,
   filterKioskParticipantRow
 } from '../../db/repos/kiosk.repo.js';
+import {
+  listKioskModes,
+  createKioskMode,
+  deleteKioskMode,
+  scanKioskMode,
+  toggleParticipantMode,
+  getParticipantModeLogs
+} from '../../db/repos/kiosk-modes.repo.js';
 import { actorOf } from '../../auth.js';
 import { requirePermission } from './middleware.js';
 
@@ -13,6 +21,7 @@ export const kioskRouter = express.Router();
 
 const requireKioskAccess = requirePermission('accessKiosk', 'Nemáte oprávnění k modulu NFC Kiosek & Prezence.');
 const requireKioskEdit = requirePermission('canEditKiosk', 'Nemáte oprávnění upravovat NFC kiosek a prezenci.');
+const requireServiceModeManage = requirePermission('canService', 'Vytvářet a mazat vlastní režimy může pouze superadmin nebo uživatel se servisním oprávněním.');
 
 // =================================================== NFC KIOSEK & PREZENCE ====
 kioskRouter.get('/kiosk/participants', requireKioskAccess, (req, res) => {
@@ -74,6 +83,94 @@ kioskRouter.post(
     } catch (err) {
       const status = err.status || 400;
       res.status(status).json({ error: err.message });
+    }
+  }
+);
+
+// =========================================== KIOSK MODES & CHECKPOINT SCANS ===
+kioskRouter.get('/kiosk/modes', requireKioskAccess, (req, res) => {
+  const modes = listKioskModes({ formId: req.query.formId || req.query.form_id });
+  res.json({ ok: true, modes });
+});
+
+kioskRouter.post(
+  '/kiosk/modes',
+  requireKioskAccess,
+  requireServiceModeManage,
+  (req, res) => {
+    try {
+      const mode = createKioskMode({
+        name: req.body?.name,
+        icon: req.body?.icon,
+        requirePaid: Boolean(req.body?.requirePaid),
+        checkField: req.body?.checkField || '',
+        checkExpected: req.body?.checkExpected || '',
+        actor: actorOf(req.user)
+      });
+      res.json({ ok: true, mode });
+    } catch (err) {
+      res.status(err.status || 400).json({ error: err.message });
+    }
+  }
+);
+
+kioskRouter.delete(
+  '/kiosk/modes/:id',
+  requireKioskAccess,
+  requireServiceModeManage,
+  (req, res) => {
+    try {
+      const result = deleteKioskMode(Number(req.params.id), actorOf(req.user));
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(err.status || 400).json({ error: err.message });
+    }
+  }
+);
+
+kioskRouter.post(
+  '/kiosk/modes/:slug/scan',
+  requireKioskAccess,
+  requireKioskEdit,
+  (req, res) => {
+    const nfcUid = req.body?.uid ?? req.body?.nfcUid ?? req.body?.nfc_uid;
+    const force = Boolean(req.body?.force);
+    try {
+      const result = scanKioskMode({
+        modeSlug: req.params.slug,
+        nfcUid,
+        force,
+        actor: actorOf(req.user),
+        allowedColumns: req.perms?.columns || []
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(err.status || 400).json({ error: err.message });
+    }
+  }
+);
+
+kioskRouter.get('/kiosk/participants/:id/modes', requireKioskAccess, (req, res) => {
+  const modeLogs = getParticipantModeLogs(Number(req.params.id));
+  res.json({ ok: true, modeLogs });
+});
+
+kioskRouter.post(
+  '/kiosk/participants/:id/mode-toggle',
+  requireKioskAccess,
+  requireKioskEdit,
+  (req, res) => {
+    try {
+      const result = toggleParticipantMode({
+        participantId: Number(req.params.id),
+        modeSlug: req.body?.modeSlug ?? req.body?.slug,
+        completed: Boolean(req.body?.completed),
+        actor: actorOf(req.user),
+        allowedColumns: req.perms?.columns || []
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(err.status || 400).json({ error: err.message });
     }
   }
 );

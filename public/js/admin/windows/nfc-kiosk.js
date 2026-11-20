@@ -168,6 +168,7 @@ export function renderKioskParticipantDetail() {
   if (urlInput) urlInput.value = uid ? buildKioskCardUrl(uid) : '';
   const msgInput = document.getElementById('kioskDetailMessageInput');
   if (msgInput) msgInput.value = p.kiosk_message || '';
+  if (typeof window !== 'undefined') window.loadSelectedParticipantModes?.(p.id);
 }
 
 /**
@@ -239,16 +240,13 @@ export async function loadKioskParticipants(options = {}) {
 export async function openNfcKioskWindow() {
   showKioskAdminError('');
   openModal('kioskAdminModalBackdrop');
+  if (typeof window !== 'undefined') window.loadKioskModes?.();
   if (Array.isArray(adminState.kioskParticipants) && adminState.kioskParticipants.length > 0) renderKioskAdminWindow();
-  const scanInput = typeof document !== 'undefined' ? document.getElementById('kioskQuickScanInput') : null;
-  if (scanInput && typeof scanInput.focus === 'function') scanInput.focus();
   await loadKioskParticipants();
 }
 
-/**
- * Closes the Win98 "NFC Kiosek & Prezence" modal window.
- */
 export function closeNfcKioskWindow() {
+  if (typeof window !== 'undefined') window.stopKioskWebNfcScanner?.();
   closeModal('kioskAdminModalBackdrop');
 }
 
