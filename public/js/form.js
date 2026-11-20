@@ -381,10 +381,10 @@ function updateFormHeaderInfo() {
   const quickStatusBtn = document.getElementById('quickStatusToggleBtn');
   if (quickStatusBtn) {
     if (currentForm.is_active) {
-      quickStatusBtn.textContent = '🟢 Otevřeno pro veřejnost';
+      quickStatusBtn.textContent = '🟢 Otevřeno';
       quickStatusBtn.style.background = '#d8f0d8';
     } else {
-      quickStatusBtn.textContent = '🔴 Uzavřeno pro veřejnost';
+      quickStatusBtn.textContent = '🔴 Uzavřeno';
       quickStatusBtn.style.background = '#ffd8d8';
     }
   }

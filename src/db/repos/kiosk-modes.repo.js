@@ -11,7 +11,7 @@ export const SYSTEM_KIOSK_MODES = [
   {
     id: 'sys-checkin',
     slug: 'checkin',
-    name: 'Dorazil (Check-in)',
+    name: 'Dorazil',
     icon: '✅',
     isSystem: true,
     requirePaid: false,
@@ -21,7 +21,7 @@ export const SYSTEM_KIOSK_MODES = [
   {
     id: 'sys-tshirt',
     slug: 'tshirt',
-    name: 'Výdej trička',
+    name: 'Trička',
     icon: '👕',
     isSystem: true,
     requirePaid: false,
@@ -295,8 +295,8 @@ export function getParticipantModeLogs(registrationId) {
     .all(numId);
 
   return [
-    { slug: 'checkin', name: 'Dorazil (Check-in)', icon: '✅', isSystem: true, scannedAt: row.checked_in_at || '', completed: Boolean(row.checked_in_at) },
-    { slug: 'tshirt', name: 'Výdej trička', icon: '👕', isSystem: true, scannedAt: row.tshirt_picked_up_at || '', completed: Boolean(row.tshirt_picked_up_at) },
+    { slug: 'checkin', name: 'Dorazil', icon: '✅', isSystem: true, scannedAt: row.checked_in_at || '', completed: Boolean(row.checked_in_at) },
+    { slug: 'tshirt', name: 'Trička', icon: '👕', isSystem: true, scannedAt: row.tshirt_picked_up_at || '', completed: Boolean(row.tshirt_picked_up_at) },
     ...logs.map((l) => ({
       id: l.id,
       slug: l.slug,

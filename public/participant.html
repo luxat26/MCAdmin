@@ -15,21 +15,21 @@
 
   <div class="page-wrapper">
     <div class="lg-topbar">
-      <button type="button" class="lg-theme-btn" id="participantThemeToggleBtn" onclick="toggleParticipantTheme()" aria-label="Přepnout motiv">🌙 Tmavé sklo</button>
+      <button type="button" class="lg-theme-btn" id="participantThemeToggleBtn" onclick="toggleParticipantTheme()" aria-label="Přepnout motiv" title="Přepnout motiv">🌙</button>
     </div>
 
     <main class="form-container" id="mainContainer">
 
       <!-- Loading state -->
       <div class="state-card" id="loadingCard">
-        <div class="state-text" style="margin-bottom:0;">Načítám registrační formulář…</div>
+        <div class="state-text" style="margin-bottom:0;">Načítám…</div>
       </div>
 
       <!-- Closed / Not Found state -->
       <div class="state-card" id="closedCard" style="display: none;">
         <div class="state-icon closed" id="closedIcon">🔒</div>
-        <h1 class="state-title" id="closedTitle">Přihlašování je uzavřeno</h1>
-        <p class="state-text" id="closedText">Registrace na tuto akci již byly ukončeny nebo formulář není momentálně otevřen pro veřejnost.</p>
+        <h1 class="state-title" id="closedTitle">Uzavřeno</h1>
+        <p class="state-text" id="closedText">Přihlašování je momentálně uzavřeno.</p>
       </div>
 
       <!-- Active Form View -->
@@ -54,14 +54,14 @@
 
           <!-- Final Consents Section -->
           <section class="form-section" id="consentSection" data-step-section="consent">
-            <h2 class="section-title">Potvrzení a souhlas se zpracováním údajů</h2>
+            <h2 class="section-title">Souhlas</h2>
             <div class="fields-grid">
               <div class="field-item full-width" id="extraConsentsContainer" style="display:none; gap: 12px;"></div>
               <div class="field-item full-width">
                 <label class="checkbox-card" for="gdpr_consent">
                   <input type="checkbox" id="gdpr_consent" name="gdpr_consent" required>
                   <span class="checkbox-card-text">
-                    Souhlasím se zpracováním osobních údajů pro účely organizace a evidence této akce v souladu s GDPR.<span class="required-star">*</span>
+                    Souhlasím se zpracováním osobních údajů pro organizaci akce (GDPR).<span class="required-star">*</span>
                   </span>
                 </label>
                 <div class="field-error-msg" id="err-gdpr_consent"></div>
@@ -71,7 +71,7 @@
             <!-- Single-page Submit Footer -->
             <div class="form-footer" id="singlePageFooter">
               <div></div>
-              <button type="submit" class="btn btn-primary" id="submitBtnSingle">Odeslat přihlášku</button>
+              <button type="submit" class="btn btn-primary" id="submitBtnSingle">Odeslat</button>
             </div>
           </section>
 
@@ -79,8 +79,8 @@
           <div class="form-footer lg-steps-footer" id="stepsFooter" style="display: none;">
             <button type="button" class="btn btn-secondary" id="prevStepBtn" onclick="changeWizardStep(-1)">← Zpět</button>
             <div class="lg-step-counter" id="stepCounterLabel">Krok 1</div>
-            <button type="button" class="btn btn-primary" id="nextStepBtn" onclick="changeWizardStep(1)">Pokračovat →</button>
-            <button type="submit" class="btn btn-primary" id="submitBtnSteps" style="display: none;">Odeslat přihlášku</button>
+            <button type="button" class="btn btn-primary" id="nextStepBtn" onclick="changeWizardStep(1)">Další →</button>
+            <button type="submit" class="btn btn-primary" id="submitBtnSteps" style="display: none;">Odeslat</button>
           </div>
         </form>
       </div>
@@ -88,16 +88,16 @@
       <!-- Confirmation View -->
       <div class="state-card" id="successCard" style="display: none;">
         <div class="state-icon success">✓</div>
-        <h1 class="state-title">Přihláška byla úspěšně odeslána</h1>
-        <p class="state-text" id="successSubtitle">Děkujeme za registraci. Vaše přihláška byla v pořádku přijata a zaevidována.</p>
+        <h1 class="state-title">Přihláška odeslána</h1>
+        <p class="state-text" id="successSubtitle">Děkujeme, tvoje registrace byla přijata.</p>
         <div class="reg-summary-box" id="regSummaryBox"></div>
-        <button type="button" class="btn btn-secondary" onclick="resetForAnotherRegistration()">Vyplnit další přihlášku</button>
+        <button type="button" class="btn btn-secondary" onclick="resetForAnotherRegistration()">Nová přihláška</button>
       </div>
 
     </main>
   </div>
 
   <script type="module" src="/js/client-error-reporter.js?v=1"></script>
-  <script type="module" src="/js/participant.js?v=5"></script>
+  <script type="module" src="/js/participant.js?v=6"></script>
 </body>
 </html>

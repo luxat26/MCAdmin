@@ -83,7 +83,7 @@ export function renderKioskModeTabs() {
       ];
 
   const tabsHtml = [
-    `<button type="button" class="win-tab ${activeView === 'list' ? 'active' : ''}" data-kiosk-view="list" onclick="switchKioskView('list')">📋 Seznam &amp; Párování</button>`,
+    `<button type="button" class="win-tab ${activeView === 'list' ? 'active' : ''}" data-kiosk-view="list" onclick="switchKioskView('list')">📋 Seznam</button>`,
     ...modes.map((m) => {
       const slugEsc = escapeHtml(m.slug);
       const isAct = activeView === m.slug;
@@ -113,7 +113,7 @@ export function renderKioskScannerHeader() {
   const delBtn = document.getElementById('kioskScannerDeleteModeBtn');
 
   if (titleEl) {
-    titleEl.textContent = mode ? `${mode.icon || '📌'} Režim: ${mode.name}` : `Režim: ${activeView}`;
+    titleEl.textContent = mode ? `${mode.icon || '📌'} ${mode.name}` : activeView;
   }
   if (rulesEl && mode) {
     const badges = [`Odbaveno: ${Number(mode.completedCount || 0)}`];
@@ -166,24 +166,31 @@ function updateWebNfcScannerButtonUI() {
   const btn = document.getElementById('kioskWebNfcToggleBtn');
   const hint = document.getElementById('kioskWebNfcHint');
   if (!btn) return;
-
   if (!hasWebNfcSupport()) {
     btn.disabled = true;
-    btn.textContent = '📱 Web NFC (vyžaduje Android Chrome)';
-    if (hint) hint.textContent = 'Na PC / iPhonu použijte USB čtečku nebo ruční zadání UID níže.';
+    btn.textContent = '📱 Jen Android Chrome';
+    if (hint) hint.textContent = 'iPhone: použij tlačítko „iPhone skener“ • PC: USB čtečka';
     return;
   }
-
   btn.disabled = false;
   if (activeNfcScanController) {
-    btn.textContent = '🟢 NFC skener AKTIVNÍ — přiložte kartu (kliknutím zastavit)';
+    btn.textContent = '🟢 Skener aktivní (zastavit)';
     btn.classList.add('btn-default');
-    if (hint) hint.textContent = 'Přiložte NFC tag k zadní straně telefonu — pípnutí se vyhodnotí automaticky.';
+    if (hint) hint.textContent = 'Přikládej NFC karty k telefonu.';
   } else {
-    btn.textContent = '📡 Spustit mobilní NFC skener (Web NFC)';
+    btn.textContent = '📡 Spustit skener';
     btn.classList.remove('btn-default');
-    if (hint) hint.textContent = 'Zapněte na Android mobilu u stolu a přikládejte karty účastníků.';
+    if (hint) hint.textContent = 'Android: Spustit skener • iPhone: iPhone skener • PC: USB čtečka';
   }
+}
+
+export function activateIphoneStaffMode() {
+  const slug = adminState.kioskActiveView && adminState.kioskActiveView !== 'list' ? adminState.kioskActiveView : 'checkin';
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem('mc_kiosk_staff_mode', slug);
+  } catch {}
+  showActionToast('iPhone skener zapnut — otevři /kiosk a přikládej karty.', 'success');
+  if (typeof window !== 'undefined') window.location.href = '/kiosk';
 }
 
 /**
@@ -314,7 +321,7 @@ export function renderKioskScanResultCard(data) {
   if (!card) return;
   if (!data) {
     card.className = 'kiosk-scan-result-card scan-idle';
-    card.innerHTML = '<div style="font-size:28px;">📡</div><div style="font-size:14px;font-weight:bold;">Připraveno ke skenování</div><div style="font-size:11px;color:#555;">Přiložte NFC kartu účastníka nebo pípněte USB čtečkou.</div>';
+    card.innerHTML = '<div style="font-size:28px;">📡</div><div style="font-size:14px;font-weight:bold;">Připraveno</div><div style="font-size:11px;color:#555;">Přilož kartu.</div>';
     return;
   }
   const paidBadge = data.paid
@@ -331,7 +338,7 @@ export function renderKioskScanResultCard(data) {
     card.innerHTML = `<div style="font-size:32px;">⚠️</div><div style="font-size:18px;font-weight:bold;color:#8a4b00;">${escapeHtml(data.fullName)} — UŽ ODBAVENO</div>${tshirt}<div style="font-size:13px;font-weight:bold;">${escapeHtml(data.message)}</div>${badgesWrap(`${paidBadge}<span class="badge-tag badge-yellow">🕒 Původní čas: ${escapeHtml(data.scannedAt || '')}</span>`)}`;
   } else if (data.status === 'ineligible') {
     card.className = 'kiosk-scan-result-card scan-error';
-    card.innerHTML = `<div style="font-size:32px;">⛔</div><div style="font-size:18px;font-weight:bold;color:#8b0000;">${escapeHtml(data.fullName)}</div><div style="font-size:13px;font-weight:bold;color:#8b0000;">${escapeHtml(data.reason || data.message)}</div>${badgesWrap(paidBadge)}<button type="button" class="win-btn btn-default" onclick="forceLastKioskModeScan()" style="margin-top:8px;padding:6px 12px;font-size:12px;">⚠️ Přesto vydat / potvrdit (výjimka)</button>`;
+    card.innerHTML = `<div style="font-size:32px;">⛔</div><div style="font-size:18px;font-weight:bold;color:#8b0000;">${escapeHtml(data.fullName)}</div><div style="font-size:13px;font-weight:bold;color:#8b0000;">${escapeHtml(data.reason || data.message)}</div>${badgesWrap(paidBadge)}<button type="button" class="win-btn btn-default" onclick="forceLastKioskModeScan()" style="margin-top:8px;padding:6px 12px;font-size:12px;">⚠️ Přesto vydat</button>`;
   } else {
     card.className = 'kiosk-scan-result-card scan-error';
     card.innerHTML = `<div style="font-size:32px;">❓</div><div style="font-size:16px;font-weight:bold;color:#8b0000;">Neznámá NFC karta</div><div style="font-size:12px;">${escapeHtml(data.message || 'Visačka není přiřazena žádnému účastníkovi.')}</div>`;
@@ -582,6 +589,7 @@ if (typeof window !== 'undefined') {
     loadKioskModes, switchKioskView, toggleKioskWebNfcScanner, stopKioskWebNfcScanner,
     submitKioskModeScan, executeKioskModeScan, forceLastKioskModeScan, pairSelectedParticipantNfcTag,
     loadSelectedParticipantModes, toggleParticipantModeManual, openCreateKioskModeDialog,
-    closeCreateKioskModeDialog, submitCreateKioskMode, deleteActiveCustomKioskMode, closeKioskMobileDetail
+    closeCreateKioskModeDialog, submitCreateKioskMode, deleteActiveCustomKioskMode, closeKioskMobileDetail,
+    activateIphoneStaffMode
   });
 }
