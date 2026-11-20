@@ -124,11 +124,15 @@ async function openAdminWorkspace() {
     return false;
   }
   restoreAdminWindow();
+  updateVisibleColBadge();
+  updateManualSelectionUI();
   if (!adminWorkspaceLoaded) {
     adminWorkspaceLoaded = true;
-    await loadAdminForms();
-    await loadSavedViews();
-    await loadRegistrations();
+    await Promise.all([
+      adminForms.length ? Promise.resolve() : loadAdminForms(),
+      savedViews.length ? Promise.resolve() : loadSavedViews(),
+      loadRegistrations()
+    ]);
     updateVisibleColBadge();
     updateManualSelectionUI();
   }
@@ -249,8 +253,8 @@ async function checkAuth() {
     if (badgeEl) badgeEl.textContent = userBadgeText;
     const srvBadgeEl = document.getElementById('serviceUserBadge');
     if (srvBadgeEl) srvBadgeEl.textContent = userBadgeText;
-    const taskbarUserEl = document.getElementById('taskbarUserLabel');
-    if (taskbarUserEl) taskbarUserEl.textContent = userName;
+    const formsBadgeEl = document.getElementById('formsManagerUserBadge');
+    if (formsBadgeEl) formsBadgeEl.textContent = userBadgeText;
 
     // Role switcher dropdown state
     const roleSel = document.getElementById('roleSwitcherSelect');
@@ -324,18 +328,26 @@ async function checkAuth() {
     const openParam = urlParams.get('open');
     const tabParam = urlParams.get('tab');
 
+    // Parallel non-blocking prefetch so Databáze / Administrativa open instantaneously
+    const prefetchBaseData = () => {
+      const tasks = [];
+      if (flags.accessAdmin || flags.accessDatabases) {
+        tasks.push(loadAdminForms());
+        tasks.push(loadSavedViews());
+      }
+      if (flags.accessAdmin && !adminWorkspaceLoaded) {
+        adminWorkspaceLoaded = true;
+        tasks.push(loadRegistrations());
+      }
+      return Promise.all(tasks);
+    };
+
     if (openParam === 'service' && flags.canService) {
-      if (flags.accessAdmin || flags.accessDatabases) {
-        await loadAdminForms();
-        await loadSavedViews();
-      }
       openServiceWindow(tabParam || 'logs');
+      prefetchBaseData();
     } else if (openParam === 'kiosk' && flags.accessKiosk) {
-      if (flags.accessAdmin || flags.accessDatabases) {
-        await loadAdminForms();
-        await loadSavedViews();
-      }
       window.openNfcKioskWindow?.();
+      prefetchBaseData();
     } else if (openParam === 'admin' && flags.accessAdmin) {
       await openAdminWorkspace();
     } else {
@@ -352,11 +364,8 @@ async function checkAuth() {
       } else if (enabledCount === 1 && flags.canService) {
         openServiceWindow('logs');
       } else {
-        // 2+ modules (or only Kiosk/Databáze/Studio): leave clean Win98 desktop visible
-        if (flags.accessAdmin || flags.accessDatabases) {
-          await loadAdminForms();
-          await loadSavedViews();
-        }
+        // 2+ modules: show desktop immediately and warm up data in parallel in background
+        prefetchBaseData();
       }
     }
 
@@ -397,6 +406,8 @@ async function logout() {
   document.cookie = 'mc_sid=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT;';
   closeAdminWindow();
   closeServiceWindow();
+  closeFormsManagerModal();
+  window.closeNfcKioskWindow?.();
   const deskIcons = document.getElementById('desktopIcons');
   if (deskIcons) deskIcons.style.display = 'none';
   const taskbar = document.getElementById('winTaskbar');
@@ -682,10 +693,13 @@ function openFormsManagerModal() {
   const modal = document.getElementById('formsManagerModalBackdrop');
   if (modal) modal.style.display = 'flex';
 
+  const userName = currentUser?.name || currentUser?.email || 'Uživatel';
   const titleEl = document.getElementById('adminFormsManagerTitle');
-  if (titleEl) {
-    const userName = currentUser?.name || currentUser?.email || 'Uživatel';
-    titleEl.textContent = `Databáze - ${userName}`;
+  if (titleEl) titleEl.textContent = `Databáze - ${userName}`;
+
+  const badgeEl = document.getElementById('formsManagerUserBadge');
+  if (badgeEl) {
+    badgeEl.textContent = currentUser?.name ? `${currentUser.name} (${currentUser.email})` : (currentUser?.email || '');
   }
 
   const newBtn = document.getElementById('mgrNewFormBtn');
@@ -693,6 +707,7 @@ function openFormsManagerModal() {
     newBtn.style.display = getUserPermissionsFlags().canManageDatabases ? 'inline-block' : 'none';
   }
 
+  if (adminForms.length > 0) renderFormsManagerTable();
   loadAdminForms();
 }
 

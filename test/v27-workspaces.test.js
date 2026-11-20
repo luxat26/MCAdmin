@@ -405,7 +405,7 @@ test('Seed service & POST /api/admin/service/seed: validní data, demo UIDs, zac
   }
 });
 
-test('HTML & UI struktura v2.7.0: 5 modulových ikon, #adminTabs, #serviceWindow, taskbar, 2-úrovňový modál, bez duplicit ID', () => {
+test('HTML & UI struktura v2.7.0+: 5 modulových ikon, #adminTabs, #serviceWindow, bez spodní lišty, fullscreen okna, bez duplicit ID', () => {
   const adminHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
   const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
@@ -423,9 +423,21 @@ test('HTML & UI struktura v2.7.0: 5 modulových ikon, #adminTabs, #serviceWindow
     assert.ok(svcHtml.includes(`id="${id}"`), `#serviceWindow musí obsahovat #${id}`);
   }
 
+  // Žádná spodní lišta ani Start menu ani tlačítka minimalizace
+  assert.equal(adminHtml.includes('id="winTaskbar"'), false, 'public/admin.html nesmí obsahovat #winTaskbar');
+  assert.equal(adminHtml.includes('id="startMenu"'), false, 'public/admin.html nesmí obsahovat #startMenu');
+  assert.equal(adminHtml.includes('minimizeAdminWindow()'), false, '#adminWindow nesmí mít tlačítko minimalizace');
+  assert.equal(adminHtml.includes('minimizeServiceWindow()'), false, '#serviceWindow nesmí mít tlačítko minimalizace');
+  assert.equal(adminHtml.includes('onclick="closeNfcKioskWindow()">Zavřít okno<'), false, 'Kiosek nesmí mít spodní tlačítko Zavřít okno');
+  assert.equal(adminHtml.includes('onclick="closeFormsManagerModal()">Zavřít<'), false, 'Databáze nesmí mít spodní tlačítko Zavřít');
+
+  // Fullscreen pracovní okna
+  assert.ok(adminHtml.includes('class="win-window fullscreen-workspace-window" id="formsManagerWindow"'));
+  assert.ok(adminHtml.includes('class="win-window fullscreen-workspace-window" id="kioskAdminWindow"'));
+  assert.ok(indexHtml.includes('class="win-window fullscreen-workspace-window" id="publicFormsWindow"'));
+
   for (const id of [
-    'winTaskbar', 'startMenu', 'startBtn', 'taskbarDesktopBtn', 'taskbarAdminBtn', 'taskbarServiceBtn',
-    'desktopIconReg', 'desktopIconForms', 'desktopIconAdmin', 'kioskDesktopIcon', 'desktopIconService',
+    'desktopIconReg', 'desktopIconForms', 'desktopIconAdmin', 'kioskDesktopIcon', 'desktopIconService', 'desktopIconLogout',
     'userPermModalBackdrop', 'permAccessAdmin', 'permAdminDetailsBox', 'permUserCanService',
     'permAccessKiosk', 'permCanEditKiosk', 'permAccessDatabases', 'permCanManageDatabases',
     'permAccessStudio', 'permCanManageStudio'
@@ -450,7 +462,7 @@ test('HTML & UI struktura v2.7.0: 5 modulových ikon, #adminTabs, #serviceWindow
 
   assert.ok(adminJs.includes('openServiceWindow'));
   assert.ok(adminJs.includes('getUserPermissionsFlags'));
-  assert.ok(win98Css.includes('.win-taskbar'));
+  assert.ok(win98Css.includes('.fullscreen-workspace-window'));
   assert.ok(win98Css.includes('.drive-config-row'));
-  assert.ok(win98Css.includes('calc(100vh - 30px)'));
+  assert.equal(win98Css.includes('calc(100vh - 30px)'), false, 'win98.css nesmí obsahovat mezeru pro spodní lištu');
 });

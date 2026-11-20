@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css">
+  <link rel="stylesheet" href="/css/win98.css?v=24">
   <style>
     body {
       display: flex;
@@ -14,7 +14,7 @@
     }
     .desktop-area {
       flex: 1;
-      padding: 8px 8px 36px 8px;
+      padding: 8px;
       display: flex;
       flex-direction: column;
       position: relative;
@@ -25,63 +25,12 @@
       position: fixed;
       top: 0;
       left: 0;
-      bottom: 30px;
       width: 100vw !important;
-      height: calc(100vh - 30px) !important;
+      height: 100vh !important;
       margin: 0 !important;
       display: flex;
       flex-direction: column;
       z-index: 60;
-    }
-    .win-start-menu {
-      position: fixed;
-      bottom: 28px;
-      left: 0;
-      width: 220px;
-      background: var(--w98-gray);
-      box-shadow: 3px 3px 10px rgba(0,0,0,0.5), inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
-      display: none;
-      flex-direction: row;
-      z-index: 1200;
-    }
-    .start-menu-sidebar {
-      width: 26px;
-      background: linear-gradient(180deg, #000080, #1084d0);
-      display: flex;
-      align-items: flex-end;
-      padding: 8px 4px;
-      color: #fff;
-      font-weight: bold;
-      letter-spacing: 2px;
-      writing-mode: vertical-rl;
-      transform: rotate(180deg);
-      font-size: 13px;
-    }
-    .start-menu-items {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      padding: 3px 2px;
-    }
-    .start-menu-item {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 5px 8px;
-      font-size: 11px;
-      cursor: pointer;
-      text-decoration: none;
-      color: inherit;
-    }
-    .start-menu-item:hover {
-      background: var(--w98-navy);
-      color: #fff;
-    }
-    .start-menu-divider {
-      height: 1px;
-      background: #808080;
-      border-bottom: 1px solid #fff;
-      margin: 3px 2px;
     }
     .admin-content-area {
       flex: 1;
@@ -215,6 +164,10 @@
         <div class="icon-img">❓</div>
         <span>O programu</span>
       </div>
+      <div class="desktop-icon" id="desktopIconLogout" onclick="logout()" title="Odhlásit se ze systému">
+        <div class="icon-img">🚪</div>
+        <span>Odhlásit</span>
+      </div>
     </div>
 
     <!-- ================= LOGIN SCREEN (when not authenticated) ================= -->
@@ -290,7 +243,6 @@
           <span id="adminTitle">Administrativa</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="minimizeAdminWindow()" title="Minimalizovat okno">—</button>
           <button type="button" class="win-btn-control" onclick="closeAdminWindow()" title="Zavřít okno">×</button>
         </div>
       </div>
@@ -1029,7 +981,6 @@
           <span id="serviceWindowTitle">Servis</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="minimizeServiceWindow()" title="Minimalizovat okno">—</button>
           <button type="button" class="win-btn-control" onclick="closeServiceWindow()" title="Zavřít okno">×</button>
         </div>
       </div>
@@ -1829,7 +1780,6 @@
         </div>
 
         <div style="display: flex; justify-content: flex-end; gap: 6px;">
-          <button type="button" class="win-btn" onclick="closeExportSheetsModal()">Zavřít</button>
           <button type="submit" class="win-btn btn-default" id="submitExportSheetsBtn">📗 Vyexportovat do Sheets</button>
         </div>
       </form>
@@ -2017,26 +1967,32 @@
     </div>
   </div>
 
-  <!-- ================= MODAL: SPRÁVA DATABÁZÍ A FORMULÁŘŮ ================= -->
-  <div class="win-modal-backdrop" id="formsManagerModalBackdrop">
-    <div class="win-window modal-content-window" style="width: 740px;">
+  <!-- ================= FULLSCREEN WINDOW: SPRÁVA DATABÁZÍ A FORMULÁŘŮ ================= -->
+  <div class="win-modal-backdrop fullscreen-modal-backdrop" id="formsManagerModalBackdrop" style="display: none;">
+    <div class="win-window fullscreen-workspace-window" id="formsManagerWindow">
       <div class="win-titlebar">
         <div class="win-titlebar-title">
           <span>📁</span>
           <span id="adminFormsManagerTitle">Databáze</span>
         </div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeFormsManagerModal()">×</button>
+          <button type="button" class="win-btn-control" onclick="closeFormsManagerModal()" title="Zavřít okno">×</button>
         </div>
       </div>
-      <div style="padding: 10px; background: var(--w98-gray);">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-          <span style="font-size: 11px;">Každý formulář má vlastní oddělenou databázi (číslování od #1) a vlastní list v Google Sheets:</span>
-          <button class="win-btn btn-default" onclick="openCreateFormModal()" id="mgrNewFormBtn" style="font-size: 11px;">➕ Nový formulář</button>
-        </div>
 
+      <div class="win-header-bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; background: var(--w98-gray); border-bottom: 1px solid #808080;">
+        <button type="button" class="win-btn btn-default" onclick="openCreateFormModal()" id="mgrNewFormBtn" style="font-size: 11px;">➕ Nový formulář</button>
+        <button type="button" class="win-btn" onclick="loadAdminForms()" style="font-size: 11px;">🔄 Obnovit</button>
+        <span style="font-size: 11px; color: #333;">Každý formulář má vlastní oddělenou databázi (číslování od #1) a list v Google Sheets</span>
+        <span id="formsManagerUserBadge" style="margin-left: auto; font-size: 11px; color: #333;"></span>
+        <button type="button" class="win-btn" onclick="logout()" style="padding: 1px 8px; font-size: 11px; font-weight: bold; background: #e0e0e0;">
+          🚪 Odhlásit
+        </button>
+      </div>
+
+      <div class="admin-content-area" style="padding: 8px; gap: 8px;">
         <!-- Inline box pro přejmenování / úpravu databáze -->
-        <div id="renameFormBox" class="border-sunken" style="display: none; background: #ffffe0; padding: 8px; margin-bottom: 8px;">
+        <div id="renameFormBox" class="border-sunken" style="display: none; background: #ffffe0; padding: 8px;">
           <input type="hidden" id="renameFormId">
           <div style="font-weight: bold; font-size: 11px; margin-bottom: 6px; color: #000080;">
             ✏️ Přejmenovat a upravit databázi / formulář:
@@ -2061,7 +2017,7 @@
           </div>
         </div>
 
-        <div class="win-table-container" style="max-height: 280px;">
+        <div class="win-table-container" style="flex: 1; min-height: 0; background: #fff;">
           <table class="win-table" id="formsManagerTable">
             <thead>
               <tr>
@@ -2079,9 +2035,6 @@
             </tbody>
           </table>
         </div>
-        <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
-          <button class="win-btn" onclick="closeFormsManagerModal()">Zavřít</button>
-        </div>
       </div>
     </div>
   </div>
@@ -2095,11 +2048,11 @@
           <span>O programu – Správa registrací 98</span>
         </div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeAboutDialog()">×</button>
+          <button type="button" class="win-btn-control" onclick="closeAboutDialog()" title="Zavřít okno">×</button>
         </div>
       </div>
       <div style="padding: 16px; background: var(--w98-gray);">
-        <div style="display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px;">
+        <div style="display: flex; gap: 14px; align-items: flex-start;">
           <div style="font-size: 38px; line-height: 1;">💻</div>
           <div style="flex: 1; font-size: 11px; line-height: 1.5;">
             <b style="font-size: 12px;">Systém registrací a správy dat MC 2026</b><br>
@@ -2108,16 +2061,13 @@
             Tento systém umožňuje bezpečnou správu účastníků s granulárními právy pro jednotlivé administrátory, historii databází a automatickou obousměrnou synchronizaci s Google Sheets.
           </div>
         </div>
-        <div style="display: flex; justify-content: flex-end; border-top: 1px solid #808080; padding-top: 8px;">
-          <button class="win-btn btn-default" style="min-width: 70px;" onclick="closeAboutDialog()">OK</button>
-        </div>
       </div>
     </div>
   </div>
 
-  <!-- ================= MODAL WINDOW: NFC KIOSEK & PREZENCE ================= -->
-  <div class="win-modal-backdrop" id="kioskAdminModalBackdrop" style="display: none;">
-    <div class="win-window modal-content-window" id="kioskAdminWindow" style="width: 1020px; max-width: 96vw; max-height: 92vh;">
+  <!-- ================= FULLSCREEN WINDOW: NFC KIOSEK & PREZENCE ================= -->
+  <div class="win-modal-backdrop fullscreen-modal-backdrop" id="kioskAdminModalBackdrop" style="display: none;">
+    <div class="win-window fullscreen-workspace-window" id="kioskAdminWindow">
       <div class="win-titlebar">
         <div class="win-titlebar-title">
           <span>🪪</span>
@@ -2128,7 +2078,7 @@
         </div>
       </div>
 
-      <div style="padding: 10px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 8px; overflow-y: auto;">
+      <div style="flex: 1; min-height: 0; padding: 8px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 8px; overflow-y: auto;">
 
         <!-- Error / Permission Alert Banner -->
         <div id="kioskAdminErrorBanner" style="display: none; background: #ffe0e0; border: 2px solid #a00000; color: #800000; padding: 6px 10px; font-weight: bold; font-size: 11px;"></div>
@@ -2195,7 +2145,7 @@
               <button type="button" class="win-btn" id="kioskClearSearchBtn" onclick="clearKioskSearch()" title="Vymazat hledání">❌</button>
             </div>
 
-            <div class="win-table-container" style="flex: 1; max-height: 330px; overflow-y: auto; background: #fff;">
+            <div class="win-table-container" style="flex: 1; min-height: 0; overflow-y: auto; background: #fff;">
               <table class="win-table" id="kioskParticipantsTable">
                 <thead>
                   <tr>
@@ -2304,73 +2254,14 @@
           </div>
 
         </div>
-
-        <div style="display: flex; justify-content: flex-end; border-top: 1px solid #808080; padding-top: 6px;">
-          <button type="button" class="win-btn" onclick="closeNfcKioskWindow()">Zavřít okno</button>
-        </div>
       </div>
     </div>
   </div>
 
-  <!-- ================= WINDOWS 98 START MENU & TASKBAR ================= -->
-  <div class="win-start-menu" id="startMenu" style="display: none;">
-    <div class="start-menu-sidebar">MCAdmin 98</div>
-    <div class="start-menu-items">
-      <a href="/" class="start-menu-item" id="startMenuStudioItem" style="display: none;">
-        <span>📝</span><span>Formulář a studio</span>
-      </a>
-      <div class="start-menu-item" id="startMenuDatabasesItem" onclick="openFormsManagerModal(); toggleStartMenu();" style="display: none;">
-        <span>📁</span><span>Databáze</span>
-      </div>
-      <div class="start-menu-item" id="startMenuAdminItem" onclick="openAdminWindow(); toggleStartMenu();" style="display: none;">
-        <span>🔐</span><span>Administrativa</span>
-      </div>
-      <div class="start-menu-item" id="startMenuKioskItem" onclick="openNfcKioskWindow(); toggleStartMenu();" style="display: none;">
-        <span>🪪</span><span>NFC Kiosek &amp; Prezence</span>
-      </div>
-      <div class="start-menu-item" id="startMenuServiceItem" onclick="openServiceWindow('logs'); toggleStartMenu();" style="display: none;">
-        <span>🛠️</span><span>Servis</span>
-      </div>
-      <div class="start-menu-divider"></div>
-      <div class="start-menu-item" onclick="showDesktop()">
-        <span>🖥️</span><span>Plocha</span>
-      </div>
-      <div class="start-menu-item" onclick="showAboutDialog(); toggleStartMenu();">
-        <span>❓</span><span>O programu</span>
-      </div>
-      <div class="start-menu-divider"></div>
-      <div class="start-menu-item" onclick="logout()">
-        <span>🚪</span><span>Odhlásit</span>
-      </div>
-    </div>
-  </div>
-
-  <div class="win-taskbar" id="winTaskbar" style="display: none;">
-    <button type="button" class="win-start-btn" id="startBtn" onclick="toggleStartMenu()">
-      <span>🪟</span><span>Start</span>
-    </button>
-    <button type="button" class="win-btn" id="taskbarDesktopBtn" onclick="showDesktop()" style="height: 22px; min-height: 22px; padding: 2px 8px; font-size: 11px;" title="Minimalizovat okna a zobrazit plochu">
-      🖥️ Plocha
-    </button>
-    <div class="win-taskbar-tasks">
-      <button type="button" class="win-task-item" id="taskbarAdminBtn" onclick="toggleAdminMinimize()" style="display: none;">
-        🔐 Administrativa
-      </button>
-      <button type="button" class="win-task-item" id="taskbarServiceBtn" onclick="toggleServiceMinimize()" style="display: none;">
-        🛠️ Servis
-      </button>
-    </div>
-    <div class="win-tray">
-      <span id="taskbarUserLabel" style="max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
-      <button type="button" class="win-btn" id="taskbarLogoutBtn" onclick="logout()" style="height: 18px; min-height: 18px; padding: 0 5px; font-size: 10px;" title="Odhlásit se">🚪 Odhlásit</button>
-      <span id="trayClock" style="font-weight: bold;">00:00</span>
-    </div>
-  </div>
-
-  <script type="module" src="/js/admin/core/index.js?v=23"></script>
-  <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=23"></script>
-  <script type="module" src="/js/admin/windows/service-logs.js?v=23"></script>
-  <script type="module" src="/js/admin/windows/service-window.js?v=23"></script>
-  <script type="module" src="/js/admin.js?v=23"></script>
+  <script type="module" src="/js/admin/core/index.js?v=24"></script>
+  <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=24"></script>
+  <script type="module" src="/js/admin/windows/service-logs.js?v=24"></script>
+  <script type="module" src="/js/admin/windows/service-window.js?v=24"></script>
+  <script type="module" src="/js/admin.js?v=24"></script>
 </body>
 </html>
