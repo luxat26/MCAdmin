@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Studio formulářů & Registrace - Windows 98</title>
-  <link rel="stylesheet" href="/css/win98.css">
+  <link rel="stylesheet" href="/css/win98.css?v=24">
   <style>
     body {
       display: flex;
@@ -521,26 +521,27 @@
     </div>
   </div>
 
-  <!-- Modal: Databáze a historie formulářů -->
-  <div class="win-modal-backdrop" id="publicFormsModalBackdrop" style="display: none;">
-    <div class="win-window modal-content-window" style="width: 740px;">
+  <!-- Fullscreen Window: Databáze a historie formulářů -->
+  <div class="win-modal-backdrop fullscreen-modal-backdrop" id="publicFormsModalBackdrop" style="display: none;">
+    <div class="win-window fullscreen-workspace-window" id="publicFormsWindow">
       <div class="win-titlebar">
         <div class="win-titlebar-title">
           <span>📁</span>
           <span id="publicFormsManagerTitle">Databáze</span>
         </div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closePublicFormsManager()">×</button>
+          <button type="button" class="win-btn-control" onclick="closePublicFormsManager()" title="Zavřít okno">×</button>
         </div>
       </div>
-      <div style="padding: 10px; background: var(--w98-gray);">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-          <span style="font-size: 11px;">Každý formulář má samostatnou databázi (číslování od #1), vlastní list v Google Sheets a nezávislý web pro účastníky:</span>
-          <button class="win-btn btn-default" id="modalCreateNewFormBtn" onclick="openPublicCreateFormDialog()" style="display: none; font-size: 11px;">➕ Nový formulář</button>
-        </div>
 
+      <div class="win-header-bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; background: var(--w98-gray); border-bottom: 1px solid #808080;">
+        <button type="button" class="win-btn btn-default" id="modalCreateNewFormBtn" onclick="openPublicCreateFormDialog()" style="display: none; font-size: 11px;">➕ Nový formulář</button>
+        <span style="font-size: 11px; color: #333;">Každý formulář má samostatnou databázi (číslování od #1), vlastní list v Google Sheets a nezávislý web pro účastníky</span>
+      </div>
+
+      <div style="flex: 1; min-height: 0; padding: 8px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 8px; overflow: hidden;">
         <!-- Inline box pro přejmenování / úpravu databáze -->
-        <div id="pubRenameFormBox" class="border-sunken" style="display: none; background: #ffffe0; padding: 8px; margin-bottom: 8px;">
+        <div id="pubRenameFormBox" class="border-sunken" style="display: none; background: #ffffe0; padding: 8px;">
           <input type="hidden" id="pubRenameFormId">
           <div style="font-weight: bold; font-size: 11px; margin-bottom: 6px; color: #000080;">
             ✏️ Přejmenovat a upravit databázi / formulář:
@@ -565,7 +566,7 @@
           </div>
         </div>
 
-        <div class="win-table-container" style="max-height: 280px;">
+        <div class="win-table-container" style="flex: 1; min-height: 0; background: #fff;">
           <table class="win-table" id="publicFormsTable">
             <thead>
               <tr>
@@ -582,9 +583,6 @@
               <!-- Rendered via JS -->
             </tbody>
           </table>
-        </div>
-        <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
-          <button class="win-btn" onclick="closePublicFormsManager()">Zavřít</button>
         </div>
       </div>
     </div>

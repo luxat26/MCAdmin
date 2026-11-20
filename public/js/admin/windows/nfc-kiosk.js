@@ -3,14 +3,10 @@
 // =============================================================================
 
 import {
-  apiFetch,
-  escapeHtml,
-  showActionToast,
-  adminState,
-  updateAdminState,
-  openModal,
-  closeModal
+  apiFetch, escapeHtml, showActionToast, adminState, updateAdminState, openModal, closeModal
 } from '../core/index.js';
+
+let kioskLoadSeq = 0;
 
 /**
  * Extracts a clean NFC UID from raw keyboard/scanner input or a full `/kiosk?uid=...` URL.
@@ -123,7 +119,7 @@ export function renderKioskParticipantsTable() {
       const uid = String(p.nfc_uid || '').trim();
       const checkedIn = Boolean(String(p.checked_in_at || '').trim());
       const hasMsg = Boolean(String(p.kiosk_message || '').trim());
-      return `<tr class="kiosk-participant-row ${isSelected ? 'selected' : ''}" onclick="selectKioskParticipant(${Number(p.id)})" style="cursor: pointer;">
+      return `<tr class="kiosk-participant-row ${isSelected ? 'selected' : ''}" data-kiosk-id="${Number(p.id)}" onclick="selectKioskParticipant(${Number(p.id)})" style="cursor: pointer;">
         <td style="font-weight: bold;">#${escapeHtml(p.seq_id || p.id)}</td>
         <td><b>${escapeHtml(fullName)}</b></td>
         <td style="font-family: var(--w98-font-mono); font-size: 11px;">${uid ? `<span style="color: #000080; font-weight: bold;">🪪 ${escapeHtml(uid)}</span>` : '<span style="color: #777;">— Nespárováno —</span>'}</td>
@@ -202,8 +198,10 @@ export async function loadKioskParticipants(options = {}) {
   if (resolvedFilter) qs.set('filter', String(resolvedFilter));
   if (resolvedSearch) qs.set('q', String(resolvedSearch));
 
+  const seq = ++kioskLoadSeq;
   try {
     const res = await apiFetch(`/api/admin/kiosk/participants?${qs.toString()}`);
+    if (seq !== kioskLoadSeq) return null;
     const data = await res.json();
     if (!res.ok) {
       const errMsg = data?.error || 'Nepodařilo se načíst seznam účastníků pro NFC kiosek.';
@@ -241,11 +239,10 @@ export async function loadKioskParticipants(options = {}) {
 export async function openNfcKioskWindow() {
   showKioskAdminError('');
   openModal('kioskAdminModalBackdrop');
+  if (Array.isArray(adminState.kioskParticipants) && adminState.kioskParticipants.length > 0) renderKioskAdminWindow();
+  const scanInput = typeof document !== 'undefined' ? document.getElementById('kioskQuickScanInput') : null;
+  if (scanInput && typeof scanInput.focus === 'function') scanInput.focus();
   await loadKioskParticipants();
-  if (typeof document !== 'undefined') {
-    const scanInput = document.getElementById('kioskQuickScanInput');
-    if (scanInput && typeof scanInput.focus === 'function') scanInput.focus();
-  }
 }
 
 /**
@@ -294,8 +291,16 @@ export async function clearKioskSearch() {
  */
 export function selectKioskParticipant(id) {
   showKioskAdminError('');
-  updateAdminState({ kioskSelectedId: Number(id) });
-  renderKioskParticipantsTable();
+  const numId = Number(id);
+  updateAdminState({ kioskSelectedId: numId });
+  const tbody = typeof document !== 'undefined' ? document.getElementById('kioskParticipantsTableBody') : null;
+  if (tbody && typeof tbody.querySelectorAll === 'function') {
+    tbody.querySelectorAll('tr[data-kiosk-id]').forEach((tr) => {
+      tr.classList.toggle('selected', Number(tr.getAttribute('data-kiosk-id')) === numId);
+    });
+  } else {
+    renderKioskParticipantsTable();
+  }
   renderKioskParticipantDetail();
 }
 
