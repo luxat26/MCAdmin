@@ -54,8 +54,9 @@ export function applyParticipantTheme(theme) {
 
   const btn = document.getElementById('participantThemeToggleBtn');
   if (btn) {
-    btn.textContent = isDark ? '☀️ Světlé sklo' : '🌙 Tmavé sklo';
+    btn.textContent = isDark ? '☀️' : '🌙';
     btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+    btn.setAttribute('title', isDark ? 'Světlý režim' : 'Tmavý režim');
   }
 }
 
@@ -102,8 +103,8 @@ export async function initParticipantForm() {
     if (!res.ok) {
       loadingCard.style.display = 'none';
       closedCard.style.display = 'block';
-      document.getElementById('closedTitle').textContent = 'Formulář nebyl nalezen';
-      document.getElementById('closedText').textContent = 'Zkontrolujte prosím odkaz, který jste obdrželi od organizátorů akce.';
+      document.getElementById('closedTitle').textContent = 'Formulář nenalezen';
+      document.getElementById('closedText').textContent = 'Zkontrolujte odkaz od organizátorů.';
       return;
     }
 
@@ -113,9 +114,9 @@ export async function initParticipantForm() {
     if (!formMeta.is_active) {
       loadingCard.style.display = 'none';
       closedCard.style.display = 'block';
-      document.getElementById('closedTitle').textContent = `${formMeta.title} – Přihlašování uzavřeno`;
+      document.getElementById('closedTitle').textContent = `${formMeta.title} – Uzavřeno`;
       document.getElementById('closedText').textContent =
-        formMeta.description || 'Registrace na tuto akci již byly uzavřeny. V případě dotazů kontaktujte organizátory.';
+        formMeta.description || 'Přihlašování je uzavřeno.';
       return;
     }
 

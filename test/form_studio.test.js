@@ -69,8 +69,8 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
     assert.ok(!indexHtml.includes('class="desktop-icon selected"'), 'index.html nesmí mít hardcoded selected');
     assert.ok(!adminHtml.includes('class="desktop-icon selected"'), 'admin.html nesmí mít hardcoded selected');
 
-    // 3. Form studio layout nemá rozbitý flex (divy pro akční tlačítka jsou řádně uzavřeny)
-    assert.ok(indexHtml.includes('➕ Přidat vlastní otázku (nový sloupec v DB &amp; Sheets)\n                </button>\n              </div>\n            </div>'), 'Tlačítka v index.html musí mít správně uzavřené obalující divy');
+    // 3. Form studio layout nemá rozbitý flex (tlačítko pro novou otázku existuje a je správně uzavřené)
+    assert.ok(indexHtml.includes('➕ Nová otázka\n              </button>\n            </div>'), 'Tlačítko Nová otázka v index.html musí mít správně uzavřené obalující divy');
     assert.ok(indexHtml.includes('id="builderFieldsTable"'), 'builderFieldsTable musí existovat');
 
     // 4. Titulky oken na obou stranách striktně dodržují formát [Modul] - [Uživatel]
@@ -99,7 +99,7 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
     assert.ok(indexHtml.includes('id="editFieldDeleteBtn"'), 'editFieldDeleteBtn musí existovat');
 
     // 3. Tabulka má sloupec Akce s tlačítky ✏️ a 🗑️
-    assert.ok(indexHtml.includes('<th style="width: 110px; text-align: center;">Akce</th>'), 'Hlavička tabulky musí mít sloupec Akce');
+    assert.ok(indexHtml.includes('>Akce</th>'), 'Hlavička tabulky musí mít sloupec Akce');
     assert.ok(formJs.includes('openEditFieldModal'), 'form.js musí obsahovat openEditFieldModal');
     assert.ok(formJs.includes('deleteFieldFromBuilder'), 'form.js musí obsahovat deleteFieldFromBuilder');
 

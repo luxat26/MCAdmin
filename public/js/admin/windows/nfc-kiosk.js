@@ -161,7 +161,7 @@ export function renderKioskParticipantDetail() {
   }
 
   const checkInBtn = document.getElementById('kioskDetailCheckInToggleBtn');
-  if (checkInBtn) checkInBtn.textContent = checkedIn ? '⏳ Zrušit Check-in' : '✅ Dorazil na akci (Check-in)';
+  if (checkInBtn) checkInBtn.textContent = checkedIn ? '⏳ Zrušit příchod' : '✅ Dorazil';
   const uidInput = document.getElementById('kioskDetailUidInput');
   if (uidInput && document.activeElement !== uidInput) uidInput.value = uid;
   const urlInput = document.getElementById('kioskDetailCardUrlInput');

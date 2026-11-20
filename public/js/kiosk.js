@@ -108,9 +108,10 @@ export function applyKioskTheme(theme = 'light') {
     }
     const btn = document.getElementById('kioskThemeToggleBtn');
     if (btn) {
-      btn.textContent = normalized === 'dark' ? '☀️ Světlý režim' : '🌙 Tmavý režim';
+      btn.textContent = normalized === 'dark' ? '☀️' : '🌙';
       if (typeof btn.setAttribute === 'function') {
         btn.setAttribute('aria-pressed', normalized === 'dark' ? 'true' : 'false');
+        btn.setAttribute('title', normalized === 'dark' ? 'Světlý režim' : 'Tmavý režim');
       }
     }
   }
@@ -147,7 +148,7 @@ export function renderParticipantCardHtml(card = {}) {
   const isCheckedIn = Boolean(card.is_checked_in || String(card.checked_in_at || '').trim());
   const checkedInBadge = isCheckedIn
     ? `<span class="kiosk-badge kiosk-badge-present">✅ Přítomen na akci${card.checked_in_at ? ` (${escapeHtml(card.checked_in_at)})` : ''}</span>`
-    : `<span class="kiosk-badge kiosk-badge-unconfirmed">⏳ Nepotvrzeno (čeká na Check-in)</span>`;
+    : `<span class="kiosk-badge kiosk-badge-unconfirmed">⏳ Nepřítomen</span>`;
 
   const payStatus = String(card.payment_status || 'Neuvedeno').trim();
   const payBadgeClass = /zaplaceno/i.test(payStatus) ? 'kiosk-badge-paid' : 'kiosk-badge-unpaid';
@@ -217,36 +218,36 @@ export function renderParticipantCardHtml(card = {}) {
     <div class="kiosk-card-grid">
       <div class="kiosk-card-col">
         <section class="lg-bento-card">
-          <h3 class="lg-bento-title">🛏️ Ubytování a pokoj</h3>
+          <h3 class="lg-bento-title">🛏️ Ubytování</h3>
           <table class="lg-detail-table">
             <tbody>
-              <tr><th>Ubytovací objekt</th><td><b>${escapeHtml(card.accommodation_house || 'Neuvedeno')}</b></td></tr>
+              <tr><th>Objekt</th><td><b>${escapeHtml(card.accommodation_house || 'Neuvedeno')}</b></td></tr>
               <tr><th>Pokoj / lůžko</th><td><b>${escapeHtml(card.accommodation_bed || 'Nepřiřazeno')}</b></td></tr>
-              <tr><th>Termín pobytu</th><td>${escapeHtml(card.stay_dates || 'Celá akce')}</td></tr>
+              <tr><th>Termín</th><td>${escapeHtml(card.stay_dates || 'Celá akce')}</td></tr>
             </tbody>
           </table>
         </section>
 
         <section class="lg-bento-card">
-          <h3 class="lg-bento-title">🍽️ Strava a obědy</h3>
+          <h3 class="lg-bento-title">🍽️ Strava</h3>
           <table class="lg-detail-table">
             <tbody>
-              <tr><th>Typ stravy / dieta</th><td><b>${escapeHtml(card.diet || 'Bez omezení')}</b></td></tr>
+              <tr><th>Dieta</th><td><b>${escapeHtml(card.diet || 'Bez omezení')}</b></td></tr>
               ${lunchFriday ? `<tr><th>Oběd pátek</th><td>${escapeHtml(lunchFriday)}</td></tr>` : ''}
               ${lunchSunday ? `<tr><th>Oběd neděle</th><td>${escapeHtml(lunchSunday)}</td></tr>` : ''}
-              <tr><th>Objednaná jídla</th><td>${escapeHtml(card.meals || 'Standardní stravování')}</td></tr>
-              ${card.sobotar_meals ? `<tr><th>Sobotární strava</th><td>${escapeHtml(card.sobotar_meals)}</td></tr>` : ''}
+              <tr><th>Jídla</th><td>${escapeHtml(card.meals || 'Standardní')}</td></tr>
+              ${card.sobotar_meals ? `<tr><th>Sobota</th><td>${escapeHtml(card.sobotar_meals)}</td></tr>` : ''}
             </tbody>
           </table>
         </section>
 
         <section class="lg-bento-card">
-          <h3 class="lg-bento-title">👕 Tričko, skupinka a tým</h3>
+          <h3 class="lg-bento-title">👕 Tričko &amp; tým</h3>
           <table class="lg-detail-table">
             <tbody>
-              <tr><th>Tričko (velikost, barva)</th><td><b>${escapeHtml(tshirtSummary)}</b></td></tr>
-              ${showSmallGroup ? `<tr><th>Malá skupinka</th><td>${escapeHtml(smallGroup)}</td></tr>` : ''}
-              ${showTeamRole ? `<tr><th>Tým / služba</th><td>${escapeHtml(teamRole)}</td></tr>` : ''}
+              <tr><th>Tričko</th><td><b>${escapeHtml(tshirtSummary)}</b></td></tr>
+              ${showSmallGroup ? `<tr><th>Skupinka</th><td>${escapeHtml(smallGroup)}</td></tr>` : ''}
+              ${showTeamRole ? `<tr><th>Tým</th><td>${escapeHtml(teamRole)}</td></tr>` : ''}
             </tbody>
           </table>
         </section>
@@ -254,9 +255,9 @@ export function renderParticipantCardHtml(card = {}) {
 
       <div class="kiosk-card-col">
         <section class="lg-bento-card">
-          <h3 class="lg-bento-title">📚 Rozvrh workshopů (${escapeHtml(card.workshop_group || 'Bloky 1–9')})</h3>
+          <h3 class="lg-bento-title">📚 Workshopy (${escapeHtml(card.workshop_group || 'Bloky 1–9')})</h3>
           <div class="lg-ws-group-pill">
-            <span>Skupina na misijní aktivity:</span>
+            <span>Skupina:</span>
             <span>${escapeHtml(card.workshop_group || 'Nepřiřazeno')}</span>
           </div>
           ${workshopsContentHtml}
@@ -276,8 +277,8 @@ function updateCountdownDom() {
   const labelEl = document.getElementById('kioskCountdownLabel');
   if (labelEl) {
     labelEl.innerHTML = kioskState.isCountdownPaused
-      ? '📌 <b>Odpočet pozastaven</b> (karta zůstane otevřená)'
-      : `⏱️ Automatický návrat za <b id="kioskCountdownSeconds">${escapeHtml(kioskState.countdownRemaining)}</b> s`;
+      ? '📌 <b>Pozastaveno</b>'
+      : `⏱️ Návrat za <b id="kioskCountdownSeconds">${escapeHtml(kioskState.countdownRemaining)}</b> s`;
   }
 
   const barEl = document.getElementById('kioskCountdownBar');
@@ -288,11 +289,11 @@ function updateCountdownDom() {
 
   const pauseBtn = document.getElementById('kioskPauseCountdownBtn');
   if (pauseBtn) {
-    pauseBtn.textContent = kioskState.isCountdownPaused ? '▶️ Obnovit odpočet' : '⏸️ Pozastavit odpočet / Ponechat otevřené';
+    pauseBtn.textContent = kioskState.isCountdownPaused ? '▶️ Pokračovat' : '⏸️ Pozastavit';
   }
   const bottomPauseBtn = document.getElementById('kioskCardBottomPauseBtn');
   if (bottomPauseBtn) {
-    bottomPauseBtn.textContent = kioskState.isCountdownPaused ? '▶️ Obnovit odpočet (25 s)' : '⏸️ Pozastavit odpočet / Ponechat otevřené';
+    bottomPauseBtn.textContent = kioskState.isCountdownPaused ? '▶️ Pokračovat' : '⏸️ Pozastavit';
   }
 }
 
@@ -404,11 +405,16 @@ export function showKioskError(message) {
  * @param {{ updateHistory?: boolean, directPass?: boolean }} [options={}]
  * @returns {Promise<object|null>}
  */
-export async function lookupParticipantByUid(rawInput, { updateHistory = true, directPass = false } = {}) {
+export async function lookupParticipantByUid(rawInput, { updateHistory = true, directPass = false, skipStaff = false } = {}) {
   const uid = extractUidFromRawInput(rawInput);
   if (!uid) {
-    showKioskError('Zadejte nebo načtěte kód NFC visačky (uid).');
+    showKioskError('Zadejte kód visačky.');
     return null;
+  }
+
+  if (!skipStaff && typeof window !== 'undefined' && typeof window.__kioskStaffInterceptUid === 'function') {
+    const handled = await window.__kioskStaffInterceptUid(uid);
+    if (handled) return null;
   }
 
   try {
@@ -554,7 +560,11 @@ export function initKioskTerminal() {
   window.addEventListener('keydown', handleKioskGlobalKeydown);
 
   const initialUid = new URLSearchParams(window.location.search || '').get('uid');
-  if (initialUid && initialUid.trim()) {
+  let savedStaffMode = '';
+  if (typeof localStorage !== 'undefined') {
+    try { savedStaffMode = (localStorage.getItem('mc_kiosk_staff_mode') || '').trim(); } catch {}
+  }
+  if (initialUid && initialUid.trim() && !savedStaffMode) {
     kioskState.isDirectPassMode = true;
     lookupParticipantByUid(initialUid.trim(), { updateHistory: false, directPass: true });
   }

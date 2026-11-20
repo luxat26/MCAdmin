@@ -685,7 +685,7 @@ async function submitCreateForm(e) {
     showActionToast('Chyba: ' + err.message, 'error');
   } finally {
     btn.disabled = false;
-    btn.textContent = '💾 Vytvořit formulář & Sheets tab';
+    btn.textContent = '💾 Vytvořit';
   }
 }
 
