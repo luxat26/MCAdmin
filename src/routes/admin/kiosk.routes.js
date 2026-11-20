@@ -14,6 +14,10 @@ import {
   toggleParticipantMode,
   getParticipantModeLogs
 } from '../../db/repos/kiosk-modes.repo.js';
+import {
+  registerKioskSseClient,
+  broadcastKioskChange
+} from '../../services/kiosk-events.service.js';
 import { actorOf } from '../../auth.js';
 import { requirePermission } from './middleware.js';
 
@@ -22,6 +26,11 @@ export const kioskRouter = express.Router();
 const requireKioskAccess = requirePermission('accessKiosk', 'Nemáte oprávnění k modulu NFC Kiosek & Prezence.');
 const requireKioskEdit = requirePermission('canEditKiosk', 'Nemáte oprávnění upravovat NFC kiosek a prezenci.');
 const requireServiceModeManage = requirePermission('canService', 'Vytvářet a mazat vlastní režimy může pouze superadmin nebo uživatel se servisním oprávněním.');
+
+// =========================================== LIVE SSE STREAM (REAL-TIME) ======
+kioskRouter.get('/kiosk/events', requireKioskAccess, (req, res) => {
+  registerKioskSseClient(req, res);
+});
 
 // =================================================== NFC KIOSEK & PREZENCE ====
 kioskRouter.get('/kiosk/participants', requireKioskAccess, (req, res) => {
@@ -60,6 +69,7 @@ kioskRouter.patch(
         allowedColumns: req.perms?.columns || []
       });
       const participant = filterKioskParticipantRow(updated, req.perms?.columns || []);
+      broadcastKioskChange({ type: 'participant_updated', participantId: Number(req.params.id) });
       res.json({ ok: true, participant });
     } catch (err) {
       const status = err.status || 400;
@@ -79,6 +89,7 @@ kioskRouter.post(
         actor: actorOf(req.user),
         allowedColumns: req.perms?.columns || []
       });
+      broadcastKioskChange({ type: 'scan', participantId: result?.participant?.id ?? null, modeSlug: 'checkin' });
       res.json({ ok: true, ...result });
     } catch (err) {
       const status = err.status || 400;
@@ -107,6 +118,7 @@ kioskRouter.post(
         checkExpected: req.body?.checkExpected || '',
         actor: actorOf(req.user)
       });
+      broadcastKioskChange({ type: 'mode_created', modeSlug: mode.slug });
       res.json({ ok: true, mode });
     } catch (err) {
       res.status(err.status || 400).json({ error: err.message });
@@ -121,6 +133,7 @@ kioskRouter.delete(
   (req, res) => {
     try {
       const result = deleteKioskMode(Number(req.params.id), actorOf(req.user));
+      broadcastKioskChange({ type: 'mode_deleted' });
       res.json({ ok: true, ...result });
     } catch (err) {
       res.status(err.status || 400).json({ error: err.message });
@@ -143,6 +156,9 @@ kioskRouter.post(
         actor: actorOf(req.user),
         allowedColumns: req.perms?.columns || []
       });
+      if (result.status === 'ok') {
+        broadcastKioskChange({ type: 'mode_scan', participantId: result?.participant?.id ?? null, modeSlug: req.params.slug });
+      }
       res.json({ ok: true, ...result });
     } catch (err) {
       res.status(err.status || 400).json({ error: err.message });
@@ -168,6 +184,7 @@ kioskRouter.post(
         actor: actorOf(req.user),
         allowedColumns: req.perms?.columns || []
       });
+      broadcastKioskChange({ type: 'mode_toggle', participantId: Number(req.params.id), modeSlug: req.body?.modeSlug ?? req.body?.slug });
       res.json({ ok: true, ...result });
     } catch (err) {
       res.status(err.status || 400).json({ error: err.message });
