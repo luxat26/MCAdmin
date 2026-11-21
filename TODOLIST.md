@@ -9,7 +9,7 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 | Issue | Oblast / Agent | Název úkolu | Stav & Závislosti |
 | :--- | :--- | :--- | :--- |
-| — | — | *(Žádné otevřené úkoly v aktuálním sprintu – vše předáno k revizi / dokončeno.)* | — |
+| [#53](https://github.com/luxat26/MCAdmin/issues/53) | `area:db-backend`, `area:win98-ui` | **[FEAT/ADMIN] Interní poznámky vedoucích, lišta přepínačů a barevné rozlišení plateb** | 🧪 `status:qa-testing` (`feat/issue-53-admin-notes-payment-colors`, migrace `006_internal_notes`, `src/domain/payment-status.js`, `267/267` testů) |
 
 ---
 

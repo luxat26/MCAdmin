@@ -310,6 +310,15 @@ export const MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS idx_kiosk_mode_logs_reg ON kiosk_mode_logs(registration_id);
       `);
     }
+  },
+  {
+    name: '006_internal_notes',
+    up(db) {
+      const regCols = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((r) => r.name));
+      if (!regCols.has('internal_note')) {
+        db.exec("ALTER TABLE registrations ADD COLUMN internal_note TEXT NOT NULL DEFAULT ''");
+      }
+    }
   }
 ];
 

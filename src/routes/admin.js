@@ -27,6 +27,7 @@ import {
   deleteEmailTemplate
 } from '../db.js';
 import { COLUMNS, COLUMN_BY_KEY, COLUMN_KEYS, FIELDS } from '../fields.js';
+import { computePaymentColor, PAYMENT_COLOR_VALUES } from '../domain/payment-status.js';
 import { normalizeValue, validateRegistration, fold, nowLocal } from '../validate.js';
 import { publicUser, actorOf, destroyUserSessions } from '../auth.js';
 import { toCSV, toXLSX } from '../exporters.js';
@@ -70,7 +71,17 @@ function queryRegistrations(perms, params) {
   }
 
   for (const [key, f] of Object.entries(filters)) {
-    if (!allowed.has(key) || !f) continue;
+    if (!f) continue;
+    if (key === '_payment_color') {
+      if (!allowed.has('payment_status')) continue;
+      const vals = Array.isArray(f) ? f : (Array.isArray(f.values) ? f.values : []);
+      if (vals.length) {
+        const colorSet = new Set(vals.map((v) => String(v ?? '').trim().toLowerCase()));
+        rows = rows.filter((r) => colorSet.has(computePaymentColor(r)));
+      }
+      continue;
+    }
+    if (!allowed.has(key)) continue;
     if (Array.isArray(f)) {
       if (f.length) {
         const set = new Set(f.map((v) => String(v ?? '').trim()));
@@ -138,6 +149,9 @@ function queryRegistrations(perms, params) {
               break;
             }
           }
+          if (score === 0 && fold(r.internal_note || '').includes(needle)) {
+            score = 15;
+          }
         }
       }
       if (score > 0) scored.push({ r, score });
@@ -189,15 +203,19 @@ function queryRegistrations(perms, params) {
   return { cols, rows };
 }
 
-const project = (rows, cols) =>
-  rows.map((r) =>
+const project = (rows, cols, perms) => {
+  const canSeePaymentColor = Boolean(perms?.columns?.includes('payment_status'));
+  return rows.map((r) =>
     Object.fromEntries([
       ['id', r.id],
       ['seq_id', r.seq_id || r.id],
       ['form_id', r.form_id || 1],
+      ['internal_note', r.internal_note ?? ''],
+      ...(canSeePaymentColor ? [['payment_color', computePaymentColor(r)]] : []),
       ...cols.map((k) => [k, r[k]]),
     ])
   );
+};
 
 adminRouter.use(
   ['/registrations', '/export', '/column-values', '/stats', '/email'],
@@ -223,7 +241,7 @@ adminRouter.get('/registrations', async (req, res) => {
     page,
     pages,
     pageSize,
-    rows: project(rows.slice((page - 1) * pageSize, page * pageSize), cols),
+    rows: project(rows.slice((page - 1) * pageSize, page * pageSize), cols, req.perms),
   });
 });
 
@@ -279,6 +297,18 @@ adminRouter.get('/column-values', (req, res) => {
       entries = entries.slice(0, 120);
     }
     result[key] = entries;
+  }
+
+  if (req.perms.columns.includes('payment_status')) {
+    const colorCounts = new Map(PAYMENT_COLOR_VALUES.map((c) => [c, 0]));
+    for (const r of rows) {
+      const c = computePaymentColor(r);
+      colorCounts.set(c, (colorCounts.get(c) || 0) + 1);
+    }
+    result._payment_color = PAYMENT_COLOR_VALUES.map((value) => ({
+      value,
+      count: colorCounts.get(value) || 0,
+    }));
   }
 
   res.json(result);
@@ -339,7 +369,15 @@ adminRouter.get('/registrations/:id', (req, res) => {
     rec = getRegistration(id);
   }
   if (!rec) return res.status(404).json({ error: 'Registrace nenalezena.' });
-  const projected = { id: rec.id, seq_id: rec.seq_id || rec.id, form_id: rec.form_id || 1 };
+  const projected = {
+    id: rec.id,
+    seq_id: rec.seq_id || rec.id,
+    form_id: rec.form_id || 1,
+    internal_note: rec.internal_note ?? '',
+  };
+  if (req.perms.columns.includes('payment_status')) {
+    projected.payment_color = computePaymentColor(rec);
+  }
   for (const k of req.perms.columns) projected[k] = rec[k] ?? '';
   res.json(projected);
 });
@@ -354,6 +392,10 @@ adminRouter.post('/registrations', (req, res) => {
   const v = validateRegistration(input, form?.fieldsConfig);
   if (!v.ok) return res.status(400).json({ error: 'Formulář obsahuje chyby', errors: v.errors });
   const id = insertRegistration(v.data, { gdpr: 'Ano', formId: form.id });
+  if (typeof input.internal_note === 'string' && input.internal_note.trim()) {
+    const cleanNote = input.internal_note.trim().slice(0, 2000);
+    updateRegistrationField(id, 'internal_note', cleanNote);
+  }
   const reg = getRegistration(id);
   const seqId = reg?.seq_id || id;
   audit({ actor: actorOf(req.user), action: 'create', registrationId: id, note: `Vytvořeno v adminu: ${v.data.first_name} ${v.data.last_name} (${form.title} #${seqId})` });
@@ -369,13 +411,26 @@ adminRouter.patch('/registrations/:id', (req, res) => {
 
   // Podpora jak jedné buňky { field, value }, tak celého formuláře { data: { first_name: '...', ... } }
   const updates = {};
+  let hasInternalNoteUpdate = false;
+  let nextInternalNote = rec.internal_note ?? '';
+
   if (req.body?.data && typeof req.body.data === 'object') {
     for (const [k, v] of Object.entries(req.body.data)) {
-      if (req.perms.columns.includes(k)) updates[k] = v;
+      if (k === 'internal_note') {
+        hasInternalNoteUpdate = true;
+        nextInternalNote = String(v ?? '').trim().slice(0, 2000);
+      } else if (req.perms.columns.includes(k)) {
+        updates[k] = v;
+      }
     }
   } else if (req.body?.field) {
-    if (!req.perms.columns.includes(req.body.field)) return res.status(403).json({ error: 'K tomuto sloupci nemáte přístup.' });
-    updates[req.body.field] = req.body.value;
+    if (req.body.field === 'internal_note') {
+      hasInternalNoteUpdate = true;
+      nextInternalNote = String(req.body.value ?? '').trim().slice(0, 2000);
+    } else {
+      if (!req.perms.columns.includes(req.body.field)) return res.status(403).json({ error: 'K tomuto sloupci nemáte přístup.' });
+      updates[req.body.field] = req.body.value;
+    }
   }
 
   const errors = {};
@@ -394,18 +449,37 @@ adminRouter.patch('/registrations/:id', (req, res) => {
 
   if (Object.keys(errors).length) return res.status(400).json({ error: 'Neplatná data', errors });
 
+  let syncedFieldChanged = false;
   tx(() => {
     for (const [k, v] of Object.entries(normalized)) {
       if (v !== rec[k]) {
         updateRegistrationField(id, k, v);
         audit({ actor: actorOf(req.user), action: 'update', registrationId: id, field: k, oldValue: rec[k], newValue: v });
+        syncedFieldChanged = true;
       }
+    }
+    if (hasInternalNoteUpdate && nextInternalNote !== (rec.internal_note ?? '')) {
+      updateRegistrationField(id, 'internal_note', nextInternalNote);
+      audit({
+        actor: actorOf(req.user),
+        action: 'update',
+        registrationId: id,
+        field: 'internal_note',
+        oldValue: rec.internal_note ?? '',
+        newValue: nextInternalNote,
+        note: 'Interní poznámka (lokální, nesynchronizuje se do Sheets)',
+      });
     }
   });
 
-  requestSync();
+  if (syncedFieldChanged) {
+    requestSync();
+  }
   const updated = getRegistration(id);
-  res.json({ ok: true, registration: updated, value: req.body?.field ? normalized[req.body.field] : undefined });
+  const returnedValue = req.body?.field === 'internal_note'
+    ? nextInternalNote
+    : (req.body?.field ? normalized[req.body.field] : undefined);
+  res.json({ ok: true, registration: updated, value: returnedValue });
 });
 
 adminRouter.delete('/registrations/:id', (req, res) => {

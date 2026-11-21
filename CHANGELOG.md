@@ -4,6 +4,22 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [Issue #53] – 2026-11-21: Interní poznámky vedoucích, lišta přepínačů a barevné rozlišení plateb
+* **Cíl milníku**: Zpřehlednit nástrojovou lištu záložky Registrace v Administrativě, zavést globální interní poznámky k účastníkům (bez synchronizace do Google Sheets a exportů) a přidat barevné rozlišení neuhrazených registrací s filtrem v modálu Sloupce.
+* **Klíčové změny**:
+  * **Odstranění duplicit a rozšiřitelná lišta přepínačů (`public/admin.html`, `public/css/win98.css`, `public/js/admin.js`)**:
+    - Odstraněno tlačítko `📇 Detail` (`#btnOpenCardToolbar`) – detail účastníka se otevírá dvojklikem na řádek; odstraněno tlačítko `✉️ E-mail` (`#btnMailFiltered`) v horní liště Registrací.
+    - Nahrazeno lištou přepínačů `#registrationsSwitchesBar` vlevo od exportních tlačítek (stav v `localStorage`, výchozí oba VYP): `💬 Poznámky` (`#switchShowNotes`) a `🎨 Platby` (`#switchPaymentColors`).
+  * **Globální interní poznámky (`006_internal_notes` v `src/db/migrations.js`, `src/db.js`, `src/routes/admin.js`)**:
+    - Nový sloupec `registrations.internal_note` viditelný pro všechny vedoucí v Administrativě, editovatelný pouze s právem `canEdit` / `superadmin` (jinak `403`), auditovaný v `audit_log` (Time-Travel kompatibilní) a vyloučený ze synchronizace Google Sheets i z CSV/XLSX exportů.
+    - Při vypnutém přepínači `💬 Poznámky` se u jména zobrazuje ikona `💬` s tooltipem (a `+💬` po najetí pro `canEdit`); při zapnutém samostatný sloupec `💬 Poznámka`. Kliknutím se otevírá rychlý Win98 dialog `#internalNoteModalBackdrop`, úprava je možná i v kartě účastníka (`#m_internal_note`).
+  * **Barevné rozlišení plateb & filtr (`src/domain/payment-status.js`, `src/routes/admin.js`, `public/js/admin.js`)**:
+    - Čistý doménový modul Vrstvy 0 `computePaymentColor(record)`: **zelená** (`Zaplaceno` nebo `0 Kč`), **oranžová** (nezaplaceno do 7 dnů od `created_at`), **červená** (nezaplaceno déle než 7 dnů od `created_at`).
+    - Pastelové podbarvení řádků při zapnutém přepínači `🎨 Platby` + sekce filtru podle barev (`_payment_color`) v modálu **👁️ Sloupce** s živými počty; kompletní ochrana dle práva ke sloupci `payment_status` (`ADR-003`).
+  * **Ověření**: Přidána sada testů `test/admin-notes-payment-colors.test.js` (`npm.cmd run check` = 0 chyb, `npm.cmd test` = `267/267` testů OK).
+
+---
+
 ## [v2.7.0+ (PR #45–#51)] – 2026-11-20: Fullscreen Win98 UI, NFC Kiosek stanoviště, Web NFC 1-tap, SSE Live Sync, iPhone skener & sjednocení textů
 * **Cíl milníku**: Dotáhnout provozní ergonomii pro reálné nasazení na akci — odstranit vizuální balast, zrychlit otevírání oken, přeměnit **NFC Kiosek** na plnohodnotný mobilní i desktopový nástroj pro párování a stanoviště (Android + iPhone + USB) s real-time synchronizací a vyčistit všechny texty napříč celým webem.
 * **Klíčové změny**:

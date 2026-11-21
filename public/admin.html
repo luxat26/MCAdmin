@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=26">
+  <link rel="stylesheet" href="/css/win98.css?v=27">
   <style>
     body {
       display: flex;
@@ -322,10 +322,19 @@
               <span>✏️ Rychlá úprava: <b id="fastEditStatusText">VYP</b></span>
             </button>
 
-            <!-- Quick Mail to Filtered Participants -->
-            <button class="win-btn" id="btnMailFiltered" onclick="openMailForFiltered()" style="display: none;" title="Poslat e-mail vyfiltrovaným">
-              <span>✉️ E-mail (<span id="mailFilteredCount">0</span>)</span>
-            </button>
+            <!-- Switches bar (left side, same level as right-aligned export buttons) -->
+            <div class="win-switches-bar" id="registrationsSwitchesBar" role="group" aria-label="Přepínače zobrazení tabulky">
+              <label class="win-switch" id="switchShowNotesWrap" title="Zapnuto: zobrazí sloupec Poznámka v tabulce. Vypnuto: u jména jen ikona 💬 s náhledem po najetí.">
+                <input type="checkbox" id="switchShowNotes" onchange="toggleTableSwitch('showNotes', this.checked)">
+                <span class="win-switch-track"><span class="win-switch-thumb"></span></span>
+                <span class="win-switch-label">💬 Poznámky</span>
+              </label>
+              <label class="win-switch" id="switchPaymentColorsWrap" title="Barevné rozlišení plateb: zelená = zaplaceno / 0 Kč, oranžová = nezaplaceno do 7 dnů, červená = nezaplaceno déle než 7 dnů.">
+                <input type="checkbox" id="switchPaymentColors" onchange="toggleTableSwitch('paymentColors', this.checked)">
+                <span class="win-switch-track"><span class="win-switch-thumb"></span></span>
+                <span class="win-switch-label">🎨 Platby</span>
+              </label>
+            </div>
 
             <div style="flex: 1;"></div>
 
@@ -356,10 +365,6 @@
             <button type="button" class="win-btn" id="presetBtnWorkshops" onclick="applyColumnPreset('workshops')">📚 Workshopy</button>
             <button type="button" class="win-btn" id="presetBtnFinance" onclick="applyColumnPreset('finance')">💰 Finance</button>
             <button type="button" class="win-btn" id="presetBtnAll" onclick="applyColumnPreset('all')">🔍 Vše</button>
-            <div style="flex: 1;"></div>
-            <button type="button" class="win-btn btn-default" id="btnOpenCardToolbar" onclick="openSelectedRecordModal()" title="Otevřít kartu vybraného účastníka">
-              📇 Detail
-            </button>
           </div>
 
           <!-- Manual Selection Action Bar -->
@@ -1386,6 +1391,10 @@
                 <label style="font-weight: bold; font-size: 11px;">Sbor CASD:</label>
                 <input class="win-input" id="m_church_congregation" name="church_congregation" type="text">
               </div>
+              <div class="form-group" id="internalNoteModalFieldGroup" style="grid-column: 1 / -1; background: #fffbe0; border: 1px solid #c2a227; padding: 6px 8px;">
+                <label for="m_internal_note" style="font-weight: bold; font-size: 11px; color: #5a4300;">💬 Interní poznámka vedoucích <span style="font-weight: normal; color: #666;">(globální v programu, nesynchronizuje se do Sheets)</span>:</label>
+                <textarea class="win-textarea" id="m_internal_note" name="internal_note" rows="2" maxlength="2000" placeholder="Interní poznámka k účastníkovi..."></textarea>
+              </div>
             </div>
           </div>
 
@@ -2348,12 +2357,41 @@
     </div>
   </div>
 
+  <!-- ================= MODAL: RYCHLÁ INTERNÍ POZNÁMKA ================= -->
+  <div class="win-modal-backdrop" id="internalNoteModalBackdrop">
+    <div class="win-window modal-content-window" style="width: 440px; max-width: 94vw;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>💬</span>
+          <span id="internalNoteModalTitle">Interní poznámka</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button type="button" class="win-btn-control" onclick="closeInternalNoteModal()">×</button>
+        </div>
+      </div>
+      <form id="internalNoteForm" onsubmit="saveInternalNoteModal(event)" style="padding: 10px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 8px;">
+        <input type="hidden" id="internalNoteRecordId" value="">
+        <div style="font-size: 11px; color: #444;">
+          Globální poznámka pro všechny vedoucí v Administrativě. <b>Nesynchronizuje se do Google Sheets ani do exportů.</b>
+        </div>
+        <textarea id="internalNoteTextarea" class="win-textarea" rows="5" maxlength="2000" placeholder="Napište interní poznámku k účastníkovi..." style="width: 100%; resize: vertical;"></textarea>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+          <button type="button" class="win-btn" id="internalNoteClearBtn" onclick="clearInternalNoteTextarea()" title="Vymazat text poznámky">🗑️ Smazat</button>
+          <div style="display: flex; gap: 6px; margin-left: auto;">
+            <button type="button" class="win-btn" onclick="closeInternalNoteModal()">Zavřít</button>
+            <button type="submit" class="win-btn btn-default" id="internalNoteSaveBtn">💾 Uložit poznámku</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script type="module" src="/js/admin/core/index.js?v=28"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=28"></script>
   <script type="module" src="/js/admin/windows/nfc-scanner.js?v=28"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=28"></script>
   <script type="module" src="/js/admin/windows/service-logs.js?v=28"></script>
   <script type="module" src="/js/admin/windows/service-window.js?v=28"></script>
-  <script type="module" src="/js/admin.js?v=28"></script>
+  <script type="module" src="/js/admin.js?v=29"></script>
 </body>
 </html>
