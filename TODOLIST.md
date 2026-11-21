@@ -9,7 +9,9 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 | Issue | Oblast / Agent | Název úkolu | Stav & Závislosti |
 | :--- | :--- | :--- | :--- |
-| *—* | *—* | *Žádné aktivní Issue ve frontě (čeká na zadání přes `spec-architect`)* | *—* |
+| *Další krok 1* | `area:db-backend`, `area:win98-ui` | **[PRIO 1 – SEC/AUTH & UI] Root Owner (`superadmin^2`) pro `tomasekluksik@gmail.com` & vzájemná ochrana superadminů** – Nedotknutelný vlastník (nikdo mu nemůže měnit roli/práva/stav ani ho smazat); běžní `superadmin` účty si navzájem nesmí měnit role ani se mazat (spravovat jiné `superadmin` účty smí výhradně `tomasekluksik@gmail.com`); **zlatý rámeček kolem jména** v UI. | 📋 Připraveno na zítra (před hlavním todolistem) |
+| *Další krok 2* | `area:architecture` | **[PRIO 1 – QA/GOV] Zpřísnění charty `.agents/charters/qa-agent.md` & pravidel verifikace** – U přehledných úkolů lze vyvíjet napřímo, ale QA (`qa-agent`) a Code Review + PR (`review-agent`) se používají striktně vždy; doplnit do `qa-agent.md` povinnou kontrolu integrity s vývojovými normami (`ADR-001` `tx()`, `ADR-002` audit, `ADR-003` RBAC/sloupce, `ADR-004` 4 vrstvy, `CODING_STANDARDS.md`) už před otevřením PR. | 📋 Připraveno na zítra (souběžně s krokem 1) |
+| *Později* | `backlog` | **[BACKLOG – POZDĚJI (k detailnímu vysvětlení od uživatele)]** 1) Historie e-mailů s trackováním · 2) Intuitivnější filtrování a práce s daty · 3) Filtrování u vzkazů v modulu NFC Kiosek · 4) Zpětná vazba od uživatelů. | 🕒 Čeká na upřesnění zadání |
 
 ---
 
