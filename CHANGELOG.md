@@ -4,6 +4,28 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [v2.7.0+ (PR #45–#51)] – 2026-11-20: Fullscreen Win98 UI, NFC Kiosek stanoviště, Web NFC 1-tap, SSE Live Sync, iPhone skener & sjednocení textů
+* **Cíl milníku**: Dotáhnout provozní ergonomii pro reálné nasazení na akci — odstranit vizuální balast, zrychlit otevírání oken, přeměnit **NFC Kiosek** na plnohodnotný mobilní i desktopový nástroj pro párování a stanoviště (Android + iPhone + USB) s real-time synchronizací a vyčistit všechny texty napříč celým webem.
+* **Klíčové změny**:
+  * **Liquid Glass Controls Polish ([PR #45](https://github.com/luxat26/MCAdmin/pull/45))**: 100% Liquid Glass scrollbary, vlastní výběrové roletky a kalendář v `public/js/participant/liquid-controls.js`, `public/css/participant.css` a `public/css/kiosk.css`.
+  * **Fullscreen Win98 okna bez spodní lišty ([PR #47](https://github.com/luxat26/MCAdmin/pull/47))**:
+    - Zrušena spodní lišta `#winTaskbar`, `#startMenu` a minimalizace; každé okno má nahoře jen křížek `×` bez spodních tlačítek „Zavřít“, přidána ikona **Odhlásit** na ploše.
+    - **Databáze** a **NFC Kiosek** přepracovány do plnohodnotných fullscreen oken (`100vw × 100vh`) sladěných s Administrativou a Servisem.
+    - Okamžité synchronní otevírání všech oken + paralelní prefetch (`Promise.all`) a O(1) výběr řádku v tabulce Kiosku.
+  * **NFC Kiosek stanoviště, 1-tap Web NFC & vlastní režimy ([PR #48](https://github.com/luxat26/MCAdmin/pull/48))**:
+    - DB migrace `005_kiosk_modes` (`registrations.tshirt_picked_up_at`, tabulky `kiosk_modes` a `kiosk_mode_logs`) + repozitář Vrstvy 1 `src/db/repos/kiosk-modes.repo.js` + endpointy v `src/routes/admin/kiosk.routes.js` + test `test/kiosk_modes.test.js`.
+    - Vestavěné režimy **Dorazil** a **Trička** (velikost/barva + platba + kontrola objednávky + ruční výjimka `force: true`) a **vlastní režimy organizátorů** (tvorba/mazání jen `superadmin` / `canService`, volitelná kontrola platby a libovolného sloupce registrace).
+    - **1-tap mobilní párování** v Android Chrome (`public/js/admin/windows/nfc-scanner.js`): vygeneruje `MC-XXXXXXXX`, zapíše NDEF URL `/kiosk?uid=...` (funkční i pro iPhony účastníků) a uloží do DB bez označení „Dorazil“.
+  * **Mobilní NFC UX & anti-reopen guard ([PR #49](https://github.com/luxat26/MCAdmin/pull/49))**:
+    - Sloučení KPI počtů přímo do filtračních tlačítek, přesun tlačítka **🖥️ Kiosek** vedle **➕ Nový režim**, zelená fajfka + vibrace + 4s Web NFC foreground guard po zápisu tagu (Android neotevře čerstvě zapsanou URL) a responzivní mobilní Master–Detail rozvržení (`← Zpět`).
+  * **Real-time SSE synchronizace ([PR #50](https://github.com/luxat26/MCAdmin/pull/50))**:
+    - Služba Vrstvy 2 `src/services/kiosk-events.service.js` (`GET /api/admin/kiosk/events`) a klient `public/js/admin/windows/kiosk-live.js` — okamžitá živá synchronizace pípnutí i úprav mezi mobily a PC bez ztráty fokusu v polích.
+  * **iPhone Safari režim obsluhy & celowebový audit textů ([PR #51](https://github.com/luxat26/MCAdmin/pull/51))**:
+    - Nový modul `public/js/kiosk-staff.js` + tlačítko **📱 iPhone skener**: přihlášená obsluha na iPhonu po klepnutí na iOS NFC banner rovnou odbaví režim *Dorazil / Trička / vlastní* s velkou barevnou kartou výsledku a okamžitým SSE propisem na PC.
+    - Kompletní zjednodušení a sjednocení textů napříč celým webem (emoji přepínače motivu `🌙`/`☀️`, `🟢 Otevřeno` / `🔴 Uzavřeno`, `📡 Přiřadit NFC`, `📡 Spustit skener`, jednotné `🔄 Obnovit`, `💾 Uložit`, `💾 Vytvořit`).
+
+---
+
 ## [v2.7.0] – 2026-11-19: Modulární Win98 plocha, 2-úrovňová oprávnění, Okno Servis, Google Drive zálohy & Seed 500
 * **Cíl milníku**: Rozdělit správu systému na 5 samostatných modulových pracovišť na Win98 ploše a ve Start menu, zavést 2-úrovňová práva, soustředit servisní agendu do samostatného okna **Servis**, přidat automatické zálohy na **Google Disk** a generátor 500 demo účastníků.
 * **Klíčové změny**:
