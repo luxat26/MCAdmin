@@ -302,7 +302,7 @@ export function insertRegistration(data, { createdAt = nowLocal(), gdpr = 'Ano',
 }
 
 export function updateRegistrationField(id, key, value) {
-  if (!COLUMN_KEYS.includes(key) && !['nfc_uid', 'checked_in_at', 'kiosk_message'].includes(key)) throw new Error('Neznámý sloupec');
+  if (!COLUMN_KEYS.includes(key) && !['nfc_uid', 'checked_in_at', 'kiosk_message', 'internal_note'].includes(key)) throw new Error('Neznámý sloupec');
   db.prepare(`UPDATE registrations SET "${key}" = ?, updated_at = ? WHERE id = ?`).run(value, nowLocal(), id);
 }
 

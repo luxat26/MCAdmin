@@ -9,7 +9,7 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 | Issue | Oblast / Agent | Název úkolu | Stav & Závislosti |
 | :--- | :--- | :--- | :--- |
-| — | — | *(Žádné otevřené úkoly v aktuálním sprintu – vše předáno k revizi / dokončeno.)* | — |
+| *—* | *—* | *Žádné aktivní Issue ve frontě (čeká na zadání přes `spec-architect`)* | *—* |
 
 ---
 
@@ -51,3 +51,4 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 | **Mobilní NFC UX** | **KPI v tlačítkách filtrů, Web NFC 4s anti-reopen guard + vibrace & mobilní Master–Detail UI** | [PR #49](https://github.com/luxat26/MCAdmin/pull/49) | ✅ Merged (`258/258` testů OK) |
 | **NFC Live Sync (SSE)** | **Real-time synchronizace modulu NFC Kiosek přes `GET /api/admin/kiosk/events` (`kiosk-live.js`)** | [PR #50](https://github.com/luxat26/MCAdmin/pull/50) | ✅ Merged (`258/258` testů OK) |
 | **iPhone skener & UI Copy** | **Režim obsluhy pro iPhone v Safari (`kiosk-staff.js`) + celowebový audit a zjednodušení textů** | [PR #51](https://github.com/luxat26/MCAdmin/pull/51) | ✅ Merged (`258/258` testů OK) |
+| [#53](https://github.com/luxat26/MCAdmin/issues/53) | **[FEAT/ADMIN] Interní poznámky vedoucích, lišta přepínačů a barevné rozlišení plateb** | [PR #54](https://github.com/luxat26/MCAdmin/pull/54) | 🔍 `status:in-review` (`271/271` testů OK, `006_internal_notes`, `payment-status.js`) |

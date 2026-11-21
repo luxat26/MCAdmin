@@ -4,6 +4,22 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [Issue #53] – 2026-11-21: Interní poznámky vedoucích, lišta přepínačů a barevné rozlišení plateb
+* **Cíl milníku**: Zpřehlednit nástrojovou lištu záložky Registrace v Administrativě, zavést globální interní poznámky k účastníkům (bez synchronizace do Google Sheets a exportů) a přidat barevné rozlišení neuhrazených registrací s filtrem v modálu Sloupce.
+* **Klíčové změny**:
+  * **Odstranění duplicit a rozšiřitelná lišta přepínačů (`public/admin.html`, `public/css/win98.css`, `public/js/admin.js`)**:
+    - Odstraněno tlačítko `📇 Detail` (`#btnOpenCardToolbar`) – detail účastníka se otevírá dvojklikem na řádek; odstraněno tlačítko `✉️ E-mail` (`#btnMailFiltered`) v horní liště Registrací.
+    - Nahrazeno lištou přepínačů `#registrationsSwitchesBar` vlevo od exportních tlačítek (stav v `localStorage`, výchozí oba VYP): `💬 Poznámky` (`#switchShowNotes`) a `🎨 Platby` (`#switchPaymentColors`).
+  * **Globální interní poznámky (`006_internal_notes` v `src/db/migrations.js`, `src/db.js`, `src/routes/admin.js`)**:
+    - Nový sloupec `registrations.internal_note` viditelný pro všechny vedoucí v Administrativě, editovatelný pouze s právem `canEdit` / `superadmin` (jinak `403`), auditovaný v `audit_log` (Time-Travel kompatibilní) a vyloučený ze synchronizace Google Sheets i z CSV/XLSX exportů.
+    - Při vypnutém přepínači `💬 Poznámky` se u jména zobrazuje ikona `💬` s tooltipem (a `+💬` po najetí pro `canEdit`); při zapnutém samostatný sloupec `💬 Poznámka`. Kliknutím se otevírá rychlý Win98 dialog `#internalNoteModalBackdrop`, úprava je možná i v kartě účastníka (`#m_internal_note`).
+  * **Barevné rozlišení plateb & filtr (`src/domain/payment-status.js`, `src/routes/admin.js`, `public/js/admin.js`)**:
+    - Čistý doménový modul Vrstvy 0 `computePaymentColor(record)`: **zelená** (`Zaplaceno` nebo `0 Kč`), **oranžová** (nezaplaceno do 7 dnů od `created_at`), **červená** (nezaplaceno déle než 7 dnů od `created_at`).
+    - Pastelové podbarvení řádků při zapnutém přepínači `🎨 Platby` + sekce filtru podle barev (`_payment_color`) v modálu **👁️ Sloupce** s živými počty; kompletní ochrana dle práva ke sloupci `payment_status` (`ADR-003`).
+  * **Ověření**: Přidána sada testů `test/admin-notes-payment-colors.test.js` (`npm.cmd run check` = 0 chyb, `npm.cmd test` = `271/271` testů OK).
+
+---
+
 ## [v2.7.0+ (PR #45–#51)] – 2026-11-20: Fullscreen Win98 UI, NFC Kiosek stanoviště, Web NFC 1-tap, SSE Live Sync, iPhone skener & sjednocení textů
 * **Cíl milníku**: Dotáhnout provozní ergonomii pro reálné nasazení na akci — odstranit vizuální balast, zrychlit otevírání oken, přeměnit **NFC Kiosek** na plnohodnotný mobilní i desktopový nástroj pro párování a stanoviště (Android + iPhone + USB) s real-time synchronizací a vyčistit všechny texty napříč celým webem.
 * **Klíčové změny**:
@@ -83,69 +99,37 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
-## [v2.5.2] – 2026-11-11: Bezpečnostní uzávěra & testovací stabilizace (Izolace testů, Dev-Login Tunnel Guard, CSV Formula Injection)
-* **Cíl milníku**: Dokončit trojici klíčových bezpečnostních a infrastrukturních opatření (#25, #26, #27), eliminovat riziko zneužití dev-loginu přes externí Cloudflare tunnel / proxy, odstínit živou SQLite databázi i Google Sheets sync během testů a zabezpečit tabulkové exporty proti CSV/Formula injection útokům.
-* **Klíčové změny**:
-  * **[Issue #25](https://github.com/luxat26/MCAdmin/issues/25) ([PR #28](https://github.com/luxat26/MCAdmin/pull/28)) – Izolace testovacího běhu (`scripts/run-tests.js`)**:
-    - Vytvořen izolovaný test runner spouštějící Express server na portu 3456 s dedikovanou dočasnou SQLite databází `data/test-runner.db` a `DISABLE_SHEETS_SYNC=1`.
-    - Živá databáze `data/app.db` a reálný Google Sheets synchronizátor jsou plně odstíněny od testovacích zásahů.
-  * **[Issue #26](https://github.com/luxat26/MCAdmin/issues/26) ([PR #29](https://github.com/luxat26/MCAdmin/pull/29)) – Zabezpečení dev-loginu proti proxy a tunelům**:
-    - Funkce `isLocalRequest(req)` a `devLoginEnabled(req)` v `src/auth.js` striktně kontrolují hlavičky proxy/tunelů (`cf-connecting-ip`, `x-forwarded-for`, `x-real-ip`, `forwarded`, `true-client-ip`, `cf-ray`).
-    - Jakýkoliv přístup zvenčí (včetně Cloudflare Tunnel) má dev-login a rychlé přihlášení na jedno kliknutí nekompromisně zakázané.
-  * **[Issue #27](https://github.com/luxat26/MCAdmin/issues/27) ([PR #30](https://github.com/luxat26/MCAdmin/pull/30)) – Ochrana CSV exportu proti Formula Injection**:
-    - V `src/exporters.js` zavedena funkce `sanitizeCsvCell(val)` neutralizující znaky `=`, `+`, `-`, `@`, `\t`, `\r` úvodním apostrofem `'` a bezpečným CSV escapováním v uvozovkách.
-    - Zachovány exaktní výjimky pro validní mezinárodní/národní telefonní čísla (`/^\+\d[\d\s]*$/`) a záporná čísla (`/^-\d+(\.\d+)?$/`).
-    - Doplněna komplexní sada testů v `test/validate.test.js` (celkem 205/205 testů se 100% úspěšností).
+## [v2.5.2] – 2026-11-11: Bezpečnostní uzávěra & testovací stabilizace
+* **[Issue #25](https://github.com/luxat26/MCAdmin/issues/25) ([PR #28](https://github.com/luxat26/MCAdmin/pull/28)) – Izolace testovacího běhu (`scripts/run-tests.js`)**: Express na portu 3456 s izolovanou `data/test-runner.db` a `DISABLE_SHEETS_SYNC=1`.
+* **[Issue #26](https://github.com/luxat26/MCAdmin/issues/26) ([PR #29](https://github.com/luxat26/MCAdmin/pull/29)) – Dev-Login Tunnel Guard (`src/auth.js`)**: `isLocalRequest(req)` a `devLoginEnabled(req)` blokují dev-login přes proxy/Cloudflare Tunnel (`cf-connecting-ip`, `x-forwarded-for`, `cf-ray` aj.).
+* **[Issue #27](https://github.com/luxat26/MCAdmin/issues/27) ([PR #30](https://github.com/luxat26/MCAdmin/pull/30)) – CSV Formula Injection (`src/exporters.js`)**: `sanitizeCsvCell(val)` chrání proti `=`, `+`, `-`, `@`, `\t`, `\r` (s výjimkou pro telefony a záporná čísla).
 
 ---
 
-## [v2.5.1] – 2026-11-11: Kontrola souladu symbolů norem s kódem, přechodové pravidlo aliasů & 100% klasifikace vrstev
-* **Cíl milníku**: Odstranit poslední drobné nesrovnalosti v chartách a zavést automatickou kontrolu, aby normy nikdy neodkazovaly na neexistující funkce a aby v `src/` nemohl vzniknout nezařazený soubor mimo 4 vrstvy.
-* **Klíčové změny**:
-  * **Přechodové pravidlo pro starší názvy v `src/db.js` (`.agents/CODING_STANDARDS.md`, `.agents/charters/backend-agent.md`)**: Nové doménové repozitáře v `src/db/repos/*.repo.js` používají kanonická slovesa (`find*ById`, `list*`), zatímco `src/db.js` zachovává zpětně kompatibilní re-export aliasy (`getForm`, `allForms`, `allRegistrations`).
-  * **Nové architektonické kontroly v `scripts/check-codebase.js`**:
-    1. Kontrola 100% zařazení každého `.js` souboru v `src/` do jedné ze 4 vrstev (`classifyBackendLayer`).
-    2. Kontrola souladu dokumentovaných kanonických exportů (`REQUIRED_EXPORTED_SYMBOLS`) s reálným kódem a zákaz neexistujících symbolů (`BANNED_DOC_PATTERNS`, např. `filterAllowedColumns`, `can_accommodation`).
-  * **Oprava odkazů a překlepů**: Opraveny relativní odkazy v `.agents/DECISIONS.md` (`ADR-007`), šablona v `.agents/charters/spec-architect.md` a překlep v `.agents/charters/integrations-agent.md`.
+## [v2.5.1] – 2026-11-11: Kontrola souladu symbolů, aliasy & klasifikace vrstev
+* **Přechodové pravidlo (`src/db.js`)**: Nové repozitáře používají kanonická slovesa (`find*ById`, `list*`), `src/db.js` zachovává aliasy (`getForm`, `allForms`, `allRegistrations`).
+* **Fitness Functions (`scripts/check-codebase.js`)**: Kontrola klasifikace vrstev v `src/` (`classifyBackendLayer`), `REQUIRED_EXPORTED_SYMBOLS` a `BANNED_DOC_PATTERNS`.
 
 ---
 
-## [v2.5.0] – 2026-11-11: Charty rolí agentů, smyčka s limitem 3 kol & Bootstrap z repozitáře
-* **Cíl milníku**: Přesunout definice, rozsah oprávnění, šablony a Definition of Done všech 7 rolí AI agentů přímo do verzovaného repozitáře (`.agents/charters/`), zavést měřitelnou smyčku zpětné vazby s limitem 3 opravných kol a automaticky hlídat strukturu chart.
-* **Klíčové změny**:
-  * **Sdílený protokol (`.agents/charters/README.md`, [PR #23](https://github.com/luxat26/MCAdmin/pull/23))**: Hierarchie norem (úroveň 1–7), soupiska rolí, šablona bootstrapu (`define_subagent` při startu session), stavový automat GitHub labelů včetně `status:blocked`, strojové značky verdiktů (`<!-- mcadmin:role=... verdict=... round=... -->`), pravidlo `scope-change`, dočasné řízení sdíleného serveru na portu `3000` a zákaz `git tag -f`.
-  * **7 chart rolí (`.agents/charters/*.md`)**: `orchestrator.md`, `spec-architect.md` (AC ve formátu Given/When/Then, rozsah diffu ~400 ř.), `backend-agent.md` (podsekce DB / API / Auth), `frontend-agent.md` (podsekce Win98 Admin vs. mobilní Veřejný formulář), `integrations-agent.md` (idempotence, retry/backoff, `DISABLE_SHEETS_SYNC`, `valueInputOption=RAW`), `qa-agent.md` (oddělení `qa-reject` od `qa-env-failure`), `review-agent.md` (`blocker` / `major` / `minor` / `nit`, 100% read-only).
-  * **Architektonická rozhodnutí `ADR-007` a `ADR-008` (`.agents/DECISIONS.md`)**: Jeden backend agent s podsekcemi (žádné dělení podle jazyka/technologie bez datové potřeby) a pevný limit 3 opravných kol s eskalací `status:blocked`.
+## [v2.5.0] – 2026-11-11: Charty rolí agentů, smyčka s limitem 3 kol & Bootstrap
+* **Sdílený protokol (`.agents/charters/README.md`, [PR #23](https://github.com/luxat26/MCAdmin/pull/23))**: Hierarchie norem, šablona `define_subagent`, stavový automat labelů (`status:blocked`), strojové verdikty (`<!-- mcadmin:role=... -->`), `scope-change`.
+* **7 chart rolí (`.agents/charters/*.md`)** + **`ADR-007` & `ADR-008` (`.agents/DECISIONS.md`)**: Jeden backend agent s podsekcemi a limit 3 opravných kol.
 
 ---
 
-## [v2.4.0] – 2026-11-10: 5 Pilířů proti architektonickému driftu, ADR Invarianty & Coding Standards
-* **Cíl milníku**: Zavést nekompromisní inženýrské normy, strojovou mapu kontextu a automatické architektonické kontroly (Fitness Functions), aby multi-agentní vývoj neztratil konzistenci ani po měsících vývoje.
-* **Klíčové změny**:
-  * **[Issue #18](https://github.com/luxat26/MCAdmin/issues/18) ([PR #21](https://github.com/luxat26/MCAdmin/pull/21))**: Extrakce základních Win98 frontend utilit z monolitu `public/js/admin.js` do čistých ES6 modulů v `public/js/admin/core/` (`api.js`, `toast.js`, `window-manager.js`, `state.js`, `index.js`) + unit testy v `test/admin_core.test.js`.
-  * **Centrální stavový store (`public/js/admin/core/state.js` – ADR-005)**: Zaveden objekt `adminState` pro bezpečné sdílení stavu mezi ES6 moduly oken.
-  * **Doménový repozitář `src/db/repos/audit.repo.js` (ADR-004)**: Vyčlenění SQL dotazů nad `audit_log` ze `src/routes/admin/system.routes.js` do Vrstvy 1.
-  * **Architektonické invarianty a standardy ([PR #22](https://github.com/luxat26/MCAdmin/pull/22))**: Vytvořeny soubory `.agents/DECISIONS.md` (`ADR-001` až `ADR-006`), `.agents/CODING_STANDARDS.md`, `.agents/CONTEXT_MAP.md`, `TODOLIST.md` a `CHANGELOG.md`.
-  * **Testovací izolace (`ADR-006`)**: Podpora `DB_PATH` a `DISABLE_SHEETS_SYNC` v `src/config.js`, `src/db.js` a `src/sheets.js`.
-  * **Rozšířené Fitness Functions (`scripts/check-codebase.js`)**: Kontrola UTF-8 integrity (zákaz `\uFFFD`), 4-vrstvého směru importů, zákazu `db.prepare` v routerech, zákazu surového `fetch('/api/admin')` v okenních modulech a unikátnosti `id="..."` v HTML souborech.
+## [v2.4.0] – 2026-11-10: 5 Pilířů proti driftu, ADR Invarianty & Coding Standards
+* **[Issue #18](https://github.com/luxat26/MCAdmin/issues/18) ([PR #21](https://github.com/luxat26/MCAdmin/pull/21))**: Extrakce Win98 core ES6 modulů `public/js/admin/core/` (`api.js`, `toast.js`, `window-manager.js`, `state.js` – `adminState` ADR-005, `index.js`).
+* **[PR #22](https://github.com/luxat26/MCAdmin/pull/22)**: Vytvořeny `.agents/DECISIONS.md` (`ADR-001`–`ADR-006`), `CODING_STANDARDS.md`, `CONTEXT_MAP.md`, `TODOLIST.md`, `CHANGELOG.md`, `audit.repo.js`, podpora `DB_PATH`/`DISABLE_SHEETS_SYNC` (`ADR-006`) a rozšíření `scripts/check-codebase.js`.
 
 ---
 
-## [v2.3.0] – 2026-11-10: Multi-Agentní GitHub Workflow, DB Migrace & Modulární Admin Router
-* **Cíl milníku**: Vybudovat autonomní tovární linku specializovaných AI agentů (`spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`) řízenou přes GitHub Issues a Pull Requesty.
-* **Klíčové změny**:
-  * **[PR #15](https://github.com/luxat26/MCAdmin/pull/15)**: Vytvořeny agentní skills v `.agents/skills/` (`gh-autopilot-pipeline`, `gh-spec-breakdown`, `gh-issue-worker`, `gh-qa-review`), adresářová pravidla `src/AGENTS.md` a `public/AGENTS.md`, GitHub Actions CI (`.github/workflows/ci.yml`), šablony pro Issues/PR a statický hlídač `scripts/check-codebase.js`.
-  * **[Issue #16](https://github.com/luxat26/MCAdmin/issues/16) ([PR #19](https://github.com/luxat26/MCAdmin/pull/19))**: Zaveden verzovaný migrační systém v `src/db/migrations.js` s tabulkou `schema_migrations` a atomickým během uvnitř `tx()`. Soubor `src/db.js` zmenšen z 801 na 594 řádků (pod 600řádkový limit).
-  * **[Issue #17](https://github.com/luxat26/MCAdmin/issues/17) ([PR #20](https://github.com/luxat26/MCAdmin/pull/20))**: Vyčleněn autorizační middleware `src/routes/admin/middleware.js` (`requireAuth`, `requirePermission`, `requireSuperadmin`) a systémový sub-router `src/routes/admin/system.routes.js` (`/backups*` a `/audit*`).
+## [v2.3.0] – 2026-11-10: Multi-Agentní GitHub Workflow, DB Migrace & Modulární Router
+* **[PR #15](https://github.com/luxat26/MCAdmin/pull/15)**: Agentní skills (`.agents/skills/`), `src/AGENTS.md`, `public/AGENTS.md`, GitHub Actions CI a `scripts/check-codebase.js`.
+* **[Issue #16](https://github.com/luxat26/MCAdmin/issues/16) ([PR #19](https://github.com/luxat26/MCAdmin/pull/19))**: Verzovaný migrační systém `src/db/migrations.js` (`schema_migrations`, `tx()`); `src/db.js` pod 600 řádky.
+* **[Issue #17](https://github.com/luxat26/MCAdmin/issues/17) ([PR #20](https://github.com/luxat26/MCAdmin/pull/20))**: Extrakce `src/routes/admin/middleware.js` a `src/routes/admin/system.routes.js`.
 
 ---
 
-## [v1.0.0 – v2.2.0] – Základní MVP & Mission Camp 2026 Funkcionalita
-* **Klíčové milníky**:
-  * Dual-Interface architektura: Veřejný responzivní krokový formulář (`/f/:slug`) + interní víceokenní retro administrace Windows 98 (`/admin` a Form Studio `/`).
-  * 61 specifických polí pro Mission Camp 2026 (`src/fields.js`) s normalizací telefonů, jmen, PSČ a e-mailů (`src/validate.js`).
-  * Granulární RBAC oprávnění po modulových právech i jednotlivých sloupcích (`src/auth.js`).
-  * Obousměrná synchronizace s Google Sheets (`src/sheets.js`) se 3cestným diffem (`sync_snapshot`) a ochranou smazaných záznamů (`deleted_registrations`).
-  * Audit log s podporou Time-Travel návratu jednotlivé akce (`revertAuditAction`) i hromadného rollbacku (`rollbackAuditTo`).
-  * Grafická mapa ubytování (budovy, pokoje, lůžka, ochrana proti dvojí rezervaci `409 Conflict`, červené zvýraznění vybraného pokoje ve Form Studiu).
-  * Interní e-mailový klient s generováním SPAYD platebních QR kódů a převodem českých účtů na IBAN (`src/email.js`).
+## [v1.0.0 – v2.2.0] – Základní MVP & Mission Camp 2026
+* Dual-Interface (`/f/:slug` + Win98 `/admin` a `/`), 61 polí MC 2026 (`src/fields.js`, `src/validate.js`), granulární RBAC (`src/auth.js`), obousměrný Google Sheets sync (`src/sheets.js`, `deleted_registrations`), Audit log s Time-Travel (`revertAuditAction`, `rollbackAuditTo`), grafická mapa ubytování (`409 Conflict`) a e-mailový klient s SPAYD QR (`src/email.js`).

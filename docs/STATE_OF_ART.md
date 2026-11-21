@@ -1,6 +1,6 @@
 # 🧭 MCAdmin – State of the Art Handover Snapshot (`docs/STATE_OF_ART.md`)
 
-> **Poslední aktualizace:** 2026-11-21 (stav větve `main` na GitHubu [`luxat26/MCAdmin`](https://github.com/luxat26/MCAdmin) po [PR #51](https://github.com/luxat26/MCAdmin/pull/51), commit `466e635`).  
+> **Poslední aktualizace:** 2026-11-21 (stav větve `main` na GitHubu [`luxat26/MCAdmin`](https://github.com/luxat26/MCAdmin) po [PR #52](https://github.com/luxat26/MCAdmin/pull/52), commit `419db03` + rozšiřující Issue #53).  
 > **Účel:** Rychlý start pro nový chat nebo nového agenta, který chce plynule navázat na aktuální produkční stav.
 
 ---
@@ -37,7 +37,7 @@
 - **5 modulových ikon na ploše s 2-úrovňovými právy (`004_modular_permissions`):**
   1. **📝 Formulář a studio (`/`)**: Editor polí/otázek, živá mapa lůžek, náhled a editace záznamu dle ID (`accessStudio`, `canManageStudio`).
   2. **📁 Databáze**: Fullscreen správa formulářů/databází a Google Sheets tabů (`accessDatabases`, `canManageDatabases`).
-  3. **🔐 Administrativa**: Registrace (tabulka, filtry, rychlá úprava buněk, pohledy, hromadný výběr, export CSV/Excel/Sheets), Statistika (7 podzáložek), Pošta + QR platby (`accessAdmin` + detailní práva a sloupcová slepota `ADR-003`).
+  3. **🔐 Administrativa**: Registrace (tabulka bez duplicitního tlačítka `Detail` a bez horního tlačítka `E-mail` – otevírání karty dvojklikem, rozšiřitelná lišta přepínačů `#registrationsSwitchesBar` s přepínači `💬 Poznámky` a `🎨 Platby` ukládanými do `localStorage`, globální nesynchronizovaná interní poznámka `internal_note` s rychlým modálem `#internalNoteModalBackdrop` a auditem, barevné rozlišení plateb přes `src/domain/payment-status.js` + filtr `_payment_color` v modálu `👁️ Sloupce`, rychlá úprava buněk, pohledy, hromadný výběr, export CSV/Excel/Sheets), Statistika (7 podzáložek), Pošta + QR platby (`accessAdmin` + detailní práva a sloupcová slepota `ADR-003`).
   4. **🪪 NFC Kiosek & Prezence**:
      - Moduly: `public/js/admin/windows/nfc-kiosk.js`, `nfc-scanner.js`, `kiosk-live.js`.
      - Horní přepínač: `📋 Seznam`, `✅ Dorazil`, `👕 Trička`, libovolné **vlastní režimy organizátorů** (tvorba/mazání jen `superadmin` / `canService`, kontrola platby i volitelného sloupce registrace) + tlačítko `🖥️ Kiosek`.
@@ -57,14 +57,15 @@
 3. `003_service_error_logs` — `users.can_service`, tabulka `service_logs` + indexy.
 4. `004_modular_permissions` — 2-úrovňová oprávnění v `users` (`access_admin`, `access_databases`, `access_studio`, `access_kiosk`, `can_manage_databases`, `can_manage_studio`, `can_edit_kiosk`).
 5. `005_kiosk_modes` — `registrations.tshirt_picked_up_at`, tabulky `kiosk_modes` a `kiosk_mode_logs`.
+6. `006_internal_notes` — `registrations.internal_note` (globální interní poznámka vedoucích v Administrativě bez synchronizace do Google Sheets a exportů).
 
 ---
 
 ## 4. Kvalita, testy a invarianty
 
-- **Verze na `main`:** `2.7.0` (commit `466e635`, PR #51).
-- **Fitness Functions (`npm.cmd run check`):** ✅ **0 chyb** (68 JS souborů, 7 chart rolí, 92 zdrojových/doc souborů; 4 evidované legacy monolity: `src/routes/admin.js`, `src/sheets.js`, `public/js/admin.js`, `public/js/form.js`).
-- **Automatizované testy (`npm.cmd test`):** ✅ **258 / 258 testů prošlo** (11 sad, izolovaná DB `data/test-runner.db` + `DISABLE_SHEETS_SYNC=1`).
+- **Verze na `main`:** `2.7.0` (PR #52, commit `419db03` + Issue #53).
+- **Fitness Functions (`npm.cmd run check`):** ✅ **0 chyb** (70 JS souborů, 7 chart rolí, 94 zdrojových/doc souborů; 4 evidované legacy monolity: `src/routes/admin.js`, `src/sheets.js`, `public/js/admin.js`, `public/js/form.js`).
+- **Automatizované testy (`npm.cmd test`):** ✅ **271 / 271 testů prošlo** (11 sad, izolovaná DB `data/test-runner.db` + `DISABLE_SHEETS_SYNC=1`).
 - **Závazné normy pro další chat:** před úpravami vždy dodržet `GEMINI.md`, 4-vrstvou hierarchii (`ADR-004`), limit 600 řádků na nový/modulární soubor, `tx()` (`BEGIN IMMEDIATE`), `X-Requested-With: fetch` (CSRF), `escapeHtml()` (XSS), Zero-Bloat (žádné nové npm balíčky bez schválení).
 
 ---

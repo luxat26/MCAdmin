@@ -58,6 +58,59 @@ let currentPageSize = 50;
 let currentSort = 'id';
 let currentDir = 'asc';
 let searchDebounce = null;
+let lastRenderedCols = [];
+
+const TABLE_SWITCHES_STORAGE_KEY = 'mc_admin_switches_v1';
+const PAYMENT_COLOR_OPTIONS = [
+  { value: 'green', label: '🟢 Zaplaceno (nebo 0 Kč)' },
+  { value: 'orange', label: '🟠 Nezaplaceno – do 7 dnů' },
+  { value: 'red', label: '🔴 Nezaplaceno – déle než 7 dnů' },
+];
+const PAYMENT_COLOR_LABEL_MAP = Object.fromEntries(PAYMENT_COLOR_OPTIONS.map((o) => [o.value, o.label]));
+
+let tableSwitches = loadTableSwitches();
+
+function loadTableSwitches() {
+  const defaults = { showNotes: false, paymentColors: false };
+  try {
+    const raw = localStorage.getItem(TABLE_SWITCHES_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      showNotes: Boolean(parsed?.showNotes),
+      paymentColors: Boolean(parsed?.paymentColors),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveTableSwitches() {
+  try {
+    localStorage.setItem(TABLE_SWITCHES_STORAGE_KEY, JSON.stringify(tableSwitches));
+  } catch {}
+}
+
+function syncTableSwitchesUI() {
+  const showNotesEl = document.getElementById('switchShowNotes');
+  if (showNotesEl) showNotesEl.checked = Boolean(tableSwitches.showNotes);
+
+  const canSeePayment = availableColumns.includes('payment_status');
+  const payWrap = document.getElementById('switchPaymentColorsWrap');
+  if (payWrap) payWrap.style.display = canSeePayment ? 'inline-flex' : 'none';
+  const payEl = document.getElementById('switchPaymentColors');
+  if (payEl) payEl.checked = canSeePayment && Boolean(tableSwitches.paymentColors);
+}
+
+function toggleTableSwitch(key, isChecked) {
+  if (!Object.prototype.hasOwnProperty.call(tableSwitches, key)) return;
+  tableSwitches[key] = Boolean(isChecked);
+  saveTableSwitches();
+  syncTableSwitchesUI();
+  const colsToRender = lastRenderedCols.length ? lastRenderedCols : selectedColumns;
+  renderTableHeaders(colsToRender);
+  renderTableRows(currentRegistrations, colsToRender);
+}
 let savedViews = [];
 let currentViewId = null;
 let fastCellEditActive = false;
@@ -313,8 +366,7 @@ async function checkAuth() {
     if (tabStats) tabStats.style.display = flags.canStats ? 'inline-block' : 'none';
     const tabEmail = document.querySelector('#adminTabs [data-view="email"]');
     if (tabEmail) tabEmail.style.display = flags.canEmail ? 'inline-block' : 'none';
-    const btnMailFiltered = document.getElementById('btnMailFiltered');
-    if (btnMailFiltered) btnMailFiltered.style.display = flags.canEmail ? 'inline-block' : 'none';
+    syncTableSwitchesUI();
 
     // Drive OAuth return toast notifications
     const driveConnected = urlParams.get('drive_connected');
@@ -898,13 +950,13 @@ async function loadRegistrations(isManualRefresh = false) {
 
     // Aktualizace počtů pro poštovní modul
     const filteredWithEmailCount = (currentRegistrations || []).filter((r) => r.email && r.email.trim()).length;
-    const btnMailCountEl = document.getElementById('mailFilteredCount');
-    if (btnMailCountEl) btnMailCountEl.textContent = filteredWithEmailCount;
     const targetFilteredEl = document.getElementById('emailTargetFilteredCount');
     if (targetFilteredEl) targetFilteredEl.textContent = filteredWithEmailCount;
     const targetAllEl = document.getElementById('emailTargetAllCount');
     if (targetAllEl) targetAllEl.textContent = data.grandTotal || data.total || 0;
 
+    lastRenderedCols = data.columns || [];
+    syncTableSwitchesUI();
     renderTableHeaders(data.columns);
     renderTableRows(data.rows, data.columns);
     renderActiveColumnFiltersBar();
@@ -945,6 +997,13 @@ async function loadRegistrations(isManualRefresh = false) {
   }
 }
 
+function getNotesAnchorCol(cols) {
+  if (!Array.isArray(cols) || !cols.length) return null;
+  if (cols.includes('last_name')) return 'last_name';
+  if (cols.includes('first_name')) return 'first_name';
+  return cols[0];
+}
+
 function renderTableHeaders(cols) {
   const thead = document.getElementById('tableHead');
   if (!thead) return;
@@ -952,17 +1011,32 @@ function renderTableHeaders(cols) {
   const canEdit = !!currentUser?.permissions?.canEdit || !!currentUser?.permissions?.superadmin;
   const canDelete = !!currentUser?.permissions?.canDelete || !!currentUser?.permissions?.superadmin;
   const showActionsCol = canEdit || canDelete;
+  const showNotesCol = Boolean(tableSwitches.showNotes);
+  const anchorCol = getNotesAnchorCol(cols);
+
+  const headerCells = colsToShow.map((c) => {
+    const baseTh = `
+      <th data-sort-key="${c.key}" onclick="changeSort('${c.key}')" title="Klikněte pro seřazení">
+        ${escapeHtml(c.label)} ${currentSort === c.key ? (currentDir === 'asc' ? '▲' : '▼') : ''}
+      </th>
+    `;
+    if (showNotesCol && anchorCol && c.key === anchorCol) {
+      return `${baseTh}<th title="Interní poznámka vedoucích (nesynchronizuje se do Sheets)" style="min-width: 150px;">💬 Poznámka</th>`;
+    }
+    return baseTh;
+  }).join('');
+
+  const trailingNotesTh = showNotesCol && !anchorCol
+    ? `<th title="Interní poznámka vedoucích (nesynchronizuje se do Sheets)" style="min-width: 150px;">💬 Poznámka</th>`
+    : '';
 
   thead.innerHTML = `
     <tr>
       <th style="width: 28px; text-align: center; padding: 2px;">
         <input type="checkbox" id="selectAllRowsCheckbox" onchange="toggleSelectAllVisibleRows(this.checked)" title="Označit / odznačit vše na této stránce">
       </th>
-      ${colsToShow.map((c) => `
-        <th data-sort-key="${c.key}" onclick="changeSort('${c.key}')" title="Klikněte pro seřazení">
-          ${escapeHtml(c.label)} ${currentSort === c.key ? (currentDir === 'asc' ? '▲' : '▼') : ''}
-        </th>
-      `).join('')}
+      ${headerCells}
+      ${trailingNotesTh}
       ${showActionsCol ? `<th style="width: 140px; text-align: center;">Akce</th>` : ''}
     </tr>
   `;
@@ -974,6 +1048,9 @@ function renderTableRows(rows, cols) {
   const canEdit = !!currentUser?.permissions?.canEdit || !!currentUser?.permissions?.superadmin;
   const canDelete = !!currentUser?.permissions?.canDelete || !!currentUser?.permissions?.superadmin;
   const showActionsCol = canEdit || canDelete;
+  const showNotesCol = Boolean(tableSwitches.showNotes);
+  const showPayColors = Boolean(tableSwitches.paymentColors) && availableColumns.includes('payment_status');
+  const anchorCol = getNotesAnchorCol(cols);
 
   const displayRows = onlySelectedFilterActive
     ? (rows || []).filter((r) => selectedRegistrationIds.has(r.id))
@@ -983,33 +1060,75 @@ function renderTableRows(rows, cols) {
     const emptyMsg = onlySelectedFilterActive
       ? '🔍 Žádní ručně vybraní účastníci k zobrazení.'
       : '🔍 Žádné registrace neodpovídají zadanému filtru.';
-    tbody.innerHTML = `<tr><td colspan="${cols.length + (showActionsCol ? 3 : 2)}" style="text-align: center; padding: 24px; color: #666; font-size: 13px;">${emptyMsg}</td></tr>`;
+    const extraCols = (showActionsCol ? 3 : 2) + (showNotesCol ? 1 : 0);
+    tbody.innerHTML = `<tr><td colspan="${cols.length + extraCols}" style="text-align: center; padding: 24px; color: #666; font-size: 13px;">${emptyMsg}</td></tr>`;
     updateManualSelectionUI();
     return;
   }
 
   tbody.innerHTML = displayRows.map((r, idx) => {
     const isChecked = selectedRegistrationIds.has(r.id);
+    const noteText = String(r.internal_note ?? '').trim();
+    const rowClasses = [];
+    if (isChecked) rowClasses.push('row-selected');
+    if (showPayColors && r.payment_color) {
+      rowClasses.push(`row-pay-${r.payment_color}`);
+    }
+
+    const renderNoteCell = () => {
+      const noteDisplay = noteText
+        ? escapeHtml(noteText)
+        : (canEdit ? '<span class="note-col-empty">+ Přidat poznámku…</span>' : '<span class="note-col-empty">—</span>');
+      const noteTitle = noteText
+        ? `${noteText}${canEdit ? '\n(Kliknutím upravíte poznámku)' : ''}`
+        : (canEdit ? 'Kliknutím přidáte interní poznámku' : 'Bez interní poznámky');
+      return `
+        <td class="note-col-cell"
+            data-note-cell="1"
+            onclick="event.stopPropagation(); openInternalNoteModal(${r.id})"
+            title="${escapeHtml(noteTitle)}">
+          ${noteDisplay}
+        </td>
+      `;
+    };
+
+    const dataCells = cols.map((key) => {
+      const meta = allMetaColumns.find((c) => c.key === key);
+      const isReadonly = meta?.readonly;
+      const isEditable = canEdit && !isReadonly;
+      const val = r[key] ?? '';
+      let inlineNoteBadge = '';
+      if (!showNotesCol && anchorCol && key === anchorCol) {
+        if (noteText) {
+          inlineNoteBadge = `<button type="button" class="note-inline-btn" onclick="event.stopPropagation(); openInternalNoteModal(${r.id})" title="${escapeHtml(noteText)}">💬</button>`;
+        } else if (canEdit) {
+          inlineNoteBadge = `<button type="button" class="note-add-btn" onclick="event.stopPropagation(); openInternalNoteModal(${r.id})" title="Přidat interní poznámku">+💬</button>`;
+        }
+      }
+      const cellHtml = `
+        <td class="${isEditable ? 'cell-editable' : ''}"
+            data-field="${key}"
+            data-raw-val="${escapeHtml(String(val))}"
+            title="${isEditable && fastCellEditActive ? 'Kliknutím upravíte buňku' : ''}">
+          ${formatCellValue(key, val)}${inlineNoteBadge}
+        </td>
+      `;
+      if (showNotesCol && anchorCol && key === anchorCol) {
+        return `${cellHtml}${renderNoteCell()}`;
+      }
+      return cellHtml;
+    }).join('');
+
+    const trailingNoteCell = showNotesCol && !anchorCol ? renderNoteCell() : '';
+
     return `
-      <tr id="row-${r.id}" data-id="${r.id}" class="${isChecked ? 'row-selected' : ''}">
+      <tr id="row-${r.id}" data-id="${r.id}" class="${rowClasses.join(' ')}">
         <td style="text-align: center; width: 28px; padding: 2px;" onclick="event.stopPropagation()">
           <input type="checkbox" class="row-select-checkbox" data-id="${r.id}" data-index="${idx}" ${isChecked ? 'checked' : ''} onchange="toggleRowSelection(${r.id}, this.checked, event)">
         </td>
         <td style="font-weight: bold; background: #f4f4f4; text-align: center;">${r.seq_id || r.id}</td>
-        ${cols.map((key) => {
-          const meta = allMetaColumns.find((c) => c.key === key);
-          const isReadonly = meta?.readonly;
-          const isEditable = canEdit && !isReadonly;
-          const val = r[key] ?? '';
-          return `
-            <td class="${isEditable ? 'cell-editable' : ''}"
-                data-field="${key}"
-                data-raw-val="${escapeHtml(String(val))}"
-                title="${isEditable && fastCellEditActive ? 'Kliknutím upravíte buňku' : ''}">
-              ${formatCellValue(key, val)}
-            </td>
-          `;
-        }).join('')}
+        ${dataCells}
+        ${trailingNoteCell}
         ${showActionsCol ? `
           <td style="text-align: center; white-space: nowrap;">
             ${canEdit ? `
@@ -1449,11 +1568,16 @@ async function deleteRow(id) {
 }
 
 // ------------------------------------------------ Column Selector & Content Filters Modal ----
+function isFilterKeyPermitted(key) {
+  if (key === '_payment_color') return availableColumns.includes('payment_status');
+  return availableColumns.includes(key);
+}
+
 function normalizeFiltersState(rawFilters) {
   const out = {};
   if (!rawFilters || typeof rawFilters !== 'object') return out;
   for (const [k, v] of Object.entries(rawFilters)) {
-    if (!availableColumns.includes(k) || !v) continue;
+    if (!isFilterKeyPermitted(k) || !v) continue;
     if (Array.isArray(v)) {
       const vals = v.map((x) => String(x ?? '').trim()).filter(Boolean);
       if (vals.length) out[k] = { values: vals, text: '' };
@@ -1469,7 +1593,7 @@ function normalizeFiltersState(rawFilters) {
 function getActiveFiltersPayload(filtersSource = columnFilters) {
   const payload = {};
   for (const [key, f] of Object.entries(filtersSource || {})) {
-    if (!availableColumns.includes(key) || !f) continue;
+    if (!isFilterKeyPermitted(key) || !f) continue;
     const vals = Array.isArray(f.values) ? f.values.filter(Boolean) : [];
     const txt = String(f.text || '').trim();
     if (vals.length || txt) {
@@ -1484,8 +1608,11 @@ function getColFilterSummary(key, filtersSource = columnFilters) {
   if (!f) return '';
   const parts = [];
   if (Array.isArray(f.values) && f.values.length) {
-    if (f.values.length <= 2) parts.push(f.values.join(', '));
-    else parts.push(`${f.values.slice(0, 2).join(', ')} (+${f.values.length - 2})`);
+    const mapped = key === '_payment_color'
+      ? f.values.map((v) => PAYMENT_COLOR_LABEL_MAP[v] || v)
+      : f.values;
+    if (mapped.length <= 2) parts.push(mapped.join(', '));
+    else parts.push(`${mapped.slice(0, 2).join(', ')} (+${mapped.length - 2})`);
   }
   if (f.text && String(f.text).trim()) {
     parts.push(`„${String(f.text).trim()}“`);
@@ -1508,9 +1635,12 @@ function renderActiveColumnFiltersBar() {
   bar.innerHTML = `
     <span style="font-weight: bold; color: #000080;">🔍 Aktivní filtry sloupců:</span>
     ${keys.map((key) => {
-      const meta = allMetaColumns.find((c) => c.key === key) || { key, label: key };
+      const isPaymentColor = key === '_payment_color';
+      const meta = isPaymentColor
+        ? { key, label: '🎨 Barevný stav platby' }
+        : (allMetaColumns.find((c) => c.key === key) || { key, label: key });
       const sum = getColFilterSummary(key, active);
-      const isHiddenCol = !selectedColumns.includes(key);
+      const isHiddenCol = !isPaymentColor && !selectedColumns.includes(key);
       return `
         <span style="display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #000080; padding: 1px 6px;">
           <b>${escapeHtml(meta.label)}${isHiddenCol ? ' <span title="Sloupec je skrytý, ale filtr je aktivní" style="color:#666;font-weight:normal;">(skrytý)</span>' : ''}:</b>
@@ -1569,7 +1699,39 @@ function renderColumnSelectorChecklist() {
   const checklist = document.getElementById('colChecklistModal');
   if (!checklist) return;
 
-  checklist.innerHTML = availableColumns.map((key) => {
+  let paymentColorSectionHtml = '';
+  if (availableColumns.includes('payment_status')) {
+    const colorCounts = Object.fromEntries(
+      (columnDistinctValues._payment_color || []).map((item) => [item.value, item.count])
+    );
+    const curPayFilter = draftColumnFilters._payment_color || { values: [], text: '' };
+    const selectedColors = new Set(curPayFilter.values || []);
+    const hasPayFilter = selectedColors.size > 0;
+    paymentColorSectionHtml = `
+      <div id="colFilterPaymentColorSection" style="border: 1px solid ${hasPayFilter ? '#000080' : '#b5a040'}; background: ${hasPayFilter ? '#f0f6ff' : '#fffbe6'}; padding: 6px 8px; margin-bottom: 4px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px;">
+          <span style="font-size: 11px; font-weight: bold; color: #000080;">🎨 Filtrovat podle barevného stavu platby</span>
+          ${hasPayFilter ? `
+            <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px; color: #a00;" onclick="clearDraftColFilter('_payment_color')" title="Zrušit filtr barev plateb">× Zrušit</button>
+          ` : ''}
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          ${PAYMENT_COLOR_OPTIONS.map((opt) => {
+            const isChecked = selectedColors.has(opt.value) ? 'checked' : '';
+            const count = colorCounts[opt.value] ?? 0;
+            return `
+              <label class="win-checkbox-label" style="font-size: 11px; cursor: pointer;">
+                <input type="checkbox" class="win-checkbox" data-payment-color-filter="${opt.value}" ${isChecked} onchange="onToggleDraftColValue('_payment_color', '${opt.value}', this.checked)">
+                <span>${escapeHtml(opt.label)} <span style="color:#666; font-size:10px;">(${count})</span></span>
+              </label>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  checklist.innerHTML = paymentColorSectionHtml + availableColumns.map((key) => {
     const meta = allMetaColumns.find((c) => c.key === key) || { key, label: key };
     const checked = draftSelectedColumns.includes(key) ? 'checked' : '';
     const summary = getColFilterSummary(key, draftColumnFilters);
@@ -1830,13 +1992,74 @@ function applyColumnPreset(presetKey, showToast = true) {
   }
 }
 
-function openSelectedRecordModal() {
-  if (selectedRegistrationIds.size === 0) {
-    showActionToast('Nejprve vyberte (zaškrtněte) účastníka v tabulce, nebo klikněte 2× přímo na řádek', 'error');
-    return;
+function openInternalNoteModal(recordId) {
+  const rec = (currentRegistrations || []).find((r) => Number(r.id) === Number(recordId));
+  const canEdit = Boolean(currentUser?.permissions?.canEdit || currentUser?.permissions?.superadmin);
+  const backdrop = document.getElementById('internalNoteModalBackdrop');
+  const titleEl = document.getElementById('internalNoteModalTitle');
+  const idInput = document.getElementById('internalNoteRecordId');
+  const textarea = document.getElementById('internalNoteTextarea');
+  const saveBtn = document.getElementById('internalNoteSaveBtn');
+  const clearBtn = document.getElementById('internalNoteClearBtn');
+  if (!backdrop || !textarea || !idInput) return;
+
+  const displayName = rec
+    ? `#${rec.seq_id || rec.id} ${[rec.first_name, rec.last_name].filter(Boolean).join(' ')}`.trim()
+    : `#${recordId}`;
+
+  idInput.value = String(recordId);
+  if (titleEl) titleEl.textContent = `Interní poznámka – ${displayName}`;
+  textarea.value = rec?.internal_note ?? '';
+  textarea.readOnly = !canEdit;
+  if (saveBtn) saveBtn.style.display = canEdit ? 'inline-block' : 'none';
+  if (clearBtn) clearBtn.style.display = canEdit ? 'inline-block' : 'none';
+
+  backdrop.style.display = 'flex';
+  if (canEdit) setTimeout(() => textarea.focus(), 30);
+}
+
+function closeInternalNoteModal() {
+  const backdrop = document.getElementById('internalNoteModalBackdrop');
+  if (backdrop) backdrop.style.display = 'none';
+}
+
+function clearInternalNoteTextarea() {
+  const textarea = document.getElementById('internalNoteTextarea');
+  if (textarea && !textarea.readOnly) {
+    textarea.value = '';
+    textarea.focus();
   }
-  const firstId = selectedRegistrationIds.values().next().value;
-  openRecordEditModal(firstId);
+}
+
+async function saveInternalNoteModal(e) {
+  if (e) e.preventDefault();
+  const recordId = Number(document.getElementById('internalNoteRecordId')?.value || 0);
+  const textarea = document.getElementById('internalNoteTextarea');
+  const saveBtn = document.getElementById('internalNoteSaveBtn');
+  if (!recordId || !textarea) return;
+
+  const nextVal = textarea.value.trim();
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    const res = await apiFetch(`/api/admin/registrations/${recordId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ field: 'internal_note', value: nextVal }),
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || 'Nepodařilo se uložit poznámku');
+
+    const localRec = (currentRegistrations || []).find((r) => Number(r.id) === recordId);
+    if (localRec) localRec.internal_note = out.value ?? nextVal;
+
+    closeInternalNoteModal();
+    const colsToRender = lastRenderedCols.length ? lastRenderedCols : selectedColumns;
+    renderTableRows(currentRegistrations, colsToRender);
+    showActionToast(nextVal ? 'Interní poznámka uložena' : 'Interní poznámka smazána');
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
 }
 
 // ------------------------------------------------ Saved Views Modal ----
@@ -2211,10 +2434,10 @@ async function openRecordEditModal(recordId) {
     }
 
     // Permissions: hide or disable fields not allowed for this admin
-    const canEdit = currentUser?.permissions?.canEdit;
+    const canEdit = Boolean(currentUser?.permissions?.canEdit || currentUser?.permissions?.superadmin);
     document.querySelectorAll('#recordEditForm .form-group').forEach((fg) => {
       const col = fg.dataset.col;
-      const allowed = availableColumns.includes(col);
+      const allowed = !col || availableColumns.includes(col);
       if (!allowed) {
         fg.style.display = 'none';
       } else {
@@ -2254,6 +2477,10 @@ async function saveRecordForm(e) {
       if (input.type === 'checkbox') data[c.key] = input.checked ? 'Ano' : 'Ne';
       else data[c.key] = input.value.trim();
     }
+  }
+  const noteInput = document.getElementById('m_internal_note');
+  if (noteInput && !noteInput.disabled) {
+    data.internal_note = noteInput.value.trim();
   }
 
   const saveBtn = document.getElementById('saveRecordBtn');
@@ -3371,23 +3598,6 @@ function updateEmailRecipientTargets() {
   if (btnCountBadge) btnCountBadge.textContent = count;
 }
 
-function openMailForFiltered() {
-  switchToTab('email');
-  const radio = document.querySelector('input[name="emailTargetMode"][value="filtered"]');
-  if (radio) {
-    radio.checked = true;
-    updateEmailRecipientTargets();
-  }
-  const filteredWithEmail = (currentRegistrations || []).filter((r) => r.email && r.email.trim());
-  if (filteredWithEmail.length > 0) {
-    const targetInput = document.getElementById('emailTestTargetInput');
-    if (targetInput && !targetInput.value) {
-      targetInput.placeholder = filteredWithEmail[0].email;
-    }
-  }
-  renderEmailPreview();
-}
-
 async function sendTestEmailDirect() {
   const mode = document.querySelector('input[name="emailTargetMode"]:checked')?.value || 'filtered';
   const filteredWithEmail = (currentRegistrations || []).filter((r) => r.email && r.email.trim());
@@ -4054,7 +4264,6 @@ window.resetCustomStatsFilters = resetCustomStatsFilters;
 window.initEmailSubTabs = initEmailSubTabs;
 window.loadEmailModule = loadEmailModule;
 window.updateEmailRecipientTargets = updateEmailRecipientTargets;
-window.openMailForFiltered = openMailForFiltered;
 window.onEmailTemplateSelect = onEmailTemplateSelect;
 window.insertEmailVariable = insertEmailVariable;
 window.onEmailContentChanged = onEmailContentChanged;
@@ -4081,7 +4290,11 @@ window.exportSelectedData = exportSelectedData;
 window.deleteSelectedRegistrations = deleteSelectedRegistrations;
 window.updateManualSelectionUI = updateManualSelectionUI;
 window.applyColumnPreset = applyColumnPreset;
-window.openSelectedRecordModal = openSelectedRecordModal;
+window.toggleTableSwitch = toggleTableSwitch;
+window.openInternalNoteModal = openInternalNoteModal;
+window.closeInternalNoteModal = closeInternalNoteModal;
+window.clearInternalNoteTextarea = clearInternalNoteTextarea;
+window.saveInternalNoteModal = saveInternalNoteModal;
 window.initStatsSubTabs = initStatsSubTabs;
 
 // Automatické tiché obnovování tabulky na pozadí (každých 15 s), aby změny z Google Sheets byly hned vidět
