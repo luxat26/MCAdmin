@@ -65,7 +65,7 @@
 
 - **Verze na `main`:** `2.7.0` (PR #52, commit `419db03` + Issue #53).
 - **Fitness Functions (`npm.cmd run check`):** ✅ **0 chyb** (70 JS souborů, 7 chart rolí, 94 zdrojových/doc souborů; 4 evidované legacy monolity: `src/routes/admin.js`, `src/sheets.js`, `public/js/admin.js`, `public/js/form.js`).
-- **Automatizované testy (`npm.cmd test`):** ✅ **267 / 267 testů prošlo** (11 sad, izolovaná DB `data/test-runner.db` + `DISABLE_SHEETS_SYNC=1`).
+- **Automatizované testy (`npm.cmd test`):** ✅ **271 / 271 testů prošlo** (11 sad, izolovaná DB `data/test-runner.db` + `DISABLE_SHEETS_SYNC=1`).
 - **Závazné normy pro další chat:** před úpravami vždy dodržet `GEMINI.md`, 4-vrstvou hierarchii (`ADR-004`), limit 600 řádků na nový/modulární soubor, `tx()` (`BEGIN IMMEDIATE`), `X-Requested-With: fetch` (CSRF), `escapeHtml()` (XSS), Zero-Bloat (žádné nové npm balíčky bez schválení).
 
 ---

@@ -391,14 +391,22 @@ adminRouter.post('/registrations', (req, res) => {
   const form = getForm(formId) || getForm(1);
   const v = validateRegistration(input, form?.fieldsConfig);
   if (!v.ok) return res.status(400).json({ error: 'Formulář obsahuje chyby', errors: v.errors });
-  const id = insertRegistration(v.data, { gdpr: 'Ano', formId: form.id });
-  if (typeof input.internal_note === 'string' && input.internal_note.trim()) {
-    const cleanNote = input.internal_note.trim().slice(0, 2000);
-    updateRegistrationField(id, 'internal_note', cleanNote);
-  }
-  const reg = getRegistration(id);
-  const seqId = reg?.seq_id || id;
-  audit({ actor: actorOf(req.user), action: 'create', registrationId: id, note: `Vytvořeno v adminu: ${v.data.first_name} ${v.data.last_name} (${form.title} #${seqId})` });
+  const { id, reg, seqId } = tx(() => {
+    const newId = insertRegistration(v.data, { gdpr: 'Ano', formId: form.id });
+    if (typeof input.internal_note === 'string' && input.internal_note.trim()) {
+      const cleanNote = input.internal_note.trim().slice(0, 2000);
+      updateRegistrationField(newId, 'internal_note', cleanNote);
+    }
+    const createdReg = getRegistration(newId);
+    const createdSeqId = createdReg?.seq_id || newId;
+    audit({
+      actor: actorOf(req.user),
+      action: 'create',
+      registrationId: newId,
+      note: `Vytvořeno v adminu: ${v.data.first_name} ${v.data.last_name} (${form.title} #${createdSeqId})`,
+    });
+    return { id: newId, reg: createdReg, seqId: createdSeqId };
+  });
   requestSync();
   res.json({ ok: true, id, seq_id: seqId, registration: reg });
 });

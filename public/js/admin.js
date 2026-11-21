@@ -3598,23 +3598,6 @@ function updateEmailRecipientTargets() {
   if (btnCountBadge) btnCountBadge.textContent = count;
 }
 
-function openMailForFiltered() {
-  switchToTab('email');
-  const radio = document.querySelector('input[name="emailTargetMode"][value="filtered"]');
-  if (radio) {
-    radio.checked = true;
-    updateEmailRecipientTargets();
-  }
-  const filteredWithEmail = (currentRegistrations || []).filter((r) => r.email && r.email.trim());
-  if (filteredWithEmail.length > 0) {
-    const targetInput = document.getElementById('emailTestTargetInput');
-    if (targetInput && !targetInput.value) {
-      targetInput.placeholder = filteredWithEmail[0].email;
-    }
-  }
-  renderEmailPreview();
-}
-
 async function sendTestEmailDirect() {
   const mode = document.querySelector('input[name="emailTargetMode"]:checked')?.value || 'filtered';
   const filteredWithEmail = (currentRegistrations || []).filter((r) => r.email && r.email.trim());
@@ -4281,7 +4264,6 @@ window.resetCustomStatsFilters = resetCustomStatsFilters;
 window.initEmailSubTabs = initEmailSubTabs;
 window.loadEmailModule = loadEmailModule;
 window.updateEmailRecipientTargets = updateEmailRecipientTargets;
-window.openMailForFiltered = openMailForFiltered;
 window.onEmailTemplateSelect = onEmailTemplateSelect;
 window.insertEmailVariable = insertEmailVariable;
 window.onEmailContentChanged = onEmailContentChanged;

@@ -29,7 +29,7 @@
 | **L3 (Routes)** | `src/routes/admin/middleware.js` | ✅ Modulární (44 ř.) | Autorizační middleware: `requireAuth`, `requirePermission(permKey, msg)`, `requireSuperadmin`. |
 | **L3 (Routes)** | `src/routes/admin/system.routes.js` | ✅ Modulární (241 ř.) | Sub-router pro `/api/admin/backups*` (vč. Google Disk endpointů), `/api/admin/audit*`, `/api/admin/service-logs*` a `POST /api/admin/service/seed`. |
 | **L3 (Routes)** | `src/routes/admin/kiosk.routes.js` | ✅ Modulární (79 ř.) | Sub-router pro `/api/admin/kiosk/*` (chráněno `accessKiosk` + `canEditKiosk`). |
-| **L3 (Routes)** | `src/routes/admin.js` | ⚠️ Monolit (1217 ř.) | Hlavní admin router s modulárními guardy (`accessAdmin`, `canService` na `/users`, `canManageDatabases` na `/forms`, `canManageStudio` na `/custom-fields`). |
+| **L3 (Routes)** | `src/routes/admin.js` | ⚠️ Monolit (1225 ř.) | Hlavní admin router s modulárními guardy (`accessAdmin`, `canService` na `/users`, `canManageDatabases` na `/forms`, `canManageStudio` na `/custom-fields`). |
 | **L3 (Server)** | `src/server.js` | ✅ Modulární (172 ř.) | Vstupní bod Express 5 serveru (port 3000, guard `accessStudio` na `/`, cloud `autoSeedMinCount`, veřejné routy `/f/:slug`, `/kiosk`, `/admin`). |
 
 ---
@@ -51,7 +51,7 @@
 | `public/js/participant/accommodation-picker.js` | ✅ Modulární (339 ř.) | Interaktivní Liquid Glass mapa ubytování a živá kalkulačka ceny (`participantAccState`, `loadAccommodationData`, `selectHouse`, `selectBed`, `clearSelectedBed`, `renderAccommodationPicker`, `updateLivePriceTally`). |
 | `public/js/participant/liquid-controls.js` | ✅ Modulární (566 ř.) | Vlastní Liquid Glass ovládací prvky pro veřejný formulář (plovoucí glass select dropdowny, český glass kalendář s výběrem roku, sync chyb a resetu: `enhanceLiquidControls`, `syncLiquidControls`, `closeAllLiquidPopovers`, `formatIsoToCzechDate`, `parseFlexibleDateToIso`). |
 | `public/js/participant.js` | ✅ Modulární (596 ř.) | Veřejný Liquid Glass krokový formulář účastníků v `public/participant.html` & `public/css/participant.css` (Light/Dark Glass `mc_public_theme`, směrové animace kroků). |
-| `public/js/admin.js` | ⚠️ Monolit (4340 ř.) | Hlavní klientská logika Win98 plochy, Start menu, taskbaru, oken a správy 2-úrovňových oprávnění (postupně extrahujeme okna do `public/js/admin/windows/*.js`). |
+| `public/js/admin.js` | ⚠️ Monolit (4322 ř.) | Hlavní klientská logika Win98 plochy, Start menu, taskbaru, oken a správy 2-úrovňových oprávnění (postupně extrahujeme okna do `public/js/admin/windows/*.js`). |
 | `public/js/form.js` | ⚠️ Monolit (1908 ř.) | Form Studio builder a interní správa formulářů v `public/index.html` s podporou modulových oprávnění (`accessStudio`, `canManageStudio`, `canManageDatabases`). |
 
 ---
