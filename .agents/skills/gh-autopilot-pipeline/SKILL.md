@@ -11,6 +11,7 @@ description: >-
 Authoritative rules live in `.agents/charters/README.md` and `.agents/charters/orchestrator.md`.
 
 ## 1. Adaptive 2-Tier Routing
+* **Think Before Coding (`karpathy-guidelines`):** Before routing/coding, surface assumptions, ambiguities, and simpler alternatives rather than guessing silently.
 * **Tier 1 (`Fast Track`):** 1–3 files, UI/CSS tweak, text/copy fix, clear bugfix without DB migrations or Auth/RBAC risk.
   * No GitHub Issue → branch (`fix/<slug>`, `ui/<slug>`) → direct implementation → PR with checklist → 1 fresh **`verify-agent`** (`Model: "flash"`).
 * **Tier 2 (`Full Pipeline`):** new features, DB migrations, Auth/RBAC, multi-file epics.

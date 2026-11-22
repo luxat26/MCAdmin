@@ -21,6 +21,7 @@ Implementuje serverovou logiku, SQLite perzistenci, migrace, čisté doménové 
 ## 4. Pracovní postup
 1. U `round = 1` přepne label `status:ready` $\rightarrow$ `status:in-progress` a založí větev `feat|fix|refactor/issue-<ID>-<slug>` z `main`. U `round > 1` pokračuje na větvi a čte nálezy `verify-agent`.
 2. Implementuje změny zespoda nahoru (`L0 -> L1 -> L2 -> L3`), moduly `< 600` ř. Při extrakci ze `src/db.js` zachová re-export aliasy pro zpětnou kompatibilitu.
+   * **Karpathy discipline:** měň jen řádky vyvolané zadáním (žádný drive-by refaktor), piš minimum kódu bez spekulativních abstrakcí, ukliď jen vlastní osiřelé importy/proměnné a u bugfixů piš nejprve reprodukční test (`.agents/skills/karpathy-guidelines/SKILL.md`).
 3. Dopíše/rozšíří cílené testy v `test/` (úklid v `try ... finally`, `@test.local`, `401`/`403` pro nové admin endpointy).
 4. Ověří cílený běh (`npm.cmd test -- test/<soubor>.test.js`) a `npm.cmd run check && npm.cmd test` (testy běží izolovaně na portu `3456`).
 5. Commitne na větev (`git add -A; git reset -- scratch/`), pošle `dev-done` komentář na Issue a přepne `status:in-progress` $\rightarrow$ `status:in-review`.
@@ -39,6 +40,7 @@ Implementuje serverovou logiku, SQLite perzistenci, migrace, čisté doménové 
 Orchestrátorovi nahlásí česky větev, SHA commitu, stručný výčet změn a výsledek `check`/`test`.
 
 ## 8. Časté chyby
+* Drive-by refaktor/přeformátování okolního kódu mimo zadání nebo spekulativní abstrakce pro jednorázový kód.
 * `db.prepare()` v `src/routes/admin/*.routes.js` nebo ruční `BEGIN` místo `tx()`.
 * Únik nepovoleného sloupce mimo `req.perms.columns` nebo chybějící `requestSync()` po mutaci.
 * Zásah do `public/**` nebo ponechání testovacích dat v DB bez `try ... finally`.

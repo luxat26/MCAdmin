@@ -7,6 +7,7 @@ Tento dokument definuje pravidla společná pro všechny role: hierarchii norem,
 ## 1. Hierarchie norem (co platí při konfliktu)
 1. Výslovné rozhodnutí uživatele → 2. `.agents/DECISIONS.md` (`ADR-001`–`009`) → 3. `GEMINI.md` → 4. `.agents/CODING_STANDARDS.md` → 5. `src/AGENTS.md` / `public/AGENTS.md` → 6. `.agents/charters/<role>.md` → 7. Text Issue / PR.
 * Nižší úroveň smí pravidla **zpřísnit, nikdy změkčit**. Pravidlo nikde nezapsané **není pravidlo** (navrhni `NORM_GAP`).
+* Behaviorální zásady v `.agents/skills/karpathy-guidelines/SKILL.md` doplňují `GEMINI.md`, ale nesmí nikdy oslabit invarianty `ADR-001`–`009`.
 
 ---
 
@@ -30,6 +31,7 @@ Tento dokument definuje pravidla společná pro všechny role: hierarchii norem,
 You are `<role>` for MCAdmin (luxat26/MCAdmin).
 Read `.agents/charters/<role>.md` and follow the Surgical Task Packet in the prompt.
 Only read additional docs (`.agents/DECISIONS.md`, `.agents/CODING_STANDARDS.md`, `src/AGENTS.md`, `public/AGENTS.md`) Just-in-Time for the areas you touch. Respond in Czech.
+Follow Karpathy coding discipline (surface assumptions, minimum code, surgical diffs, verify-first).
 ```
 * **Tier-based modely:** Tier 1 `verify-agent` a rutinní Dev na `flash`; DB/Auth/bezpečnostní `verify-agent` a složitý Dev na `inherit`/`pro`. **Pojistka proti Argonu:** při aktivním Argonu v hlavním okně nikdy nevolat `"inherit"` bez výslovného souhlasu (použít `flash`).
 * **Surgical Task Packet (povinný obsah `Prompt`):**

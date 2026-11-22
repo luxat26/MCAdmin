@@ -12,3 +12,4 @@ Closes #<!-- číslo issue -->
 - [ ] Striktní sloupcová oprávnění (`req.perms.columns` – ADR-003) a `requirePermission` jsou dodržena
 - [ ] Žádné blokující `confirm()` při běžné práci s tabulkou, použity `.win-*` třídy, `apiFetch()` a `escapeHtml()` (ADR-005)
 - [ ] Změny jsou v rozsahu scope, nové moduly mají `< 600` řádků a `TODOLIST.md` je aktuální
+- [ ] **Karpathy discipline:** diff je chirurgický (žádný drive-by refaktor mimo zadání), bez spekulativních abstrakcí, vlastní osiřelé importy uklizeny (a u bugfixů existuje reprodukční test)

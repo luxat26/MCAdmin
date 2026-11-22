@@ -17,7 +17,16 @@
 
 ---
 
-## 2. Lean Autopilot (2 úrovně + Lazy Bootstrap)
+## 2. Coding Discipline (Karpathy Guidelines)
+> Full rules: `.agents/skills/karpathy-guidelines/SKILL.md`. *Tradeoff:* bias toward caution over speed; use judgment on trivial 1-line fixes.
+* **Think Before Coding:** State assumptions, surface ambiguities/tradeoffs, and propose simpler alternatives *before* writing code — never guess silently.
+* **Simplicity First:** Minimum code solving the request — no speculative abstractions, unrequested config, or impossible-state handling *(never simplify away `ADR-001`–`009` invariants!)*.
+* **Surgical Changes:** Touch only lines traced to the request (especially in monoliths `admin.js`/`form.js`/`sheets.js`); do not reformat adjacent code/comments; remove only orphans YOUR edits created.
+* **Goal-Driven Execution:** For bugfixes, write a reproducing failing test first (`npm.cmd test -- test/<file>.test.js`), then fix; for multi-step work, state a short `step → verify` plan.
+
+---
+
+## 3. Lean Autopilot (2 úrovně + Lazy Bootstrap)
 
 | Úroveň | Kdy použít | Průběh | Model subagentů | GitHub ceremonie |
 | :--- | :--- | :--- | :--- | :--- |
@@ -30,7 +39,7 @@
 
 ---
 
-## 3. Povinný Handover Gate („Merge -> Nový chat“)
+## 4. Povinný Handover Gate („Merge -> Nový chat“)
 Po každém úspěšném mergi před rozloučením s uživatelem:
 1. `git checkout main && git pull origin main` (čistý `git status`, `scratch/` mimo Git).
 2. `TODOLIST.md` (`<= 80` ř.) a `.agents/CONTEXT_MAP.md` (`npm.cmd run map`) jsou aktuální.
@@ -40,6 +49,6 @@ Po každém úspěšném mergi před rozloučením s uživatelem:
 
 ---
 
-## 4. Provozní příkazy (Windows PowerShell)
+## 5. Provozní příkazy (Windows PowerShell)
 * **Mapa, Check, Testy:** `npm.cmd run map` · `npm.cmd run check` · `npm.cmd test` (cíleně `npm.cmd test -- test/<soubor>.test.js`; izolováno na portu `3456` a `data/test-runner.db`).
 * **GitHub CLI (`luxat26/MCAdmin`):** `& "$env:LOCALAPPDATA\Programs\gh\gh.exe"` (`git reset -- scratch/` před každým commitem; `git tag -f` zakázáno).
