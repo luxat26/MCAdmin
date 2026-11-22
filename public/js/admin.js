@@ -1804,10 +1804,9 @@ function renderColumnSelectorChecklist() {
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px;">
           ${emailOpts.map((opt) => {
             const isChecked = selectedTargets.has(opt.value) ? 'checked' : '';
-            const encodedVal = encodeURIComponent(opt.value);
             return `
               <label class="win-checkbox-label" style="font-size: 11px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(opt.label)} (${opt.count})">
-                <input type="checkbox" class="win-checkbox" data-email-history-filter="${escapeHtml(opt.value)}" ${isChecked} onchange="onToggleDraftColValue('_email_history', decodeURIComponent('${encodedVal}'), this.checked)">
+                <input type="checkbox" class="win-checkbox" data-email-history-filter="${escapeHtml(opt.value)}" ${isChecked} onchange="onToggleDraftColValue('_email_history', this.dataset.emailHistoryFilter, this.checked)">
                 <span>${escapeHtml(opt.label)} <span style="color:#666; font-size:10px;">(${opt.count})</span></span>
               </label>
             `;
@@ -1989,18 +1988,18 @@ function onDraftColTextChange(key, textVal) {
 
     const listEl = document.getElementById(`colValuesList_${key}`);
     if (listEl) {
+      const safeKey = escapeHtml(key);
       const emptyHtml = emptyCount > 0 ? `
         <label class="win-checkbox-label" style="font-size: 11px;">
-          <input type="checkbox" class="win-checkbox" ${draftColumnFilters[key].includeEmpty ? 'checked' : ''} onchange="onToggleDraftColEmpty('${key}', this.checked)">
+          <input type="checkbox" class="win-checkbox" ${draftColumnFilters[key].includeEmpty ? 'checked' : ''} onchange="onToggleDraftColEmpty('${safeKey}', this.checked)">
           <span>(Prázdné) <span style="color:#666; font-size:10px;">(${emptyCount})</span></span>
         </label>
       ` : '';
       listEl.innerHTML = emptyHtml + filteredDistinct.map((item) => {
         const isValChecked = selectedSet.has(item.value) ? 'checked' : '';
-        const encodedVal = encodeURIComponent(item.value);
         return `
           <label class="win-checkbox-label" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.value)} (${item.count}×)">
-            <input type="checkbox" class="win-checkbox" ${isValChecked} onchange="onToggleDraftColValue('${key}', decodeURIComponent('${encodedVal}'), this.checked)">
+            <input type="checkbox" class="win-checkbox" ${isValChecked} data-filter-col="${safeKey}" data-filter-val="${escapeHtml(item.value)}" onchange="onToggleDraftColValue(this.dataset.filterCol, this.dataset.filterVal, this.checked)">
             <span>${escapeHtml(item.value)} <span style="color:#666; font-size:10px;">(${item.count})</span></span>
           </label>
         `;

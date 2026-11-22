@@ -359,7 +359,10 @@ export function mountMultiRangeSlider(hostEl, config) {
           if (finished) return;
           finished = true;
           if (commit) {
-            const parsed = mode === 'date' ? dateToDayIndex(input.value) : Number(input.value);
+            const rawStr = String(input.value ?? '').trim();
+            const parsed = mode === 'date'
+              ? dateToDayIndex(rawStr)
+              : (rawStr !== '' ? Number(rawStr) : NaN);
             if (parsed !== null && Number.isFinite(parsed)) {
               const clamped = Math.min(hi, Math.max(lo, roundStep(parsed, step)));
               seg[edge] = clamped;

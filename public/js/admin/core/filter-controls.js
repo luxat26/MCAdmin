@@ -244,8 +244,7 @@ export function renderExpandedColumnFilterPanel({ key, colMeta, filterMeta, dist
           <div class="win-filter-chips-wrap">
             ${chips.map((chip) => {
               const isAct = selectedSet.has(chip.value);
-              const enc = encodeURIComponent(chip.value);
-              return `<button type="button" class="win-filter-chip${isAct ? ' active' : ''}" onclick="onToggleDraftChipValue('${safeKey}', decodeURIComponent('${enc}'))">${escapeHtml(chip.value)} <span>(${chip.count})</span></button>`;
+              return `<button type="button" class="win-filter-chip${isAct ? ' active' : ''}" data-filter-col="${safeKey}" data-filter-val="${escapeHtml(chip.value)}" onclick="onToggleDraftChipValue(this.dataset.filterCol, this.dataset.filterVal)">${escapeHtml(chip.value)} <span>(${chip.count})</span></button>`;
             }).join('')}
           </div>
         ` : ''}
@@ -280,10 +279,9 @@ export function renderExpandedColumnFilterPanel({ key, colMeta, filterMeta, dist
           ` : ''}
           ${filteredDistinct.map((item) => {
             const isValChecked = selectedSet.has(item.value) ? 'checked' : '';
-            const encodedVal = encodeURIComponent(item.value);
             return `
               <label class="win-checkbox-label" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.value)} (${item.count}×)">
-                <input type="checkbox" class="win-checkbox" ${isValChecked} onchange="onToggleDraftColValue('${safeKey}', decodeURIComponent('${encodedVal}'), this.checked)">
+                <input type="checkbox" class="win-checkbox" ${isValChecked} data-filter-col="${safeKey}" data-filter-val="${escapeHtml(item.value)}" onchange="onToggleDraftColValue(this.dataset.filterCol, this.dataset.filterVal, this.checked)">
                 <span>${escapeHtml(item.value)} <span style="color:#666; font-size:10px;">(${item.count})</span></span>
               </label>
             `;

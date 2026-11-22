@@ -22,12 +22,14 @@ import {
   formatDateShortCz,
   normalizeNumericRanges,
   computeNextSegmentGap,
+  mountMultiRangeSlider,
 } from '../public/js/admin/core/multi-range-slider.js';
 import {
   getClientFilterKind,
   normalizeClientFiltersState,
   buildActiveFiltersPayload,
   formatClientFilterSummary,
+  renderExpandedColumnFilterPanel,
 } from '../public/js/admin/core/filter-controls.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
@@ -411,5 +413,113 @@ test('Static HTML/CSS/JS verification for AC5 toolbar & ?v=35 cache-busters', ()
   assert.equal(adminJs.includes("getElementById('refreshBtn')"), false, 'Dead refreshBtn reference must be removed');
   for (const fn of ['toggleExportMenu', 'closeExportMenu', 'onDraftColTextModeChange', 'onToggleDraftColEmpty', 'onToggleDraftRangeMode', 'onDraftRangeChange', 'onToggleDraftChipValue']) {
     assert.ok(adminJs.includes(`window.${fn} = ${fn}`), `admin.js must export window.${fn}`);
+  }
+});
+
+test('XSS & Edge-case Regression: data-* filter handlers and empty inline slider input', () => {
+  const xssValue = "'-alert(1)-'<script>\"x";
+
+  const textPanelHtml = renderExpandedColumnFilterPanel({
+    key: 'city',
+    colMeta: { key: 'city', type: 'text' },
+    filterMeta: { kind: 'text', chips: [{ value: xssValue, count: 3 }] },
+    curFilter: {},
+  });
+  assert.equal(textPanelHtml.includes('decodeURIComponent('), false, 'Text chip HTML must not use decodeURIComponent()');
+  assert.equal(textPanelHtml.includes("'-alert(1)-'"), false, 'Text chip HTML must not contain unescaped apostrophe payload');
+  assert.equal(textPanelHtml.includes('<script>'), false, 'Text chip HTML must not contain raw <script>');
+  assert.ok(textPanelHtml.includes('data-filter-col="city"'));
+  assert.ok(textPanelHtml.includes('data-filter-val="&#39;-alert(1)-&#39;&lt;script&gt;&quot;x"'));
+  assert.ok(textPanelHtml.includes('onclick="onToggleDraftChipValue(this.dataset.filterCol, this.dataset.filterVal)"'));
+
+  const catPanelHtml = renderExpandedColumnFilterPanel({
+    key: 'gender',
+    colMeta: { key: 'gender', type: 'select', options: [xssValue] },
+    filterMeta: { kind: 'categorical', emptyCount: 0 },
+    distinctList: [{ value: xssValue, count: 2 }],
+    curFilter: {},
+  });
+  assert.equal(catPanelHtml.includes('decodeURIComponent('), false, 'Categorical HTML must not use decodeURIComponent()');
+  assert.equal(catPanelHtml.includes("'-alert(1)-'"), false, 'Categorical HTML must not contain unescaped apostrophe payload');
+  assert.equal(catPanelHtml.includes('<script>'), false, 'Categorical HTML must not contain raw <script>');
+  assert.ok(catPanelHtml.includes('data-filter-col="gender"'));
+  assert.ok(catPanelHtml.includes('data-filter-val="&#39;-alert(1)-&#39;&lt;script&gt;&quot;x"'));
+  assert.ok(catPanelHtml.includes('onchange="onToggleDraftColValue(this.dataset.filterCol, this.dataset.filterVal, this.checked)"'));
+
+  const filterControlsJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'core', 'filter-controls.js'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
+  assert.equal(filterControlsJs.includes('decodeURIComponent('), false, 'filter-controls.js must not use decodeURIComponent in inline handlers');
+  assert.equal(adminJs.includes('decodeURIComponent('), false, 'admin.js must not use decodeURIComponent in inline filter handlers');
+  assert.ok(adminJs.includes("onchange=\"onToggleDraftColValue('_email_history', this.dataset.emailHistoryFilter, this.checked)\""));
+  assert.ok(adminJs.includes('onchange="onToggleDraftColValue(this.dataset.filterCol, this.dataset.filterVal, this.checked)"'));
+
+  const sliderJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'core', 'multi-range-slider.js'), 'utf8');
+  assert.ok(sliderJs.includes("rawStr !== '' ? Number(rawStr) : NaN"), 'multi-range-slider.js must guard empty inline number input');
+
+  // Unit test with lightweight DOM mock: empty string in inline number input must NOT commit as 0
+  const prevDoc = globalThis.document;
+  const createdInputs = [];
+  const makeMockBtn = (segIdx, edge) => {
+    const handlers = {};
+    return {
+      dataset: { segIdx: String(segIdx), edge },
+      addEventListener(ev, fn) { (handlers[ev] ||= []).push(fn); },
+      trigger(ev) { (handlers[ev] || []).forEach((fn) => fn()); },
+      replaceWith() {},
+    };
+  };
+  let chipValBtns = [];
+  const hostEl = {
+    _html: '',
+    set innerHTML(val) {
+      this._html = val;
+      chipValBtns = [makeMockBtn(0, 'from'), makeMockBtn(0, 'to')];
+    },
+    get innerHTML() { return this._html; },
+    querySelector() { return null; },
+    querySelectorAll(sel) {
+      return sel === '.win-range-chip-val' ? chipValBtns : [];
+    },
+  };
+  globalThis.document = {
+    createElement(tag) {
+      const handlers = {};
+      const el = {
+        tagName: tag.toUpperCase(),
+        value: '',
+        addEventListener(ev, fn) { (handlers[ev] ||= []).push(fn); },
+        trigger(ev, arg = {}) { (handlers[ev] || []).forEach((fn) => fn(arg)); },
+        focus() {},
+      };
+      createdInputs.push(el);
+      return el;
+    },
+  };
+
+  try {
+    const emitted = [];
+    mountMultiRangeSlider(hostEl, {
+      mode: 'number',
+      min: 0,
+      max: 1000,
+      step: 1,
+      ranges: [{ from: 100, to: 500 }],
+      onChange: (patch) => emitted.push(patch),
+    });
+
+    chipValBtns[0].trigger('click');
+    assert.equal(createdInputs.length, 1);
+    createdInputs[0].value = '';
+    createdInputs[0].trigger('keydown', { key: 'Enter', preventDefault() {} });
+    assert.equal(emitted.length, 0, 'Empty inline input must not emit a 0 range update');
+
+    chipValBtns[0].trigger('click');
+    assert.equal(createdInputs.length, 2);
+    createdInputs[1].value = '250';
+    createdInputs[1].trigger('keydown', { key: 'Enter', preventDefault() {} });
+    assert.equal(emitted.length, 1);
+    assert.deepEqual(emitted[0].ranges, [{ from: 250, to: 500 }]);
+  } finally {
+    globalThis.document = prevDoc;
   }
 });
