@@ -22,6 +22,7 @@ import { db, tx, audit, allRegistrations, allForms, insertRegistration, updateRe
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { COLUMNS, COLUMN_BY_KEY, FIELDS } from './fields.js';
 import { normalizeValue, validateRegistration, fold, nowLocal } from './validate.js';
+import { matchesColumnFilter } from './domain/column-filters.js';
 
 const ACTOR = 'Google Sheets';
 const API = 'https://sheets.googleapis.com/v4/spreadsheets';
@@ -384,21 +385,8 @@ async function syncFormTab(form, snaps, deletedGlobalIds, newSnaps, stats) {
 export function matchesViewFilters(r, filters = {}, q = '') {
   for (const [key, f] of Object.entries(filters)) {
     if (!f) continue;
-    if (Array.isArray(f)) {
-      if (f.length) {
-        const set = new Set(f.map((v) => String(v ?? '').trim()));
-        if (!set.has(String(r[key] ?? '').trim())) return false;
-      }
-      continue;
-    }
-    if (Array.isArray(f.values) && f.values.length) {
-      const set = new Set(f.values.map((v) => String(v ?? '').trim()));
-      if (!set.has(String(r[key] ?? '').trim())) return false;
-    }
-    if (f.text && String(f.text).trim() !== '') {
-      const needle = fold(String(f.text).trim());
-      if (!fold(r[key] ?? '').includes(needle)) return false;
-    }
+    if (key.startsWith('_')) continue;
+    if (!matchesColumnFilter(r, key, f)) return false;
   }
 
   const qtext = String(q ?? '').trim();

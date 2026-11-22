@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=34">
+  <link rel="stylesheet" href="/css/win98.css?v=35">
   <style>
     body {
       display: flex;
@@ -312,8 +312,7 @@
 
             <!-- Saved views dropdown -->
             <div style="display: flex; align-items: center; gap: 4px;">
-              <label for="savedViewsSelect">📑 Pohled:</label>
-              <select id="savedViewsSelect" class="win-select" onchange="onSelectView(this.value)" style="max-width: 150px;">
+              <select id="savedViewsSelect" class="win-select" onchange="onSelectView(this.value)" style="max-width: 150px;" aria-label="Uložený pohled">
                 <option value="">Výchozí pohled</option>
               </select>
               <button class="win-btn" id="openSaveViewBtn" onclick="openSaveViewModal()">💾 Uložit</button>
@@ -332,8 +331,30 @@
               <span>✏️ Rychlá úprava: <b id="fastEditStatusText">VYP</b></span>
             </button>
 
-            <!-- Switches bar (left side, same level as right-aligned export buttons) -->
-            <div class="win-switches-bar" id="registrationsSwitchesBar" role="group" aria-label="Přepínače zobrazení tabulky">
+            <!-- Export dropdown menu -->
+            <div id="exportBtnGroup" class="win-dropdown-wrap" style="display: none;">
+              <button type="button" class="win-btn" id="exportMenuBtn" onclick="toggleExportMenu(event)" aria-haspopup="true" aria-expanded="false">
+                <span>📤 Export ▾</span>
+              </button>
+              <div class="win-dropdown-menu" id="exportDropdownMenu" role="menu" style="display: none;">
+                <button type="button" class="win-dropdown-item" id="exportCsvBtn" role="menuitem" onclick="closeExportMenu(); exportData('csv')">📄 CSV (.csv)</button>
+                <button type="button" class="win-dropdown-item" id="exportXlsxBtn" role="menuitem" onclick="closeExportMenu(); exportData('xlsx')">📊 Excel (.xlsx)</button>
+                <button type="button" class="win-dropdown-item" id="exportSheetsBtn" role="menuitem" onclick="closeExportMenu(); openExportSheetsModal()">📗 Google Sheets</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Column Presets & Table Switches Toolbar -->
+          <div class="preset-views-bar" style="display: flex; gap: 4px; padding: 4px 8px; background: #ece9d8; border-bottom: 1px solid #808080; font-size: 11px; align-items: center; flex-wrap: wrap;">
+            <button type="button" class="win-btn active-preset" id="presetBtnGeneral" onclick="applyColumnPreset('general')">🌟 Základní</button>
+            <button type="button" class="win-btn" id="presetBtnCatering" onclick="applyColumnPreset('catering')">🍽️ Strava</button>
+            <button type="button" class="win-btn" id="presetBtnAccommodation" onclick="applyColumnPreset('accommodation')">🛏️ Ubytování</button>
+            <button type="button" class="win-btn" id="presetBtnWorkshops" onclick="applyColumnPreset('workshops')">📚 Workshopy</button>
+            <button type="button" class="win-btn" id="presetBtnFinance" onclick="applyColumnPreset('finance')">💰 Finance</button>
+            <button type="button" class="win-btn" id="presetBtnAll" onclick="applyColumnPreset('all')">🔍 Vše</button>
+
+            <!-- Switches bar (right-aligned) -->
+            <div class="win-switches-bar" id="registrationsSwitchesBar" role="group" aria-label="Přepínače zobrazení tabulky" style="margin-left: auto;">
               <label class="win-switch" id="switchShowNotesWrap">
                 <input type="checkbox" id="switchShowNotes" onchange="toggleTableSwitch('showNotes', this.checked)">
                 <span class="win-switch-track"><span class="win-switch-thumb"></span></span>
@@ -350,36 +371,6 @@
                 <span class="win-switch-label">✉️ Pošta</span>
               </label>
             </div>
-
-            <div style="flex: 1;"></div>
-
-            <!-- Export buttons -->
-            <div id="exportBtnGroup" style="display: flex; gap: 4px;">
-              <button class="win-btn" onclick="exportData('csv')" id="exportCsvBtn" title="Export CSV">
-                <span>📄 CSV</span>
-              </button>
-              <button class="win-btn" onclick="exportData('xlsx')" id="exportXlsxBtn" title="Export Excel">
-                <span>📊 Excel</span>
-              </button>
-              <button class="win-btn" onclick="openExportSheetsModal()" id="exportSheetsBtn" title="Export Google Sheets">
-                <span>📗 Sheets</span>
-              </button>
-            </div>
-
-            <button class="win-btn" id="refreshBtn" onclick="loadRegistrations(true)" title="Obnovit">
-              <span id="refreshBtnIcon">🔄</span> <span id="refreshBtnText">Obnovit</span>
-            </button>
-          </div>
-
-          <!-- Column Presets Toolbar -->
-          <div class="preset-views-bar" style="display: flex; gap: 4px; padding: 4px 8px; background: #ece9d8; border-bottom: 1px solid #808080; font-size: 11px; align-items: center; flex-wrap: wrap;">
-            <span style="font-weight: bold; margin-right: 4px; color: #000080;">🎯 Pohled:</span>
-            <button type="button" class="win-btn active-preset" id="presetBtnGeneral" onclick="applyColumnPreset('general')">🌟 Základní</button>
-            <button type="button" class="win-btn" id="presetBtnCatering" onclick="applyColumnPreset('catering')">🍽️ Strava</button>
-            <button type="button" class="win-btn" id="presetBtnAccommodation" onclick="applyColumnPreset('accommodation')">🛏️ Ubytování</button>
-            <button type="button" class="win-btn" id="presetBtnWorkshops" onclick="applyColumnPreset('workshops')">📚 Workshopy</button>
-            <button type="button" class="win-btn" id="presetBtnFinance" onclick="applyColumnPreset('finance')">💰 Finance</button>
-            <button type="button" class="win-btn" id="presetBtnAll" onclick="applyColumnPreset('all')">🔍 Vše</button>
           </div>
 
           <!-- Manual Selection Action Bar -->
@@ -2386,13 +2377,13 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=34"></script>
+  <script type="module" src="/js/admin/core/index.js?v=35"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=28"></script>
   <script type="module" src="/js/admin/windows/nfc-scanner.js?v=28"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=28"></script>
   <script type="module" src="/js/admin/windows/service-logs.js?v=28"></script>
   <script type="module" src="/js/admin/windows/service-window.js?v=32"></script>
   <script type="module" src="/js/admin/windows/email-history.js?v=31"></script>
-  <script type="module" src="/js/admin.js?v=34"></script>
+  <script type="module" src="/js/admin.js?v=35"></script>
 </body>
 </html>
