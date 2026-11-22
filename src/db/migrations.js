@@ -493,6 +493,16 @@ export const MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS idx_feedback_tickets_author_email ON feedback_tickets(author_email, created_at DESC);
       `);
     }
+  },
+  {
+    name: '010_live_mail_read_receipts',
+    up(db) {
+      const msgCols = new Set(db.prepare('PRAGMA table_info(live_mail_messages)').all().map((c) => c.name));
+      if (!msgCols.has('read_at')) {
+        db.exec("ALTER TABLE live_mail_messages ADD COLUMN read_at TEXT NOT NULL DEFAULT ''");
+      }
+      db.exec('CREATE INDEX IF NOT EXISTS idx_live_mail_messages_reg_read ON live_mail_messages(registration_id, read_at)');
+    }
   }
 ];
 

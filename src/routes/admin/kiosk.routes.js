@@ -17,7 +17,8 @@ import {
 import {
   registerKioskSseClient,
   broadcastKioskChange,
-  broadcastPublicCardUpdate
+  broadcastPublicCardUpdate,
+  broadcastLiveMailChange
 } from '../../services/kiosk-events.service.js';
 import { actorOf } from '../../auth.js';
 import { requirePermission } from './middleware.js';
@@ -71,6 +72,9 @@ kioskRouter.patch(
       });
       const participant = filterKioskParticipantRow(updated, req.perms?.columns || []);
       broadcastKioskChange({ type: 'participant_updated', participantId: Number(req.params.id) });
+      if (req.body?.kioskMessage !== undefined || req.body?.kiosk_message !== undefined) {
+        broadcastLiveMailChange({ type: 'kiosk_message_updated', registrationId: Number(req.params.id) });
+      }
       if (participant?.nfc_uid) broadcastPublicCardUpdate([participant.nfc_uid]);
       res.json({ ok: true, participant });
     } catch (err) {

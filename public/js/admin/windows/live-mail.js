@@ -12,7 +12,12 @@ import {
   onEmailTableVarSelect,
   onLiveMailTableVarSelect,
 } from '../core/template-var-picker.js';
-import { loadLiveMailHistoryCampaigns, countAlreadySentForLiveCompose } from './live-mail-history.js';
+import {
+  loadLiveMailHistoryCampaigns,
+  countAlreadySentForLiveCompose,
+  startLiveMailHistoryLiveSync,
+  stopLiveMailHistoryLiveSync,
+} from './live-mail-history.js';
 
 export {
   initVariableFieldFocusTracking,
@@ -45,10 +50,15 @@ export function initLiveMailSubTabs() {
       if (target === 'compose') {
         renderLiveMailPreview();
         updateLiveMailRecipientTargets();
+        stopLiveMailHistoryLiveSync();
       } else if (target === 'templates') {
         renderLiveMailTemplatesList();
+        stopLiveMailHistoryLiveSync();
       } else if (target === 'history') {
         loadLiveMailHistoryCampaigns();
+        startLiveMailHistoryLiveSync();
+      } else {
+        stopLiveMailHistoryLiveSync();
       }
     });
   });
@@ -65,6 +75,12 @@ export async function loadLiveMailModule() {
     await Promise.all([loadLiveMailTemplates(), loadLiveMailHistoryCampaigns()]);
     updateLiveMailRecipientTargets();
     await renderLiveMailPreview();
+    if (typeof document !== 'undefined') {
+      const historyPanel = document.getElementById('live-mail-subtab-history');
+      if (historyPanel && historyPanel.style.display !== 'none') {
+        startLiveMailHistoryLiveSync();
+      }
+    }
   } catch (err) {
     console.error('loadLiveMailModule error:', err);
     showActionToast('Chyba načítání Pošty Live: ' + err.message, 'error');

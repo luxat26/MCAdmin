@@ -1,7 +1,8 @@
 import express from 'express';
 import { db, audit, insertRegistration, getRegistration, allForms, getForm, getFormBySlug } from '../db.js';
 import { findParticipantCardByUid } from '../db/repos/kiosk.repo.js';
-import { registerPublicCardSseClient } from '../services/kiosk-events.service.js';
+import { markLiveMessagesReadByUid } from '../db/repos/live-mail.repo.js';
+import { registerPublicCardSseClient, broadcastLiveMailChange } from '../services/kiosk-events.service.js';
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
 import { FIELDS, GROUPS, COLUMNS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { validateRegistration } from '../validate.js';
@@ -49,6 +50,40 @@ publicRouter.get('/api/kiosk/card-events', (req, res) => {
     return res.status(404).json({ error: 'Visačka s tímto kódem nebyla nalezena.' });
   }
   registerPublicCardSseClient(uid, req, res);
+});
+
+const liveMailReadHits = new Map();
+const LIVE_MAIL_READ_WINDOW_MS = 60 * 1000;
+const LIVE_MAIL_READ_MAX = 60;
+function liveMailReadRateLimited(ip) {
+  const now = Date.now();
+  const list = (liveMailReadHits.get(ip) ?? []).filter((t) => now - t < LIVE_MAIL_READ_WINDOW_MS);
+  list.push(now);
+  liveMailReadHits.set(ip, list);
+  return list.length > LIVE_MAIL_READ_MAX;
+}
+
+publicRouter.post('/api/kiosk/live-mail/read', express.json({ limit: '8kb' }), (req, res) => {
+  if (liveMailReadRateLimited(req.ip)) {
+    return res.status(429).json({ error: 'Příliš mnoho požadavků.' });
+  }
+  const uid = String(req.body?.uid ?? '').trim();
+  if (!uid) {
+    return res.status(400).json({ error: 'Zadejte kód NFC visačky (uid).' });
+  }
+  const result = markLiveMessagesReadByUid(uid);
+  if (!result.found) {
+    return res.status(404).json({ error: 'Visačka s tímto kódem nebyla nalezena.' });
+  }
+  if (result.updatedCount > 0) {
+    broadcastLiveMailChange({
+      type: 'read',
+      registrationId: result.registrationId,
+      campaignIds: result.campaignIds,
+      updatedCount: result.updatedCount
+    });
+  }
+  res.json({ ok: true, updatedCount: result.updatedCount, readAt: result.readAt });
 });
 
 publicRouter.get('/api/forms', (req, res) => {

@@ -4,6 +4,7 @@
 
 let activeEventSource = null;
 let activeVisibilityHandler = null;
+const inFlightReadKeys = new Set();
 
 /**
  * Renders the unified Live Mail inbox on the public participant card:
@@ -117,6 +118,46 @@ export function connectKioskCardLiveEvents(uid, onRefresh) {
 }
 
 /**
+ * Marks unread Live Mail messages on the currently open kiosk card as read
+ * when the browser tab is visible and not in admin/staff preview mode.
+ *
+ * @param {object} kioskState
+ * @returns {Promise<boolean>}
+ */
+export async function markKioskLiveMessagesReadIfVisible(kioskState) {
+  if (kioskState?.isPreviewMode) return false;
+  if (typeof document === 'undefined' || document.visibilityState !== 'visible') return false;
+  const uid = String(kioskState?.currentUid || '').trim();
+  if (!uid || typeof fetch !== 'function') return false;
+
+  const messages = Array.isArray(kioskState?.currentCard?.live_messages) ? kioskState.currentCard.live_messages : [];
+  const unreadMsgs = messages.filter((m) => Number(m?.id) > 0 && !m.is_read);
+  if (!unreadMsgs.length) return false;
+
+  const key = `${uid.toLowerCase()}:${unreadMsgs.map((m) => m.id).join(',')}`;
+  if (inFlightReadKeys.has(key)) return false;
+  inFlightReadKeys.add(key);
+
+  try {
+    const res = await fetch('/api/kiosk/live-mail/read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
+      body: JSON.stringify({ uid }),
+      keepalive: true
+    });
+    if (!res.ok) return false;
+    for (const msg of unreadMsgs) {
+      msg.is_read = true;
+    }
+    return true;
+  } catch {
+    return false;
+  } finally {
+    inFlightReadKeys.delete(key);
+  }
+}
+
+/**
  * Silently re-fetches `/api/kiosk/lookup` for the currently open card and updates DOM in place.
  * Preserves the open/closed state of `#kioskOlderMessagesBox`.
  *
@@ -147,6 +188,7 @@ export async function refreshKioskCardSilently(kioskState, renderParticipantCard
         }
       }
     }
+    await markKioskLiveMessagesReadIfVisible(kioskState);
     return data.card;
   } catch {
     return null;

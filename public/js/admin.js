@@ -571,6 +571,7 @@ function initTabs() {
       if (view === 'stats') loadStats();
       if (view === 'email') loadEmailModule();
       if (view === 'live-mail') loadLiveMailModule();
+      else window.stopLiveMailHistoryLiveSync?.();
     });
   });
 }

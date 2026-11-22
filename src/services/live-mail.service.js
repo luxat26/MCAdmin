@@ -8,7 +8,7 @@ import {
   getAlreadySentLiveRegistrationIds
 } from '../db/repos/live-mail.repo.js';
 import { interpolateTemplate } from '../domain/template-vars.js';
-import { broadcastKioskChange, broadcastPublicCardUpdate } from './kiosk-events.service.js';
+import { broadcastKioskChange, broadcastPublicCardUpdate, broadcastLiveMailChange } from './kiosk-events.service.js';
 
 /**
  * Compiles a Live Mail message for a single participant while respecting ADR-003 column blindness.
@@ -163,6 +163,7 @@ export function sendBulkLiveMessages({
   }
   if (items.length > 0) {
     broadcastKioskChange({ type: 'live_mail_sent' });
+    broadcastLiveMailChange({ type: 'sent', campaignId });
   }
 
   return {

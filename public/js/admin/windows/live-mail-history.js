@@ -9,8 +9,14 @@ export const liveMailHistoryState = {
   selectedCampaignId: null,
   campaignDetail: null,
   recipientFilter: '',
+  readFilter: 'all',
   sentMap: { byTemplate: {}, bySubject: {} },
 };
+
+let liveMailEventSource = null;
+let liveMailRefreshTimer = null;
+let liveMailFallbackPollTimer = null;
+let liveMailVisibilityBound = false;
 
 /**
  * Loads recorded Live Mail campaigns and already-sent lookup maps from the backend.
@@ -66,6 +72,9 @@ export function renderLiveMailHistoryCampaignsList() {
   listEl.innerHTML = liveMailHistoryState.campaigns.map((c) => {
     const isActive = Number(c.id) === Number(liveMailHistoryState.selectedCampaignId);
     const kindIcon = c.kind === 'kiosk_single' ? '📣' : '📡';
+    const totalCount = Number(c.recipient_count || 0);
+    const readCount = Number(c.read_count || 0);
+    const allRead = totalCount > 0 && readCount === totalCount;
     return `
       <div class="email-history-card ${isActive ? 'active' : ''}"
            data-live-campaign-id="${c.id}"
@@ -75,7 +84,10 @@ export function renderLiveMailHistoryCampaignsList() {
         </div>
         <div style="font-size: 10px; margin-top: 3px; opacity: 0.85; display: flex; justify-content: space-between; gap: 6px;">
           <span>${escapeHtml(c.created_at || '')}</span>
-          <span>✔ ${Number(c.recipient_count || 0)}</span>
+          <span style="display: inline-flex; gap: 6px; align-items: center;">
+            <span>✔ ${totalCount}</span>
+            <span style="${allRead ? 'color: #007000; font-weight: bold;' : ''}">👁️ ${readCount}/${totalCount}</span>
+          </span>
         </div>
         ${c.template_name ? `<div style="font-size: 10px; opacity: 0.75; margin-top: 1px;">📋 ${escapeHtml(c.template_name)}</div>` : ''}
       </div>
@@ -120,8 +132,24 @@ export function renderLiveMailHistoryDetailPane() {
     return;
   }
 
+  const prevDetailsOpen = Boolean(document.getElementById('liveMailHistoryBodyDetails')?.open);
+  const prevSearchEl = document.getElementById('liveMailHistoryRecipientSearch');
+  const wasSearchFocused = Boolean(prevSearchEl && document.activeElement === prevSearchEl);
+  const prevSelStart = wasSearchFocused ? prevSearchEl.selectionStart : null;
+  const prevSelEnd = wasSearchFocused ? prevSearchEl.selectionEnd : null;
+
   const c = detail.campaign;
   const kindLabel = c.kind === 'kiosk_single' ? '📣 Kiosek vzkaz (1:1)' : '📡 Pošta Live';
+  const totalCount = detail.recipients.length;
+  const readCount = detail.recipients.filter((r) => r.is_read).length;
+  const unreadCount = Math.max(0, totalCount - readCount);
+  const readPct = totalCount > 0 ? Math.round((readCount / totalCount) * 100) : 0;
+  const activeFilter = ['read', 'unread', 'all'].includes(liveMailHistoryState.readFilter)
+    ? liveMailHistoryState.readFilter
+    : 'all';
+  const readSummaryStyle = readCount === totalCount && totalCount > 0
+    ? ''
+    : 'background: #eef4fb; color: #000080; border-color: #7b9ebd;';
 
   pane.innerHTML = `
     <div style="display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 8px;">
@@ -135,22 +163,28 @@ export function renderLiveMailHistoryDetailPane() {
               <b>Typ:</b> ${kindLabel}
               ${c.template_name ? ` &nbsp;|&nbsp; <b>Šablona:</b> ${escapeHtml(c.template_name)}` : ''}
             </div>
-            <div style="font-size: 11px; margin-top: 4px; display: flex; gap: 8px; align-items: center;">
-              <span class="badge-tag badge-green">📡 Doručeno na karty: <b>${Number(c.recipient_count || 0)}</b></span>
+            <div style="font-size: 11px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+              <span class="badge-tag badge-green">📡 Doručeno na karty: <b>${Number(c.recipient_count || totalCount)}</b></span>
+              <span id="liveMailHistoryReadSummaryBadge" class="badge-tag ${readCount === totalCount && totalCount > 0 ? 'badge-green' : ''}" style="${readSummaryStyle}">👁️ Přečteno: <b>${readCount} / ${totalCount}</b> (${readPct} %)</span>
             </div>
           </div>
           <button type="button" class="win-btn" style="color: #a00; padding: 2px 8px; font-size: 11px;" onclick="deleteLiveMailHistoryCampaign(${c.id})" title="Smazat tuto kampaň i zprávy z karet účastníků">🗑️ Smazat</button>
         </div>
       </div>
 
-      <details style="flex-shrink: 0; border: 1px solid #808080; background: #fff; padding: 4px 8px;">
+      <details id="liveMailHistoryBodyDetails" style="flex-shrink: 0; border: 1px solid #808080; background: #fff; padding: 4px 8px;">
         <summary style="cursor: pointer; font-size: 11px; font-weight: bold; color: #000080;">📄 Zobrazit text odeslané zprávy</summary>
         <pre style="margin: 6px 0 2px 0; padding: 6px; background: #fafafa; border: 1px inset #ddd; white-space: pre-wrap; font-family: monospace; font-size: 11px; max-height: 150px; overflow-y: auto;">${escapeHtml(c.body || '(Text šablony není uložen)')}</pre>
       </details>
 
-      <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-        <label for="liveMailHistoryRecipientSearch" style="font-size: 11px; font-weight: bold;">🔍 Příjemci (${detail.recipients.length}):</label>
-        <input type="text" id="liveMailHistoryRecipientSearch" class="win-input" style="flex: 1; font-size: 11px;" placeholder="Filtrovat podle jména nebo #ID..." value="${escapeHtml(liveMailHistoryState.recipientFilter)}" oninput="filterLiveMailHistoryRecipients(this.value)">
+      <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0;">
+        <label for="liveMailHistoryRecipientSearch" style="font-size: 11px; font-weight: bold;">🔍 Příjemci (${totalCount}):</label>
+        <input type="text" id="liveMailHistoryRecipientSearch" class="win-input" style="flex: 1; min-width: 140px; font-size: 11px;" placeholder="Filtrovat podle jména nebo #ID..." value="${escapeHtml(liveMailHistoryState.recipientFilter)}" oninput="filterLiveMailHistoryRecipients(this.value)">
+        <div style="display: flex; gap: 3px; align-items: center;">
+          <button type="button" class="win-btn${activeFilter === 'all' ? ' active-preset' : ''}" data-live-read-filter="all" style="padding: 1px 6px; font-size: 10px;" onclick="setLiveMailHistoryReadFilter('all')">Všichni (${totalCount})</button>
+          <button type="button" class="win-btn${activeFilter === 'read' ? ' active-preset' : ''}" data-live-read-filter="read" style="padding: 1px 6px; font-size: 10px;" onclick="setLiveMailHistoryReadFilter('read')">👁️ Přečteno (${readCount})</button>
+          <button type="button" class="win-btn${activeFilter === 'unread' ? ' active-preset' : ''}" data-live-read-filter="unread" style="padding: 1px 6px; font-size: 10px;" onclick="setLiveMailHistoryReadFilter('unread')">⏳ Nepřečteno (${unreadCount})</button>
+        </div>
       </div>
 
       <div class="win-table-container" style="flex: 1; min-height: 120px;">
@@ -160,7 +194,8 @@ export function renderLiveMailHistoryDetailPane() {
               <th style="width: 45px; text-align: center;">ID</th>
               <th>Příjemce</th>
               <th style="width: 90px; text-align: center;">NFC</th>
-              <th style="width: 125px;">Čas</th>
+              <th style="width: 115px; text-align: center;">Stav</th>
+              <th style="width: 125px;">Odesláno</th>
               <th style="width: 65px; text-align: center;">Akce</th>
             </tr>
           </thead>
@@ -170,6 +205,36 @@ export function renderLiveMailHistoryDetailPane() {
     </div>
   `;
 
+  if (prevDetailsOpen) {
+    const detailsEl = document.getElementById('liveMailHistoryBodyDetails');
+    if (detailsEl) detailsEl.open = true;
+  }
+
+  renderLiveMailHistoryRecipientsTbody();
+
+  if (wasSearchFocused) {
+    const nextSearchEl = document.getElementById('liveMailHistoryRecipientSearch');
+    if (nextSearchEl) {
+      nextSearchEl.focus?.();
+      if (prevSelStart !== null && prevSelEnd !== null && typeof nextSearchEl.setSelectionRange === 'function') {
+        try { nextSearchEl.setSelectionRange(prevSelStart, prevSelEnd); } catch {}
+      }
+    }
+  }
+}
+
+/**
+ * Sets the read-receipt filter ('all' | 'read' | 'unread') and refreshes the recipients table.
+ * @param {'all'|'read'|'unread'} filter
+ */
+export function setLiveMailHistoryReadFilter(filter) {
+  const normalized = filter === 'read' || filter === 'unread' ? filter : 'all';
+  liveMailHistoryState.readFilter = normalized;
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('[data-live-read-filter]').forEach((btn) => {
+      btn.classList?.toggle?.('active-preset', btn.dataset?.liveReadFilter === normalized);
+    });
+  }
   renderLiveMailHistoryRecipientsTbody();
 }
 
@@ -188,15 +253,22 @@ function renderLiveMailHistoryRecipientsTbody() {
   const recipients = liveMailHistoryState.campaignDetail?.recipients || [];
   if (!tbody) return;
 
+  const readFilter = liveMailHistoryState.readFilter;
+  const byReadState = readFilter === 'read'
+    ? recipients.filter((r) => Boolean(r.is_read))
+    : readFilter === 'unread'
+      ? recipients.filter((r) => !r.is_read)
+      : recipients;
+
   const needle = liveMailHistoryState.recipientFilter.trim().toLowerCase();
   const filtered = needle
-    ? recipients.filter((r) =>
+    ? byReadState.filter((r) =>
         `${r.recipient_name || ''} ${r.reg_seq_id || r.registration_id || ''}`.toLowerCase().includes(needle)
       )
-    : recipients;
+    : byReadState;
 
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 14px; color: #666;">Žádní příjemci neodpovídají hledání.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 14px; color: #666;">Žádní příjemci neodpovídají hledání.</td></tr>';
     return;
   }
 
@@ -205,6 +277,9 @@ function renderLiveMailHistoryRecipientsTbody() {
     const nfcBadge = r.has_nfc
       ? '<span class="badge-tag badge-green">🪪 Spárováno</span>'
       : '<span class="badge-tag" style="color: #666;">⚪ Čeká</span>';
+    const readCell = r.is_read
+      ? `<span class="badge-tag badge-green">👁️ Přečteno</span><div style="font-size: 9.5px; color: #333; margin-top: 1px;">${escapeHtml(r.read_at || '')}</div>`
+      : '<span class="badge-tag" style="background: #fff8dc; color: #8a5a00; border-color: #d6b85a;">⏳ Nepřečteno</span>';
     const clickableName = r.registration_id
       ? `<a href="#" onclick="event.preventDefault(); openParticipantLiveMailHistoryTab(${Number(r.registration_id)})" style="color: #000080; text-decoration: underline;">${escapeHtml(r.recipient_name || 'Účastník')}</a>`
       : escapeHtml(r.recipient_name || '—');
@@ -214,6 +289,7 @@ function renderLiveMailHistoryRecipientsTbody() {
         <td style="text-align: center; font-weight: bold;">${escapeHtml(String(seqDisplay))}</td>
         <td>${clickableName}</td>
         <td style="text-align: center;">${nfcBadge}</td>
+        <td style="text-align: center;">${readCell}</td>
         <td style="font-size: 10px;">${escapeHtml(r.sent_at || '')}</td>
         <td style="text-align: center;">
           <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px; color: #a00;" onclick="deleteSingleLiveMailMessage(${Number(r.id)}, ${Number(r.registration_id || 0)})" title="Odebrat tuto zprávu účastníkovi">🗑️</button>
@@ -372,11 +448,87 @@ export function openParticipantLiveMailHistoryTab(recordId) {
   }
 }
 
+function isLiveMailHistoryVisible() {
+  if (typeof document === 'undefined') return false;
+  const viewEl = document.getElementById('view-live-mail');
+  const subtabEl = document.getElementById('live-mail-subtab-history');
+  return Boolean(
+    viewEl && viewEl.style.display !== 'none' &&
+    subtabEl && subtabEl.style.display !== 'none'
+  );
+}
+
+function scheduleLiveMailHistoryRefresh() {
+  if (!isLiveMailHistoryVisible()) return;
+  if (liveMailRefreshTimer) clearTimeout(liveMailRefreshTimer);
+  liveMailRefreshTimer = setTimeout(() => {
+    liveMailRefreshTimer = null;
+    if (!isLiveMailHistoryVisible()) return;
+    loadLiveMailHistoryCampaigns().catch(() => {});
+  }, 200);
+}
+
+function onLiveMailVisibilityChange() {
+  if (typeof document !== 'undefined' && document.visibilityState === 'visible' && isLiveMailHistoryVisible()) {
+    scheduleLiveMailHistoryRefresh();
+  }
+}
+
+/**
+ * Connects EventSource to `/api/admin/live-mail/events` for real-time read-receipt updates.
+ */
+export function startLiveMailHistoryLiveSync() {
+  if (typeof window === 'undefined') return;
+  stopLiveMailHistoryLiveSync();
+
+  if (typeof window.EventSource === 'function') {
+    try {
+      const es = new window.EventSource('/api/admin/live-mail/events');
+      es.addEventListener('live_mail_change', () => {
+        scheduleLiveMailHistoryRefresh();
+      });
+      es.onerror = () => {};
+      liveMailEventSource = es;
+    } catch {}
+  }
+
+  if (typeof document !== 'undefined' && !liveMailVisibilityBound) {
+    document.addEventListener('visibilitychange', onLiveMailVisibilityChange);
+    liveMailVisibilityBound = true;
+  }
+
+  liveMailFallbackPollTimer = setInterval(() => {
+    if (!isLiveMailHistoryVisible()) return;
+    if (!liveMailEventSource || liveMailEventSource.readyState !== 1) {
+      scheduleLiveMailHistoryRefresh();
+    }
+  }, 15000);
+}
+
+/**
+ * Cleanly closes EventSource and clears timers when leaving Live Mail History.
+ */
+export function stopLiveMailHistoryLiveSync() {
+  if (liveMailRefreshTimer) { clearTimeout(liveMailRefreshTimer); liveMailRefreshTimer = null; }
+  if (liveMailFallbackPollTimer) { clearInterval(liveMailFallbackPollTimer); liveMailFallbackPollTimer = null; }
+  if (liveMailEventSource) {
+    try { liveMailEventSource.close(); } catch {}
+    liveMailEventSource = null;
+  }
+  if (typeof document !== 'undefined' && liveMailVisibilityBound) {
+    document.removeEventListener('visibilitychange', onLiveMailVisibilityChange);
+    liveMailVisibilityBound = false;
+  }
+}
+
 if (typeof window !== 'undefined') {
   window.loadLiveMailHistoryCampaigns = loadLiveMailHistoryCampaigns;
   window.selectLiveMailHistoryCampaign = selectLiveMailHistoryCampaign;
   window.filterLiveMailHistoryRecipients = filterLiveMailHistoryRecipients;
+  window.setLiveMailHistoryReadFilter = setLiveMailHistoryReadFilter;
   window.deleteLiveMailHistoryCampaign = deleteLiveMailHistoryCampaign;
   window.deleteSingleLiveMailMessage = deleteSingleLiveMailMessage;
   window.openParticipantLiveMailHistoryTab = openParticipantLiveMailHistoryTab;
+  window.startLiveMailHistoryLiveSync = startLiveMailHistoryLiveSync;
+  window.stopLiveMailHistoryLiveSync = stopLiveMailHistoryLiveSync;
 }

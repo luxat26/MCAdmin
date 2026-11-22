@@ -498,7 +498,7 @@ export function openSelectedKioskCardPreview() {
     return;
   }
   if (typeof window !== 'undefined' && typeof window.open === 'function') {
-    window.open(`/kiosk?uid=${encodeURIComponent(uid)}`, '_blank');
+    window.open(`/kiosk?uid=${encodeURIComponent(uid)}&preview=1`, '_blank');
   }
   showActionToast('🖥️ Otevřen živý náhled karty účastníka', 'success');
 }

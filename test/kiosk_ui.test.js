@@ -5,10 +5,13 @@ import path from 'node:path';
 import {
   kioskState,
   renderParticipantCardHtml,
+  lookupParticipantByUid,
   initKioskTerminal,
   resetKioskToWelcome,
   stopKioskCountdown
 } from '../public/js/kiosk.js';
+import { refreshKioskCardSilently } from '../public/js/kiosk-live-mail.js';
+import { openSelectedKioskCardPreview } from '../public/js/admin/windows/nfc-kiosk.js';
 import {
   STAFF_MODE_STORAGE_KEY,
   initKioskStaffSupport,
@@ -266,4 +269,132 @@ test('NFC Kiosek CSS – .kiosk-mode-tabs-scroll má na PC overflow: visible + f
   assert.match(mobileBody, /overflow-x\s*:\s*auto\s*;/);
   assert.match(mobileBody, /overflow-y\s*:\s*hidden\s*;/);
   assert.match(mobileBody, /scrollbar-width\s*:\s*thin\s*;/);
+});
+
+test('NFC Kiosek UI – Live Mail pod hlavičkou, read receipts dle visibilityState/preview a &preview=1 z adminu', async () => {
+  const orderedHtml = renderParticipantCardHtml({
+    id: 50,
+    seq_id: 50,
+    first_name: 'Anna',
+    last_name: 'Kioskova',
+    live_messages: [{ id: 7, subject: 'Info', body: 'Ahoj', sent_at: '2026-06-01 10:00', is_read: false }]
+  });
+  const headerIdx = orderedHtml.indexOf('id="kioskCardHeaderBox"');
+  const inboxIdx = orderedHtml.indexOf('id="kioskLiveInboxWrap"');
+  const gridIdx = orderedHtml.indexOf('class="kiosk-card-grid"');
+  assert.ok(headerIdx !== -1 && inboxIdx !== -1 && gridIdx !== -1);
+  assert.ok(headerIdx < inboxIdx && inboxIdx < gridIdx, 'Live pošta musí být hned pod hlavičkou a před mřížkou');
+
+  const domMap = new Map();
+  const makeEl = (id) => ({
+    id,
+    value: '',
+    textContent: '',
+    innerHTML: '',
+    open: false,
+    style: { display: 'none' },
+    classList: {
+      classes: new Set(),
+      add(c) { this.classes.add(c); },
+      remove(c) { this.classes.delete(c); },
+      contains(c) { return this.classes.has(c); }
+    },
+    setAttribute() {},
+    removeAttribute() {},
+    getAttribute() { return null; }
+  });
+  [
+    'kioskTerminalWindow', 'kioskTitlebar', 'kioskThemeToggleBtn',
+    'kioskErrorBox', 'kioskWelcomeView', 'kioskCardContent', 'kioskCardView',
+    'kioskTopStatusBar', 'kioskTitleResetBtn', 'kioskCountdownContainer',
+    'kioskCountdownSeconds', 'kioskCountdownLabel', 'kioskCountdownBar',
+    'kioskPauseCountdownBtn', 'kioskDetailUidInput'
+  ].forEach((id) => domMap.set(id, makeEl(id)));
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevFetch = globalThis.fetch;
+
+  try {
+    let visibility = 'visible';
+    let currentMsgs = [{ id: 10, subject: 'S1', body: 'B1', sent_at: '10:00', is_read: false }];
+    const readCalls = [];
+
+    globalThis.document = {
+      documentElement: makeEl('html'),
+      body: { appendChild() {}, removeChild() {} },
+      createElement: () => makeEl('toast'),
+      get visibilityState() { return visibility; },
+      getElementById: (id) => domMap.get(id) || null
+    };
+    globalThis.window = {
+      location: { origin: 'http://127.0.0.1:3000', search: '' },
+      history: { replaceState() {} },
+      addEventListener() {},
+      removeEventListener() {},
+      open: () => {}
+    };
+    globalThis.fetch = async (url, init = {}) => {
+      const u = String(url);
+      if (u.startsWith('/api/kiosk/lookup')) {
+        return new Response(JSON.stringify({
+          ok: true,
+          card: { id: 99, seq_id: 99, first_name: 'Karel', last_name: 'Čtenář', live_messages: currentMsgs.map((m) => ({ ...m })) }
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (u === '/api/kiosk/live-mail/read') {
+        readCalls.push(JSON.parse(init.body || '{}'));
+        currentMsgs = currentMsgs.map((m) => ({ ...m, is_read: true }));
+        return new Response(JSON.stringify({ ok: true, updatedCount: 1 }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch: ${u}`);
+    };
+
+    // 1. Visible card sends read receipt and marks message read locally
+    await lookupParticipantByUid('MC-READ01', { updateHistory: false, directPass: true });
+    assert.equal(readCalls.length, 1);
+    assert.deepEqual(readCalls[0], { uid: 'MC-READ01' });
+    assert.equal(kioskState.currentCard.live_messages[0].is_read, true);
+
+    // 2. Already read messages do NOT trigger POST /api/kiosk/live-mail/read
+    await refreshKioskCardSilently(kioskState, renderParticipantCardHtml);
+    assert.equal(readCalls.length, 1);
+
+    // 3. Hidden tab during SSE refresh does NOT send until tab becomes visible
+    visibility = 'hidden';
+    currentMsgs = [{ id: 11, subject: 'S2', body: 'B2', sent_at: '10:05', is_read: false }];
+    await refreshKioskCardSilently(kioskState, renderParticipantCardHtml);
+    assert.equal(readCalls.length, 1);
+    visibility = 'visible';
+    await refreshKioskCardSilently(kioskState, renderParticipantCardHtml);
+    assert.equal(readCalls.length, 2);
+
+    // 4. { preview: true } does NOT send read receipt
+    currentMsgs = [{ id: 12, subject: 'S3', body: 'B3', sent_at: '10:10', is_read: false }];
+    await lookupParticipantByUid('MC-READ02', { updateHistory: false, directPass: true, preview: true });
+    assert.equal(readCalls.length, 2);
+    assert.equal(kioskState.isPreviewMode, true);
+
+    // 5. ?preview=1 in URL does NOT send read receipt
+    globalThis.window.location.search = '?uid=MC-READ03&preview=1';
+    initKioskTerminal();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(kioskState.isPreviewMode, true);
+    assert.equal(readCalls.length, 2);
+
+    // 6. Admin openSelectedKioskCardPreview opens &preview=1
+    let openedUrl = '';
+    domMap.get('kioskDetailUidInput').value = 'MC-ADMIN-PREVIEW';
+    globalThis.window.open = (url) => { openedUrl = String(url); };
+    openSelectedKioskCardPreview();
+    assert.equal(openedUrl, '/kiosk?uid=MC-ADMIN-PREVIEW&preview=1');
+  } finally {
+    resetKioskToWelcome();
+    stopKioskCountdown();
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+    globalThis.fetch = prevFetch;
+  }
 });

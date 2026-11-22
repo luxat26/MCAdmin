@@ -16,7 +16,12 @@ import {
   getSentLiveRegistrationMap
 } from '../../db/repos/live-mail.repo.js';
 import { compileLiveMessage, sendBulkLiveMessages } from '../../services/live-mail.service.js';
-import { broadcastKioskChange, broadcastPublicCardUpdate } from '../../services/kiosk-events.service.js';
+import {
+  broadcastKioskChange,
+  broadcastPublicCardUpdate,
+  registerLiveMailSseClient,
+  broadcastLiveMailChange
+} from '../../services/kiosk-events.service.js';
 import { actorOf } from '../../auth.js';
 import { nowLocal } from '../../validate.js';
 import { requirePermission } from './middleware.js';
@@ -24,6 +29,10 @@ import { requirePermission } from './middleware.js';
 export const liveMailRouter = express.Router();
 
 const requireLiveMailPerm = requirePermission('canLiveMail', 'Nemáte oprávnění k modulu Pošta Live.');
+
+liveMailRouter.get('/live-mail/events', requireLiveMailPerm, (req, res) => {
+  registerLiveMailSseClient(req, res);
+});
 
 liveMailRouter.get('/live-mail/templates', requireLiveMailPerm, (_req, res) => {
   res.json({ ok: true, templates: allLiveMailTemplates() });
@@ -172,6 +181,7 @@ liveMailRouter.delete('/live-mail/history/:id', requireLiveMailPerm, (req, res) 
   if (!result.deleted) return res.status(404).json({ error: 'Kampaň Pošty Live nenalezena.' });
   if (result.affectedUids.length > 0) broadcastPublicCardUpdate(result.affectedUids);
   broadcastKioskChange({ type: 'live_mail_deleted' });
+  broadcastLiveMailChange({ type: 'deleted' });
   res.json({ ok: true });
 });
 
@@ -180,5 +190,6 @@ liveMailRouter.delete('/live-mail/messages/:id', requireLiveMailPerm, (req, res)
   if (!result.deleted) return res.status(404).json({ error: 'Zpráva Pošty Live nenalezena.' });
   if (result.affectedUids.length > 0) broadcastPublicCardUpdate(result.affectedUids);
   broadcastKioskChange({ type: 'live_mail_deleted', participantId: result.registrationId });
+  broadcastLiveMailChange({ type: 'deleted' });
   res.json({ ok: true, registrationId: result.registrationId });
 });
