@@ -2,49 +2,26 @@
 name: gh-autopilot-pipeline
 description: >-
   Use this skill whenever the user provides a feature specification, architectural
-  goal, or asks to develop/refactor features using the multi-agent GitHub workflow.
-  Orchestrates the full autonomous pipeline (Spec -> GitHub Issues -> Specialized Dev
-  Agent -> QA Agent -> Code Review Agent -> PR Merge & Release).
+  goal, or asks to develop/refactor features using the Lean Autopilot v3 workflow
+  (Tier 1 Fast Track or Tier 2 Full Pipeline with unified verify-agent & Handover Gate).
 ---
 
-# Autonomous Multi-Agent GitHub Pipeline (`gh-autopilot-pipeline`)
+# Lean Autopilot v3 Pipeline (`gh-autopilot-pipeline`)
 
-This skill defines the **Variant C (Full Autopilot)** orchestration loop for `MCAdmin` (`luxat26/MCAdmin`).
-The authoritative role rules live in **`.agents/charters/`** (`README.md` + `orchestrator.md` + individual role charters).
+Authoritative rules live in `.agents/charters/README.md` and `.agents/charters/orchestrator.md`.
 
-## 1. Mandatory Charter & Model Policy
+## 1. Adaptive 2-Tier Routing
+* **Tier 1 (`Fast Track`):** 1–3 files, UI/CSS tweak, text/copy fix, clear bugfix without DB migrations or Auth/RBAC risk.
+  * No GitHub Issue → branch (`fix/<slug>`, `ui/<slug>`) → direct implementation → PR with checklist → 1 fresh **`verify-agent`** (`Model: "flash"`).
+* **Tier 2 (`Full Pipeline`):** new features, DB migrations, Auth/RBAC, multi-file epics.
+  * GitHub Issue (`spec-architect` for multi-issue epics only; 1 clear Issue created directly by Orchestrator) → Dev subagent → 1 fresh **`verify-agent`** → Merge (`ADR-008`, max 3 repair rounds).
 
-1. **Follow Role Charters (SSOT)**:
-   * Shared protocol, bootstrap template, labels, comment markers, 3-round loop limit, and escalation rules live in `.agents/charters/README.md`.
-   * The orchestrator's exact step-by-step runbook lives in `.agents/charters/orchestrator.md`.
-2. **Model Allocation (`Model: "inherit"` $\rightarrow$ Gemini 4 Hydrogen)**:
-   * **Primary Orchestrator**: Runs in the main chat window (recommended **Gemini 4 Hydrogen Medium** for routine sprints; **High** for complex architecture/security).
-   * **All Subagents (`spec-architect`, `backend-agent`, `frontend-agent`, `integrations-agent`, `qa-agent`, `review-agent`)**: MUST always be defined via the §3 template in `.agents/charters/README.md` and invoked with **`Model: "inherit"`** when the primary window runs **Gemini 4 Hydrogen**. **Argon Guardrail:** if the user switches the primary window to **Argon** (or any non-Hydrogen model), the orchestrator MUST NOT invoke subagents with `"inherit"` without explicit approval — fall back to **`Model: "flash"`** (or ask first).
-3. **Zero-Context Isolation & Cleanup**:
-   * Always launch a **fresh instance** via `invoke_subagent` so `qa-agent` and `review-agent` evaluate objectively with zero prior context.
-   * Immediately terminate finished subagents with `manage_subagents` (`Action: "kill"`).
+## 2. Lazy Bootstrap, Model Policy & Surgical Task Packet
+* **Lazy Bootstrap:** Register via `define_subagent` (`.agents/charters/README.md` §3) **only** the 1–2 roles needed for the current task.
+* **Tier-Based Models:** Routine Dev & Tier 1 `verify-agent` run on `Model: "flash"`. DB/Auth/Security `verify-agent` & complex architecture Dev run on `Model: "inherit"` / `"pro"`.
+* **Argon Guardrail:** If the main chat window runs on **Argon** (or a non-Hydrogen model), NEVER invoke subagents with `"inherit"` without explicit user approval — fall back to `Model: "flash"`.
+* **Surgical Task Packet:** Pass exact goal, `file:line` landmarks from `.agents/CONTEXT_MAP.md`, AC checklist, and only 2–3 relevant ADRs in the prompt; `kill` subagents immediately after each step.
 
-## 2. Subagent Roster & Routing
-
-| Subagent `Name` | Charter | `Model` | Assigned Labels |
-| :--- | :--- | :--- | :--- |
-| `spec-architect` | `.agents/charters/spec-architect.md` | `inherit` | Spec $\rightarrow$ Issues |
-| `backend-agent` | `.agents/charters/backend-agent.md` | `inherit` | `area:db-backend` (or `**Přidělený agent:**`) |
-| `frontend-agent` | `.agents/charters/frontend-agent.md` | `inherit` | `area:win98-ui` (or `**Přidělený agent:**`) |
-| `integrations-agent` | `.agents/charters/integrations-agent.md` | `inherit` | `area:integrations` (or `**Přidělený agent:**`) |
-| `qa-agent` | `.agents/charters/qa-agent.md` | `inherit` | Every Issue (`status:qa-testing`) |
-| `review-agent` | `.agents/charters/review-agent.md` | `inherit` | Every PR (`status:in-review`) |
-
-## 3. Autopilot Loop & Limits (ADR-007, ADR-008)
-
-1. **Bootstrap**: Ensure all 6 subagents are registered with `define_subagent` using `.agents/charters/README.md` §3.
-2. **Spec Phase**: Invoke `spec-architect` (`Model: "inherit"`) $\rightarrow$ `kill`.
-3. **Per-Issue Loop (in Dependency Order)**:
-   * **Dev (`round = 1..N`)**: Invoke fresh Dev subagent (`Model: "inherit"`) $\rightarrow$ `kill`. Handle `scope-change` or `escalation` if returned.
-   * **Server Restart (§10 README)**: Restart local Node server on port `3000` (never kill tunnel `task-1463`) before QA.
-   * **QA**: Invoke fresh `qa-agent` (`Model: "inherit"`) $\rightarrow$ `kill`.
-     * On `qa-env-failure`: fix environment and retry QA (does not count toward repair limit).
-     * On `qa-reject`: count total `verdict=(qa|review)-reject` comments on the Issue (`R`). If `R >= 4`, label `status:blocked`, post `escalation` (`LOOP_LIMIT`), and escalate to user; else invoke Dev round `R + 1`.
-   * **Review & Merge**: Ensure current server runs and invoke fresh `review-agent` (`Model: "inherit"`) $\rightarrow$ `kill`.
-     * On `review-reject`: count `R`; if `R >= 4`, escalate; else invoke Dev round `R + 1` $\rightarrow$ QA $\rightarrow$ Review.
-     * On `review-approve`: verify `main` is pulled and advance to next Issue or Release.
+## 3. Isolated Tests & Handover Gate (`Merge -> New Chat`)
+* `npm.cmd test` runs isolated on port `3456` (`data/test-runner.db`); use targeted `npm.cmd test -- test/<file>.test.js` during dev.
+* **Handover Gate:** After merge, ensure clean `main`, up-to-date `TODOLIST.md` (`<= 80` lines) + `CONTEXT_MAP.md` (`npm.cmd run map`), `npm.cmd run check`, 1× port-3000 restart only if `src/`/`public/` changed (never kill tunnel `task-1463`), empty `manage_subagents` list, and end with `🟢 Handover hotov – můžeš bezpečně otevřít nový chat`.

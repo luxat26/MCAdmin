@@ -5,6 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { adminState, updateAdminState, resetViewSelectionState } from '../public/js/admin/core/index.js';
 import { config } from '../src/config.js';
+import { generateContextMap } from '../scripts/gen-context-map.js';
 
 const ROOT = process.cwd();
 const CHARTER_ROLES = [
@@ -13,12 +14,11 @@ const CHARTER_ROLES = [
   'backend-agent',
   'frontend-agent',
   'integrations-agent',
-  'qa-agent',
-  'review-agent'
+  'verify-agent'
 ];
 
 describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails', () => {
-  it('verifies governance docs, ADRs (ADR-001..ADR-008), CODING_STANDARDS.md, and Role Charters exist within size budget', () => {
+  it('verifies governance docs, ADRs (ADR-001..ADR-009), line budgets, and Role Charters exist within size budget', () => {
     const governanceFiles = [
       'GEMINI.md',
       'TODOLIST.md',
@@ -38,8 +38,13 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
       assert.ok(stat.size > 100 && stat.size < 24000, `${rel} size (${stat.size}B) must be within 24KB cap`);
     }
 
+    const todolistLines = fs.readFileSync(path.join(ROOT, 'TODOLIST.md'), 'utf8').split(/\r?\n/).length;
+    assert.ok(todolistLines <= 80, `TODOLIST.md (${todolistLines} lines) must stay <= 80 lines`);
+    const geminiLines = fs.readFileSync(path.join(ROOT, 'GEMINI.md'), 'utf8').split(/\r?\n/).length;
+    assert.ok(geminiLines <= 90, `GEMINI.md (${geminiLines} lines) must stay <= 90 lines`);
+
     const decisions = fs.readFileSync(path.join(ROOT, '.agents/DECISIONS.md'), 'utf8');
-    for (const adr of ['ADR-001', 'ADR-002', 'ADR-003', 'ADR-004', 'ADR-005', 'ADR-006', 'ADR-007', 'ADR-008']) {
+    for (const adr of ['ADR-001', 'ADR-002', 'ADR-003', 'ADR-004', 'ADR-005', 'ADR-006', 'ADR-007', 'ADR-008', 'ADR-009']) {
       assert.ok(decisions.includes(adr), `.agents/DECISIONS.md must document ${adr}`);
     }
 
@@ -48,19 +53,19 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
     assert.ok(codingStandards.includes('Přechodové pravidlo pro starší názvy v `src/db.js`'), '.agents/CODING_STANDARDS.md must document legacy alias rule');
   });
 
-  it('verifies Role Charter protocol: 3-round loop limit, verdict markers, and review severity classes', () => {
+  it('verifies Role Charter protocol: 3-round loop limit, verify-agent verdict markers, and finding severities', () => {
     const charterReadme = fs.readFileSync(path.join(ROOT, '.agents/charters/README.md'), 'utf8');
-    assert.ok(charterReadme.includes('verdict=(qa|review)-reject'), 'charters/README.md must count rejection markers on Issues');
+    assert.ok(charterReadme.includes('verdict=verify-reject'), 'charters/README.md must count verify-reject markers on Issues');
     assert.ok(charterReadme.includes('status:blocked'), 'charters/README.md must document status:blocked escalation');
-    assert.ok(charterReadme.includes('qa-env-failure'), 'charters/README.md must separate env failures from product rejects');
+    assert.ok(charterReadme.includes('verify-env-failure'), 'charters/README.md must separate env failures from product rejects');
 
-    const reviewCharter = fs.readFileSync(path.join(ROOT, '.agents/charters/review-agent.md'), 'utf8');
+    const verifyCharter = fs.readFileSync(path.join(ROOT, '.agents/charters/verify-agent.md'), 'utf8');
     for (const sev of ['blocker', 'major', 'minor', 'nit']) {
-      assert.ok(reviewCharter.includes(sev), `review-agent.md must define finding severity "${sev}"`);
+      assert.ok(verifyCharter.includes(sev), `verify-agent.md must define finding severity "${sev}"`);
     }
   });
 
-  it('verifies workspace agent skills (.agents/skills/*/SKILL.md) have valid frontmatter and inherit (Hydrogen) model policy', () => {
+  it('verifies Lean Autopilot v3 skills & orchestrator charter enforce Fast Track, Full Pipeline, model tiers, Argon guardrail, and Handover Gate', () => {
     const expectedSkills = [
       'gh-autopilot-pipeline',
       'gh-spec-breakdown',
@@ -79,14 +84,25 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
       path.join(ROOT, '.agents/skills/gh-autopilot-pipeline/SKILL.md'),
       'utf8'
     );
-    assert.ok(autopilotContent.includes('Model: "inherit"'), 'Autopilot skill must enforce Model: "inherit" for workers');
-    assert.ok(autopilotContent.includes('Argon'), 'Autopilot skill must include Argon safety guardrail');
-
     const orchestratorCharter = fs.readFileSync(
       path.join(ROOT, '.agents/charters/orchestrator.md'),
       'utf8'
     );
-    assert.ok(orchestratorCharter.includes('Argon'), 'orchestrator.md must forbid inheriting Argon without approval');
+    for (const keyword of ['Fast Track', 'Full Pipeline', 'flash', 'inherit', 'Argon', 'Handover Gate']) {
+      assert.ok(autopilotContent.includes(keyword), `gh-autopilot-pipeline/SKILL.md must document "${keyword}"`);
+      assert.ok(orchestratorCharter.includes(keyword), `orchestrator.md must document "${keyword}"`);
+    }
+  });
+
+  it('verifies generated CONTEXT_MAP.md includes all modules, monolith landmarks, and matches disk', () => {
+    const generated = generateContextMap(ROOT).replace(/\r\n/g, '\n').trim();
+    assert.ok(generated.includes('src/db/repos/kiosk-modes.repo.js'), 'CONTEXT_MAP must include kiosk-modes.repo.js');
+    assert.ok(generated.includes('public/js/admin/windows/nfc-scanner.js'), 'CONTEXT_MAP must include nfc-scanner.js');
+    assert.match(generated, /L\d+.*kioskAdminWindow/, 'CONTEXT_MAP must include L<line> landmark for kioskAdminWindow');
+    assert.match(generated, /L\d+.*NFC Kiosk Mode Bar/, 'CONTEXT_MAP must include L<line> landmark for NFC Kiosk Mode Bar');
+
+    const onDisk = fs.readFileSync(path.join(ROOT, '.agents/CONTEXT_MAP.md'), 'utf8').replace(/\r\n/g, '\n').trim();
+    assert.equal(onDisk, generated, '.agents/CONTEXT_MAP.md on disk must match generateContextMap()');
   });
 
   it('verifies centralized frontend adminState store (ADR-005)', () => {
