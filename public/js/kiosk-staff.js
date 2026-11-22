@@ -174,7 +174,7 @@ export async function forceKioskStaffScan() {
 export async function openPublicCardFromStaff() {
   setVisible('kioskStaffResultView', 'none');
   if (lastStaffScannedUid) {
-    await lookupParticipantByUid(lastStaffScannedUid, { updateHistory: false, directPass: true, skipStaff: true });
+    await lookupParticipantByUid(lastStaffScannedUid, { updateHistory: false, directPass: true, skipStaff: true, preview: true });
   }
 }
 

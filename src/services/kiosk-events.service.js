@@ -3,13 +3,9 @@
 // =============================================================================
 
 const sseClients = new Set();
+const liveMailSseClients = new Set();
 
-/**
- * Registers an Express HTTP response as a Server-Sent Events subscriber for Kiosk live updates.
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- */
-export function registerKioskSseClient(req, res) {
+function attachSetSseClient(clients, req, res) {
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -17,7 +13,7 @@ export function registerKioskSseClient(req, res) {
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
   res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, ts: Date.now() })}\n\n`);
-  sseClients.add(res);
+  clients.add(res);
 
   const heartbeat = setInterval(() => {
     try {
@@ -30,11 +26,35 @@ export function registerKioskSseClient(req, res) {
 
   const cleanup = () => {
     clearInterval(heartbeat);
-    sseClients.delete(res);
+    clients.delete(res);
   };
 
   req.on('close', cleanup);
   req.on('aborted', cleanup);
+}
+
+function broadcastSetEvent(clients, eventName, payload = {}) {
+  if (clients.size === 0) return 0;
+  const frame = `event: ${eventName}\ndata: ${JSON.stringify({ ...payload, ts: Date.now() })}\n\n`;
+  let sent = 0;
+  for (const res of Array.from(clients)) {
+    try {
+      res.write(frame);
+      sent++;
+    } catch {
+      clients.delete(res);
+    }
+  }
+  return sent;
+}
+
+/**
+ * Registers an Express HTTP response as a Server-Sent Events subscriber for Kiosk live updates.
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
+export function registerKioskSseClient(req, res) {
+  attachSetSseClient(sseClients, req, res);
 }
 
 /**
@@ -43,18 +63,7 @@ export function registerKioskSseClient(req, res) {
  * @returns {number} Number of notified clients
  */
 export function broadcastKioskChange(payload = {}) {
-  if (sseClients.size === 0) return 0;
-  const frame = `event: kiosk_change\ndata: ${JSON.stringify({ ...payload, ts: Date.now() })}\n\n`;
-  let sent = 0;
-  for (const res of Array.from(sseClients)) {
-    try {
-      res.write(frame);
-      sent++;
-    } catch {
-      sseClients.delete(res);
-    }
-  }
-  return sent;
+  return broadcastSetEvent(sseClients, 'kiosk_change', payload);
 }
 
 /**
@@ -63,6 +72,32 @@ export function broadcastKioskChange(payload = {}) {
  */
 export function getKioskSseClientCount() {
   return sseClients.size;
+}
+
+/**
+ * Registers an Express HTTP response as an SSE subscriber for Admin Live Mail updates.
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
+export function registerLiveMailSseClient(req, res) {
+  attachSetSseClient(liveMailSseClients, req, res);
+}
+
+/**
+ * Broadcasts a PII-free Live Mail state change event to connected Live Mail admin clients.
+ * @param {{ type?: string, registrationId?: number|null, campaignId?: number|null, campaignIds?: number[], updatedCount?: number }} [payload={}]
+ * @returns {number} Number of notified clients
+ */
+export function broadcastLiveMailChange(payload = {}) {
+  return broadcastSetEvent(liveMailSseClients, 'live_mail_change', payload);
+}
+
+/**
+ * Returns the current count of connected Live Mail SSE clients (for diagnostics & tests).
+ * @returns {number}
+ */
+export function getLiveMailSseClientCount() {
+  return liveMailSseClients.size;
 }
 
 const publicCardClients = new Map();

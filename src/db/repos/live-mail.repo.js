@@ -216,20 +216,50 @@ export function upsertKioskSingleMessage({ registrationId, message = '', actor =
 /**
  * Returns public Live Mail inbox messages for a single participant card, newest first (no actor/PII).
  * @param {number} registrationId
- * @returns {Array<{ id: number, subject: string, body: string, sent_at: string }>}
+ * @returns {Array<{ id: number, subject: string, body: string, sent_at: string, is_read: boolean }>}
  */
 export function getPublicLiveMessagesForRegistration(registrationId) {
   const numId = Number(registrationId);
   if (!numId) return [];
   return db
-    .prepare('SELECT id, subject, body, sent_at FROM live_mail_messages WHERE registration_id = ? ORDER BY id DESC')
+    .prepare('SELECT id, subject, body, sent_at, read_at FROM live_mail_messages WHERE registration_id = ? ORDER BY id DESC')
     .all(numId)
     .map((r) => ({
       id: Number(r.id),
       subject: r.subject || '',
       body: r.body || '',
       sent_at: r.sent_at || '',
+      is_read: Boolean(String(r.read_at || '').trim()),
     }));
+}
+
+/**
+ * Marks all unread Live Mail messages for an NFC UID as read inside tx(), preserving existing read_at timestamps.
+ * @param {string} uid
+ * @returns {{ found: boolean, registrationId: number|null, updatedCount: number, campaignIds: number[], readAt: string }}
+ */
+export function markLiveMessagesReadByUid(uid) {
+  return tx(() => {
+    const cleanUid = String(uid ?? '').trim();
+    if (!cleanUid) return { found: false, registrationId: null, updatedCount: 0, campaignIds: [], readAt: '' };
+    const reg = db
+      .prepare("SELECT id FROM registrations WHERE LOWER(nfc_uid) = LOWER(?) AND nfc_uid != '' LIMIT 1")
+      .get(cleanUid);
+    if (!reg) return { found: false, registrationId: null, updatedCount: 0, campaignIds: [], readAt: '' };
+
+    const regId = Number(reg.id);
+    const unreadRows = db
+      .prepare("SELECT id, campaign_id FROM live_mail_messages WHERE registration_id = ? AND trim(read_at) = ''")
+      .all(regId);
+    if (unreadRows.length === 0) {
+      return { found: true, registrationId: regId, updatedCount: 0, campaignIds: [], readAt: '' };
+    }
+
+    const now = nowLocal();
+    db.prepare("UPDATE live_mail_messages SET read_at = ? WHERE registration_id = ? AND trim(read_at) = ''").run(now, regId);
+    const campaignIds = [...new Set(unreadRows.map((r) => Number(r.campaign_id)).filter(Boolean))];
+    return { found: true, registrationId: regId, updatedCount: unreadRows.length, campaignIds, readAt: now };
+  });
 }
 
 /**
@@ -290,10 +320,17 @@ export function getRegistrationLiveMailHistory(registrationId) {
  */
 export function listLiveMailCampaigns({ limit = 200 } = {}) {
   return db.prepare(`
-    SELECT * FROM live_mail_campaigns
-    ORDER BY id DESC
+    SELECT c.*, (
+      SELECT COUNT(*) FROM live_mail_messages m
+      WHERE m.campaign_id = c.id AND trim(m.read_at) != ''
+    ) AS read_count
+    FROM live_mail_campaigns c
+    ORDER BY c.id DESC
     LIMIT ?
-  `).all(Math.min(500, Math.max(1, Number(limit) || 200)));
+  `).all(Math.min(500, Math.max(1, Number(limit) || 200))).map((r) => ({
+    ...r,
+    read_count: Number(r.read_count || 0),
+  }));
 }
 
 /**
@@ -315,10 +352,15 @@ export function getLiveMailCampaignDetail(campaignId) {
     ORDER BY m.id ASC
   `).all(numId).map(({ reg_nfc_uid, ...rest }) => ({
     ...rest,
+    read_at: rest.read_at || '',
     has_nfc: Boolean(String(reg_nfc_uid || '').trim()),
+    is_read: Boolean(String(rest.read_at || '').trim()),
   }));
 
-  return { campaign, recipients };
+  return {
+    campaign: { ...campaign, read_count: recipients.filter((r) => r.is_read).length },
+    recipients,
+  };
 }
 
 /**

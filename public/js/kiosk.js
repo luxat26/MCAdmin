@@ -7,7 +7,8 @@ import {
   renderKioskLiveMessagesHtml,
   connectKioskCardLiveEvents,
   disconnectKioskCardLiveEvents,
-  refreshKioskCardSilently
+  refreshKioskCardSilently,
+  markKioskLiveMessagesReadIfVisible
 } from './kiosk-live-mail.js';
 
 export const KIOSK_AUTO_RESET_SECONDS = 25;
@@ -30,6 +31,7 @@ export const kioskState = {
   currentUid: '',
   currentCard: null,
   isDirectPassMode: false,
+  isPreviewMode: false,
   countdownRemaining: KIOSK_AUTO_RESET_SECONDS,
   isCountdownPaused: false,
   countdownTimer: null,
@@ -168,7 +170,6 @@ export function renderParticipantCardHtml(card = {}) {
        </div>`;
 
   return `
-    ${personalMessageHtml}
     <div class="lg-wallet-pass kiosk-card-header" id="kioskCardHeaderBox">
       <div class="kiosk-card-identity">
         <div class="kiosk-card-avatar">🪪</div>
@@ -187,6 +188,7 @@ export function renderParticipantCardHtml(card = {}) {
         <span class="kiosk-badge ${payBadgeClass}">💰 Platba: ${escapeHtml(payStatus)}</span>
       </div>
     </div>
+    ${personalMessageHtml}
 
     <div class="kiosk-card-grid">
       <div class="kiosk-card-col">
@@ -352,6 +354,7 @@ export function resetKioskToWelcome() {
   kioskState.currentUid = '';
   kioskState.currentCard = null;
   kioskState.isDirectPassMode = false;
+  kioskState.isPreviewMode = false;
   kioskState.isCountdownPaused = false;
   clearHidBufferPreview();
 
@@ -389,10 +392,10 @@ export function showKioskError(message) {
 /**
  * Fetches participant card data from `GET /api/kiosk/lookup?uid=<code >` and renders Mode 2.
  * @param {string} rawInput
- * @param {{ updateHistory?: boolean, directPass?: boolean }} [options={}]
+ * @param {{ updateHistory?: boolean, directPass?: boolean, skipStaff?: boolean, preview?: boolean }} [options={}]
  * @returns {Promise<object|null>}
  */
-export async function lookupParticipantByUid(rawInput, { updateHistory = true, directPass = false, skipStaff = false } = {}) {
+export async function lookupParticipantByUid(rawInput, { updateHistory = true, directPass = false, skipStaff = false, preview = false } = {}) {
   const uid = extractUidFromRawInput(rawInput);
   if (!uid) {
     showKioskError('Zadejte kód visačky.');
@@ -415,6 +418,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
     kioskState.currentUid = uid;
     kioskState.currentCard = data.card;
     kioskState.isDirectPassMode = Boolean(directPass);
+    kioskState.isPreviewMode = Boolean(preview);
     if (updateHistory && typeof window !== 'undefined' && window.history?.replaceState) {
       window.history.replaceState(null, '', `/kiosk?uid=${encodeURIComponent(uid)}`);
     }
@@ -427,6 +431,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
       if (cardContentEl) cardContentEl.innerHTML = renderParticipantCardHtml(data.card);
       setElDisplay('kioskCardView', 'block');
       syncKioskChrome(!kioskState.isDirectPassMode);
+      await markKioskLiveMessagesReadIfVisible(kioskState);
     }
 
     if (kioskState.isDirectPassMode) stopKioskCountdown();
@@ -506,14 +511,17 @@ export function initKioskTerminal() {
   window.removeEventListener('keydown', handleKioskGlobalKeydown);
   window.addEventListener('keydown', handleKioskGlobalKeydown);
 
-  const initialUid = new URLSearchParams(window.location.search || '').get('uid');
+  const params = new URLSearchParams(window.location.search || '');
+  const initialUid = params.get('uid');
+  const isPreviewParam = params.get('preview') === '1' || params.get('preview') === 'true';
   let savedStaffMode = '';
   if (typeof localStorage !== 'undefined') {
     try { savedStaffMode = (localStorage.getItem('mc_kiosk_staff_mode') || '').trim(); } catch {}
   }
   if (initialUid && initialUid.trim() && !savedStaffMode) {
     kioskState.isDirectPassMode = true;
-    lookupParticipantByUid(initialUid.trim(), { updateHistory: false, directPass: true });
+    kioskState.isPreviewMode = isPreviewParam;
+    lookupParticipantByUid(initialUid.trim(), { updateHistory: false, directPass: true, preview: isPreviewParam });
   } else if (!savedStaffMode) {
     setKioskIdleMode(true);
   }

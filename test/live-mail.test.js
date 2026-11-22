@@ -66,7 +66,8 @@ test('Migrace 008_live_mail: idempotence, šablony, can_live_mail a převod lega
   };
 
   // Run migrations 001..007 first so we can seed a legacy kiosk_message before 008
-  const preMigrations = MIGRATIONS.filter((m) => m.name !== '008_live_mail');
+  const idx008 = MIGRATIONS.findIndex((m) => m.name === '008_live_mail');
+  const preMigrations = MIGRATIONS.slice(0, idx008);
   runMigrations(mem, memTx, preMigrations);
   mem.prepare("INSERT INTO registrations (created_at, updated_at, first_name, last_name, kiosk_message) VALUES ('2026-06-01 10:00:00', '2026-06-01 10:00:00', 'Legacy', 'Karel', 'Vítej ze staré verze!')").run();
 
@@ -91,6 +92,7 @@ test('Migrace 008_live_mail: idempotence, šablony, can_live_mail a převod lega
   assert.equal(migratedMsgs.length, 1);
   assert.equal(migratedMsgs[0].body, 'Vítej ze staré verze!');
   assert.equal(migratedMsgs[0].recipient_name, 'Legacy Karel');
+  assert.equal(migratedMsgs[0].read_at, '');
   mem.close();
 });
 
