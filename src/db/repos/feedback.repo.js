@@ -203,10 +203,10 @@ export function listMyFeedbackTickets(authorEmail) {
  * Queries feedback tickets with optional status, category, and fulltext search filters,
  * along with global summary counts across all tickets.
  *
- * @param {{ status?: string, category?: string, search?: string }} [options={}]
+ * @param {{ status?: string, category?: string, search?: string, includeAttachments?: boolean }} [options={}]
  * @returns {{ rows: Array<object>, summary: { total: number, newCount: number, inProgressCount: number, resolvedCount: number, rejectedCount: number } }}
  */
-export function queryFeedbackTickets({ status = 'all', category = 'all', search = '' } = {}) {
+export function queryFeedbackTickets({ status = 'all', category = 'all', search = '', includeAttachments = true } = {}) {
   const counts = db
     .prepare('SELECT status, COUNT(*) AS cnt FROM feedback_tickets GROUP BY status')
     .all();
@@ -243,7 +243,7 @@ export function queryFeedbackTickets({ status = 'all', category = 'all', search 
     .prepare(`SELECT * FROM feedback_tickets ${whereSql} ORDER BY id DESC`)
     .all(...args);
 
-  let rows = rawRows.map((row) => hydrateTicketRow(row, { includeAttachments: true }));
+  let rows = rawRows.map((row) => hydrateTicketRow(row, { includeAttachments }));
 
   const qFolded = fold(String(search ?? '').trim());
   if (qFolded) {

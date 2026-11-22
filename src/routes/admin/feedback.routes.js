@@ -54,10 +54,12 @@ feedbackRouter.post('/feedback', (req, res) => {
 });
 
 feedbackRouter.get('/feedback', requireServiceList, (req, res) => {
+  const includeAttachments = !['0', 'false'].includes(String(req.query.includeAttachments ?? '').toLowerCase());
   const result = queryFeedbackTickets({
     status: req.query.status,
     category: req.query.category,
-    search: req.query.q || req.query.search
+    search: req.query.q || req.query.search,
+    includeAttachments
   });
   res.json({ ok: true, ...result });
 });

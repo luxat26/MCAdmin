@@ -51,4 +51,5 @@ Po každém úspěšném mergi před rozloučením s uživatelem:
 
 ## 5. Provozní příkazy (Windows PowerShell)
 * **Mapa, Check, Testy:** `npm.cmd run map` · `npm.cmd run check` · `npm.cmd test` (cíleně `npm.cmd test -- test/<soubor>.test.js`; izolováno na portu `3456` a `data/test-runner.db`).
+* **Produkční tickety (Railway):** `npm.cmd run tickets -- dump` (výpis + stažení screenshotů do `scratch/tickets/`) · `npm.cmd run tickets -- update <id> --status in_progress --note "..."`
 * **GitHub CLI (`luxat26/MCAdmin`):** `& "$env:LOCALAPPDATA\Programs\gh\gh.exe"` (`git reset -- scratch/` před každým commitem; `git tag -f` zakázáno).
