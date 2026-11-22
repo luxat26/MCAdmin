@@ -18,6 +18,8 @@ import { updateKioskData } from '../src/db/repos/kiosk.repo.js';
 import { renderKioskLiveMessagesHtml } from '../public/js/kiosk-live-mail.js';
 import { escapeHtml } from '../public/js/kiosk.js';
 import { buildLiveMailHoverTooltipHtml } from '../public/js/admin/core/toast.js';
+import { normalizeClientFiltersState, formatClientFilterSummary } from '../public/js/admin/core/filter-controls.js';
+import { insertVariableIntoField } from '../public/js/admin/core/template-var-picker.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
@@ -32,6 +34,17 @@ async function devLogin(payload) {
   assert.ok(cookie);
   return cookie;
 }
+
+const apiReq = (url, { method = 'GET', cookie = '', body } = {}) =>
+  fetch(`${BASE}${url}`, {
+    method,
+    headers: {
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(method !== 'GET' ? { 'X-Requested-With': 'fetch' } : {}),
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
 
 test('Migrace 008_live_mail: idempotence, šablony, can_live_mail a převod legacy kiosk_message', () => {
   const mem = new DatabaseSync(':memory:');
@@ -178,9 +191,22 @@ test('Live Mail API, RBAC, bulk rozesílka, filtry, mazání, Time-Travel, veře
   const liveAdminCookie = await devLogin({ userId: liveAdminId });
 
   await t.test('401 nepřihlášený, 403 bez canLiveMail a 403 bez CSRF hlavičky', async () => {
-    assert.equal((await fetch(`${BASE}/api/admin/live-mail/templates`)).status, 401);
-    assert.equal((await fetch(`${BASE}/api/admin/live-mail/history`, { headers: { Cookie: pepikCookie } })).status, 403);
-    assert.equal((await fetch(`${BASE}/api/admin/live-mail/templates`, { headers: { Cookie: liveAdminCookie } })).status, 403);
+    assert.equal((await apiReq('/api/admin/live-mail/templates')).status, 401);
+    assert.equal((await apiReq('/api/admin/live-mail/preview', { method: 'POST', body: { customSubject: 'X', customBody: 'Y' } })).status, 401);
+
+    for (const [method, url, body] of [
+      ['GET', '/api/admin/live-mail/history'],
+      ['GET', '/api/admin/live-mail/history/1'],
+      ['POST', '/api/admin/live-mail/templates', { name: 'X', subject: 'Y' }],
+      ['DELETE', '/api/admin/live-mail/templates/1'],
+      ['POST', '/api/admin/live-mail/preview', { customSubject: 'X', customBody: 'Y' }],
+      ['POST', '/api/admin/live-mail/send-bulk', { recipientIds: [regPairedId], customSubject: 'X', customBody: 'Y' }],
+      ['DELETE', '/api/admin/live-mail/history/1'],
+      ['DELETE', '/api/admin/live-mail/messages/1'],
+    ]) {
+      assert.equal((await apiReq(url, { method, cookie: pepikCookie, body })).status, 403, `Expected 403 for pepik on ${method} ${url}`);
+    }
+    assert.equal((await apiReq('/api/admin/live-mail/templates', { cookie: liveAdminCookie })).status, 403);
     assert.equal(
       (await fetch(`${BASE}/api/admin/live-mail/send-bulk`, {
         method: 'POST',
@@ -191,29 +217,50 @@ test('Live Mail API, RBAC, bulk rozesílka, filtry, mazání, Time-Travel, veře
     );
   });
 
+  await t.test('POST /users/:id/approve s canLiveMail + ADR-003 náhled bez registrationId i v /email/preview', async () => {
+    const pendId = Number(db.prepare(
+      "INSERT INTO users (email, name, role, status, is_test, columns, created_at) VALUES (?, 'Pending Live User', 'admin', 'pending', 1, '[]', datetime('now'))"
+    ).run(`pending.live.${ts}@test.local`).lastInsertRowid);
+    try {
+      const appRes = await apiReq(`/api/admin/users/${pendId}/approve`, {
+        method: 'POST',
+        cookie: superCookie,
+        body: { role: 'admin', columns: ['first_name', 'custom_shirt_note'], accessAdmin: true, canEmail: true, canLiveMail: true },
+      });
+      assert.equal(appRes.status, 200);
+      const row = db.prepare('SELECT can_live_mail, status FROM users WHERE id = ?').get(pendId);
+      assert.equal(row.status, 'active');
+      assert.equal(row.can_live_mail, 1);
+
+      const pendCookie = await devLogin({ userId: pendId });
+      const livePrev = await (await apiReq('/api/admin/live-mail/preview', {
+        method: 'POST', cookie: pendCookie, body: { customSubject: 'Ahoj {{first_name}}', customBody: 'Alergie={{allergies}}' },
+      })).json();
+      assert.equal(livePrev.preview.subject, 'Ahoj Jan');
+      assert.equal(livePrev.preview.body.includes('Bez laktózy'), false);
+
+      const emailPrev = await (await apiReq('/api/admin/email/preview', {
+        method: 'POST', cookie: pendCookie, body: { registrationId: regPairedId, customSubject: 'Mail {{first_name}}', customBody: 'Tajné={{allergies}}' },
+      })).json();
+      assert.equal(emailPrev.preview.text.includes('CITLIVA_ALERGIE_LIVE'), false);
+    } finally {
+      try { db.prepare('DELETE FROM users WHERE id = ?').run(pendId); } catch {}
+    }
+  });
+
   await t.test('Superadmin přidělí canLiveMail přes PATCH /users/:id; admin bez canEmail má přístup k Poště Live a respektuje ADR-003', async () => {
-    const patchRes = await fetch(`${BASE}/api/admin/users/${liveAdminId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', Cookie: superCookie },
-      body: JSON.stringify({ canLiveMail: true }),
-    });
+    const patchRes = await apiReq(`/api/admin/users/${liveAdminId}`, { method: 'PATCH', cookie: superCookie, body: { canLiveMail: true } });
     assert.equal(patchRes.status, 200);
     const updatedUser = await patchRes.json();
     assert.equal(updatedUser.canLiveMail, true);
     assert.equal(updatedUser.permissions.canLiveMail, true);
 
-    assert.equal((await fetch(`${BASE}/api/admin/live-mail/templates`, { headers: { Cookie: liveAdminCookie } })).status, 200);
-    assert.equal((await fetch(`${BASE}/api/admin/email/config`, { headers: { Cookie: liveAdminCookie } })).status, 403);
+    assert.equal((await apiReq('/api/admin/live-mail/templates', { cookie: liveAdminCookie })).status, 200);
+    assert.equal((await apiReq('/api/admin/email/config', { cookie: liveAdminCookie })).status, 403);
 
-    // ADR-003 check on /live-mail/preview
-    const prevRes = await fetch(`${BASE}/api/admin/live-mail/preview`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', Cookie: liveAdminCookie },
-      body: JSON.stringify({
-        registrationId: regPairedId,
-        customSubject: 'Pokoj {{first_name}}',
-        customBody: 'Lůžko={{accommodation_bed}}, Alergie={{allergies}}',
-      }),
+    const prevRes = await apiReq('/api/admin/live-mail/preview', {
+      method: 'POST', cookie: liveAdminCookie,
+      body: { registrationId: regPairedId, customSubject: 'Pokoj {{first_name}}', customBody: 'Lůžko={{accommodation_bed}}, Alergie={{allergies}}' },
     });
     assert.equal(prevRes.status, 200);
     const prevData = await prevRes.json();
@@ -225,46 +272,35 @@ test('Live Mail API, RBAC, bulk rozesílka, filtry, mazání, Time-Travel, veře
   let customTplId = null;
 
   await t.test('CRUD vlastních Live šablon + ochrana systémové šablony', async () => {
-    const tplsRes = await fetch(`${BASE}/api/admin/live-mail/templates`, { headers: { Cookie: liveAdminCookie } });
-    const tpls = (await tplsRes.json()).templates;
+    const tpls = (await (await apiReq('/api/admin/live-mail/templates', { cookie: liveAdminCookie })).json()).templates;
     const sysTpl = tpls.find((x) => x.is_system === 1);
     assert.ok(sysTpl);
-    assert.equal(
-      (await fetch(`${BASE}/api/admin/live-mail/templates/${sysTpl.id}`, {
-        method: 'DELETE',
-        headers: { 'X-Requested-With': 'fetch', Cookie: liveAdminCookie },
-      })).status,
-      400
-    );
+    assert.equal((await apiReq(`/api/admin/live-mail/templates/${sysTpl.id}`, { method: 'DELETE', cookie: liveAdminCookie })).status, 400);
+    assert.equal((await apiReq('/api/admin/live-mail/templates', { method: 'POST', cookie: liveAdminCookie, body: { name: '', subject: '' } })).status, 400);
 
-    const saveRes = await fetch(`${BASE}/api/admin/live-mail/templates`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', Cookie: liveAdminCookie },
-      body: JSON.stringify({
-        key: customTplKey,
-        name: `Test Šablona ${ts}`,
-        subject: `Změna ${ts} pro {{first_name}}`,
-        body: 'Postel: {{accommodation_bed}}',
-      }),
+    const saveRes = await apiReq('/api/admin/live-mail/templates', {
+      method: 'POST', cookie: liveAdminCookie,
+      body: { key: customTplKey, name: `Test Šablona ${ts}`, subject: `Změna ${ts} pro {{first_name}}`, body: 'Postel: {{accommodation_bed}}' },
     });
     assert.equal(saveRes.status, 200);
     customTplId = (await saveRes.json()).template.id;
     createdTplIds.push(customTplId);
+
+    const updRes = await apiReq('/api/admin/live-mail/templates', {
+      method: 'POST', cookie: liveAdminCookie,
+      body: { id: customTplId, name: `Test Šablona Upd ${ts}`, subject: `Změna ${ts} pro {{first_name}}`, body: 'Postel: {{accommodation_bed}}!' },
+    });
+    assert.equal(updRes.status, 200);
+    assert.equal((await updRes.json()).template.name, `Test Šablona Upd ${ts}`);
   });
 
   let bulkCampId1 = null;
   let bulkCampId2 = null;
 
   await t.test('Bulk rozesílka všem (s NFC i bez NFC), skipAlreadySent, historie, _live_mail_history filtr a ADR-003 skrytí', async () => {
-    const send1 = await fetch(`${BASE}/api/admin/live-mail/send-bulk`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', Cookie: liveAdminCookie },
-      body: JSON.stringify({
-        recipientIds: [regPairedId],
-        templateKey: customTplKey,
-        customSubject: `Pokoj info ${ts}`,
-        customBody: 'Ahoj {{first_name}}, tvé lůžko je {{accommodation_bed}}.',
-      }),
+    const send1 = await apiReq('/api/admin/live-mail/send-bulk', {
+      method: 'POST', cookie: liveAdminCookie,
+      body: { recipientIds: [regPairedId], templateKey: customTplKey, customSubject: `Pokoj info ${ts}`, customBody: 'Ahoj {{first_name}}, tvé lůžko je {{accommodation_bed}}.' },
     });
     assert.equal(send1.status, 200);
     const d1 = await send1.json();
@@ -273,17 +309,9 @@ test('Live Mail API, RBAC, bulk rozesílka, filtry, mazání, Time-Travel, veře
     bulkCampId1 = d1.campaignId;
     createdCampaignIds.push(bulkCampId1);
 
-    // Send with skipAlreadySent=true to [regPairedId, regUnpairedId] -> only regUnpairedId sent
-    const send2 = await fetch(`${BASE}/api/admin/live-mail/send-bulk`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', Cookie: liveAdminCookie },
-      body: JSON.stringify({
-        recipientIds: [regPairedId, regUnpairedId],
-        templateKey: customTplKey,
-        customSubject: `Pokoj info ${ts}`,
-        customBody: 'Ahoj {{first_name}}, tvé lůžko je {{accommodation_bed}}.',
-        skipAlreadySent: true,
-      }),
+    const send2 = await apiReq('/api/admin/live-mail/send-bulk', {
+      method: 'POST', cookie: liveAdminCookie,
+      body: { recipientIds: [regPairedId, regUnpairedId], templateKey: customTplKey, customSubject: `Pokoj info ${ts}`, customBody: 'Ahoj {{first_name}}, tvé lůžko je {{accommodation_bed}}.', skipAlreadySent: true },
     });
     assert.equal(send2.status, 200);
     const d2 = await send2.json();
@@ -293,15 +321,9 @@ test('Live Mail API, RBAC, bulk rozesílka, filtry, mazání, Time-Travel, veře
     bulkCampId2 = d2.campaignId;
     createdCampaignIds.push(bulkCampId2);
 
-    // Send 2nd message to paired participant to test older messages accordion
-    const send3 = await fetch(`${BASE}/api/admin/live-mail/send-bulk`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', Cookie: superCookie },
-      body: JSON.stringify({
-        recipientIds: [regPairedId],
-        customSubject: `Druhá zpráva ${ts}`,
-        customBody: 'Sraz u vchodu v 18:00.',
-      }),
+    const send3 = await apiReq('/api/admin/live-mail/send-bulk', {
+      method: 'POST', cookie: superCookie,
+      body: { recipientIds: [regPairedId], customSubject: `Druhá zpráva ${ts}`, customBody: 'Sraz u vchodu v 18:00.' },
     });
     assert.equal(send3.status, 200);
     createdCampaignIds.push((await send3.json()).campaignId);
@@ -332,8 +354,28 @@ test('Live Mail API, RBAC, bulk rozesílka, filtry, mazání, Time-Travel, veře
     const filteredSent = await (await fetch(`${BASE}/api/admin/registrations?ids=${regPairedId},${regUnpairedId}&filters=${sentFilter}`, { headers: { Cookie: liveAdminCookie } })).json();
     assert.deepEqual(filteredSent.rows.map((r) => r.id), [regPairedId]);
 
+    const tplFilter = encodeURIComponent(JSON.stringify({ _live_mail_history: { mode: 'sent', values: [`tpl:${customTplKey}`] } }));
+    const filteredTpl = await (await fetch(`${BASE}/api/admin/registrations?ids=${regPairedId},${regUnpairedId}&filters=${tplFilter}`, { headers: { Cookie: liveAdminCookie } })).json();
+    assert.equal(filteredTpl.rows.length, 2);
+
+    // Pepík bez canLiveMail nesmí filtr použít (tiché ignorování)
+    const pepikFiltered = await (await fetch(`${BASE}/api/admin/registrations?ids=${regPairedId},${regUnpairedId}&filters=${sentFilter}`, { headers: { Cookie: pepikCookie } })).json();
+    assert.equal(pepikFiltered.rows.length, 2);
+
     const notSentRows = filterRowsByLiveMailHistory([{ id: regPairedId }, { id: regUnpairedId }], { mode: 'not_sent', values: [`subj:Druhá zpráva ${ts}`] });
     assert.deepEqual(notSentRows.map((r) => r.id), [regUnpairedId]);
+
+    // GET /history a /history/:id
+    const histListRes = await fetch(`${BASE}/api/admin/live-mail/history`, { headers: { Cookie: liveAdminCookie } });
+    assert.equal(histListRes.status, 200);
+    const histList = await histListRes.json();
+    assert.ok(Array.isArray(histList.campaigns) && histList.campaigns.some((c) => c.id === bulkCampId1));
+
+    const histDetRes = await fetch(`${BASE}/api/admin/live-mail/history/${bulkCampId1}`, { headers: { Cookie: liveAdminCookie } });
+    assert.equal(histDetRes.status, 200);
+    const histDet = await histDetRes.json();
+    assert.equal(histDet.recipients[0].has_nfc, true);
+    assert.equal((await fetch(`${BASE}/api/admin/live-mail/history/99999999`, { headers: { Cookie: liveAdminCookie } })).status, 404);
   });
 
   await t.test('Veřejný /api/kiosk/lookup + renderKioskLiveMessagesHtml + SSE /api/kiosk/card-events bez PII', async () => {
@@ -431,16 +473,46 @@ test('Live Mail API, RBAC, bulk rozesílka, filtry, mazání, Time-Travel, veře
     const cardAfterKiosk = (await (await fetch(`${BASE}/api/kiosk/lookup?uid=${encodeURIComponent(uidPaired)}`)).json()).card;
     assert.ok(cardAfterKiosk.live_messages.some((m) => m.body === 'Vzkaz přímo z NFC Kiosku'));
 
+    // Vymazání vzkazu z Kiosku smaže jen kiosk_single a ponechá hromadné zprávy
+    const kioskClearRes = await fetch(`${BASE}/api/admin/kiosk/participants/${regPairedId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', Cookie: superCookie },
+      body: JSON.stringify({ kioskMessage: '' }),
+    });
+    assert.equal(kioskClearRes.status, 200);
+    const cardAfterClear = (await (await fetch(`${BASE}/api/kiosk/lookup?uid=${encodeURIComponent(uidPaired)}`)).json()).card;
+    assert.equal(cardAfterClear.live_messages.some((m) => m.body === 'Vzkaz přímo z NFC Kiosku'), false);
+
+    // 404 při mazání neexistující kampaně/zprávy + odstranění prázdné kampaně po smazání poslední zprávy
+    assert.equal((await fetch(`${BASE}/api/admin/live-mail/history/99999999`, { method: 'DELETE', headers: { 'X-Requested-With': 'fetch', Cookie: liveAdminCookie } })).status, 404);
+    assert.equal((await fetch(`${BASE}/api/admin/live-mail/messages/99999999`, { method: 'DELETE', headers: { 'X-Requested-With': 'fetch', Cookie: liveAdminCookie } })).status, 404);
+
+    const unpairedMsgs = getRegistrationLiveMailHistory(regUnpairedId);
+    assert.equal(unpairedMsgs.length, 1);
+    const delLastMsg = await fetch(`${BASE}/api/admin/live-mail/messages/${unpairedMsgs[0].id}`, {
+      method: 'DELETE',
+      headers: { 'X-Requested-With': 'fetch', Cookie: liveAdminCookie },
+    });
+    assert.equal(delLastMsg.status, 200);
+    assert.equal((await fetch(`${BASE}/api/admin/live-mail/history/${bulkCampId2}`, { headers: { Cookie: liveAdminCookie } })).status, 404);
+    assert.equal(getRegistration(regUnpairedId).kiosk_message, '');
+
+    // Smazání vlastní šablony -> 200
+    assert.equal((await fetch(`${BASE}/api/admin/live-mail/templates/${customTplId}`, {
+      method: 'DELETE',
+      headers: { 'X-Requested-With': 'fetch', Cookie: liveAdminCookie },
+    })).status, 200);
+
     // ADR-002 Time-Travel delete & restore keeps Live Mail history intact
     const snapshot = deleteRegistration(regPairedId);
     audit({ actor: 'test', action: 'delete', registrationId: regPairedId, oldValue: JSON.stringify(snapshot), note: 'ADR-002 test' });
     const delAudit = db.prepare("SELECT id FROM audit_log WHERE registration_id = ? AND action = 'delete' ORDER BY id DESC LIMIT 1").get(regPairedId);
     revertAuditAction(delAudit.id, 'test');
     assert.ok(getRegistration(regPairedId));
-    assert.ok(getRegistrationLiveMailHistory(regPairedId).some((m) => m.body === 'Vzkaz přímo z NFC Kiosku'));
+    assert.ok(getRegistrationLiveMailHistory(regPairedId).some((m) => m.subject === `Druhá zpráva ${ts}`));
   });
 
-  await t.test('Admin HTML a XSS tooltip sanity check', () => {
+  await t.test('Admin HTML, frontend helpery (filtr, var-picker, kiosk-inbox) a XSS tooltip sanity check', () => {
     const adminHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
     for (const id of [
       'tabLiveMail', 'view-live-mail', 'switchLiveMailHistory', 'btnLiveMailSelected',
@@ -454,5 +526,18 @@ test('Live Mail API, RBAC, bulk rozesílka, filtry, mazání, Time-Travel, veře
     });
     assert.equal(tipHtml.includes('<script>'), false);
     assert.ok(tipHtml.includes('&lt;img onerror=alert(1)&gt;'));
+
+    const norm = normalizeClientFiltersState({ _live_mail_history: { mode: 'sent', values: ['__any__'] } });
+    assert.deepEqual(norm._live_mail_history, { values: ['__any__'], text: '', mode: 'sent' });
+    assert.ok(formatClientFilterSummary('_live_mail_history', norm._live_mail_history).startsWith('Už dostali:'));
+
+    const mockInput = { value: 'Ahoj !', selectionStart: 5, selectionEnd: 5 };
+    insertVariableIntoField(mockInput, 'custom_var');
+    assert.equal(mockInput.value, 'Ahoj {{custom_var}}!');
+    assert.equal(mockInput.selectionStart, 19);
+
+    assert.equal(renderKioskLiveMessagesHtml({}, escapeHtml), '');
+    const singleHtml = renderKioskLiveMessagesHtml({ live_messages: [{ id: 1, subject: 'S', body: 'B', sent_at: '10:00' }] }, escapeHtml);
+    assert.equal(singleHtml.includes('kioskOlderMessagesBox'), false);
   });
 });
