@@ -34,6 +34,17 @@ import { toCSV, toXLSX } from '../exporters.js';
 import { requestSync, runSync, forcePush, sheetsStatus, ensureCustomTab, exportViewToSheet, getExportSheetDefaults, removeSyncedViewByViewId } from '../sheets.js';
 import { computeStats } from '../stats.js';
 import { compileEmail, sendEmail, sendBulkEmails, createTransporter, verifySmtp } from '../email.js';
+import {
+  getRegistrationEmailSummaries,
+  getRegistrationEmailHistory,
+  listEmailCampaigns,
+  getEmailCampaignDetail,
+  deleteEmailCampaign,
+  clearSimulatedEmailCampaigns,
+  getSentRegistrationMap,
+  getEmailHistoryFilterOptions,
+  filterRowsByEmailHistory
+} from '../db/repos/email-history.repo.js';
 import { requireAuth, requirePermission, requireSuperadmin } from './admin/middleware.js';
 import { systemRouter } from './admin/system.routes.js';
 import { kioskRouter } from './admin/kiosk.routes.js';
@@ -78,6 +89,15 @@ function queryRegistrations(perms, params) {
       if (vals.length) {
         const colorSet = new Set(vals.map((v) => String(v ?? '').trim().toLowerCase()));
         rows = rows.filter((r) => colorSet.has(computePaymentColor(r)));
+      }
+      continue;
+    }
+    if (key === '_email_history') {
+      if (!perms?.canEmail && !perms?.superadmin) continue;
+      const mode = f.mode === 'sent' ? 'sent' : 'not_sent';
+      const vals = Array.isArray(f) ? f : (Array.isArray(f.values) ? f.values : []);
+      if (vals.length) {
+        rows = filterRowsByEmailHistory(rows, { mode, values: vals });
       }
       continue;
     }
@@ -205,16 +225,23 @@ function queryRegistrations(perms, params) {
 
 const project = (rows, cols, perms) => {
   const canSeePaymentColor = Boolean(perms?.columns?.includes('payment_status'));
-  return rows.map((r) =>
-    Object.fromEntries([
+  const canSeeEmailHistory = Boolean(perms?.canEmail || perms?.superadmin);
+  const emailSummaries = canSeeEmailHistory ? getRegistrationEmailSummaries() : null;
+  return rows.map((r) => {
+    const emailInfo = emailSummaries ? emailSummaries.get(Number(r.id)) : null;
+    return Object.fromEntries([
       ['id', r.id],
       ['seq_id', r.seq_id || r.id],
       ['form_id', r.form_id || 1],
       ['internal_note', r.internal_note ?? ''],
       ...(canSeePaymentColor ? [['payment_color', computePaymentColor(r)]] : []),
+      ...(canSeeEmailHistory ? [
+        ['email_count', emailInfo?.count || 0],
+        ['email_preview', emailInfo?.preview || []],
+      ] : []),
       ...cols.map((k) => [k, r[k]]),
-    ])
-  );
+    ]);
+  });
 };
 
 adminRouter.use(
@@ -311,6 +338,10 @@ adminRouter.get('/column-values', (req, res) => {
     }));
   }
 
+  if (req.perms.canEmail || req.perms.superadmin) {
+    result._email_history = getEmailHistoryFilterOptions(allEmailTemplates());
+  }
+
   res.json(result);
 });
 
@@ -377,6 +408,9 @@ adminRouter.get('/registrations/:id', (req, res) => {
   };
   if (req.perms.columns.includes('payment_status')) {
     projected.payment_color = computePaymentColor(rec);
+  }
+  if (req.perms.canEmail || req.perms.superadmin) {
+    projected.email_history = getRegistrationEmailHistory(rec.id);
   }
   for (const k of req.perms.columns) projected[k] = rec[k] ?? '';
   res.json(projected);
@@ -1193,7 +1227,7 @@ adminRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
     return res.status(403).json({ error: 'Nemáte oprávnění k prohlížení a používání e-mailových adres.' });
   }
 
-  const { recipientIds, templateId, templateKey, customSubject, customBody } = req.body || {};
+  const { recipientIds, templateId, templateKey, customSubject, customBody, skipAlreadySent } = req.body || {};
   if (!Array.isArray(recipientIds) || recipientIds.length === 0) {
     return res.status(400).json({ error: 'Nebyli vybráni žádní příjemci.' });
   }
@@ -1221,7 +1255,8 @@ adminRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
       template,
       customSubject,
       customBody,
-      actor: actorOf(req.user)
+      actor: actorOf(req.user),
+      skipAlreadySent: Boolean(skipAlreadySent)
     });
 
     res.json({
@@ -1231,6 +1266,32 @@ adminRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// Historie rozeslaných e-mailů a kampaní
+adminRouter.get('/email/history', requireEmailPerm, (_req, res) => {
+  res.json({
+    ok: true,
+    campaigns: listEmailCampaigns(),
+    sentMap: getSentRegistrationMap(),
+  });
+});
+
+adminRouter.post('/email/history/clear-simulated', requireEmailPerm, (req, res) => {
+  const deletedCount = clearSimulatedEmailCampaigns(actorOf(req.user));
+  res.json({ ok: true, deletedCount });
+});
+
+adminRouter.get('/email/history/:id', requireEmailPerm, (req, res) => {
+  const detail = getEmailCampaignDetail(Number(req.params.id));
+  if (!detail) return res.status(404).json({ error: 'E-mailová kampaň nenalezena.' });
+  res.json({ ok: true, ...detail });
+});
+
+adminRouter.delete('/email/history/:id', requireEmailPerm, (req, res) => {
+  const ok = deleteEmailCampaign(Number(req.params.id), actorOf(req.user));
+  if (!ok) return res.status(404).json({ error: 'E-mailová kampaň nenalezena.' });
+  res.json({ ok: true });
 });
 
 export { COLUMNS };

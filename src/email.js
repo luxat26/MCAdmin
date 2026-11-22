@@ -7,6 +7,7 @@ import {
   audit
 } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
+import { recordEmailCampaign, getAlreadySentRegistrationIds } from './db/repos/email-history.repo.js';
 import { nowLocal } from './validate.js';
 
 /**
@@ -352,6 +353,28 @@ export async function sendAutoConfirmEmail(registration) {
       config: cfg
     });
 
+    recordEmailCampaign({
+      kind: 'autoconfirm',
+      templateKey: tpl.key || 'registration_confirm',
+      templateName: tpl.name || 'Potvrzení registrace + QR platba',
+      subject: compiled.subject,
+      body: compiled.text,
+      actor: 'Systém (Auto-e-mail)',
+      simulated: !!res.simulated,
+      items: [
+        {
+          registrationId: registration.id,
+          recipientEmail: registration.email,
+          recipientName: `${registration.first_name || ''} ${registration.last_name || ''}`.trim(),
+          subject: compiled.subject,
+          body: compiled.text,
+          templateKey: tpl.key || 'registration_confirm',
+          status: 'sent',
+          simulated: !!res.simulated,
+        }
+      ],
+    });
+
     audit({
       actor: 'Systém (Auto-e-mail)',
       action: 'email_autoconfirm',
@@ -375,36 +398,79 @@ export async function sendAutoConfirmEmail(registration) {
 /**
  * Hromadné odeslání e-mailů vybraným účastníkům s throttlingem (dávkováním).
  */
-export async function sendBulkEmails({ recipients, template, customSubject, customBody, actor = 'admin' }) {
+export async function sendBulkEmails({
+  recipients,
+  template,
+  customSubject,
+  customBody,
+  actor = 'admin',
+  skipAlreadySent = false
+}) {
   const cfg = getEmailConfig();
+  const baseTpl = template
+    ? {
+        ...template,
+        subject: customSubject !== undefined && customSubject !== '' ? customSubject : template.subject,
+        body: customBody !== undefined && customBody !== '' ? customBody : template.body,
+      }
+    : {
+        key: '',
+        name: 'Vlastní zpráva',
+        subject: customSubject || 'Zpráva z MC 2026',
+        body: customBody || '',
+      };
+
+  let targetRecipients = recipients;
+  let skipped = 0;
+  if (skipAlreadySent) {
+    const alreadySentSet = getAlreadySentRegistrationIds({
+      templateKey: baseTpl.key || '',
+      subject: baseTpl.subject || '',
+    });
+    const filtered = recipients.filter((r) => !r.id || !alreadySentSet.has(Number(r.id)));
+    skipped = recipients.length - filtered.length;
+    targetRecipients = filtered;
+  }
+
   const results = {
-    total: recipients.length,
+    total: targetRecipients.length,
     sent: 0,
     failed: 0,
+    skipped,
     simulated: !!cfg.simulationMode,
+    campaignId: null,
     errors: []
   };
 
-  for (let i = 0; i < recipients.length; i++) {
-    const rec = recipients[i];
+  const logItems = [];
+
+  for (let i = 0; i < targetRecipients.length; i++) {
+    const rec = targetRecipients[i];
+    const recName = `${rec.first_name || ''} ${rec.last_name || ''}`.trim();
     if (!rec.email) {
       results.failed++;
+      logItems.push({
+        registrationId: rec.id || null,
+        recipientEmail: '',
+        recipientName: recName,
+        subject: baseTpl.subject,
+        body: '',
+        templateKey: baseTpl.key || '',
+        status: 'failed',
+        error: 'Chybějící e-mailová adresa',
+        simulated: !!cfg.simulationMode,
+      });
       continue;
     }
 
     try {
-      const tpl = template ? { ...template } : {
-        subject: customSubject || 'Zpráva z MC 2026',
-        body: customBody || ''
-      };
-
       const compiled = await compileEmail({
-        template: tpl,
+        template: { ...baseTpl },
         registration: rec,
         config: cfg
       });
 
-      await sendEmail({
+      const sendRes = await sendEmail({
         to: rec.email,
         subject: compiled.subject,
         html: compiled.html,
@@ -413,14 +479,35 @@ export async function sendBulkEmails({ recipients, template, customSubject, cust
       });
 
       results.sent++;
+      logItems.push({
+        registrationId: rec.id || null,
+        recipientEmail: rec.email,
+        recipientName: recName,
+        subject: compiled.subject,
+        body: compiled.text,
+        templateKey: baseTpl.key || '',
+        status: 'sent',
+        simulated: !!sendRes.simulated,
+      });
 
       // Throttling: malá pauza mezi odesláním jednotlivých e-mailů pro dodržení limitů (pouze při reálném SMTP)
-      if (!cfg.simulationMode && i < recipients.length - 1) {
+      if (!cfg.simulationMode && i < targetRecipients.length - 1) {
         await new Promise((r) => setTimeout(r, 150));
       }
     } catch (err) {
       results.failed++;
       results.errors.push({ email: rec.email, error: err.message });
+      logItems.push({
+        registrationId: rec.id || null,
+        recipientEmail: rec.email,
+        recipientName: recName,
+        subject: baseTpl.subject,
+        body: '',
+        templateKey: baseTpl.key || '',
+        status: 'failed',
+        error: err.message,
+        simulated: !!cfg.simulationMode,
+      });
       console.warn(`[Bulk email] Chyba při odesílání na ${rec.email}:`, err.message);
       insertServiceLog({
         level: 'error',
@@ -432,10 +519,24 @@ export async function sendBulkEmails({ recipients, template, customSubject, cust
     }
   }
 
+  if (logItems.length > 0) {
+    const camp = recordEmailCampaign({
+      kind: 'bulk',
+      templateKey: baseTpl.key || '',
+      templateName: baseTpl.name || '',
+      subject: baseTpl.subject || '',
+      body: baseTpl.body || '',
+      actor,
+      simulated: !!cfg.simulationMode,
+      items: logItems,
+    });
+    results.campaignId = camp.campaignId;
+  }
+
   audit({
     actor,
     action: 'email_bulk',
-    note: `Hromadný e-mail: úspěšně odesláno ${results.sent} z ${results.total} příjemců${results.simulated ? ' [Simulace]' : ''}`
+    note: `Hromadný e-mail: úspěšně odesláno ${results.sent} z ${results.total} příjemců${skipped ? ` (vynecháno duplicit: ${skipped})` : ''}${results.simulated ? ' [Simulace]' : ''}`
   });
 
   return results;
