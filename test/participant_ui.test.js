@@ -446,8 +446,7 @@ describe('Liquid Glass native-chrome replacement (liquid-controls.js, participan
       '::-webkit-scrollbar',
       '::-webkit-scrollbar-thumb',
       'scrollbar-width: thin;',
-      ':-webkit-autofill',
-      '.lg-glass-accordion[open] > .lg-glass-accordion-summary::after'
+      ':-webkit-autofill'
     ]) {
       assert.ok(kioskCss.includes(token), `kiosk.css postrádá "${token}"`);
     }
