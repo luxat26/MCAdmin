@@ -194,3 +194,24 @@ export function getPublicCardSseClientCount() {
   }
   return count;
 }
+
+/**
+ * Closes all active SSE client streams (Kiosk, Live Mail, and Public Card) during graceful shutdown.
+ * @returns {number} Number of closed SSE response streams
+ */
+export function closeAllSseClients() {
+  let closed = 0;
+  const sets = [sseClients, liveMailSseClients, ...publicCardClients.values()];
+  for (const clients of sets) {
+    for (const res of Array.from(clients)) {
+      try {
+        res.end();
+        closed++;
+      } catch {}
+    }
+  }
+  sseClients.clear();
+  liveMailSseClients.clear();
+  publicCardClients.clear();
+  return closed;
+}

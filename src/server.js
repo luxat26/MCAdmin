@@ -8,7 +8,8 @@ import { adminRouter } from './routes/admin.js';
 import { seedDemoParticipantsIfEmpty } from './db/repos/kiosk.repo.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { seedParticipants } from './services/seed.service.js';
-import { startSyncScheduler, sheetsStatus, requestSync } from './sheets.js';
+import { closeAllSseClients } from './services/kiosk-events.service.js';
+import { startSyncScheduler, stopSyncScheduler, sheetsStatus, requestSync } from './sheets.js';
 import { scheduleDailyBackup } from './backup.js';
 
 const app = express();
@@ -140,7 +141,7 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ error: 'Interní chyba serveru.' });
 });
 
-app.listen(config.port, '0.0.0.0', () => {
+const server = app.listen(config.port, '0.0.0.0', () => {
   if (config.autoSeedMinCount > 0 && process.env.NODE_ENV !== 'test') {
     const row = db.prepare('SELECT COUNT(*) AS n FROM registrations').get();
     const existingCount = Number(row?.n || 0);
@@ -170,3 +171,29 @@ app.listen(config.port, '0.0.0.0', () => {
   console.log('');
   startSyncScheduler();
 });
+
+let isShuttingDown = false;
+
+function gracefulShutdown(signal) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  console.log(`[server] Graceful shutdown (${signal})...`);
+  stopSyncScheduler();
+  closeAllSseClients();
+
+  const failsafe = setTimeout(() => {
+    try { db.close(); } catch {}
+    process.exit(0);
+  }, 4000);
+  if (typeof failsafe.unref === 'function') failsafe.unref();
+
+  server.close(() => {
+    clearTimeout(failsafe);
+    try { db.close(); } catch {}
+    process.exit(0);
+  });
+  server.closeIdleConnections?.();
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));

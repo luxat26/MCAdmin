@@ -12,6 +12,15 @@ import {
   clearServiceLogs
 } from '../src/db/repos/service-log.repo.js';
 import { systemRouter } from '../src/routes/admin/system.routes.js';
+import {
+  registerKioskSseClient,
+  registerLiveMailSseClient,
+  registerPublicCardSseClient,
+  getKioskSseClientCount,
+  getLiveMailSseClientCount,
+  getPublicCardSseClientCount,
+  closeAllSseClients
+} from '../src/services/kiosk-events.service.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3456';
 
@@ -245,4 +254,107 @@ test('UI struktura: public/admin.html obsahuje záložku Servisní log, checkbox
   assert.ok(html.includes('id="permUserCanService"'));
   assert.ok(html.includes('id="loginErrorAlert"'));
   assert.ok(html.includes('id="roleSwitcherBar"'));
+});
+
+test('HTTP OAuth callback: tiché přesměrování pro aktivní session bez state cookie, přísná CSRF & Drive kontrola', async (t) => {
+  const superCookie = await devLoginCookie('superadmin@test.local');
+
+  const clearLogs = async () => {
+    const res = await fetch(`${BASE}/api/admin/service-logs`, {
+      method: 'DELETE',
+      headers: { Cookie: superCookie, 'X-Requested-With': 'fetch' }
+    });
+    assert.equal(res.status, 200);
+  };
+
+  const countAuthWarns = async () => {
+    const res = await fetch(`${BASE}/api/admin/service-logs`, {
+      headers: { Cookie: superCookie }
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    return data.rows.filter((r) => r.source === 'auth' && r.level === 'warn').length;
+  };
+
+  await clearLogs();
+
+  await t.test('1. Nepřihlášený požadavek ?state=stale&code=abc -> 302 na invalid_state a zapíše WARN [auth]', async () => {
+    const before = await countAuthWarns();
+    const res = await fetch(`${BASE}/auth/google/callback?state=stale&code=abc`, { redirect: 'manual' });
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), '/admin?login_error=invalid_state');
+    assert.equal(await countAuthWarns(), before + 1);
+  });
+
+  await t.test('2. Přihlášená aktivní session bez mc_oauth_state -> 302 na /admin bez login_error a BEZ WARN [auth]', async () => {
+    const before = await countAuthWarns();
+    const res = await fetch(`${BASE}/auth/google/callback?state=stale&code=abc`, {
+      redirect: 'manual',
+      headers: { Cookie: superCookie }
+    });
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), '/admin');
+    assert.equal(await countAuthWarns(), before);
+  });
+
+  await t.test('3. Přihlášená aktivní session s nesouhlasnou mc_oauth_state cookie -> 302 na invalid_state a zapíše WARN [auth]', async () => {
+    const before = await countAuthWarns();
+    const res = await fetch(`${BASE}/auth/google/callback?state=wrong&code=abc`, {
+      redirect: 'manual',
+      headers: { Cookie: `${superCookie}; mc_oauth_state=expected` }
+    });
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), '/admin?login_error=invalid_state');
+    assert.equal(await countAuthWarns(), before + 1);
+  });
+
+  await t.test('4. Přihlášený Drive flow bez mc_oauth_state -> 302 na drive_error=invalid_state a zapíše WARN [auth]', async () => {
+    const before = await countAuthWarns();
+    const res = await fetch(`${BASE}/auth/google/callback?state=drive:stale&code=abc`, {
+      redirect: 'manual',
+      headers: { Cookie: superCookie }
+    });
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), '/admin?open=service&tab=backups&drive_error=invalid_state');
+    assert.equal(await countAuthWarns(), before + 1);
+  });
+});
+
+test('closeAllSseClients() ukončí všechny aktivní SSE proudy a vynuluje čítače', () => {
+  const createMockSse = () => {
+    const req = { on() {} };
+    const res = {
+      ended: false,
+      setHeader() {},
+      write() {},
+      end() { this.ended = true; }
+    };
+    return { req, res };
+  };
+
+  try {
+    closeAllSseClients();
+    const kiosk = createMockSse();
+    const liveMail = createMockSse();
+    const publicCard = createMockSse();
+
+    registerKioskSseClient(kiosk.req, kiosk.res);
+    registerLiveMailSseClient(liveMail.req, liveMail.res);
+    registerPublicCardSseClient('AA:BB:CC:DD', publicCard.req, publicCard.res);
+
+    assert.equal(getKioskSseClientCount(), 1);
+    assert.equal(getLiveMailSseClientCount(), 1);
+    assert.equal(getPublicCardSseClientCount(), 1);
+
+    const closed = closeAllSseClients();
+    assert.equal(closed, 3);
+    assert.equal(kiosk.res.ended, true);
+    assert.equal(liveMail.res.ended, true);
+    assert.equal(publicCard.res.ended, true);
+    assert.equal(getKioskSseClientCount(), 0);
+    assert.equal(getLiveMailSseClientCount(), 0);
+    assert.equal(getPublicCardSseClientCount(), 0);
+  } finally {
+    closeAllSseClients();
+  }
 });

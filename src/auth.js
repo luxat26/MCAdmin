@@ -357,7 +357,7 @@ authRouter.get('/auth/google', (req, res) => {
     return res.status(503).send('Google přihlášení není nastaveno (chybí GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET v .env).');
   }
   const state = crypto.randomBytes(16).toString('hex');
-  setCookie(res, STATE_COOKIE, state, { maxAge: 600, req });
+  setCookie(res, STATE_COOKIE, state, { maxAge: 900, req });
   const redirectUri = `${getRequestBaseUrl(req)}/auth/google/callback`;
   const client = new OAuth2Client(config.googleClientId, config.googleClientSecret, redirectUri);
   res.redirect(client.generateAuthUrl({ scope: ['openid', 'email', 'profile'], state, prompt: 'select_account' }));
@@ -385,7 +385,7 @@ authRouter.get('/auth/google/drive-connect', (req, res) => {
     return res.redirect('/admin?open=service&tab=backups&drive_error=' + encodeURIComponent('Google OAuth není nakonfigurován v .env.'));
   }
   const state = `drive:${crypto.randomBytes(16).toString('hex')}`;
-  setCookie(res, STATE_COOKIE, state, { maxAge: 600, req });
+  setCookie(res, STATE_COOKIE, state, { maxAge: 900, req });
   const redirectUri = `${getRequestBaseUrl(req)}/auth/google/callback`;
   const client = new OAuth2Client(config.googleClientId, config.googleClientSecret, redirectUri);
   res.redirect(
@@ -423,6 +423,9 @@ authRouter.get('/auth/google/callback', async (req, res) => {
       return res.redirect(failRedirect(oauthErr));
     }
     if (!cookieState || cookieState !== req.query.state) {
+      if (!isDriveFlow && !cookieState && req.user?.status === 'active') {
+        return res.redirect('/admin');
+      }
       insertServiceLog({
         level: 'warn',
         source: 'auth',
@@ -430,7 +433,7 @@ authRouter.get('/auth/google/callback', async (req, res) => {
         path: '/auth/google/callback',
         statusCode: 400,
         message: 'Google OAuth callback selhal: neplatný nebo chybějící stavový token (state cookie).',
-        details: { hasCookieState: Boolean(cookieState), hasQueryState: Boolean(req.query.state), redirectUri, isDriveFlow }
+        details: { hasCookieState: Boolean(cookieState), hasQueryState: Boolean(req.query.state), hasSession: Boolean(req.user), redirectUri, isDriveFlow }
       });
       return res.redirect(failRedirect('invalid_state'));
     }
