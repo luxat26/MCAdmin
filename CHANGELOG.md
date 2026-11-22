@@ -4,9 +4,17 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [Issue #59] – 2026-11-22: Odhlášení a info o uživateli pouze na hlavní ploše, čisté názvy oken modulů
+* **Hlavní plocha & odlehčení UI (`public/admin.html`, `public/index.html`, `public/css/win98.css`, `public/js/admin/core/api.js`, `public/js/admin.js`, `public/js/form.js`, `public/js/admin/windows/service-window.js`)**:
+  - Přidáno kompaktní Win98 okno **`👤 Přihlášený uživatel`** přímo na hlavní plochu (`#desktopUserWindow`, `#studioDesktopUserWindow`) přes sdílený helper `applyDesktopUserWindow()` + `formatDesktopUserRoleLabel()` včetně zlatého rámečku `.root-owner-frame`.
+  - Odstraněna duplicitní tlačítka **Odhlásit** i odznaky účtu z hlaviček oken modulů (`#logoutBtn`, `#serviceLogoutBtn`, `#userBadgeEmail`, `#serviceUserBadge`, `#formsManagerUserBadge`) — odhlášení zůstává na ploše přes dvířka (`#desktopIconLogout` / `#studioDesktopIconLogout`) a na `#pendingAlert`.
+  - Titlebary oken zobrazují pouze čistý název modulu bez `- <uživatel>` (`Administrativa`, `Servis`, `Databáze`, `Formulář a studio`). Ověřeno v `test/root-owner-superadmin.test.js` a `test/form_studio.test.js`.
+
+---
+
 ## [Issue #57] – 2026-11-22: Historie e-mailů s trackováním, 3. switch Pošta, 7. záložka účastníka a filtr Ještě nedostali
 * **DB & Repozitář (`007_email_history`, `src/db/repos/email-history.repo.js`, `src/email.js`)**: Nové tabulky `email_campaigns` a `email_logs` ukládají hromadné kampaně i auto-potvrzení (vč. `simulated` a `template_key`). `sendBulkEmails` podporuje `skipAlreadySent` (`customSubject`/`customBody`), testovací e-maily se nelogují.
-* **UI Administrativy (`public/js/admin/windows/email-history.js`, `public/admin.html`, `public/js/admin.js`)**: Podzáložka `Pošta → 📜 Historie` (Master–Detail, hledání příjemců, mazání simulací/kampaní), 3. přepínač `✉️ Pošta` s odznakem počtu a tooltipem předmětů, 7. záložka karty účastníka `💬 7. Poznámka & Pošta`, filtr `_email_history` (`🚫 Ještě nedostali` / `✅ Už dostali`) a checkbox `#emailSkipAlreadySent`. Striktně skryto bez práva `canEmail` (`ADR-003`); ověřeno `test/email-history.test.js` (`287/287` OK).
+* **UI Administrativy (`public/js/admin/windows/email-history.js`, `public/admin.html`, `public/js/admin.js`)**: Podzáložka `Pošta → 📜 Historie` (Master–Detail, hledání příjemců, mazání simulací/kampaní), 3. přepínač `✉️ Pošta` s odznakem počtu a tooltipem předmětů, 7. záložka karty účastníka `💬 7. Poznámka & Pošta`, filtr `_email_history` (`🚫 Ještě nedostali` / `✅ Už dostali`) a checkbox `#emailSkipAlreadySent`. Striktně skryto bez práva `canEmail` (`ADR-003`); ověřeno `test/email-history.test.js` (`288/288` OK).
 
 ---
 

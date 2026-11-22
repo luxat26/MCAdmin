@@ -2,6 +2,8 @@
 //  Client logic for Internal Win98 Form Studio (Test Fill, Builder, Edit by ID)
 // ==========================================================================
 
+import { applyDesktopUserWindow } from './admin/core/api.js';
+
 let availableForms = [];
 let allSystemFields = [];
 let allGroups = {};
@@ -391,8 +393,7 @@ function updateFormHeaderInfo() {
 
   const titleEl = document.getElementById('windowTitle');
   if (titleEl) {
-    const userName = currentUser?.name || currentUser?.email || 'Uživatel';
-    titleEl.textContent = `Formulář a studio - ${userName}`;
+    titleEl.textContent = 'Formulář a studio';
   }
 }
 
@@ -491,12 +492,17 @@ async function checkAdminSession() {
 
     const titleEl = document.getElementById('windowTitle');
     if (titleEl) {
-      const userName = currentUser.name || currentUser.email || 'Uživatel';
-      titleEl.textContent = `Formulář a studio - ${userName}`;
+      titleEl.textContent = 'Formulář a studio';
     }
 
     const perms = currentUser.permissions || {};
     const isSuper = !!perms.superadmin;
+    applyDesktopUserWindow({
+      winEl: document.getElementById('studioDesktopUserWindow'),
+      badgeEl: document.getElementById('studioDesktopUserBadge'),
+      roleEl: document.getElementById('studioDesktopUserRole'),
+      user: currentUser
+    });
     const accessDatabases = isSuper || (perms.accessDatabases !== undefined ? !!perms.accessDatabases : true);
     const accessAdmin = isSuper || (perms.accessAdmin !== undefined ? !!perms.accessAdmin : true);
     const accessKiosk = isSuper || (perms.accessKiosk !== undefined ? !!perms.accessKiosk : true);
@@ -1576,8 +1582,7 @@ async function openPublicFormsManager() {
 
   const titleEl = document.getElementById('publicFormsManagerTitle');
   if (titleEl) {
-    const userName = currentUser?.name || currentUser?.email || 'Uživatel';
-    titleEl.textContent = `Databáze - ${userName}`;
+    titleEl.textContent = 'Databáze';
   }
 
   const tbody = document.getElementById('publicFormsTableBody');

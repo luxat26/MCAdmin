@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=31">
+  <link rel="stylesheet" href="/css/win98.css?v=32">
   <style>
     body {
       display: flex;
@@ -170,6 +170,20 @@
       </div>
     </div>
 
+    <!-- Desktop Logged-in User Info Window (visible only on main desktop when authenticated) -->
+    <div class="win-window desktop-user-window" id="desktopUserWindow" style="display: none;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>👤</span>
+          <span>Přihlášený uživatel</span>
+        </div>
+      </div>
+      <div class="desktop-user-window-body">
+        <div id="desktopUserBadge" class="desktop-user-badge"></div>
+        <div id="desktopUserRole" class="desktop-user-role"></div>
+      </div>
+    </div>
+
     <!-- ================= LOGIN SCREEN (when not authenticated) ================= -->
     <div id="loginScreen" class="login-dialog-wrap" style="display: none; position: relative; z-index: 50;">
       <div class="win-window login-dialog">
@@ -247,7 +261,7 @@
         </div>
       </div>
 
-      <!-- Header Controls: Database Selector, Role Switcher, Logout -->
+      <!-- Header Controls: Database Selector, Role Switcher -->
       <div class="win-header-bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; background: var(--w98-gray); border-bottom: 1px solid #808080;">
         <div style="display: flex; align-items: center; gap: 4px;">
           <label for="adminFormSelect" style="font-weight: bold; font-size: 11px;">📁 Databáze:</label>
@@ -267,10 +281,6 @@
             <option value="novacek@test.local">⏳ Nováček (Čekající)</option>
           </select>
         </div>
-
-        <button class="win-btn" id="logoutBtn" onclick="logout()" style="margin-left: auto; padding: 1px 8px; font-size: 11px; font-weight: bold; background: #e0e0e0;">
-          Odhlásit (<span id="userBadgeEmail">admin</span>) 🚪
-        </button>
       </div>
 
       <!-- Main Navigation Tabs -->
@@ -1018,14 +1028,6 @@
         <div class="win-titlebar-controls">
           <button type="button" class="win-btn-control" onclick="closeServiceWindow()" title="Zavřít okno">×</button>
         </div>
-      </div>
-
-      <div class="win-header-bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; background: var(--w98-gray); border-bottom: 1px solid #808080;">
-        <span style="font-size: 11px; font-weight: bold; color: #000080;">🛠️ Servis</span>
-        <span id="serviceUserBadge" style="font-size: 11px; color: #333;"></span>
-        <button type="button" class="win-btn" id="serviceLogoutBtn" onclick="logout()" style="margin-left: auto; padding: 1px 8px; font-size: 11px; font-weight: bold; background: #e0e0e0;">
-          🚪 Odhlásit
-        </button>
       </div>
 
       <div class="win-tabs" id="serviceTabs">
@@ -2017,10 +2019,6 @@
       <div class="win-header-bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; background: var(--w98-gray); border-bottom: 1px solid #808080;">
         <button type="button" class="win-btn btn-default" onclick="openCreateFormModal()" id="mgrNewFormBtn" style="font-size: 11px;">➕ Nový formulář</button>
         <button type="button" class="win-btn" onclick="loadAdminForms()" style="font-size: 11px;">🔄 Obnovit</button>
-        <span id="formsManagerUserBadge" style="margin-left: auto; font-size: 11px; color: #333;"></span>
-        <button type="button" class="win-btn" onclick="logout()" style="padding: 1px 8px; font-size: 11px; font-weight: bold; background: #e0e0e0;">
-          🚪 Odhlásit
-        </button>
       </div>
 
       <div class="admin-content-area" style="padding: 8px; gap: 8px;">
@@ -2431,13 +2429,13 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=31"></script>
+  <script type="module" src="/js/admin/core/index.js?v=32"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=28"></script>
   <script type="module" src="/js/admin/windows/nfc-scanner.js?v=28"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=28"></script>
   <script type="module" src="/js/admin/windows/service-logs.js?v=28"></script>
-  <script type="module" src="/js/admin/windows/service-window.js?v=31"></script>
+  <script type="module" src="/js/admin/windows/service-window.js?v=32"></script>
   <script type="module" src="/js/admin/windows/email-history.js?v=31"></script>
-  <script type="module" src="/js/admin.js?v=31"></script>
+  <script type="module" src="/js/admin.js?v=32"></script>
 </body>
 </html>

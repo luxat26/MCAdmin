@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Studio formulářů & Registrace - Windows 98</title>
-  <link rel="stylesheet" href="/css/win98.css?v=24">
+  <link rel="stylesheet" href="/css/win98.css?v=32">
   <style>
     body {
       display: flex;
@@ -143,6 +143,24 @@
     <div class="desktop-icon" id="studioDesktopIconAbout" onclick="showAboutDialog()" title="O programu">
       <div class="icon-img">❓</div>
       <span>O programu</span>
+    </div>
+    <a href="/auth/logout?redirect=1" class="desktop-icon" id="studioDesktopIconLogout" style="text-decoration:none;" title="Odhlásit se ze systému">
+      <div class="icon-img">🚪</div>
+      <span>Odhlásit</span>
+    </a>
+  </div>
+
+  <!-- Desktop Logged-in User Info Window -->
+  <div class="win-window desktop-user-window" id="studioDesktopUserWindow" style="display: none;">
+    <div class="win-titlebar">
+      <div class="win-titlebar-title">
+        <span>👤</span>
+        <span>Přihlášený uživatel</span>
+      </div>
+    </div>
+    <div class="desktop-user-window-body">
+      <div id="studioDesktopUserBadge" class="desktop-user-badge"></div>
+      <div id="studioDesktopUserRole" class="desktop-user-role"></div>
     </div>
   </div>
 
@@ -615,6 +633,6 @@
   </div>
 
   <script type="module" src="/js/client-error-reporter.js?v=1"></script>
-  <script src="/js/form.js?v=20"></script>
+  <script type="module" src="/js/form.js?v=32"></script>
 </body>
 </html>
