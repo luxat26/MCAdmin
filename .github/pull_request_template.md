@@ -1,16 +1,14 @@
 ## 🔗 Propojené Issue
+<!-- Pro Tier 2 vyplň číslo Issue; u Tier 1 Fast Track řádek ponech prázdný nebo smaž -->
 Closes #<!-- číslo issue -->
 
-## 📝 Shrnutí změn (Dev Agent Summary)
-<!-- Stručný popis implementace, změněných vrstev a architektonických rozhodnutí -->
+## 📝 Shrnutí změn
+<!-- Stručný popis implementace a dotčených vrstev -->
 
-## 🧪 QA Verification Report
-- [ ] `npm.cmd run check` (Syntaxe, charty, vrstvy, UTF-8, unikátní DOM ID, verze) prošel bez chyb
+## 🧪🧐 Verification Checklist (`.agents/charters/verify-agent.md`)
+- [ ] `npm.cmd run map` & `npm.cmd run check` (Syntaxe, charty, vrstvy, UTF-8, unikátní DOM ID, verze, `TODOLIST <= 80` ř.) prošly bez chyb
 - [ ] `npm.cmd test` (Unit & integrační testy s `try ... finally` úklidem) prošel na 100 %
-- [ ] Pokryta všechna Given/When/Then Acceptance Criteria ze zadání Issue
-
-## 🧐 Code Review Checklist (`GEMINI.md` & `.agents/charters/review-agent.md`)
 - [ ] Všechny DB zápisy používají `tx()` (`BEGIN IMMEDIATE` – ADR-001) a dodržují `deleted_registrations` (ADR-002)
 - [ ] Striktní sloupcová oprávnění (`req.perms.columns` – ADR-003) a `requirePermission` jsou dodržena
-- [ ] Žádné blokující `confirm()` dialogy při běžné práci s tabulkou, použity `.win-*` třídy, `apiFetch()` a `escapeHtml()`
-- [ ] Všechny změny jsou v rozsahu File Scope a nové moduly mají < 600 řádků
+- [ ] Žádné blokující `confirm()` při běžné práci s tabulkou, použity `.win-*` třídy, `apiFetch()` a `escapeHtml()` (ADR-005)
+- [ ] Změny jsou v rozsahu scope, nové moduly mají `< 600` řádků a `TODOLIST.md` je aktuální

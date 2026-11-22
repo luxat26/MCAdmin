@@ -8,6 +8,7 @@
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "test": "node --disable-warning=ExperimentalWarning scripts/run-tests.js",
     "check": "node scripts/check-codebase.js",
+    "map": "node scripts/gen-context-map.js",
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
     "backup": "node --disable-warning=ExperimentalWarning scripts/backup.js",
     "migrate:normalize": "node scripts/migrate-normalize.js",

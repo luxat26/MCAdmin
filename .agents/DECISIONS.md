@@ -56,6 +56,19 @@
 
 ---
 
-## ADR-008: Izolovaný QA/Review cyklus a tvrdý limit 3 opravných kol
-* **Rozhodnutí**: Každé vývojové, QA i Review kolo běží v čerstvé izolované instanci subagenta (`Model: "inherit"`, běží-li hlavní okno na **Gemini 4 Hydrogen** — doporučeno **Medium** pro běžný vývoj, **High** pro složitou architekturu/bezpečnost; po skončení kroku ihned `kill`). **Pojistka proti Argonu:** pokud hlavní okno běží na **Argonu** (nebo jiném ne-Hydrogen modelu), nesmí Orchestrátor spouštět subagenty s `"inherit"` bez výslovného souhlasu — použije `Model: "flash"` nebo se uživatele zeptá. Vývojář má na jedno Issue nejvýše **3 opravná kola** po zamítnutí z QA nebo Review (`verdict=qa-reject` / `verdict=review-reject` počítáno přímo z komentářů Issue). Při 4. zamítnutí (`R = 4`) se Issue označí `status:blocked` a eskaluje uživateli. Chyby prostředí (`qa-env-failure`) se do limitu nepočítají.
-* **Proč**: Zamezí nekonečnému pálení tokenů při zablokované specifikaci nebo opakující se chybě agenta a včas předá strategické rozhodnutí člověku.
+## ADR-008: Adaptivní 2-úrovňový Lean Autopilot, sloučený `verify-agent` a limit 3 opravných kol
+* **Rozhodnutí**:
+  1. Vývoj běží ve 2 adaptivních úrovních: **Tier 1 (Fast Track)** pro malé/jasné úpravy (1–3 soubory bez DB migrací a Auth/RBAC) řeší hlavní chat na větvi + 1 čerstvý `verify-agent` (`Model: "flash"`), bez zakládání GitHub Issue. **Tier 2 (Full Pipeline)** pro nové funkce, DB, Auth/RBAC a multi-file změny používá GitHub Issue (`spec-architect` jen u více-issue epiků; 1 jasné Issue založí Orchestrátor), vývojáře a 1 čerstvého `verify-agent`.
+  2. QA a Code Review jsou sloučeny do jediné izolované role [`verify-agent`](charters/verify-agent.md) (**nikdy nemění produkční kód v `src/` ani `public/**`**), která v 1 čistém průchodu ověří diff, normy i testy, aktualizuje mapu/todolist a mergne schválený PR.
+  3. **Tier-based modely a Lazy Bootstrap:** v novém chatu se registrují přes `define_subagent` pouze potřebné role; rutinní Dev a Tier 1 `verify-agent` běží na `flash`, DB/Auth/Arch `verify-agent` a složitý Dev na `inherit`/`pro` (s pojistkou proti Argonu: při aktivním Argonu nikdy nepoužít `inherit` bez souhlasu uživatele). Subagenti dostávají cílený **Surgical Task Packet** (`file:line`, AC, 2–3 relevantní ADR) a po kroku se ihned ukončí (`kill`).
+  4. Na jedno Issue platí tvrdý limit **3 opravných kol** (`verdict=verify-reject` v komentářích Issue). Při `R = 4` se Issue označí `status:blocked` a eskaluje uživateli (`verify-env-failure` se nepočítá).
+* **Proč**: Odstraňuje duplicitní studené starty QA + Review, zamezuje pálení drahých modelů na triviálních úpravách a zastaví zablokované opravy včas.
+
+---
+
+## ADR-009: Hot Handover (`TODOLIST.md <= 80` ř.) & Strojová GPS mapa (`CONTEXT_MAP.md`)
+* **Rozhodnutí**:
+  1. Po každém úspěšném mergi přechází uživatel do nového chatu. `TODOLIST.md` funguje jako jediný kompaktní **Hot Handover** (`<= 80` ř., hlídáno `check-codebase.js`), obsahující aktuální stav (`Hot State`), otevřenou frontu a posledních 5 PR. `CHANGELOG.md` je studený archiv (nečte se při startu).
+  2. `.agents/CONTEXT_MAP.md` se generuje strojově příkazem `npm.cmd run map` (`scripts/gen-context-map.js`) včetně `file:line` kotev uvnitř monolitů a jeho aktuálnost vynucuje `npm.cmd run check`.
+  3. Každý úkol končí **Handover Gate**: čistý `main` po pullu, aktuální mapa i `TODOLIST.md`, jednorázový restart lokálního portu `3000` (jen při změně aplikačního kódu; nikdy nezabíjet tunnel `task-1463`) a závěrečné potvrzení připravenosti pro nový chat.
+* **Proč**: Nový chat okamžitě ví, kde přesně v kódu zasáhnout a jaký je stav `main`, bez čtení desítek KB zastaralých popisů a historie.

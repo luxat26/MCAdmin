@@ -1,23 +1,16 @@
 ---
 name: gh-qa-review
 description: >-
-  Use this skill when acting as the QA & Test Agent (qa-agent) or the Code Review &
-  Release Agent (review-agent) to verify Acceptance Criteria, write tests, open PRs,
-  perform independent code reviews, and merge approved Pull Requests.
+  Use this skill when acting as the unified Verification Agent (verify-agent) to
+  perform QA, test expansion, independent Code Review, and PR merge in a single pass.
 ---
 
-# QA & Code Review Agent Runbook (`gh-qa-review`)
+# Unified Verification & Merge Runbook (`gh-qa-review`)
 
-This skill points to two strictly isolated verification charters in `.agents/charters/`:
+Follow **`.agents/charters/README.md`** and **`.agents/charters/verify-agent.md`** in a fresh isolated context:
 
-## Part A: QA & Test Agent (`qa-agent`)
-* Follow **`.agents/charters/README.md`** + **`.agents/charters/qa-agent.md`**.
-* Modify **only** `test/**`, `.agents/CONTEXT_MAP.md`, `TODOLIST.md`, and `CHANGELOG.md` — never edit `src/` or `public/`.
-* Distinguish product defects (`verdict=qa-reject`, label `status:qa-testing` $\rightarrow$ `status:in-progress`) from environment outages (`verdict=qa-env-failure`, keep `status:qa-testing`).
-* On 100% pass: update living docs, commit & push branch, create/update PR (`Closes #<ID>`), post `verdict=qa-pass`, set label `status:in-review`.
-
-## Part B: Code Review & Release Agent (`review-agent`)
-* Follow **`.agents/charters/README.md`** + **`.agents/charters/review-agent.md`**.
-* **100% read-only** against repository files (reports only in `scratch/`).
-* Classify every finding as `blocker`, `major`, `minor`, or `nit`. Reject only on `blocker` or `major` (never on `nit`/`minor`, and flag missing norms as `NORM_GAP`).
-* Post full report to PR **and** verdict marker (`verdict=review-approve` or `verdict=review-reject`) to Issue `#<ID>` so rounds are tracked accurately (`ADR-008`). Merge approved PRs with `--merge --delete-branch` and pull `main`.
+1. **Strict Read-Only on Production Code:** Never edit `src/**` or `public/**`. Only modify `test/**`, `TODOLIST.md` (`<= 80` lines), `.agents/CONTEXT_MAP.md` (via `npm.cmd run map`), `CHANGELOG.md` (releases only), and `scratch/`.
+2. **Single-Pass Audit + Test:** Inspect `git diff main`, verify AC + relevant ADRs (`tx()`, `deleted_registrations`, `req.perms.columns`, 4 layers, `< 600` lines, `apiFetch()`, `escapeHtml()`), add missing tests (`try ... finally`, `401`/`403`), regenerate map, and run `npm.cmd run check && npm.cmd test` **once**.
+3. **Verdict & Merge:** Classify findings (`blocker`, `major`, `minor`, `nit`; missing rules as `NORM_GAP`).
+   * On any `blocker` / `major` / check failure: do NOT merge; post `<!-- mcadmin:role=verify-agent verdict=verify-reject round=<N> -->` (and move Tier 2 Issue `status:in-review` $\rightarrow$ `status:in-progress`). On environment failure, post `verify-env-failure` (`R` unchanged).
+   * On pass: commit test/docs updates (`git reset -- scratch/`), push, open PR if needed (`Closes #<ID>` for Tier 2), post `verify-approve`, merge (`--merge --delete-branch`), and pull `main`.

@@ -141,20 +141,23 @@ Aby v projektu nevznikalo 5 různých názvů pro tutéž operaci (`get*`, `fetc
 
 ---
 
-## 8. 🤝 Handover Runbook (Předání projektu dalšímu člověku nebo novému agentovi)
+## 8. 🤝 Handover Runbook (Předání projektu do nového chatu / dalšímu vývojáři)
 
-Pokud tento projekt převezme nový vývojář (nebo otevřeš novou relaci po několika měsících), stačí udělat tyto 4 kroky:
+Projekt používá disciplínu **„Merge → Nový chat“** (`ADR-009`), aby kontext zůstal vždy malý a přesný:
 
-1. **Spuštění prostředí a kontrola zdraví projektu**:
+1. **Zorientování v novém chatu za 10 sekund (pouze 2 soubory):**
+   * Přečti **`TODOLIST.md`** (`<= 80` ř.) $\rightarrow$ okamžitý `Hot State` (`main`, verze, aktivní fronta, posledních 5 PR).
+   * Přečti **`.agents/CONTEXT_MAP.md`** $\rightarrow$ strojově generovaná mapa exportů a `L<řádek>` kotev pro přímé `read_file`.
+   * *`DECISIONS.md`, `CODING_STANDARDS.md`, `src/AGENTS.md` a `public/AGENTS.md` čti Just-in-Time až u konkrétní úpravy. `CHANGELOG.md` při běžném startu nečti.*
+2. **Spuštění kontrol a izolovaných testů (`PORT=3456`, `data/test-runner.db`):**
    ```powershell
-   npm.cmd run check
-   npm.cmd test
+   npm.cmd run map                                # Přegeneruje .agents/CONTEXT_MAP.md po změně modulů/řádků
+   npm.cmd run check                              # Syntaxe, UTF-8, vrstvy, čerstvost mapy, limity řádků
+   npm.cmd test -- test/<soubor>.test.js         # Cílený rychlý běh při vývoji
+   npm.cmd test                                   # Plná sada před mergem
    ```
-2. **Zorientování za 60 sekund (v tomto pořadí)**:
-   * Přečti si **`TODOLIST.md`** $\rightarrow$ uvidíš, co se dělalo naposledy a co je připraveno v backlogu.
-   * Přečti si **`CHANGELOG.md`** $\rightarrow$ uvidíš chronologickou historii všech verzí a architektonických milníků.
-   * Přečti si **`.agents/CONTEXT_MAP.md`**, **`.agents/DECISIONS.md`** a **`.agents/charters/README.md`** $\rightarrow$ uvidíš přesnou mapu všech souborů, vrstev, 8 invariantů (`ADR-001` až `ADR-008`) a role agentů.
-3. **Jak zadat práci AI agentům v Antigravity**:
-   * Stačí v chatu napsat:
-     > *„Podle `.agents/skills/gh-autopilot-pipeline/SKILL.md` rozpadni a naimplementuj následující požadavek: [popis nové funkce nebo dalšího kroku z TODOLIST.md].“*
-   * Hlavní Orchestrátor si sám načte `.agents/CONTEXT_MAP.md`, `.agents/DECISIONS.md` a `.agents/CODING_STANDARDS.md`, spustí `spec-architect` (`inherit` – zděděný Hydrogen), založí GitHub Issues, postupně na ně nasadí `Dev` $\rightarrow$ `QA` $\rightarrow$ `Review` subagenty (`inherit`), zkontroluje `npm.cmd run check` a `npm.cmd test`, zamerguje PR a zaktualizuje `TODOLIST.md` i `.agents/CONTEXT_MAP.md`.
+3. **Směrování úkolu (Lean Autopilot v3):**
+   * **Tier 1 (Fast Track):** 1–3 soubory, UI/CSS tweak, texty nebo jasný bugfix bez DB/Auth rizika $\rightarrow$ hlavní chat na větvi (bez GitHub Issue) $\rightarrow$ PR $\rightarrow$ 1 čerstvý `verify-agent` (`Model: "flash"`).
+   * **Tier 2 (Full Pipeline):** nové funkce, DB migrace, Auth/RBAC, multi-file změny $\rightarrow$ GitHub Issue (`spec-architect` jen u více-issue epiků) $\rightarrow$ Dev subagent (`flash` / `inherit`) $\rightarrow$ 1 čerstvý `verify-agent` (`inherit`/`pro` u DB/Auth, jinak `flash`).
+4. **Povinný Handover Gate před zavřením chatu:**
+   * PR mergnutý, `git checkout main && git pull` (`git status` čistý), `TODOLIST.md` a `.agents/CONTEXT_MAP.md` aktuální, `npm.cmd run check` čistý, při změně aplikačního kódu 1× restartován lokální server na portu `3000` (tunnel `task-1463` nedotčen) a ukončeno potvrzením pro otevření nového chatu.

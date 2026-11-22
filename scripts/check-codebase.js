@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { generateContextMap } from './gen-context-map.js';
 
 const ROOT = process.cwd();
 const SCAN_DIRS = ['src', 'public/js', 'scripts', 'test'];
@@ -15,15 +16,16 @@ const LEGACY_MONOLITHS = new Set([
 ]);
 
 const MAX_NEW_MODULE_LINES = 600;
-const MAX_CHARTER_LINES = 160;
+const MAX_CHARTER_LINES = 110;
+const MAX_TODOLIST_LINES = 80;
+const MAX_GEMINI_LINES = 90;
 const CHARTER_ROLES = [
   'orchestrator',
   'spec-architect',
   'backend-agent',
   'frontend-agent',
   'integrations-agent',
-  'qa-agent',
-  'review-agent'
+  'verify-agent'
 ];
 const CHARTER_SECTIONS = [
   '## 1. Poslání',
@@ -157,6 +159,16 @@ for (const role of CHARTER_ROLES) {
   }
 }
 
+// 0b2. Enforce Hot Handover & Bootloader line budgets
+for (const [docRel, maxLines] of [['TODOLIST.md', MAX_TODOLIST_LINES], ['GEMINI.md', MAX_GEMINI_LINES]]) {
+  const abs = path.join(ROOT, docRel);
+  if (!fs.existsSync(abs)) continue;
+  const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/).length;
+  if (lines > maxLines) {
+    fail(`${docRel} has ${lines} lines (exceeds ${maxLines}-line budget for token-efficient new-chat handovers).`);
+  }
+}
+
 // 0c. Check norm-to-code symbol consistency & guard against phantom symbols in governance docs
 const govDocFiles = ['GEMINI.md', 'src/AGENTS.md', 'public/AGENTS.md', ...collectFiles('.agents', ['.md'])];
 for (const docRel of govDocFiles) {
@@ -181,6 +193,18 @@ for (const { file, symbols } of REQUIRED_EXPORTED_SYMBOLS) {
     const expRe = new RegExp(`\\bexport\\s+(?:async\\s+)?(?:function|const|let|class)\\s+${sym}\\b|\\bexport\\s*\\{[^}]*\\b${sym}\\b`);
     if (!expRe.test(srcContent)) {
       fail(`Canonical symbol "${sym}" documented in norms is not exported by ${file}.`);
+    }
+  }
+}
+
+// 0d. Check .agents/CONTEXT_MAP.md freshness against generated GPS map
+{
+  const mapAbs = path.join(ROOT, '.agents/CONTEXT_MAP.md');
+  if (fs.existsSync(mapAbs)) {
+    const actualMap = fs.readFileSync(mapAbs, 'utf8').replace(/\r\n/g, '\n').trim();
+    const expectedMap = generateContextMap(ROOT).replace(/\r\n/g, '\n').trim();
+    if (actualMap !== expectedMap) {
+      fail('CONTEXT_MAP.md is out of date. Run "npm.cmd run map" to regenerate.');
     }
   }
 }
