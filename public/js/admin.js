@@ -75,9 +75,9 @@ let lastRenderedCols = [];
 
 const TABLE_SWITCHES_STORAGE_KEY = 'mc_admin_switches_v1';
 const PAYMENT_COLOR_OPTIONS = [
-  { value: 'green', label: '🟢 Zaplaceno (nebo 0 Kč)' },
-  { value: 'orange', label: '🟠 Nezaplaceno – do 7 dnů' },
-  { value: 'red', label: '🔴 Nezaplaceno – déle než 7 dnů' },
+  { value: 'green', label: '🟢 Zaplaceno' },
+  { value: 'orange', label: '🟠 Do 7 dnů' },
+  { value: 'red', label: '🔴 Nad 7 dnů' },
 ];
 const PAYMENT_COLOR_LABEL_MAP = Object.fromEntries(PAYMENT_COLOR_OPTIONS.map((o) => [o.value, o.label]));
 
@@ -1050,16 +1050,16 @@ function renderTableHeaders(cols) {
 
   const headerCells = colsToShow.map((c) => {
     const baseTh = `
-      <th data-sort-key="${c.key}" onclick="changeSort('${c.key}')" title="Klikněte pro seřazení">
+      <th data-sort-key="${c.key}" onclick="changeSort('${c.key}')">
         ${escapeHtml(c.label)} ${currentSort === c.key ? (currentDir === 'asc' ? '▲' : '▼') : ''}
       </th>
     `;
     if (anchorCol && c.key === anchorCol) {
       const notesTh = showNotesCol
-        ? `<th title="Interní poznámka vedoucích (nesynchronizuje se do Sheets)" style="min-width: 150px;">💬 Poznámka</th>`
+        ? `<th style="min-width: 150px;">💬 Poznámka</th>`
         : '';
       const emailTh = showEmailCol
-        ? `<th title="Počet odeslaných e-mailů účastníkovi (kliknutím na buňku otevřete historii pošty)" style="width: 78px; text-align: center;">✉️ Pošta</th>`
+        ? `<th style="width: 78px; text-align: center;">✉️ Pošta</th>`
         : '';
       return `${baseTh}${notesTh}${emailTh}`;
     }
@@ -1067,16 +1067,16 @@ function renderTableHeaders(cols) {
   }).join('');
 
   const trailingNotesTh = showNotesCol && !anchorCol
-    ? `<th title="Interní poznámka vedoucích (nesynchronizuje se do Sheets)" style="min-width: 150px;">💬 Poznámka</th>`
+    ? `<th style="min-width: 150px;">💬 Poznámka</th>`
     : '';
   const trailingEmailTh = showEmailCol && !anchorCol
-    ? `<th title="Počet odeslaných e-mailů účastníkovi" style="width: 78px; text-align: center;">✉️ Pošta</th>`
+    ? `<th style="width: 78px; text-align: center;">✉️ Pošta</th>`
     : '';
 
   thead.innerHTML = `
     <tr>
       <th style="width: 28px; text-align: center; padding: 2px;">
-        <input type="checkbox" id="selectAllRowsCheckbox" onchange="toggleSelectAllVisibleRows(this.checked)" title="Označit / odznačit vše na této stránce">
+        <input type="checkbox" id="selectAllRowsCheckbox" onchange="toggleSelectAllVisibleRows(this.checked)">
       </th>
       ${headerCells}
       ${trailingNotesTh}
@@ -1171,8 +1171,7 @@ function renderTableRows(rows, cols) {
       const cellHtml = `
         <td class="${isEditable ? 'cell-editable' : ''}"
             data-field="${key}"
-            data-raw-val="${escapeHtml(String(val))}"
-            title="${isEditable && fastCellEditActive ? 'Kliknutím upravíte buňku' : ''}">
+            data-raw-val="${escapeHtml(String(val))}">
           ${formatCellValue(key, val)}${inlineNoteBadge}
         </td>
       `;
@@ -1728,15 +1727,15 @@ function renderActiveColumnFiltersBar() {
     ${keys.map((key) => {
       const isSpecialVirtual = key === '_payment_color' || key === '_email_history';
       const meta = key === '_payment_color'
-        ? { key, label: '🎨 Barevný stav platby' }
+        ? { key, label: '🎨 Platby' }
         : key === '_email_history'
-          ? { key, label: '✉️ Historie pošty' }
+          ? { key, label: '✉️ Pošta' }
           : (allMetaColumns.find((c) => c.key === key) || { key, label: key });
       const sum = getColFilterSummary(key, active);
       const isHiddenCol = !isSpecialVirtual && !selectedColumns.includes(key);
       return `
         <span style="display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #000080; padding: 1px 6px;">
-          <b>${escapeHtml(meta.label)}${isHiddenCol ? ' <span title="Sloupec je skrytý, ale filtr je aktivní" style="color:#666;font-weight:normal;">(skrytý)</span>' : ''}:</b>
+          <b>${escapeHtml(meta.label)}${isHiddenCol ? ' <span style="color:#666;font-weight:normal;">(skrytý)</span>' : ''}:</b>
           <span>${escapeHtml(sum)}</span>
           <button type="button" class="win-btn" style="padding: 0 4px; font-size: 10px; line-height: 1.2;" onclick="removeSingleColumnFilter('${key}')" title="Zrušit filtr tohoto sloupce">×</button>
         </span>
@@ -1803,7 +1802,7 @@ function renderColumnSelectorChecklist() {
     paymentColorSectionHtml = `
       <div id="colFilterPaymentColorSection" style="border: 1px solid ${hasPayFilter ? '#000080' : '#b5a040'}; background: ${hasPayFilter ? '#f0f6ff' : '#fffbe6'}; padding: 6px 8px; margin-bottom: 4px;">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px;">
-          <span style="font-size: 11px; font-weight: bold; color: #000080;">🎨 Filtrovat podle barevného stavu platby</span>
+          <span style="font-size: 11px; font-weight: bold; color: #000080;">🎨 Platby</span>
           ${hasPayFilter ? `
             <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px; color: #a00;" onclick="clearDraftColFilter('_payment_color')" title="Zrušit filtr barev plateb">× Zrušit</button>
           ` : ''}
@@ -1835,7 +1834,7 @@ function renderColumnSelectorChecklist() {
     emailHistorySectionHtml = `
       <div id="colFilterEmailHistorySection" style="border: 1px solid ${hasEmailFilter ? '#000080' : '#8098b8'}; background: ${hasEmailFilter ? '#f0f6ff' : '#f4f8ff'}; padding: 6px 8px; margin-bottom: 4px;">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; flex-wrap: wrap;">
-          <span style="font-size: 11px; font-weight: bold; color: #000080;">✉️ Filtrovat podle odeslané pošty</span>
+          <span style="font-size: 11px; font-weight: bold; color: #000080;">✉️ Pošta</span>
           <div style="display: flex; align-items: center; gap: 4px;">
             <select id="emailHistoryFilterModeSelect" class="win-select" style="font-size: 11px; padding: 1px 4px;" onchange="onEmailHistoryFilterModeChange(this.value)">
               <option value="not_sent" ${modeVal === 'not_sent' ? 'selected' : ''}>🚫 Ještě nedostali</option>
@@ -1886,10 +1885,10 @@ function renderColumnSelectorChecklist() {
           </label>
           <div style="display: flex; align-items: center; gap: 3px;">
             <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px; ${hasFilter ? 'background: #dce8ff; font-weight: bold; color: #000080;' : ''}" onclick="toggleExpandColFilter('${key}')">
-              🔍 ${hasFilter ? `Filtr: ${escapeHtml(summary)}` : 'Filtrovat obsah'} ${isExpanded ? '▲' : '▼'}
+              🔍 ${hasFilter ? `Filtr: ${escapeHtml(summary)}` : 'Filtr'} ${isExpanded ? '▲' : '▼'}
             </button>
             ${hasFilter ? `
-              <button type="button" class="win-btn" style="padding: 1px 5px; font-size: 10px; color: #a00;" onclick="clearDraftColFilter('${key}')" title="Vymazat filtr tohoto sloupce">×</button>
+              <button type="button" class="win-btn" style="padding: 1px 5px; font-size: 10px; color: #a00;" onclick="clearDraftColFilter('${key}')" title="Vymazat filtr">×</button>
             ` : ''}
           </div>
         </div>
@@ -1897,14 +1896,11 @@ function renderColumnSelectorChecklist() {
         ${isExpanded ? `
           <div style="margin-top: 6px; padding: 6px; background: var(--w98-gray); border-top: 1px dashed #808080;">
             <div style="display: flex; gap: 4px; align-items: center; margin-bottom: 6px;">
-              <input type="text" class="win-input" id="colFilterText_${key}" placeholder="Hledat nebo filtrovat text ve sloupci ${escapeHtml(meta.label)}..." value="${escapeHtml(curFilter.text || '')}" oninput="onDraftColTextChange('${key}', this.value)" style="flex: 1; font-size: 11px;">
+              <input type="text" class="win-input" id="colFilterText_${key}" placeholder="Hledat..." value="${escapeHtml(curFilter.text || '')}" oninput="onDraftColTextChange('${key}', this.value)" style="flex: 1; font-size: 11px;">
               <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="selectAllDraftColValues('${key}')">Vše</button>
               <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="clearDraftColFilter('${key}')">Žádné</button>
             </div>
             ${distinctList.length > 0 ? `
-              <div style="font-size: 10px; color: #333; margin-bottom: 3px;">
-                Zaškrtněte konkrétní hodnoty, které chcete v pohledu zobrazit (${selectedSet.size} vybráno):
-              </div>
               <div class="border-sunken" id="colValuesList_${key}" style="background: #fff; max-height: 150px; overflow-y: auto; padding: 4px 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 3px;">
                 ${filteredDistinct.map((item) => {
                   const isValChecked = selectedSet.has(item.value) ? 'checked' : '';
@@ -1918,7 +1914,7 @@ function renderColumnSelectorChecklist() {
                 }).join('')}
               </div>
             ` : `
-              <div style="font-size: 10px; color: #555;">V databázi zatím nejsou žádné hodnoty pro tento sloupec. Můžete zadat hledaný text výše.</div>
+              <div style="font-size: 10px; color: #555;">Žádné hodnoty.</div>
             `}
           </div>
         ` : ''}
@@ -1933,7 +1929,7 @@ function updateColModalSummaryText() {
   const el = document.getElementById('colModalSummaryText');
   if (!el) return;
   const activeCount = Object.keys(getActiveFiltersPayload(draftColumnFilters)).length;
-  el.innerHTML = `Zobrazeno sloupců: <b>${draftSelectedColumns.length}</b> | Aktivní filtry obsahu: <b>${activeCount}</b>`;
+  el.innerHTML = `Sloupce: <b>${draftSelectedColumns.length}</b> | Filtry: <b>${activeCount}</b>`;
 }
 
 function onToggleDraftColVisible(key, isChecked) {
@@ -2333,7 +2329,6 @@ async function openExportSheetsModal() {
       <div>👁️ <b>Sloupců k exportu:</b> ${selectedColumns.length} (+ sloupec ID)</div>
       <div>🔍 <b>Filtry obsahu:</b> ${filterDesc}</div>
       <div>📊 <b>Počet vyfiltrovaných účastníků:</b> <b>${lastTotalMatchedRows}</b></div>
-      <div style="margin-top: 4px; color: #006000;">🔄 <b>Obousměrný sync:</b> Změny v tomto listu i na webu se automaticky propisují oběma směry!</div>
     `;
   }
 
@@ -4120,24 +4115,20 @@ function setSmtpPreset(provider) {
   const hostEl = document.getElementById('cfgSmtpHost');
   const portEl = document.getElementById('cfgSmtpPort');
   const userEl = document.getElementById('cfgSmtpUser');
-  const hintEl = document.getElementById('smtpPassHint');
 
   if (provider === 'seznam') {
     if (hostEl) hostEl.value = 'smtp.seznam.cz';
     if (portEl) portEl.value = 465;
-    if (hintEl) hintEl.textContent = 'Pro Seznam.cz: zadejte běžné heslo k e-mailu (pokud máte zapnuté 2FA, vygenerujte Heslo aplikace v Nastavení účtu na Seznam.cz).';
     if (userEl && !userEl.value) userEl.placeholder = 'vas-ucet@seznam.cz';
     showActionToast('Předvolba Seznam.cz nastavena (smtp.seznam.cz:465)');
   } else if (provider === 'gmail') {
     if (hostEl) hostEl.value = 'smtp.gmail.com';
     if (portEl) portEl.value = 465;
-    if (hintEl) hintEl.textContent = 'Pro Gmail: nutné vygenerovat 16místné "Heslo aplikace" (Google účet -> Zabezpečení -> Dvoufázové ověření -> Hesla aplikací).';
     if (userEl && !userEl.value) userEl.placeholder = 'vas-ucet@gmail.com';
     showActionToast('Předvolba Gmail nastavena (smtp.gmail.com:465)');
   } else {
     if (hostEl) hostEl.value = '';
     if (portEl) portEl.value = 465;
-    if (hintEl) hintEl.textContent = 'Zadejte parametry vašeho SMTP serveru.';
   }
 }
 
