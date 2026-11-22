@@ -9,7 +9,6 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 | Issue | Oblast / Agent | Název úkolu | Stav & Závislosti |
 | :--- | :--- | :--- | :--- |
-| [#63](https://github.com/luxat26/MCAdmin/issues/63) | `win98-ui` | **[UI/CLEANUP] Odstranění zbytečných návodných popisků a vysvětlivek z UI** | 🧪 Připraveno pro QA |
 | *Později* | `backlog` | **[BACKLOG – POZDĚJI (k detailnímu vysvětlení od uživatele)]** 1) Intuitivnější filtrování a práce s daty · 2) Filtrování u vzkazů v modulu NFC Kiosek · 3) Zpětná vazba od uživatelů. | 🕒 Čeká na upřesnění zadání |
 
 ---
@@ -57,3 +56,4 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 | [#57](https://github.com/luxat26/MCAdmin/issues/57) | **[FEAT/EMAIL & ADMIN] Historie e-mailů s trackováním, 3. switch Pošta, 7. záložka účastníka a filtr Ještě nedostali** | [PR #58](https://github.com/luxat26/MCAdmin/pull/58) | ✅ Merged (`288/288` testů OK, `007_email_history`, `email-history.js`) |
 | [#59](https://github.com/luxat26/MCAdmin/issues/59) | **[UI/ADMIN] Sjednocení odhlášení a info o přihlášeném účtu pouze na hlavní plochu + čisté názvy oken modulů** | [PR #60](https://github.com/luxat26/MCAdmin/pull/60) | ✅ Merged (`288/288` testů OK, `#desktopUserWindow`, `#studioDesktopUserWindow`, čisté titulky) |
 | [#61](https://github.com/luxat26/MCAdmin/issues/61) | **[UI/ADMIN] Win98 hover náhledy pro poznámku a poštu, přesměrování bubliny do 7. karty a stránkování Vše** | [PR #62](https://github.com/luxat26/MCAdmin/pull/62) | ✅ Merged (`289/289` testů OK, `#winHoverTooltip`, 7. karta, `pageSize=all`) |
+| [#63](https://github.com/luxat26/MCAdmin/issues/63) | **[UI/CLEANUP] Odstranění zbytečných návodných popisků a vysvětlivek z UI** | [PR #64](https://github.com/luxat26/MCAdmin/pull/64) | 🔍 `status:in-review` (`289/289` testů OK, čisté hover náhledy, zkrácené popisky UI, bez `#smtpPassHint`) |
