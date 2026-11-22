@@ -57,8 +57,10 @@ import { requireAuth, requirePermission, requireSuperadmin } from './admin/middl
 import { systemRouter } from './admin/system.routes.js';
 import { kioskRouter } from './admin/kiosk.routes.js';
 import { liveMailRouter } from './admin/live-mail.routes.js';
+import { feedbackRouter } from './admin/feedback.routes.js';
 
 export const adminRouter = express.Router();
+adminRouter.use('/feedback', requireAuth, express.json({ limit: '6mb' }));
 adminRouter.use(requireAuth, express.json({ limit: '200kb' }));
 
 // ------------------------------------------------- dotaz nad registracemi ----
@@ -948,6 +950,7 @@ adminRouter.post('/sync/issues/resolve-all', (req, res) => {
 adminRouter.use('/', systemRouter);
 adminRouter.use('/', kioskRouter);
 adminRouter.use('/', liveMailRouter);
+adminRouter.use('/', feedbackRouter);
 
 // ========================================================= STATISTIKY ====
 adminRouter.get('/stats', requirePermission('canStats', 'Nemáte oprávnění k prohlížení statistik.'), (req, res) => {
