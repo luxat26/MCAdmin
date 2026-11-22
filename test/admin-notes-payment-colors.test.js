@@ -21,6 +21,10 @@ import {
   parseTimestampMs,
   PAYMENT_OVERDUE_MS,
 } from '../src/domain/payment-status.js';
+import {
+  buildNoteHoverTooltipHtml,
+  buildEmailHoverTooltipHtml,
+} from '../public/js/admin/core/toast.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
@@ -397,28 +401,63 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     const pepikValsRes = await fetch(`${BASE}/api/admin/column-values`, { headers: { Cookie: pepikCookie } });
     const pepikVals = await pepikValsRes.json();
     assert.equal(pepikVals._payment_color, undefined);
+    // Verify pageSize=all returns all matched rows on 1 page
+    const pageAllRes = await fetch(`${BASE}/api/admin/registrations?ids=${idsParam}&pageSize=all`, {
+      headers: { Cookie: superCookie },
+    });
+    assert.equal(pageAllRes.status, 200);
+    const pageAllData = await pageAllRes.json();
+    assert.equal(pageAllData.page, 1);
+    assert.equal(pageAllData.pages, 1);
+    assert.equal(pageAllData.rows.length, 3);
   });
 
-  await t.test('Static HTML/JS/CSS/Sync verification for AC1, AC2, AC3, AC4', () => {
+  await t.test('Unit: Win98 hover popover builders (buildNoteHoverTooltipHtml & buildEmailHoverTooltipHtml) with XSS protection', () => {
+    const noteHtml = buildNoteHoverTooltipHtml('Pozor <script>alert(1)</script>\nDruhý řádek', true);
+    assert.ok(noteHtml.includes('win-hover-tooltip-header'));
+    assert.ok(noteHtml.includes('💬 Interní poznámka'));
+    assert.ok(noteHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;<br>Druhý řádek'));
+    assert.equal(noteHtml.includes('<script>'), false);
+
+    const emptyNoteHtml = buildNoteHoverTooltipHtml('', false);
+    assert.ok(emptyNoteHtml.includes('Bez interní poznámky.'));
+
+    const emailHtml = buildEmailHoverTooltipHtml({
+      email_count: 5,
+      email_preview: [
+        { subject: 'Pokyn <img src=x>', sent_at: '22.11.2026', simulated: true },
+      ],
+    });
+    assert.ok(emailHtml.includes('✉️ Odeslané e-maily (5)'));
+    assert.ok(emailHtml.includes('Pokyn &lt;img src=x&gt;'));
+    assert.ok(emailHtml.includes('Simulace'));
+    assert.ok(emailHtml.includes('… a dalších 4'));
+  });
+
+  await t.test('Static HTML/JS/CSS/Sync verification for AC1, AC2, AC3, AC4 and Win98 Hover Popovers / Tab 7 / PageSize All', () => {
     const html = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
     assert.ok(!html.includes('id="btnOpenCardToolbar"'), 'Detail button should be removed');
     assert.ok(!html.includes('id="btnMailFiltered"'), 'E-mail button in Registrace toolbar should be removed');
     assert.ok(html.includes('id="registrationsSwitchesBar"'), 'Switches bar should be present');
     assert.ok(html.includes('id="switchShowNotes"'), 'Notes switch should be present');
     assert.ok(html.includes('id="switchPaymentColors"'), 'Payment colors switch should be present');
-    assert.ok(html.includes('id="internalNoteModalBackdrop"'), 'Quick internal note modal should be present');
-    assert.ok(html.includes('id="m_internal_note"'), 'Internal note textarea in participant modal should be present');
+    assert.equal(html.includes('id="internalNoteModalBackdrop"'), false, 'Obsolete quick internal note modal must be removed');
+    assert.ok(html.includes('<option value="all">Vše</option>'), 'pageSizeSelect must include option value="all" Vše');
+    assert.ok(html.includes('id="m_internal_note"'), 'Internal note textarea in participant modal Tab 7 should be present');
 
     const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
     assert.ok(adminJs.includes("const TABLE_SWITCHES_STORAGE_KEY = 'mc_admin_switches_v1'"));
     assert.ok(adminJs.includes('const defaults = { showNotes: false, paymentColors: false, showEmails: false }'));
     assert.ok(adminJs.includes('window.toggleTableSwitch = toggleTableSwitch'));
     assert.ok(adminJs.includes('window.openInternalNoteModal = openInternalNoteModal'));
+    assert.ok(adminJs.includes("openRecordEditModal(recordId, 'modal-sec-notes-mail', { focusNote: true })"));
+    assert.ok(adminJs.includes('showRegistrationHoverTooltip'));
+    assert.equal(adminJs.includes('saveInternalNoteModal'), false, 'Dead quick-note modal handlers must be removed');
     assert.ok(adminJs.includes('colFilterPaymentColorSection'));
     assert.ok(adminJs.includes('data.internal_note = noteInput.value.trim()'));
 
     const win98Css = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'win98.css'), 'utf8');
-    for (const cls of ['.win-switches-bar', '.note-inline-btn', '.note-add-btn', '.row-pay-green', '.row-pay-orange', '.row-pay-red']) {
+    for (const cls of ['.win-switches-bar', '.note-inline-btn', '.note-add-btn', '.row-pay-green', '.row-pay-orange', '.row-pay-red', '.win-hover-tooltip']) {
       assert.ok(win98Css.includes(cls), `win98.css must style ${cls}`);
     }
 
