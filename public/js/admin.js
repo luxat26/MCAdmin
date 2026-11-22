@@ -57,6 +57,14 @@ import {
   renderParticipantEmailHistory,
   countAlreadySentForCompose
 } from './admin/windows/email-history.js';
+import {
+  getClientFilterKind,
+  normalizeClientFiltersState,
+  buildActiveFiltersPayload,
+  formatClientFilterSummary,
+  renderExpandedColumnFilterPanel,
+  hydrateExpandedRangeSliders
+} from './admin/core/filter-controls.js?v=35';
 
 let currentUser = null;
 let allMetaColumns = [];
@@ -143,6 +151,7 @@ let columnFilters = {};
 let draftSelectedColumns = [];
 let draftColumnFilters = {};
 let columnDistinctValues = {};
+let columnFilterMeta = {};
 let expandedFilterColKey = null;
 let lastTotalMatchedRows = 0;
 let exportSheetsDefaults = null;
@@ -367,7 +376,7 @@ async function checkAuth() {
 
     // Controls inside Administrativa window
     const exportGroup = document.getElementById('exportBtnGroup');
-    if (exportGroup) exportGroup.style.display = flags.canExport ? 'flex' : 'none';
+    if (exportGroup) exportGroup.style.display = flags.canExport ? 'inline-flex' : 'none';
     const newRegBtn = document.getElementById('newRegToolbarBtn');
     if (newRegBtn) newRegBtn.style.display = flags.canCreate ? 'inline-block' : 'none';
     const fastEditBtn = document.getElementById('toggleFastEditBtn');
@@ -934,15 +943,9 @@ function clearSearch() {
 
 async function loadRegistrations(isManualRefresh = false) {
   const statusEl = document.getElementById('adminStatusText');
-  const refreshBtn = document.getElementById('refreshBtn');
-  const refreshText = document.getElementById('refreshBtnText');
-  const refreshIcon = document.getElementById('refreshBtnIcon');
   const tableContainer = document.getElementById('tableContainer');
 
   if (isManualRefresh) {
-    if (refreshBtn) refreshBtn.disabled = true;
-    if (refreshText) refreshText.textContent = 'Načítám...';
-    if (refreshIcon) refreshIcon.textContent = '⏳';
     if (statusEl) statusEl.textContent = '⏳ Obnovuji data z databáze a synchronizuji...';
   } else {
     if (statusEl) statusEl.textContent = 'Načítám registrace...';
@@ -1006,12 +1009,6 @@ async function loadRegistrations(isManualRefresh = false) {
     }
   } catch (err) {
     if (statusEl) statusEl.textContent = 'Chyba načítání: ' + err.message;
-  } finally {
-    if (isManualRefresh) {
-      if (refreshBtn) refreshBtn.disabled = false;
-      if (refreshText) refreshText.textContent = 'Aktualizovat';
-      if (refreshIcon) refreshIcon.textContent = '🔄';
-    }
   }
 }
 
@@ -1639,43 +1636,11 @@ function isFilterKeyPermitted(key) {
 }
 
 function normalizeFiltersState(rawFilters) {
-  const out = {};
-  if (!rawFilters || typeof rawFilters !== 'object') return out;
-  for (const [k, v] of Object.entries(rawFilters)) {
-    if (!isFilterKeyPermitted(k) || !v) continue;
-    if (Array.isArray(v)) {
-      const vals = v.map((x) => String(x ?? '').trim()).filter(Boolean);
-      if (vals.length) out[k] = { values: vals, text: '', ...(k === '_email_history' ? { mode: 'not_sent' } : {}) };
-    } else if (typeof v === 'object') {
-      const vals = Array.isArray(v.values) ? v.values.map((x) => String(x ?? '').trim()).filter(Boolean) : [];
-      const txt = String(v.text ?? (v.op === 'contains' ? v.value : '') ?? '').trim();
-      if (vals.length || txt) {
-        out[k] = {
-          values: vals,
-          text: txt,
-          ...(k === '_email_history' ? { mode: v.mode === 'sent' ? 'sent' : 'not_sent' } : {}),
-        };
-      }
-    }
-  }
-  return out;
+  return normalizeClientFiltersState(rawFilters, isFilterKeyPermitted);
 }
 
 function getActiveFiltersPayload(filtersSource = columnFilters) {
-  const payload = {};
-  for (const [key, f] of Object.entries(filtersSource || {})) {
-    if (!isFilterKeyPermitted(key) || !f) continue;
-    const vals = Array.isArray(f.values) ? f.values.filter(Boolean) : [];
-    const txt = String(f.text || '').trim();
-    if (vals.length || txt) {
-      payload[key] = {
-        values: vals,
-        text: txt,
-        ...(key === '_email_history' ? { mode: f.mode === 'sent' ? 'sent' : 'not_sent' } : {}),
-      };
-    }
-  }
-  return payload;
+  return buildActiveFiltersPayload(filtersSource, isFilterKeyPermitted);
 }
 
 function formatEmailTargetLabel(val) {
@@ -1690,24 +1655,14 @@ function formatEmailTargetLabel(val) {
 function getColFilterSummary(key, filtersSource = columnFilters) {
   const f = filtersSource?.[key];
   if (!f) return '';
-  const parts = [];
-  if (Array.isArray(f.values) && f.values.length) {
-    let mapped = f.values;
-    if (key === '_payment_color') {
-      mapped = f.values.map((v) => PAYMENT_COLOR_LABEL_MAP[v] || v);
-    } else if (key === '_email_history') {
-      mapped = f.values.map(formatEmailTargetLabel);
-    }
-    const prefix = key === '_email_history'
-      ? (f.mode === 'sent' ? 'Už dostali: ' : 'Ještě nedostali: ')
-      : '';
-    if (mapped.length <= 2) parts.push(`${prefix}${mapped.join(', ')}`);
-    else parts.push(`${prefix}${mapped.slice(0, 2).join(', ')} (+${mapped.length - 2})`);
-  }
-  if (f.text && String(f.text).trim()) {
-    parts.push(`„${String(f.text).trim()}“`);
-  }
-  return parts.join(' & ');
+  const colMeta = allMetaColumns.find((c) => c.key === key) || null;
+  const filterMeta = columnFilterMeta[key] || null;
+  return formatClientFilterSummary(key, f, {
+    colMeta,
+    filterMeta,
+    paymentColorLabels: PAYMENT_COLOR_LABEL_MAP,
+    formatEmailTargetLabel,
+  });
 }
 
 function renderActiveColumnFiltersBar() {
@@ -1776,6 +1731,7 @@ async function openColumnSelectorModal() {
     const res = await apiFetch(`/api/admin/column-values${formParam}`);
     if (res.ok) {
       columnDistinctValues = await res.json();
+      columnFilterMeta = columnDistinctValues._meta || {};
       renderColumnSelectorChecklist();
     }
   } catch (err) {
@@ -1848,10 +1804,9 @@ function renderColumnSelectorChecklist() {
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px;">
           ${emailOpts.map((opt) => {
             const isChecked = selectedTargets.has(opt.value) ? 'checked' : '';
-            const encodedVal = encodeURIComponent(opt.value);
             return `
               <label class="win-checkbox-label" style="font-size: 11px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(opt.label)} (${opt.count})">
-                <input type="checkbox" class="win-checkbox" data-email-history-filter="${escapeHtml(opt.value)}" ${isChecked} onchange="onToggleDraftColValue('_email_history', decodeURIComponent('${encodedVal}'), this.checked)">
+                <input type="checkbox" class="win-checkbox" data-email-history-filter="${escapeHtml(opt.value)}" ${isChecked} onchange="onToggleDraftColValue('_email_history', this.dataset.emailHistoryFilter, this.checked)">
                 <span>${escapeHtml(opt.label)} <span style="color:#666; font-size:10px;">(${opt.count})</span></span>
               </label>
             `;
@@ -1869,22 +1824,18 @@ function renderColumnSelectorChecklist() {
     const isExpanded = expandedFilterColKey === key;
 
     const distinctList = columnDistinctValues[key] || [];
+    const filterMeta = columnFilterMeta[key] || null;
     const curFilter = draftColumnFilters[key] || { values: [], text: '' };
-    const selectedSet = new Set(curFilter.values || []);
-    const searchNeedle = (curFilter.searchBox || '').toLowerCase().trim();
-    const filteredDistinct = searchNeedle
-      ? distinctList.filter((item) => item.value.toLowerCase().includes(searchNeedle))
-      : distinctList;
 
     return `
-      <div style="border: 1px solid ${hasFilter ? '#000080' : '#dcdcdc'}; background: ${hasFilter ? '#f0f6ff' : '#fff'}; padding: 4px 6px;">
+      <div data-col-filter-row="${escapeHtml(key)}" style="border: 1px solid ${hasFilter ? '#000080' : '#dcdcdc'}; background: ${hasFilter ? '#f0f6ff' : '#fff'}; padding: 4px 6px;">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
           <label class="win-checkbox-label" style="font-size: 11px; flex: 1; font-weight: ${checked ? 'bold' : 'normal'};">
             <input type="checkbox" class="win-checkbox col-check-item" value="${key}" ${checked} onchange="onToggleDraftColVisible('${key}', this.checked)">
             <span>${escapeHtml(meta.label)} ${meta.sensitive ? '<span style="color:#b56500;" title="Citlivý údaj">⚠</span>' : ''}</span>
           </label>
           <div style="display: flex; align-items: center; gap: 3px;">
-            <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px; ${hasFilter ? 'background: #dce8ff; font-weight: bold; color: #000080;' : ''}" onclick="toggleExpandColFilter('${key}')">
+            <button type="button" id="colFilterBtn_${escapeHtml(key)}" class="win-btn" style="padding: 1px 6px; font-size: 10px; ${hasFilter ? 'background: #dce8ff; font-weight: bold; color: #000080;' : ''}" onclick="toggleExpandColFilter('${key}')">
               🔍 ${hasFilter ? `Filtr: ${escapeHtml(summary)}` : 'Filtr'} ${isExpanded ? '▲' : '▼'}
             </button>
             ${hasFilter ? `
@@ -1893,34 +1844,16 @@ function renderColumnSelectorChecklist() {
           </div>
         </div>
 
-        ${isExpanded ? `
-          <div style="margin-top: 6px; padding: 6px; background: var(--w98-gray); border-top: 1px dashed #808080;">
-            <div style="display: flex; gap: 4px; align-items: center; margin-bottom: 6px;">
-              <input type="text" class="win-input" id="colFilterText_${key}" placeholder="Hledat..." value="${escapeHtml(curFilter.text || '')}" oninput="onDraftColTextChange('${key}', this.value)" style="flex: 1; font-size: 11px;">
-              <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="selectAllDraftColValues('${key}')">Vše</button>
-              <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="clearDraftColFilter('${key}')">Žádné</button>
-            </div>
-            ${distinctList.length > 0 ? `
-              <div class="border-sunken" id="colValuesList_${key}" style="background: #fff; max-height: 150px; overflow-y: auto; padding: 4px 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 3px;">
-                ${filteredDistinct.map((item) => {
-                  const isValChecked = selectedSet.has(item.value) ? 'checked' : '';
-                  const encodedVal = encodeURIComponent(item.value);
-                  return `
-                    <label class="win-checkbox-label" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.value)} (${item.count}×)">
-                      <input type="checkbox" class="win-checkbox" ${isValChecked} onchange="onToggleDraftColValue('${key}', decodeURIComponent('${encodedVal}'), this.checked)">
-                      <span>${escapeHtml(item.value)} <span style="color:#666; font-size:10px;">(${item.count})</span></span>
-                    </label>
-                  `;
-                }).join('')}
-              </div>
-            ` : `
-              <div style="font-size: 10px; color: #555;">Žádné hodnoty.</div>
-            `}
-          </div>
-        ` : ''}
+        ${isExpanded ? renderExpandedColumnFilterPanel({ key, colMeta: meta, filterMeta, distinctList, curFilter }) : ''}
       </div>
     `;
   }).join('');
+
+  hydrateExpandedRangeSliders(checklist, {
+    draftColumnFilters,
+    columnFilterMeta,
+    onRangeChange: onDraftRangeChange,
+  });
 
   updateColModalSummaryText();
 }
@@ -1968,33 +1901,126 @@ function onToggleDraftColValue(key, val, isChecked) {
   renderColumnSelectorChecklist();
 }
 
+function onToggleDraftChipValue(key, val) {
+  if (!draftColumnFilters[key]) {
+    draftColumnFilters[key] = { values: [], text: '' };
+  }
+  const set = new Set(draftColumnFilters[key].values || []);
+  if (set.has(val)) set.delete(val);
+  else set.add(val);
+  draftColumnFilters[key].values = Array.from(set);
+  renderColumnSelectorChecklist();
+}
+
+function onDraftColTextModeChange(key, mode) {
+  if (!draftColumnFilters[key]) {
+    draftColumnFilters[key] = { values: [], text: '', mode: 'contains' };
+  }
+  draftColumnFilters[key].mode = mode;
+  if (mode === 'empty' || mode === 'not_empty') {
+    draftColumnFilters[key].text = '';
+  }
+  renderColumnSelectorChecklist();
+}
+
+function onToggleDraftColEmpty(key, isChecked) {
+  if (!draftColumnFilters[key]) {
+    draftColumnFilters[key] = { values: [], text: '' };
+  }
+  draftColumnFilters[key].includeEmpty = Boolean(isChecked);
+  renderColumnSelectorChecklist();
+}
+
+function onToggleDraftRangeMode(key, rangeMode) {
+  const curMode = draftColumnFilters[key]?.rangeMode === 'age' ? 'age' : 'date';
+  const nextMode = rangeMode === 'age' ? 'age' : 'date';
+  if (curMode === nextMode) return;
+  draftColumnFilters[key] = {
+    ...(draftColumnFilters[key] || {}),
+    rangeMode: nextMode,
+    ranges: [],
+  };
+  renderColumnSelectorChecklist();
+}
+
+function onDraftRangeChange(key, patch) {
+  if (!draftColumnFilters[key]) {
+    draftColumnFilters[key] = {};
+  }
+  draftColumnFilters[key].ranges = Array.isArray(patch?.ranges) ? patch.ranges : [];
+  draftColumnFilters[key].includeEmpty = Boolean(patch?.includeEmpty);
+
+  const summary = getColFilterSummary(key, draftColumnFilters);
+  const hasFilter = !!summary;
+  const rowEl = document.querySelector(`[data-col-filter-row="${key}"]`);
+  const btnEl = document.getElementById(`colFilterBtn_${key}`);
+  const isExpanded = expandedFilterColKey === key;
+  if (rowEl) {
+    rowEl.style.borderColor = hasFilter ? '#000080' : '#dcdcdc';
+    rowEl.style.background = hasFilter ? '#f0f6ff' : '#fff';
+  }
+  if (btnEl) {
+    btnEl.textContent = `🔍 ${hasFilter ? `Filtr: ${summary}` : 'Filtr'} ${isExpanded ? '▲' : '▼'}`;
+    btnEl.style.background = hasFilter ? '#dce8ff' : '';
+    btnEl.style.fontWeight = hasFilter ? 'bold' : '';
+    btnEl.style.color = hasFilter ? '#000080' : '';
+  }
+  updateColModalSummaryText();
+}
+
 function onDraftColTextChange(key, textVal) {
   if (!draftColumnFilters[key]) {
     draftColumnFilters[key] = { values: [], text: '' };
   }
-  draftColumnFilters[key].text = textVal;
-  draftColumnFilters[key].searchBox = textVal;
+  const meta = allMetaColumns.find((c) => c.key === key) || null;
+  const filterMeta = columnFilterMeta[key] || null;
+  const kind = getClientFilterKind(key, meta, filterMeta);
 
-  // Filter visible checkboxes without losing focus in the text input
-  const distinctList = columnDistinctValues[key] || [];
-  const selectedSet = new Set(draftColumnFilters[key].values || []);
-  const needle = textVal.toLowerCase().trim();
-  const filteredDistinct = needle
-    ? distinctList.filter((item) => item.value.toLowerCase().includes(needle))
-    : distinctList;
+  if (kind === 'categorical') {
+    draftColumnFilters[key].searchBox = textVal;
+    const distinctList = columnDistinctValues[key] || [];
+    const selectedSet = new Set(draftColumnFilters[key].values || []);
+    const emptyCount = Number(filterMeta?.emptyCount) || 0;
+    const needle = textVal.toLowerCase().trim();
+    const filteredDistinct = needle
+      ? distinctList.filter((item) => item.value.toLowerCase().includes(needle))
+      : distinctList;
 
-  const listEl = document.getElementById(`colValuesList_${key}`);
-  if (listEl) {
-    listEl.innerHTML = filteredDistinct.map((item) => {
-      const isValChecked = selectedSet.has(item.value) ? 'checked' : '';
-      const encodedVal = encodeURIComponent(item.value);
-      return `
-        <label class="win-checkbox-label" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.value)} (${item.count}×)">
-          <input type="checkbox" class="win-checkbox" ${isValChecked} onchange="onToggleDraftColValue('${key}', decodeURIComponent('${encodedVal}'), this.checked)">
-          <span>${escapeHtml(item.value)} <span style="color:#666; font-size:10px;">(${item.count})</span></span>
+    const listEl = document.getElementById(`colValuesList_${key}`);
+    if (listEl) {
+      const safeKey = escapeHtml(key);
+      const emptyHtml = emptyCount > 0 ? `
+        <label class="win-checkbox-label" style="font-size: 11px;">
+          <input type="checkbox" class="win-checkbox" ${draftColumnFilters[key].includeEmpty ? 'checked' : ''} onchange="onToggleDraftColEmpty('${safeKey}', this.checked)">
+          <span>(Prázdné) <span style="color:#666; font-size:10px;">(${emptyCount})</span></span>
         </label>
-      `;
-    }).join('');
+      ` : '';
+      listEl.innerHTML = emptyHtml + filteredDistinct.map((item) => {
+        const isValChecked = selectedSet.has(item.value) ? 'checked' : '';
+        return `
+          <label class="win-checkbox-label" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.value)} (${item.count}×)">
+            <input type="checkbox" class="win-checkbox" ${isValChecked} data-filter-col="${safeKey}" data-filter-val="${escapeHtml(item.value)}" onchange="onToggleDraftColValue(this.dataset.filterCol, this.dataset.filterVal, this.checked)">
+            <span>${escapeHtml(item.value)} <span style="color:#666; font-size:10px;">(${item.count})</span></span>
+          </label>
+        `;
+      }).join('');
+    }
+  } else {
+    draftColumnFilters[key].text = textVal;
+    const summary = getColFilterSummary(key, draftColumnFilters);
+    const hasFilter = !!summary;
+    const rowEl = document.querySelector(`[data-col-filter-row="${key}"]`);
+    const btnEl = document.getElementById(`colFilterBtn_${key}`);
+    if (rowEl) {
+      rowEl.style.borderColor = hasFilter ? '#000080' : '#dcdcdc';
+      rowEl.style.background = hasFilter ? '#f0f6ff' : '#fff';
+    }
+    if (btnEl) {
+      btnEl.textContent = `🔍 ${hasFilter ? `Filtr: ${summary}` : 'Filtr'} ${expandedFilterColKey === key ? '▲' : '▼'}`;
+      btnEl.style.background = hasFilter ? '#dce8ff' : '';
+      btnEl.style.fontWeight = hasFilter ? 'bold' : '';
+      btnEl.style.color = hasFilter ? '#000080' : '';
+    }
   }
   updateColModalSummaryText();
 }
@@ -2284,6 +2310,23 @@ async function deleteCurrentView() {
 }
 
 // ------------------------------------------------ Data Export (CSV, XLSX, Google Sheets) ----
+function toggleExportMenu(event) {
+  if (event) event.stopPropagation();
+  const menu = document.getElementById('exportDropdownMenu');
+  const btn = document.getElementById('exportMenuBtn');
+  if (!menu || !btn) return;
+  const isOpen = menu.style.display === 'flex';
+  menu.style.display = isOpen ? 'none' : 'flex';
+  btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+}
+
+function closeExportMenu() {
+  const menu = document.getElementById('exportDropdownMenu');
+  const btn = document.getElementById('exportMenuBtn');
+  if (menu) menu.style.display = 'none';
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
 function exportData(format) {
   const sInput = document.getElementById('searchInput');
   const q = sInput ? sInput.value.trim() : '';
@@ -4261,7 +4304,7 @@ function initEventListeners() {
     });
   }
 
-  // Close start menu when clicking elsewhere
+  // Close start menu & export dropdown when clicking elsewhere
   document.addEventListener('click', (e) => {
     const menu = document.getElementById('startMenu');
     const startB = document.getElementById('startBtn');
@@ -4270,6 +4313,15 @@ function initEventListeners() {
         menu.style.display = 'none';
         if (startB) startB.classList.remove('active');
       }
+    }
+    if (!e.target.closest('#exportBtnGroup')) {
+      closeExportMenu();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeExportMenu();
     }
   });
 }
@@ -4361,10 +4413,17 @@ window.clearAllDraftColumnFilters = clearAllDraftColumnFilters;
 window.onToggleDraftColVisible = onToggleDraftColVisible;
 window.toggleExpandColFilter = toggleExpandColFilter;
 window.onToggleDraftColValue = onToggleDraftColValue;
+window.onToggleDraftChipValue = onToggleDraftChipValue;
+window.onDraftColTextModeChange = onDraftColTextModeChange;
+window.onToggleDraftColEmpty = onToggleDraftColEmpty;
+window.onToggleDraftRangeMode = onToggleDraftRangeMode;
+window.onDraftRangeChange = onDraftRangeChange;
 window.onEmailHistoryFilterModeChange = onEmailHistoryFilterModeChange;
 window.onDraftColTextChange = onDraftColTextChange;
 window.selectAllDraftColValues = selectAllDraftColValues;
 window.clearDraftColFilter = clearDraftColFilter;
+window.toggleExportMenu = toggleExportMenu;
+window.closeExportMenu = closeExportMenu;
 window.openExportSheetsModal = openExportSheetsModal;
 window.closeExportSheetsModal = closeExportSheetsModal;
 window.submitExportSheets = submitExportSheets;

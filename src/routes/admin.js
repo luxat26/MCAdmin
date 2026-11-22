@@ -28,6 +28,7 @@ import {
 } from '../db.js';
 import { COLUMNS, COLUMN_BY_KEY, COLUMN_KEYS, FIELDS } from '../fields.js';
 import { computePaymentColor, PAYMENT_COLOR_VALUES } from '../domain/payment-status.js';
+import { matchesColumnFilter, buildColumnFilterMetadata } from '../domain/column-filters.js';
 import { normalizeValue, validateRegistration, fold, nowLocal } from '../validate.js';
 import { publicUser, actorOf, destroyUserSessions, isRootOwner } from '../auth.js';
 import { toCSV, toXLSX } from '../exporters.js';
@@ -102,36 +103,7 @@ function queryRegistrations(perms, params) {
       continue;
     }
     if (!allowed.has(key)) continue;
-    if (Array.isArray(f)) {
-      if (f.length) {
-        const set = new Set(f.map((v) => String(v ?? '').trim()));
-        rows = rows.filter((r) => set.has(String(r[key] ?? '').trim()));
-      }
-      continue;
-    }
-    if (Array.isArray(f.values) && f.values.length) {
-      const set = new Set(f.values.map((v) => String(v ?? '').trim()));
-      rows = rows.filter((r) => set.has(String(r[key] ?? '').trim()));
-    }
-    if (f.text && String(f.text).trim() !== '') {
-      const needle = fold(String(f.text).trim());
-      rows = rows.filter((r) => fold(r[key] ?? '').includes(needle));
-    }
-    if (f.op === 'contains' && f.value) {
-      const needle = fold(f.value);
-      rows = rows.filter((r) => fold(r[key]).includes(needle));
-    } else if (f.op === 'eq' && f.value !== undefined && f.value !== '') {
-      rows = rows.filter((r) => r[key] === f.value);
-    } else if (f.op === 'between' && (f.from || f.to)) {
-      const len = 10;
-      rows = rows.filter((r) => {
-        const v = String(r[key] ?? '').slice(0, len);
-        if (!v) return false;
-        return (!f.from || v >= f.from) && (!f.to || v <= f.to);
-      });
-    } else if (f.op === 'empty') {
-      rows = rows.filter((r) => (f.value ? !r[key] : !!r[key]));
-    }
+    rows = rows.filter((r) => matchesColumnFilter(r, key, f));
   }
 
   const qtext = String(params.q ?? '').trim();
@@ -345,6 +317,8 @@ adminRouter.get('/column-values', (req, res) => {
   if (req.perms.canEmail || req.perms.superadmin) {
     result._email_history = getEmailHistoryFilterOptions(allEmailTemplates());
   }
+
+  result._meta = buildColumnFilterMetadata(rows, req.perms.columns);
 
   res.json(result);
 });

@@ -4,6 +4,12 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [Issue #65] – 2026-11-22: Víceúsekové a chytré filtry sloupců + úklid lišty Registrací
+* **Doména & API (`src/domain/column-filters.js`, `src/routes/admin.js`, `src/sheets.js`)**: Čistý modul Vrstvy 0 pro víceúsekové OR filtry (`created_at` po dnech, `birth_date` datum/věk, `total_price`, vlastní `date`/`number`), `includeEmpty`, textové režimy (`contains`, `not_contains`, `starts_with`, `empty`, `not_empty`) a čipy (`count >= 2`, `ADR-003` `_meta`).
+* **UI (`multi-range-slider.js`, `filter-controls.js`, `admin.html`, `win98.css`, `admin.js`)**: Jednoosý Win98 slider s inline úpravou, dropdown `📤 Export ▾`, odebrán `#refreshBtn` i popisky pohledů, přepínače přesunuty do `.preset-views-bar`.
+
+---
+
 ## [Issue #63] – 2026-11-22: Odstranění návodných popisků a zdlouhavých vysvětlivek z UI
 * **Čisté rozhraní (`public/js/admin/core/toast.js`, `public/css/win98.css`, `public/admin.html`, `public/js/admin.js`, `public/index.html`)**: Z Win98 hover náhledů (`#winHoverTooltip`) odstraněna patička `Kliknutím…` (jen `💬 Poznámka` a `✉️ Pošta (<n>)`), zkrácen popisek duplicit (`🛡️ Vynechat duplicity`), z modálu `👁️ Sloupce a filtry` odstraněn modrý návodný banner a výkladové věty a zjednoteny popisky v Poště, Statistice, Servisu, Exportu Sheets a Studiu formulářů.
 
