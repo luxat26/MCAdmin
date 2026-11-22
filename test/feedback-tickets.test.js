@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { db, tx, runMigrations, getAppliedMigrations } from '../src/db.js';
+import { adminState, updateAdminState } from '../public/js/admin/core/state.js';
+import { switchServiceTab } from '../public/js/admin/windows/service-window.js';
 import { MIGRATIONS } from '../src/db/migrations.js';
 import {
   FEEDBACK_CATEGORIES,
@@ -346,5 +350,203 @@ test('HTTP integrace /api/admin/feedback/*: 401/403 CSRF & RBAC, limit 6MB, živ
         delUser.run(email);
       }
     });
+  }
+});
+
+test('Frontend kontrakty feedback-tickets: DOM ID, adminState, service-window a window.* bridge', async () => {
+  const adminHtml = fs.readFileSync(path.join(process.cwd(), 'public/admin.html'), 'utf8');
+  for (const id of [
+    'desktopRightStack',
+    'desktopUserWindow',
+    'desktopFeedbackWindow',
+    'fbTabNewBtn',
+    'fbTabMineBtn',
+    'fbDesktopNewPane',
+    'fbDesktopMinePane',
+    'fbInputCategory',
+    'fbInputSubject',
+    'fbInputDescription',
+    'fbInputAttachment',
+    'fbDraftAttachmentsBox',
+    'fbMyTicketsList',
+    'srvTabTickets',
+    'view-tickets',
+    'srvFbKpiTotal',
+    'srvFbKpiNew',
+    'srvFbKpiInProgress',
+    'srvFbKpiResolved',
+    'srvFbKpiRejected',
+    'srvFbFilterStatus',
+    'srvFbFilterCategory',
+    'srvFbFilterSearch',
+    'srvFbTable',
+    'srvFbTableBody',
+    'srvFbDetailPane',
+    'fbImageModalBackdrop'
+  ]) {
+    assert.ok(adminHtml.includes(`id="${id}"`), `public/admin.html musí obsahovat #${id}`);
+  }
+
+  for (const key of [
+    'feedbackMyTickets',
+    'feedbackDesktopTab',
+    'feedbackDraftAttachments',
+    'serviceFeedbackTickets',
+    'serviceFeedbackSummary',
+    'serviceFeedbackSelectedId',
+    'serviceFeedbackStatus',
+    'serviceFeedbackCategory',
+    'serviceFeedbackSearch'
+  ]) {
+    assert.ok(Object.hasOwn(adminState, key), `adminState musí obsahovat klíč ${key}`);
+  }
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevFetch = globalThis.fetch;
+  const prevSnapshot = {
+    feedbackMyTickets: adminState.feedbackMyTickets,
+    feedbackDesktopTab: adminState.feedbackDesktopTab,
+    feedbackDraftAttachments: adminState.feedbackDraftAttachments,
+    serviceFeedbackTickets: adminState.serviceFeedbackTickets,
+    serviceFeedbackSummary: adminState.serviceFeedbackSummary,
+    serviceFeedbackSelectedId: adminState.serviceFeedbackSelectedId
+  };
+
+  const makeMockEl = (extra = {}) => {
+    const classes = new Set();
+    return {
+      style: {},
+      textContent: '',
+      innerHTML: '',
+      value: '',
+      dataset: {},
+      classList: {
+        add: (c) => classes.add(c),
+        remove: (c) => classes.delete(c),
+        toggle: (c, force) => {
+          if (force === undefined) {
+            if (classes.has(c)) classes.delete(c);
+            else classes.add(c);
+          } else if (force) classes.add(c);
+          else classes.delete(c);
+        },
+        contains: (c) => classes.has(c)
+      },
+      querySelectorAll: () => [],
+      ...extra
+    };
+  };
+
+  const mockElements = {
+    desktopFeedbackWindow: makeMockEl(),
+    fbTabNewBtn: makeMockEl(),
+    fbTabMineBtn: makeMockEl(),
+    fbDesktopNewPane: makeMockEl(),
+    fbDesktopMinePane: makeMockEl(),
+    fbDraftAttachmentsBox: makeMockEl(),
+    fbMyTicketsList: makeMockEl(),
+    srvTabTickets: makeMockEl({ dataset: { srvview: 'tickets' } }),
+    'view-tickets': makeMockEl(),
+    srvFbKpiTotal: makeMockEl(),
+    srvFbKpiNew: makeMockEl(),
+    srvFbKpiInProgress: makeMockEl(),
+    srvFbKpiResolved: makeMockEl(),
+    srvFbKpiRejected: makeMockEl(),
+    srvFbTableBody: makeMockEl(),
+    srvFbDetailPane: makeMockEl()
+  };
+
+  try {
+    globalThis.window = { location: { pathname: '/admin', href: '' }, innerWidth: 1280, innerHeight: 800 };
+    globalThis.document = {
+      getElementById: (id) => mockElements[id] || null,
+      querySelectorAll: (sel) => {
+        if (sel === '#serviceTabs .win-tab') return [mockElements.srvTabTickets];
+        if (sel === '#serviceWindow .view-panel') return [mockElements['view-tickets']];
+        return [];
+      }
+    };
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        rows: [],
+        summary: { total: 2, newCount: 2, inProgressCount: 0, resolvedCount: 0, rejectedCount: 0 }
+      })
+    });
+
+    const fbMod = await import(`../public/js/admin/windows/feedback-tickets.js?contractTest=${Date.now()}`);
+    const expectedFns = [
+      'syncDesktopFeedbackWindow',
+      'switchDesktopFeedbackTab',
+      'compressFeedbackImageFile',
+      'addFeedbackDraftFiles',
+      'onFeedbackAttachmentInputChanged',
+      'onDesktopFeedbackPaste',
+      'removeFeedbackDraftAttachment',
+      'renderFeedbackDraftAttachments',
+      'submitDesktopFeedbackTicket',
+      'loadMyFeedbackTickets',
+      'renderMyFeedbackTickets',
+      'updateServiceTicketsTabBadge',
+      'loadServiceFeedbackBadge',
+      'loadServiceFeedbackTickets',
+      'onServiceFeedbackFilterChange',
+      'clearServiceFeedbackSearch',
+      'selectServiceFeedbackTicket',
+      'renderServiceFeedbackDetail',
+      'saveServiceFeedbackTicket',
+      'deleteServiceFeedbackTicket',
+      'copyServiceFeedbackTicketForAi',
+      'openFeedbackImageModal',
+      'closeFeedbackImageModal',
+      'copyFeedbackImageToClipboard'
+    ];
+    for (const fnName of expectedFns) {
+      assert.equal(typeof fbMod[fnName], 'function', `feedback-tickets.js musí exportovat ${fnName}()`);
+      assert.equal(typeof globalThis.window[fnName], 'function', `feedback-tickets.js musí vystavit window.${fnName}()`);
+    }
+
+    fbMod.syncDesktopFeedbackWindow({ status: 'pending', permissions: {} });
+    assert.equal(mockElements.desktopFeedbackWindow.style.display, 'none');
+
+    fbMod.syncDesktopFeedbackWindow({ status: 'active', permissions: { canService: false } });
+    assert.equal(mockElements.desktopFeedbackWindow.style.display, 'block');
+
+    fbMod.switchDesktopFeedbackTab('mine');
+    assert.equal(mockElements.fbTabMineBtn.classList.contains('active'), true);
+    assert.equal(mockElements.fbDesktopMinePane.style.display, 'block');
+    assert.equal(mockElements.fbDesktopNewPane.style.display, 'none');
+
+    fbMod.updateServiceTicketsTabBadge(3);
+    assert.equal(mockElements.srvTabTickets.textContent, '🎫 Tickety (3)');
+    fbMod.updateServiceTicketsTabBadge(0);
+    assert.equal(mockElements.srvTabTickets.textContent, '🎫 Tickety');
+
+    fbMod.renderServiceFeedbackDetail({
+      id: 42,
+      category: 'bug',
+      status: 'new',
+      subject: 'XSS <script>alert(1)</script>',
+      description: 'Testovací popis',
+      author_name: 'Tester',
+      author_email: 'tester@test.local',
+      admin_note: '',
+      attachments: [],
+      context: { path: '/admin', viewport: '1280x800' }
+    });
+    assert.ok(mockElements.srvFbDetailPane.innerHTML.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+    assert.equal(mockElements.srvFbDetailPane.innerHTML.includes('<script>'), false);
+
+    switchServiceTab('tickets');
+    assert.equal(mockElements['view-tickets'].style.display, 'flex');
+    assert.equal(mockElements.srvTabTickets.classList.contains('active'), true);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.fetch = prevFetch;
+    updateAdminState(prevSnapshot);
   }
 });

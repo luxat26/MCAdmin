@@ -2101,6 +2101,23 @@ input, select, textarea, button {
   margin-bottom: 6px;
 }
 
+/* Desktop Right Stack (User Info + Feedback Window) */
+.desktop-right-stack {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.desktop-right-stack > .win-window {
+  pointer-events: auto;
+}
+
 /* Desktop Logged-in User Info Window */
 .desktop-user-window {
   position: absolute;
@@ -2110,6 +2127,131 @@ input, select, textarea, button {
   min-width: 170px;
   max-width: min(340px, calc(100vw - 132px));
   box-shadow: 3px 3px 8px rgba(0, 0, 0, 0.45), inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+}
+
+.desktop-right-stack .desktop-user-window {
+  position: static;
+}
+
+.desktop-feedback-window {
+  width: 320px;
+  max-width: calc(100vw - 132px);
+  box-shadow: 3px 3px 8px rgba(0, 0, 0, 0.45), inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+}
+
+.desktop-feedback-body {
+  padding: 8px;
+  background: var(--w98-gray);
+  font-size: 11px;
+}
+
+.fb-thumb-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.fb-thumb-item {
+  position: relative;
+  display: inline-flex;
+  border: 1px solid #808080;
+  background: #fff;
+  padding: 2px;
+}
+
+.fb-thumb-item img {
+  width: 56px;
+  height: 44px;
+  object-fit: cover;
+  display: block;
+}
+
+.fb-thumb-remove {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  line-height: 14px;
+  font-size: 11px;
+  font-weight: bold;
+  background: var(--w98-gray);
+  color: #900000;
+  border: 1px solid #000;
+  cursor: pointer;
+}
+
+.fb-my-ticket-card {
+  border-bottom: 1px solid #ccc;
+  padding: 6px 4px;
+}
+
+.fb-my-ticket-card:last-child {
+  border-bottom: none;
+}
+
+.fb-admin-note-box {
+  margin-top: 5px;
+  padding: 4px 6px;
+  background: #eef4ff;
+  border: 1px solid #8098c8;
+  color: #000060;
+  font-size: 10px;
+  white-space: pre-wrap;
+}
+
+.fb-detail-att-card {
+  border: 1px solid #808080;
+  background: #fff;
+  padding: 4px;
+}
+
+.fb-status-badge {
+  display: inline-block;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: bold;
+  border: 1px solid #808080;
+}
+
+.fb-status-new {
+  background: #e6f0ff;
+  color: #000080;
+  border-color: #4060b0;
+}
+
+.fb-status-in_progress {
+  background: #fff8dc;
+  color: #805000;
+  border-color: #b58900;
+}
+
+.fb-status-resolved {
+  background: #e6f9e6;
+  color: #006400;
+  border-color: #2e8b57;
+}
+
+.fb-status-rejected {
+  background: #ffe8e8;
+  color: #900000;
+  border-color: #c00000;
+}
+
+@media (max-width: 768px) {
+  .desktop-right-stack {
+    position: static;
+    width: calc(100% - 16px);
+    margin: 0 8px 8px;
+    align-items: stretch;
+  }
+  .desktop-right-stack .desktop-user-window,
+  .desktop-feedback-window {
+    width: 100%;
+    max-width: 100%;
+  }
 }
 
 .desktop-user-window-body {

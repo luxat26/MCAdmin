@@ -44,7 +44,16 @@ export const adminState = {
   serviceLogsSelectedId: null,
   serviceLogsLevel: 'all',
   serviceLogsSource: 'all',
-  serviceLogsSearch: ''
+  serviceLogsSearch: '',
+  feedbackMyTickets: [],
+  feedbackDesktopTab: 'new',
+  feedbackDraftAttachments: [],
+  serviceFeedbackTickets: [],
+  serviceFeedbackSummary: { total: 0, newCount: 0, inProgressCount: 0, resolvedCount: 0, rejectedCount: 0 },
+  serviceFeedbackSelectedId: null,
+  serviceFeedbackStatus: 'all',
+  serviceFeedbackCategory: 'all',
+  serviceFeedbackSearch: ''
 };
 
 /**

@@ -14,8 +14,9 @@ import {
   closeServiceWindowDom
 } from '../core/index.js';
 import { loadServiceLogs } from './service-logs.js';
+import { loadServiceFeedbackTickets } from './feedback-tickets.js';
 
-const VALID_SERVICE_TABS = new Set(['logs', 'users', 'sync', 'backups', 'audit']);
+const VALID_SERVICE_TABS = new Set(['logs', 'tickets', 'users', 'sync', 'backups', 'audit']);
 let activeServiceTab = 'logs';
 
 /**
@@ -101,6 +102,8 @@ export function switchServiceTab(tabName = 'logs') {
 
   if (resolved === 'logs') {
     loadServiceLogs();
+  } else if (resolved === 'tickets') {
+    loadServiceFeedbackTickets();
   } else if (resolved === 'users') {
     window?.loadUsers?.();
   } else if (resolved === 'sync') {
