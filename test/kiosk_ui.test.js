@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   kioskState,
   renderParticipantCardHtml,
@@ -96,4 +98,26 @@ test('NFC Kiosek UI – renderParticipantCardHtml vynechává prázdné workshop
     else globalThis.window = prevWin;
     globalThis.fetch = prevFetch;
   }
+});
+
+test('NFC Kiosek CSS – .kiosk-mode-tabs-scroll má na PC overflow: visible + flex-wrap: wrap a scroll jen v @media (max-width: 900px)', () => {
+  const css = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'win98.css'), 'utf8').replace(/\r\n/g, '\n');
+  const matches = [...css.matchAll(/\.kiosk-mode-tabs-scroll\s*\{([^}]*)\}/g)];
+  assert.equal(matches.length, 2, 'win98.css musí definovat přesně 2 pravidla .kiosk-mode-tabs-scroll (desktop + mobilní @media)');
+
+  const [desktopMatch, mobileMatch] = matches;
+  const desktopBody = desktopMatch[1];
+  const mobileBody = mobileMatch[1];
+
+  assert.match(desktopBody, /overflow\s*:\s*visible\s*;/);
+  assert.match(desktopBody, /flex-wrap\s*:\s*wrap\s*;/);
+  assert.doesNotMatch(desktopBody, /overflow-x\s*:\s*auto/);
+  assert.doesNotMatch(desktopBody, /scrollbar-width\s*:/);
+
+  const betweenRules = css.slice(desktopMatch.index + desktopMatch[0].length, mobileMatch.index);
+  assert.match(betweenRules, /@media\s*\(\s*max-width\s*:\s*900px\s*\)\s*\{/);
+  assert.match(mobileBody, /flex-wrap\s*:\s*nowrap\s*;/);
+  assert.match(mobileBody, /overflow-x\s*:\s*auto\s*;/);
+  assert.match(mobileBody, /overflow-y\s*:\s*hidden\s*;/);
+  assert.match(mobileBody, /scrollbar-width\s*:\s*thin\s*;/);
 });
