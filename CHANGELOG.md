@@ -4,6 +4,13 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [Issue #55] – 2026-11-22: Root Owner (`superadmin^2`), izolace superadminů & zpřísnění `qa-agent` charty
+* **Bezpečnostní hierarchie (`src/auth.js`, `src/routes/admin.js`)**: Exportován `ROOT_OWNER_EMAIL` (`tomasekluksik@gmail.com`) a `isRootOwner(user)`. Účet Root Ownera je neměnný a nesmazatelný pro kohokoliv (`403` na `PATCH`/`approve`/`DELETE`); běžní `superadmin` účty si navzájem nemohou měnit role ani povyšovat na `superadmin` (výhradní právo Root Ownera).
+* **Zlatý rámeček UI (`public/css/win98.css`, `public/js/admin.js`)**: Třída `.root-owner-frame` s `👑` kolem jména v tabulce `Servis → Uživatelé` i hlavičkách oken; zamčené akce `🔒` u chráněných účtů.
+* **Governance & QA (`.agents/charters/qa-agent.md`, `orchestrator.md`, `GEMINI.md`)**: Povinná kontrola integrity s normami (`ADR-001`–`004`, `CODING_STANDARDS.md`) před otevřením PR; ověřeno `test/root-owner-superadmin.test.js` (`277/277` testů OK).
+
+---
+
 ## [Issue #53] – 2026-11-21: Interní poznámky vedoucích, lišta přepínačů a barevné rozlišení plateb
 * **Cíl milníku**: Zpřehlednit nástrojovou lištu záložky Registrace v Administrativě, zavést globální interní poznámky k účastníkům (bez synchronizace do Google Sheets a exportů) a přidat barevné rozlišení neuhrazených registrací s filtrem v modálu Sloupce.
 * **Klíčové změny**:

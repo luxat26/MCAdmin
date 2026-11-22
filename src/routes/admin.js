@@ -29,7 +29,7 @@ import {
 import { COLUMNS, COLUMN_BY_KEY, COLUMN_KEYS, FIELDS } from '../fields.js';
 import { computePaymentColor, PAYMENT_COLOR_VALUES } from '../domain/payment-status.js';
 import { normalizeValue, validateRegistration, fold, nowLocal } from '../validate.js';
-import { publicUser, actorOf, destroyUserSessions } from '../auth.js';
+import { publicUser, actorOf, destroyUserSessions, isRootOwner } from '../auth.js';
 import { toCSV, toXLSX } from '../exporters.js';
 import { requestSync, runSync, forcePush, sheetsStatus, ensureCustomTab, exportViewToSheet, getExportSheetDefaults, removeSyncedViewByViewId } from '../sheets.js';
 import { computeStats } from '../stats.js';
@@ -702,6 +702,20 @@ const su = express.Router();
 su.use(requirePermission('canService', 'Přístup ke správě uživatelů vyžaduje servisní oprávnění.'));
 adminRouter.use('/users', su);
 
+function getUserMutationDenialReason(actorUser, actorPerms, targetUser, requestedRole) {
+  if (isRootOwner(targetUser)) {
+    return 'Hlavní vlastník systému (Root Owner) je chráněný a nelze jej upravovat ani smazat.';
+  }
+  const actorIsRoot = isRootOwner(actorUser);
+  if (!actorIsRoot && (targetUser.role === 'superadmin' || requestedRole === 'superadmin')) {
+    return 'Pouze hlavní vlastník systému (tomasekluksik@gmail.com) smí přidělovat roli superadmina nebo spravovat účty superadminů.';
+  }
+  if (!actorPerms.superadmin && (targetUser.role === 'superadmin' || requestedRole === 'superadmin')) {
+    return 'Pouze hlavní vlastník systému smí spravovat účty superadminů.';
+  }
+  return null;
+}
+
 su.get('/', (_req, res) => {
   const users = db.prepare("SELECT * FROM users ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, email").all();
   res.json(users.map(publicUser));
@@ -712,9 +726,8 @@ su.patch('/:id', (req, res) => {
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   if (!u) return res.status(404).json({ error: 'Uživatel nenalezen.' });
   const b = req.body ?? {};
-  if (!req.perms.superadmin && (u.role === 'superadmin' || b.role === 'superadmin')) {
-    return res.status(403).json({ error: 'Pouze superadmin smí upravovat nebo mazat účty superadminů.' });
-  }
+  const deniedReason = getUserMutationDenialReason(req.user, req.perms, u, b.role);
+  if (deniedReason) return res.status(403).json({ error: deniedReason });
   const self = id === req.user.id;
   const role = ['admin', 'superadmin'].includes(b.role) ? b.role : u.role;
   const status = ['pending', 'active', 'disabled'].includes(b.status) ? b.status : u.status;
@@ -778,9 +791,8 @@ su.post('/:id/approve', (req, res) => {
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   if (!u) return res.status(404).json({ error: 'Uživatel nenalezen.' });
   const b = req.body ?? {};
-  if (!req.perms.superadmin && (u.role === 'superadmin' || b.role === 'superadmin')) {
-    return res.status(403).json({ error: 'Pouze superadmin smí upravovat nebo mazat účty superadminů.' });
-  }
+  const deniedReason = getUserMutationDenialReason(req.user, req.perms, u, b.role);
+  if (deniedReason) return res.status(403).json({ error: deniedReason });
   const role = ['admin', 'superadmin'].includes(b.role) ? b.role : 'admin';
   const columns = Array.isArray(b.columns) && b.columns.length
     ? b.columns.filter((k) => COLUMN_KEYS.includes(k))
@@ -828,12 +840,11 @@ su.post('/:id/approve', (req, res) => {
 
 su.delete('/:id', (req, res) => {
   const id = Number(req.params.id);
-  if (id === req.user.id) return res.status(400).json({ error: 'Nelze smazat vlastní účet.' });
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   if (!u) return res.status(404).json({ error: 'Uživatel nenalezen.' });
-  if (!req.perms.superadmin && u.role === 'superadmin') {
-    return res.status(403).json({ error: 'Pouze superadmin smí upravovat nebo mazat účty superadminů.' });
-  }
+  const deniedReason = getUserMutationDenialReason(req.user, req.perms, u, null);
+  if (deniedReason) return res.status(403).json({ error: deniedReason });
+  if (id === req.user.id) return res.status(400).json({ error: 'Nelze smazat vlastní účet.' });
   tx(() => {
     db.prepare('DELETE FROM users WHERE id = ?').run(id);
     destroyUserSessions(id);
