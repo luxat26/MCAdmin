@@ -6,6 +6,7 @@ import {
   apiFetch,
   escapeHtml,
   showActionToast,
+  applyRootOwnerBadge,
   adminState,
   updateAdminState,
   openServiceWindowDom,
@@ -28,9 +29,7 @@ function syncServiceWindowHeader() {
   if (titleEl) titleEl.textContent = `Servis - ${userName}`;
 
   const badgeEl = document.getElementById('serviceUserBadge');
-  if (badgeEl) {
-    badgeEl.textContent = user?.name ? `${user.name} (${user.email})` : (user?.email || '');
-  }
+  applyRootOwnerBadge(badgeEl, user);
 }
 
 /**

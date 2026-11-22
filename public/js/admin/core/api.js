@@ -148,3 +148,34 @@ export function fmtDate(val, options = {}) {
     ...options
   });
 }
+
+export const ROOT_OWNER_EMAIL = 'tomasekluksik@gmail.com';
+
+/**
+ * Returns true if the given user object represents the immutable Root Owner (superadmin^2).
+ * @param {{ email?: string, isRootOwner?: boolean } | null | undefined} user
+ * @returns {boolean}
+ */
+export function isRootOwnerUser(user) {
+  return Boolean(
+    user?.isRootOwner ||
+    (user?.email && String(user.email).trim().toLowerCase() === ROOT_OWNER_EMAIL)
+  );
+}
+
+/**
+ * Populates a window user-badge element and toggles the golden .root-owner-frame class.
+ * @param {HTMLElement | null} el
+ * @param {{ name?: string, email?: string, isRootOwner?: boolean } | null | undefined} user
+ */
+export function applyRootOwnerBadge(el, user) {
+  if (!el) return;
+  const text = user?.name ? `${user.name} (${user.email || ''})` : (user?.email || '');
+  if (isRootOwnerUser(user) && text) {
+    el.textContent = `👑 ${text}`;
+    el.classList.add('root-owner-frame');
+  } else {
+    el.textContent = text;
+    el.classList.remove('root-owner-frame');
+  }
+}

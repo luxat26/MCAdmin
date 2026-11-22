@@ -1,6 +1,6 @@
 # 🧭 MCAdmin – State of the Art Handover Snapshot (`docs/STATE_OF_ART.md`)
 
-> **Poslední aktualizace:** 2026-11-21 (stav větve `main` na GitHubu [`luxat26/MCAdmin`](https://github.com/luxat26/MCAdmin) po [PR #52](https://github.com/luxat26/MCAdmin/pull/52), commit `419db03` + rozšiřující Issue #53).  
+> **Poslední aktualizace:** 2026-11-22 (stav větve `main` po [PR #54](https://github.com/luxat26/MCAdmin/pull/54), commit `b7e748c` + rozšiřující Issue #55).  
 > **Účel:** Rychlý start pro nový chat nebo nového agenta, který chce plynule navázat na aktuální produkční stav.
 
 ---
@@ -46,7 +46,7 @@
      - **Real-time SSE synchronizace** (`GET /api/admin/kiosk/events` přes `src/services/kiosk-events.service.js`): okamžitý přenos pípnutí i úprav mezi mobily a PC (< 150 ms) bez ztráty fokusu v rozepsaných polích.
   5. **🛠️ Servis (`canService` / `superadmin`)**:
      - Samostatné fullscreen okno `public/js/admin/windows/service-window.js` + `service-logs.js`.
-     - Záložky: **Log** (interní chybový log serveru, OAuth, Sheets, e-mailů a klientského JS s 1-click kopírováním), **Uživatelé** (2-úrovňový modál oprávnění, běžný `canService` admin nesmí sahat na `superadmin`), **Sync** (Google Sheets), **Zálohy** (lokální + automatický upload na Google Disk přes `src/services/drive-backup.service.js` + generátor 500 demo účastníků `src/services/seed.service.js`), **Audit** (Time-Travel návrat změn `ADR-002`).
+     - Záložky: **Log** (interní chybový log serveru, OAuth, Sheets, e-mailů a klientského JS s 1-click kopírováním), **Uživatelé** (2-úrovňový modál oprávnění; Root Owner `tomasekluksik@gmail.com` se zlatým rámečkem `.root-owner-frame` a úplnou ochranou před změnou/smazáním; vzájemná izolace běžných superadminů), **Sync** (Google Sheets), **Zálohy** (lokální + automatický upload na Google Disk přes `src/services/drive-backup.service.js` + generátor 500 demo účastníků `src/services/seed.service.js`), **Audit** (Time-Travel návrat změn `ADR-002`).
 
 ---
 
@@ -63,9 +63,9 @@
 
 ## 4. Kvalita, testy a invarianty
 
-- **Verze na `main`:** `2.7.0` (PR #52, commit `419db03` + Issue #53).
-- **Fitness Functions (`npm.cmd run check`):** ✅ **0 chyb** (70 JS souborů, 7 chart rolí, 94 zdrojových/doc souborů; 4 evidované legacy monolity: `src/routes/admin.js`, `src/sheets.js`, `public/js/admin.js`, `public/js/form.js`).
-- **Automatizované testy (`npm.cmd test`):** ✅ **271 / 271 testů prošlo** (11 sad, izolovaná DB `data/test-runner.db` + `DISABLE_SHEETS_SYNC=1`).
+- **Verze na `main`:** `2.7.0` (PR #54, commit `b7e748c` + Issue #55).
+- **Fitness Functions (`npm.cmd run check`):** ✅ **0 chyb** (71 JS souborů, 7 chart rolí, 95 zdrojových/doc souborů; 4 evidované legacy monolity: `src/routes/admin.js`, `src/sheets.js`, `public/js/admin.js`, `public/js/form.js`).
+- **Automatizované testy (`npm.cmd test`):** ✅ **278 / 278 testů prošlo** (11 sad, izolovaná DB `data/test-runner.db` + `DISABLE_SHEETS_SYNC=1`).
 - **Závazné normy pro další chat:** před úpravami vždy dodržet `GEMINI.md`, 4-vrstvou hierarchii (`ADR-004`), limit 600 řádků na nový/modulární soubor, `tx()` (`BEGIN IMMEDIATE`), `X-Requested-With: fetch` (CSRF), `escapeHtml()` (XSS), Zero-Bloat (žádné nové npm balíčky bez schválení).
 
 ---

@@ -7,6 +7,8 @@ import {
   apiFetch,
   api,
   fmtDate,
+  isRootOwnerUser,
+  applyRootOwnerBadge,
   showActionToast,
   showToast,
   clearActionToast,
@@ -295,19 +297,15 @@ async function checkAuth() {
 
     // Titles & user info
     const userName = currentUser.name || currentUser.email || 'Uživatel';
-    const userBadgeText = currentUser.name ? `${currentUser.name} (${currentUser.email})` : currentUser.email;
     const adminTitleEl = document.getElementById('adminTitle');
     if (adminTitleEl) adminTitleEl.textContent = `Administrativa - ${userName}`;
     const serviceTitleEl = document.getElementById('serviceWindowTitle');
     if (serviceTitleEl) serviceTitleEl.textContent = `Servis - ${userName}`;
     const formsTitleEl = document.getElementById('adminFormsManagerTitle');
     if (formsTitleEl) formsTitleEl.textContent = `Databáze - ${userName}`;
-    const badgeEl = document.getElementById('userBadgeEmail');
-    if (badgeEl) badgeEl.textContent = userBadgeText;
-    const srvBadgeEl = document.getElementById('serviceUserBadge');
-    if (srvBadgeEl) srvBadgeEl.textContent = userBadgeText;
-    const formsBadgeEl = document.getElementById('formsManagerUserBadge');
-    if (formsBadgeEl) formsBadgeEl.textContent = userBadgeText;
+    applyRootOwnerBadge(document.getElementById('userBadgeEmail'), currentUser);
+    applyRootOwnerBadge(document.getElementById('serviceUserBadge'), currentUser);
+    applyRootOwnerBadge(document.getElementById('formsManagerUserBadge'), currentUser);
 
     // Role switcher dropdown state
     const roleSel = document.getElementById('roleSwitcherSelect');
@@ -750,9 +748,7 @@ function openFormsManagerModal() {
   if (titleEl) titleEl.textContent = `Databáze - ${userName}`;
 
   const badgeEl = document.getElementById('formsManagerUserBadge');
-  if (badgeEl) {
-    badgeEl.textContent = currentUser?.name ? `${currentUser.name} (${currentUser.email})` : (currentUser?.email || '');
-  }
+  applyRootOwnerBadge(badgeEl, currentUser);
 
   const newBtn = document.getElementById('mgrNewFormBtn');
   if (newBtn) {
@@ -2534,12 +2530,13 @@ async function loadUsers(isManual = false) {
     }
     if (isManual) showActionToast('Seznam uživatelů obnoven');
 
-    const actorIsSuper = !!currentUser?.permissions?.superadmin;
+    const actorIsRootOwner = isRootOwnerUser(currentUser);
 
     tbody.innerHTML = users.map((u) => {
       const isPending = u.status === 'pending';
-      const isTargetSuper = u.role === 'superadmin';
-      const isLockedForActor = isTargetSuper && !actorIsSuper;
+      const targetIsRootOwner = isRootOwnerUser(u);
+      const isTargetSuper = u.role === 'superadmin' || targetIsRootOwner;
+      const isLockedForActor = targetIsRootOwner || (isTargetSuper && !actorIsRootOwner);
       const p = u.permissions || {};
       const hasAdminMod = isTargetSuper || (u.accessAdmin !== undefined ? !!u.accessAdmin : (p.accessAdmin !== undefined ? !!p.accessAdmin : true));
       const hasServiceMod = isTargetSuper || !!u.canService || !!p.canService;
@@ -2554,9 +2551,9 @@ async function loadUsers(isManual = false) {
       return `
         <tr style="${isPending ? 'background: #fff8e0;' : ''}">
           <td style="font-weight: bold; text-align: center;">${u.id}</td>
-          <td><b>${escapeHtml(u.name || '—')}</b></td>
+          <td>${targetIsRootOwner ? `<span class="root-owner-frame">👑 ${escapeHtml(u.name || u.email)}</span>` : `<b>${escapeHtml(u.name || '—')}</b>`}</td>
           <td>${escapeHtml(u.email)}</td>
-          <td><span class="badge-tag ${isTargetSuper ? 'badge-blue' : ''}">${escapeHtml(u.role)}</span></td>
+          <td><span class="badge-tag ${isTargetSuper ? 'badge-blue' : ''}">${escapeHtml(isTargetSuper ? 'superadmin' : u.role)}</span></td>
           <td>
             <span class="badge-tag ${u.status === 'active' ? 'badge-green' : isPending ? 'badge-yellow' : 'badge-red'}">
               ${isPending ? '⏳ Čeká na schválení' : escapeHtml(u.status)}
@@ -2591,7 +2588,7 @@ async function loadUsers(isManual = false) {
           </td>
           <td style="white-space: nowrap;">
             ${isLockedForActor ? `
-              <span class="badge-tag" style="background:#eee;color:#555;border:1px solid #999;">🔒 Pouze superadmin</span>
+              <span class="badge-tag" style="background:#eee;color:#555;border:1px solid #999;">🔒</span>
             ` : isPending ? `
               <button class="win-btn btn-default" style="padding: 1px 6px; font-weight: bold; background: #c6efce;" data-action="approve-user" data-user-id="${u.id}" onclick="openUserPermModal(${u.id}, true)">
                 ✔ Schválit přístup
@@ -2659,9 +2656,13 @@ async function openUserPermModal(userId, isApproving = false) {
       return;
     }
 
-    const actorIsSuper = !!currentUser?.permissions?.superadmin;
-    if (u.role === 'superadmin' && !actorIsSuper) {
-      showActionToast('Pouze superadmin smí upravovat účty superadminů.', 'error');
+    const actorIsRootOwner = isRootOwnerUser(currentUser);
+    if (isRootOwnerUser(u)) {
+      showActionToast('Tento účet je chráněný a nelze jej upravovat.', 'error');
+      return;
+    }
+    if (u.role === 'superadmin' && !actorIsRootOwner) {
+      showActionToast('Pouze hlavní vlastník smí upravovat účty superadminů.', 'error');
       return;
     }
 
@@ -2676,7 +2677,7 @@ async function openUserPermModal(userId, isApproving = false) {
     if (roleSel) {
       roleSel.value = u.role;
       const superOpt = roleSel.querySelector('option[value="superadmin"]');
-      if (superOpt) superOpt.disabled = !actorIsSuper;
+      if (superOpt) superOpt.disabled = !actorIsRootOwner;
     }
     document.getElementById('permUserStatus').value = isApproving ? 'active' : u.status;
 

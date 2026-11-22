@@ -13,6 +13,17 @@ const STATE_COOKIE = 'mc_oauth_state';
 const SESSION_DAYS = 7;
 const secureByConfig = config.baseUrl.startsWith('https://');
 
+export const ROOT_OWNER_EMAIL = 'tomasekluksik@gmail.com';
+
+/**
+ * Vrátí true, pokud je uživatel nejvyšší vlastník systému (superadmin^2 / Root Owner).
+ * @param {{ email?: string } | null | undefined} user
+ * @returns {boolean}
+ */
+export function isRootOwner(user) {
+  return Boolean(user?.email && String(user.email).trim().toLowerCase() === ROOT_OWNER_EMAIL);
+}
+
 function isSecureCookie(req) {
   if (secureByConfig) return true;
   const proto = String(req?.headers?.['x-forwarded-proto'] || req?.protocol || '').split(',')[0].trim().toLowerCase();
@@ -104,10 +115,12 @@ export function permissions(user) {
       canAudit: false,
       canStats: false,
       canEmail: false,
-      superadmin: false
+      superadmin: false,
+      isRootOwner: false
     };
   }
-  if (user.role === 'superadmin') {
+  const rootOwner = isRootOwner(user);
+  if (user.role === 'superadmin' || rootOwner) {
     return {
       columns: [...COLUMN_KEYS],
       accessAdmin: true,
@@ -128,7 +141,8 @@ export function permissions(user) {
       canAudit: true,
       canStats: true,
       canEmail: true,
-      superadmin: true
+      superadmin: true,
+      isRootOwner: rootOwner
     };
   }
   let cols = [];
@@ -161,19 +175,22 @@ export function permissions(user) {
     canStats: !!user.can_stats,
     canEmail: !!user.can_email,
     superadmin: false,
+    isRootOwner: false,
   };
 }
 
 export function publicUser(u) {
   if (!u) return null;
+  const rootOwner = isRootOwner(u);
   return {
     id: u.id,
     email: u.email,
     name: u.name,
     picture: u.picture,
-    role: u.role,
+    role: rootOwner ? 'superadmin' : u.role,
     status: u.status,
     isTest: !!u.is_test,
+    isRootOwner: rootOwner,
     createdAt: u.created_at,
     lastLoginAt: u.last_login_at,
     permissions: permissions(u),
@@ -463,7 +480,7 @@ authRouter.get('/auth/google/callback', async (req, res) => {
     }
 
     const email = p.email.toLowerCase();
-    const isSuper = config.superadminEmails.includes(email);
+    const isSuper = isRootOwner({ email }) || config.superadminEmails.includes(email);
     let user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     if (!user) {
       db.prepare(
