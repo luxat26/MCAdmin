@@ -261,6 +261,7 @@ function syncDesktopUserWindow(user) {
     roleEl: document.getElementById('desktopUserRole'),
     user
   });
+  window?.syncDesktopFeedbackWindow?.(user);
 }
 
 async function checkAuth() {
