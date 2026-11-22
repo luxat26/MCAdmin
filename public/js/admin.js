@@ -4115,24 +4115,20 @@ function setSmtpPreset(provider) {
   const hostEl = document.getElementById('cfgSmtpHost');
   const portEl = document.getElementById('cfgSmtpPort');
   const userEl = document.getElementById('cfgSmtpUser');
-  const hintEl = document.getElementById('smtpPassHint');
 
   if (provider === 'seznam') {
     if (hostEl) hostEl.value = 'smtp.seznam.cz';
     if (portEl) portEl.value = 465;
-    if (hintEl) hintEl.textContent = 'Pro Seznam.cz: zadejte běžné heslo k e-mailu (pokud máte zapnuté 2FA, vygenerujte Heslo aplikace v Nastavení účtu na Seznam.cz).';
     if (userEl && !userEl.value) userEl.placeholder = 'vas-ucet@seznam.cz';
     showActionToast('Předvolba Seznam.cz nastavena (smtp.seznam.cz:465)');
   } else if (provider === 'gmail') {
     if (hostEl) hostEl.value = 'smtp.gmail.com';
     if (portEl) portEl.value = 465;
-    if (hintEl) hintEl.textContent = 'Pro Gmail: nutné vygenerovat 16místné "Heslo aplikace" (Google účet -> Zabezpečení -> Dvoufázové ověření -> Hesla aplikací).';
     if (userEl && !userEl.value) userEl.placeholder = 'vas-ucet@gmail.com';
     showActionToast('Předvolba Gmail nastavena (smtp.gmail.com:465)');
   } else {
     if (hostEl) hostEl.value = '';
     if (portEl) portEl.value = 465;
-    if (hintEl) hintEl.textContent = 'Zadejte parametry vašeho SMTP serveru.';
   }
 }
 

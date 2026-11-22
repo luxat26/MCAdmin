@@ -505,6 +505,18 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     assert.equal(html.includes('Zaškrtnutím vlevo zvolíte'), false, 'Column modal instructional banner must be removed');
     assert.equal(html.includes('globální v programu, nesynchronizuje se do Sheets'), false, 'Tab 7 note hint must be removed');
     assert.equal(html.includes('id="smtpPassHint"'), false, 'Verbose SMTP password hint box must be removed');
+    assert.ok(html.includes('👁️ Sloupce a filtry'), 'Column modal title must be shortened');
+    assert.ok(html.includes('/css/win98.css?v=34'), 'admin.html must bump win98.css cache-buster to v=34');
+    assert.ok(html.includes('/js/admin/core/index.js?v=34'), 'admin.html must bump core/index.js cache-buster to v=34');
+    assert.ok(html.includes('/js/admin.js?v=34'), 'admin.html must bump admin.js cache-buster to v=34');
+
+    const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
+    assert.ok(indexHtml.includes('/css/win98.css?v=34'), 'index.html must bump win98.css cache-buster to v=34');
+    for (const label of ['Popisek pole:', 'Sekce:', 'Možnosti:', 'Placeholder:']) {
+      assert.ok(indexHtml.includes(label), `index.html must contain simplified label ${label}`);
+    }
+    assert.equal(indexHtml.includes('(odstavec)'), false, 'index.html must remove verbose option hints');
+    assert.equal(indexHtml.includes('Zadejte jednotlivé položky pod sebe'), false, 'index.html must remove verbose options helper');
 
     const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
     assert.ok(adminJs.includes("const TABLE_SWITCHES_STORAGE_KEY = 'mc_admin_switches_v1'"));
@@ -515,6 +527,10 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     assert.ok(adminJs.includes('showRegistrationHoverTooltip'));
     assert.ok(adminJs.includes('data-win-tooltip="note"'));
     assert.ok(adminJs.includes('data-win-tooltip="email"'));
+    assert.equal(adminJs.includes('smtpPassHint'), false, 'Orphaned smtpPassHint reference must be removed from admin.js');
+    for (const lbl of ['🟢 Zaplaceno', '🟠 Do 7 dnů', '🔴 Nad 7 dnů']) {
+      assert.ok(adminJs.includes(lbl), `admin.js PAYMENT_COLOR_OPTIONS must include ${lbl}`);
+    }
     assert.equal(adminJs.includes('Zaškrtněte konkrétní hodnoty, které chcete v pohledu zobrazit'), false, 'Checklist instructional hint must be removed');
     assert.ok(!/class="note-col-cell"[\s\S]{0,250}title="/.test(adminJs), '.note-col-cell must not have native title attribute');
     assert.ok(!/class="email-count-badge[^"]*"[\s\S]{0,250}title="/.test(adminJs), '.email-count-badge must not have native title attribute');
