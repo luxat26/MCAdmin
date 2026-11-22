@@ -121,6 +121,39 @@ export function buildEmailHoverTooltipHtml(row) {
   `;
 }
 
+/**
+ * Builds XSS-safe Win98 hover popover HTML for a participant's Live Mail history preview.
+ * @param {{ live_mail_count?: number, live_mail_preview?: Array<{ subject?: string, body?: string, sent_at?: string }> } | null | undefined} row
+ * @returns {string}
+ */
+export function buildLiveMailHoverTooltipHtml(row) {
+  const count = Number(row?.live_mail_count || 0);
+  const list = Array.isArray(row?.live_mail_preview) ? row.live_mail_preview : [];
+  let bodyHtml = '';
+  if (!count || !list.length) {
+    bodyHtml = '<div class="win-hover-tooltip-empty">Žádná odeslaná Live zpráva.</div>';
+  } else {
+    bodyHtml = list.map((item) => {
+      const rawBody = String(item.body || '').trim();
+      const snippet = rawBody.length > 80 ? `${rawBody.slice(0, 77)}…` : rawBody;
+      return `
+        <div class="win-hover-tooltip-mail-row">
+          <div class="win-hover-tooltip-mail-subj">${escapeHtml(item.subject || '(Bez předmětu)')}</div>
+          ${snippet ? `<div style="font-size: 10px; color: #333; margin-top: 1px;">${escapeHtml(snippet)}</div>` : ''}
+          <div class="win-hover-tooltip-mail-meta">🕒 ${escapeHtml(item.sent_at || '')}</div>
+        </div>
+      `;
+    }).join('');
+    if (count > list.length) {
+      bodyHtml += `<div class="win-hover-tooltip-more">… a dalších ${count - list.length}</div>`;
+    }
+  }
+  return `
+    <div class="win-hover-tooltip-header">📡 Pošta Live (${count})</div>
+    <div class="win-hover-tooltip-body">${bodyHtml}</div>
+  `;
+}
+
 function positionWinHoverTooltip(tooltip, event) {
   if (!tooltip || typeof window === 'undefined') return;
   const pad = 12;

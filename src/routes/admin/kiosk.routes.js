@@ -16,7 +16,8 @@ import {
 } from '../../db/repos/kiosk-modes.repo.js';
 import {
   registerKioskSseClient,
-  broadcastKioskChange
+  broadcastKioskChange,
+  broadcastPublicCardUpdate
 } from '../../services/kiosk-events.service.js';
 import { actorOf } from '../../auth.js';
 import { requirePermission } from './middleware.js';
@@ -70,6 +71,7 @@ kioskRouter.patch(
       });
       const participant = filterKioskParticipantRow(updated, req.perms?.columns || []);
       broadcastKioskChange({ type: 'participant_updated', participantId: Number(req.params.id) });
+      if (participant?.nfc_uid) broadcastPublicCardUpdate([participant.nfc_uid]);
       res.json({ ok: true, participant });
     } catch (err) {
       const status = err.status || 400;

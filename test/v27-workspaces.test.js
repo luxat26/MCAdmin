@@ -413,7 +413,7 @@ test('HTML & UI struktura v2.7.0+: 5 modulových ikon, #adminTabs, #serviceWindo
 
   const tabsMatch = adminHtml.match(/<div class="win-tabs" id="adminTabs">([\s\S]*?)<\/div>/);
   assert.ok(tabsMatch, 'Chybí #adminTabs v public/admin.html');
-  assert.deepEqual([...tabsMatch[1].matchAll(/data-view="([^"]+)"/g)].map((m) => m[1]), ['registrations', 'stats', 'email']);
+  assert.deepEqual([...tabsMatch[1].matchAll(/data-view="([^"]+)"/g)].map((m) => m[1]), ['registrations', 'stats', 'email', 'live-mail']);
 
   const svcStart = adminHtml.indexOf('id="serviceWindow"');
   const svcEnd = adminHtml.indexOf('id="formModalBackdrop"');

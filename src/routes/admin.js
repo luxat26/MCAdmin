@@ -46,9 +46,17 @@ import {
   getEmailHistoryFilterOptions,
   filterRowsByEmailHistory
 } from '../db/repos/email-history.repo.js';
+import {
+  allLiveMailTemplates,
+  getRegistrationLiveMailSummaries,
+  getRegistrationLiveMailHistory,
+  getLiveMailFilterOptions,
+  filterRowsByLiveMailHistory
+} from '../db/repos/live-mail.repo.js';
 import { requireAuth, requirePermission, requireSuperadmin } from './admin/middleware.js';
 import { systemRouter } from './admin/system.routes.js';
 import { kioskRouter } from './admin/kiosk.routes.js';
+import { liveMailRouter } from './admin/live-mail.routes.js';
 
 export const adminRouter = express.Router();
 adminRouter.use(requireAuth, express.json({ limit: '200kb' }));
@@ -99,6 +107,15 @@ function queryRegistrations(perms, params) {
       const vals = Array.isArray(f) ? f : (Array.isArray(f.values) ? f.values : []);
       if (vals.length) {
         rows = filterRowsByEmailHistory(rows, { mode, values: vals });
+      }
+      continue;
+    }
+    if (key === '_live_mail_history') {
+      if (!perms?.canLiveMail && !perms?.superadmin) continue;
+      const mode = f.mode === 'sent' ? 'sent' : 'not_sent';
+      const vals = Array.isArray(f) ? f : (Array.isArray(f.values) ? f.values : []);
+      if (vals.length) {
+        rows = filterRowsByLiveMailHistory(rows, { mode, values: vals });
       }
       continue;
     }
@@ -198,9 +215,12 @@ function queryRegistrations(perms, params) {
 const project = (rows, cols, perms) => {
   const canSeePaymentColor = Boolean(perms?.columns?.includes('payment_status'));
   const canSeeEmailHistory = Boolean(perms?.canEmail || perms?.superadmin);
+  const canSeeLiveMail = Boolean(perms?.canLiveMail || perms?.superadmin);
   const emailSummaries = canSeeEmailHistory ? getRegistrationEmailSummaries() : null;
+  const liveMailSummaries = canSeeLiveMail ? getRegistrationLiveMailSummaries() : null;
   return rows.map((r) => {
     const emailInfo = emailSummaries ? emailSummaries.get(Number(r.id)) : null;
+    const liveMailInfo = liveMailSummaries ? liveMailSummaries.get(Number(r.id)) : null;
     return Object.fromEntries([
       ['id', r.id],
       ['seq_id', r.seq_id || r.id],
@@ -211,13 +231,18 @@ const project = (rows, cols, perms) => {
         ['email_count', emailInfo?.count || 0],
         ['email_preview', emailInfo?.preview || []],
       ] : []),
+      ...(canSeeLiveMail ? [
+        ['live_mail_count', liveMailInfo?.count || 0],
+        ['live_mail_preview', liveMailInfo?.preview || []],
+        ['has_nfc', Boolean(String(r.nfc_uid || '').trim())],
+      ] : []),
       ...cols.map((k) => [k, r[k]]),
     ]);
   });
 };
 
 adminRouter.use(
-  ['/registrations', '/export', '/column-values', '/stats', '/email'],
+  ['/registrations', '/export', '/column-values', '/stats', '/email', '/live-mail'],
   requirePermission('accessAdmin', 'Nemáte oprávnění k modulu Administrativa.')
 );
 
@@ -318,6 +343,10 @@ adminRouter.get('/column-values', (req, res) => {
     result._email_history = getEmailHistoryFilterOptions(allEmailTemplates());
   }
 
+  if (req.perms.canLiveMail || req.perms.superadmin) {
+    result._live_mail_history = getLiveMailFilterOptions(allLiveMailTemplates());
+  }
+
   result._meta = buildColumnFilterMetadata(rows, req.perms.columns);
 
   res.json(result);
@@ -389,6 +418,9 @@ adminRouter.get('/registrations/:id', (req, res) => {
   }
   if (req.perms.canEmail || req.perms.superadmin) {
     projected.email_history = getRegistrationEmailHistory(rec.id);
+  }
+  if (req.perms.canLiveMail || req.perms.superadmin) {
+    projected.live_mail_history = getRegistrationLiveMailHistory(rec.id);
   }
   for (const k of req.perms.columns) projected[k] = rec[k] ?? '';
   res.json(projected);
@@ -764,8 +796,9 @@ su.patch('/:id', (req, res) => {
     can_sync: b.canSync !== undefined ? (b.canSync ? 1 : 0) : (b.canService !== undefined ? nextService : (u.can_sync || 0)),
     can_backups: b.canBackups !== undefined ? (b.canBackups ? 1 : 0) : (b.canService !== undefined ? nextService : (u.can_backups || 0)),
     can_audit: b.canAudit !== undefined ? (b.canAudit ? 1 : 0) : (b.canService !== undefined ? nextService : (u.can_audit || 0)),
-    can_stats: b.canStats === undefined ? (u.can_stats || 0) : b.canStats ? 1 : 0,
-    can_email: b.canEmail === undefined ? (u.can_email || 0) : b.canEmail ? 1 : 0,
+    can_stats: b.canStats === undefined ? (u.can_stats || 0) : (b.canStats ? 1 : 0),
+    can_email: b.canEmail === undefined ? (u.can_email || 0) : (b.canEmail ? 1 : 0),
+    can_live_mail: b.canLiveMail === undefined ? (u.can_live_mail || 0) : (b.canLiveMail ? 1 : 0),
     can_service: nextService,
   };
   tx(() => {
@@ -775,14 +808,14 @@ su.patch('/:id', (req, res) => {
         access_admin = ?, access_databases = ?, access_studio = ?, access_kiosk = ?,
         can_manage_databases = ?, can_manage_studio = ?, can_edit_kiosk = ?,
         can_export = ?, can_edit = ?, can_delete = ?,
-        can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?, can_service = ?
+        can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?, can_live_mail = ?, can_service = ?
       WHERE id = ?
     `).run(
       next.role, next.status, next.columns,
       next.access_admin, next.access_databases, next.access_studio, next.access_kiosk,
       next.can_manage_databases, next.can_manage_studio, next.can_edit_kiosk,
       next.can_export, next.can_edit, next.can_delete,
-      next.can_create, next.can_sync, next.can_backups, next.can_audit, next.can_stats, next.can_email, next.can_service,
+      next.can_create, next.can_sync, next.can_backups, next.can_audit, next.can_stats, next.can_email, next.can_live_mail, next.can_service,
       id
     );
     if (status !== 'active') destroyUserSessions(id);
@@ -826,6 +859,7 @@ su.post('/:id/approve', (req, res) => {
   const canAudit = b.canAudit !== undefined ? (b.canAudit ? 1 : 0) : canService;
   const canStats = b.canStats ? 1 : 0;
   const canEmail = b.canEmail ? 1 : 0;
+  const canLiveMail = b.canLiveMail ? 1 : 0;
 
   tx(() => {
     db.prepare(`
@@ -834,14 +868,14 @@ su.post('/:id/approve', (req, res) => {
         access_admin = ?, access_databases = ?, access_studio = ?, access_kiosk = ?,
         can_manage_databases = ?, can_manage_studio = ?, can_edit_kiosk = ?,
         can_export = ?, can_edit = ?, can_delete = ?,
-        can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?, can_service = ?
+        can_create = ?, can_sync = ?, can_backups = ?, can_audit = ?, can_stats = ?, can_email = ?, can_live_mail = ?, can_service = ?
       WHERE id = ?
     `).run(
       role, JSON.stringify(columns),
       accessAdmin, accessDatabases, accessStudio, accessKiosk,
       canManageDatabases, canManageStudio, canEditKiosk,
       canExport, canEdit, canDelete,
-      canCreate, canSync, canBackups, canAudit, canStats, canEmail, canService,
+      canCreate, canSync, canBackups, canAudit, canStats, canEmail, canLiveMail, canService,
       id
     );
 
@@ -913,6 +947,7 @@ adminRouter.post('/sync/issues/resolve-all', (req, res) => {
 // Backups & Audit routes (sub-router)
 adminRouter.use('/', systemRouter);
 adminRouter.use('/', kioskRouter);
+adminRouter.use('/', liveMailRouter);
 
 // ========================================================= STATISTIKY ====
 adminRouter.get('/stats', requirePermission('canStats', 'Nemáte oprávnění k prohlížení statistik.'), (req, res) => {
@@ -1087,7 +1122,8 @@ adminRouter.post('/email/preview', requireEmailPerm, async (req, res) => {
     const compiled = await compileEmail({
       template: tpl,
       registration,
-      config: getEmailConfig()
+      config: getEmailConfig(),
+      allowedColumns: req.perms?.columns || []
     });
     res.json({ ok: true, preview: compiled });
   } catch (err) {
@@ -1145,7 +1181,8 @@ adminRouter.post('/email/test', requireEmailPerm, async (req, res) => {
     const compiled = await compileEmail({
       template: tpl,
       registration,
-      config: cfg
+      config: cfg,
+      allowedColumns: req.perms?.columns || []
     });
 
     const sendRes = await sendEmail({
@@ -1234,7 +1271,8 @@ adminRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
       customSubject,
       customBody,
       actor: actorOf(req.user),
-      skipAlreadySent: Boolean(skipAlreadySent)
+      skipAlreadySent: Boolean(skipAlreadySent),
+      allowedColumns: req.perms?.columns || []
     });
 
     res.json({

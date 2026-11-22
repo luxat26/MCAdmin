@@ -397,9 +397,9 @@ test('Static HTML/CSS/JS verification for AC5 toolbar & ?v=35 cache-busters', ()
   assert.ok(adminHtml.includes('id="exportDropdownMenu"'), 'exportDropdownMenu must exist');
   assert.ok(adminHtml.indexOf('id="toggleFastEditBtn"') < adminHtml.indexOf('id="exportBtnGroup"'), 'exportBtnGroup must follow toggleFastEditBtn');
   assert.ok(adminHtml.indexOf('class="preset-views-bar"') < adminHtml.indexOf('id="registrationsSwitchesBar"'), 'switches bar must be inside preset-views-bar');
-  assert.ok(adminHtml.includes('/css/win98.css?v=35'));
-  assert.ok(adminHtml.includes('/js/admin/core/index.js?v=35'));
-  assert.ok(adminHtml.includes('/js/admin.js?v=35'));
+  assert.ok(adminHtml.includes('/css/win98.css?v=36'));
+  assert.ok(adminHtml.includes('/js/admin/core/index.js?v=36'));
+  assert.ok(adminHtml.includes('/js/admin.js?v=36'));
 
   const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
   assert.ok(indexHtml.includes('/css/win98.css?v=35'));

@@ -8,6 +8,7 @@ import {
 } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { recordEmailCampaign, getAlreadySentRegistrationIds } from './db/repos/email-history.repo.js';
+import { interpolateTemplate } from './domain/template-vars.js';
 import { nowLocal } from './validate.js';
 
 /**
@@ -100,7 +101,7 @@ export function getVariableSymbol(registration) {
 /**
  * Zkompiluje šablonu e-mailu dosazením všech proměnných pro daného účastníka.
  */
-export async function compileEmail({ template, registration, config = null }) {
+export async function compileEmail({ template, registration, config = null, allowedColumns = null }) {
   const cfg = config || getEmailConfig();
   const reg = registration || {};
 
@@ -116,20 +117,9 @@ export async function compileEmail({ template, registration, config = null }) {
   });
 
   const qrDataUrl = await generateQrCodeDataUrl(spayd);
+  const canSeeTicket = allowedColumns === null || (Array.isArray(allowedColumns) && allowedColumns.includes('ticket_type'));
 
-  const vars = {
-    ...reg,
-    first_name: reg.first_name || '',
-    last_name: reg.last_name || '',
-    email: reg.email || '',
-    phone: reg.phone || '',
-    city: reg.city || '',
-    diet: reg.diet || '',
-    allergies: reg.allergies || '',
-    accommodation: reg.accommodation || '',
-    transport: reg.transport || '',
-    tshirt_size: reg.tshirt_size || '',
-    ticket_type: reg.ticket_type || 'Standard',
+  const extraVars = {
     id: String(reg.id || ''),
     seq_id: String(reg.seq_id || reg.id || ''),
     amount: String(amount),
@@ -137,17 +127,11 @@ export async function compileEmail({ template, registration, config = null }) {
     account_number: account,
     bank_account: account,
     event_name: 'MC 2026',
-    qr_code: qrDataUrl ? `<img src="${qrDataUrl}" alt="Platební QR kód" style="max-width: 200px; height: auto; border: 1px solid #ccc; display: block; margin: 12px 0;" />` : ''
+    qr_code: qrDataUrl ? `<img src="${qrDataUrl}" alt="Platební QR kód" style="max-width: 200px; height: auto; border: 1px solid #ccc; display: block; margin: 12px 0;" />` : '',
+    ...(canSeeTicket ? { ticket_type: reg.ticket_type || 'Standard' } : {}),
   };
 
-  const replaceTags = (text) => {
-    let out = String(text || '');
-    for (const [k, v] of Object.entries(vars)) {
-      const regExp = new RegExp(`\\{\\{\\s*${k}\\s*\\}\\}`, 'gi');
-      out = out.replace(regExp, v);
-    }
-    return out;
-  };
+  const replaceTags = (text) => interpolateTemplate(text, reg, { allowedColumns, extraVars });
 
   const subject = replaceTags(template.subject);
   const rawBody = replaceTags(template.body);
@@ -404,7 +388,8 @@ export async function sendBulkEmails({
   customSubject,
   customBody,
   actor = 'admin',
-  skipAlreadySent = false
+  skipAlreadySent = false,
+  allowedColumns = null
 }) {
   const cfg = getEmailConfig();
   const baseTpl = template
@@ -467,7 +452,8 @@ export async function sendBulkEmails({
       const compiled = await compileEmail({
         template: { ...baseTpl },
         registration: rec,
-        config: cfg
+        config: cfg,
+        allowedColumns
       });
 
       const sendRes = await sendEmail({

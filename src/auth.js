@@ -115,6 +115,7 @@ export function permissions(user) {
       canAudit: false,
       canStats: false,
       canEmail: false,
+      canLiveMail: false,
       superadmin: false,
       isRootOwner: false
     };
@@ -141,6 +142,7 @@ export function permissions(user) {
       canAudit: true,
       canStats: true,
       canEmail: true,
+      canLiveMail: true,
       superadmin: true,
       isRootOwner: rootOwner
     };
@@ -174,6 +176,7 @@ export function permissions(user) {
     canAudit: Boolean(user.can_service || user.can_audit),
     canStats: !!user.can_stats,
     canEmail: !!user.can_email,
+    canLiveMail: !!user.can_live_mail,
     superadmin: false,
     isRootOwner: false,
   };
@@ -222,6 +225,7 @@ export function publicUser(u) {
     canAudit: !!u.can_audit,
     canStats: !!u.can_stats,
     canEmail: !!u.can_email,
+    canLiveMail: !!u.can_live_mail,
     canService: !!u.can_service,
   };
 }
