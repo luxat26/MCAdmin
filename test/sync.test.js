@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   matchesViewFilters,
   isTransientSheetsError,
   executeWithSheetsRetry,
   stopSyncScheduler,
+  planOneWayTabSync,
 } from '../src/sheets.js';
 
 test('Synchronizace pohledů: matchesViewFilters()', async (t) => {
@@ -173,4 +176,112 @@ test('Google Sheets retry: executeWithSheetsRetry()', async (t) => {
 
 test('Google Sheets scheduler: stopSyncScheduler() lze bezpečně zavolat bez výjimky', () => {
   assert.doesNotThrow(() => stopSyncScheduler());
+});
+
+test('Jednosměrná synchronizace (MCAdmin -> Sheets): planOneWayTabSync() & statická bezpečnost', async (t) => {
+  const testCols = [
+    { key: 'first_name', label: 'Jméno' },
+    { key: 'last_name', label: 'Příjmení' },
+    { key: 'city', label: 'Město' },
+  ];
+
+  await t.test('1. Ruční změna v buňce Sheets je přepsána autoritativní hodnotou z MCAdmin DB', () => {
+    const plan = planOneWayTabSync({
+      header: ['ID', 'Jméno', 'Příjmení', 'Město'],
+      rows: [
+        ['ID', 'Jméno', 'Příjmení', 'Město'],
+        ['1', 'Jan', 'Novák', 'Praha (upraveno v Sheets)'],
+      ],
+      formRecs: [{ id: 1, seq_id: 1, first_name: 'Jan', last_name: 'Novák', city: 'Brno' }],
+      columns: testCols,
+      tabName: 'Registrace',
+    });
+
+    assert.equal(plan.statsDelta.toSheets, 1);
+    assert.equal(plan.statsDelta.appended, 0);
+    assert.equal(plan.statsDelta.deletedRows, 0);
+    assert.deepEqual(plan.cellWrites, [{ range: "'Registrace'!D2", values: [['Brno']] }]);
+  });
+
+  await t.test('2. Řádek smazaný v Sheets je znovu doplněn z MCAdmin (nikdy se nemaže z DB)', () => {
+    const plan = planOneWayTabSync({
+      header: ['ID', 'Jméno', 'Příjmení', 'Město'],
+      rows: [['ID', 'Jméno', 'Příjmení', 'Město']],
+      formRecs: [{ id: 10, seq_id: 5, first_name: 'Marie', last_name: 'Svobodová', city: 'Olomouc' }],
+      columns: testCols,
+      tabName: 'Registrace',
+    });
+
+    assert.equal(plan.statsDelta.appended, 1);
+    assert.equal(plan.statsDelta.deletedRows, 0);
+    assert.deepEqual(plan.toAppend, [['5', 'Marie', 'Svobodová', 'Olomouc']]);
+  });
+
+  await t.test('3. Prázdné ID, neznámé ID, smazané ID i duplicitní ID v Sheets se zařadí do rowsToDelete', () => {
+    const plan = planOneWayTabSync({
+      header: ['ID', 'Jméno', 'Příjmení', 'Město'],
+      rows: [
+        ['ID', 'Jméno', 'Příjmení', 'Město'],
+        ['', 'Ručně', 'Přidaný', 'Ostrava'],
+        ['999', 'Neznámý', 'Uživatel', 'Plzeň'],
+        ['2', 'Smazaný', 'VDB', 'Zlín'],
+        ['1', 'Jan', 'Novák', 'Brno'],
+        ['1', 'Jan', 'Duplicitní', 'Brno'],
+      ],
+      formRecs: [{ id: 1, seq_id: 1, first_name: 'Jan', last_name: 'Novák', city: 'Brno' }],
+      columns: testCols,
+      deletedGlobalIds: new Set([2]),
+      isPrimaryForm: true,
+      tabName: 'Registrace',
+    });
+
+    assert.deepEqual(plan.rowsToDelete, [1, 2, 3, 5]);
+    assert.equal(plan.statsDelta.deletedRows, 4);
+    assert.equal(plan.statsDelta.toSheets, 0);
+    assert.equal(plan.statsDelta.appended, 0);
+  });
+
+  await t.test('4. Vlastní sloupce přidané uživatelem v hlavičce Sheets zůstanou zachovány a nedotčeny', () => {
+    const plan = planOneWayTabSync({
+      header: ['ID', 'Jméno', 'Poznámka týmu', 'Příjmení', 'Město'],
+      rows: [
+        ['ID', 'Jméno', 'Poznámka týmu', 'Příjmení', 'Město'],
+        ['1', 'Jan', 'VIP stan 4', 'Novák', 'Brno'],
+      ],
+      formRecs: [
+        { id: 1, seq_id: 1, first_name: 'Jan', last_name: 'Novák', city: 'Brno' },
+        { id: 2, seq_id: 2, first_name: 'Eva', last_name: 'Dvořáková', city: 'Brno' },
+      ],
+      columns: testCols,
+      tabName: 'Registrace',
+    });
+
+    assert.deepEqual(plan.header, ['ID', 'Jméno', 'Poznámka týmu', 'Příjmení', 'Město']);
+    assert.equal(plan.cellWrites.length, 0);
+    assert.deepEqual(plan.toAppend, [['2', 'Eva', '', 'Dvořáková', 'Brno']]);
+  });
+
+  await t.test('5. Při shodě DB a Sheets je plán idempotentní no-op (0 zápisů)', () => {
+    const plan = planOneWayTabSync({
+      header: ['ID', 'Jméno', 'Příjmení', 'Město'],
+      rows: [
+        ['ID', 'Jméno', 'Příjmení', 'Město'],
+        ['1', 'Jan', 'Novák', 'Brno'],
+      ],
+      formRecs: [{ id: 1, seq_id: 1, first_name: 'Jan', last_name: 'Novák', city: 'Brno' }],
+      columns: testCols,
+      tabName: 'Registrace',
+    });
+
+    assert.equal(plan.cellWrites.length, 0);
+    assert.equal(plan.rowsToDelete.length, 0);
+    assert.equal(plan.toAppend.length, 0);
+  });
+
+  await t.test('6. Statická ochrana: src/sheets.js nikdy nevolá mutace registrací do DB', () => {
+    const sheetsSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'sheets.js'), 'utf8');
+    for (const forbidden of ['insertRegistration(', 'updateRegistrationField(', 'deleteRegistration(']) {
+      assert.equal(sheetsSrc.includes(forbidden), false, `src/sheets.js nesmí obsahovat ${forbidden}`);
+    }
+  });
 });

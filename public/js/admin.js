@@ -2606,7 +2606,7 @@ async function submitExportSheets(e) {
       resBox.style.display = 'block';
       resBox.innerHTML = `
         ✔ <b>Hotovo!</b> Pohled (${data.rowsCount} řádků, ${data.colsCount} sloupců) byl zapsán do listu
-        <b>„${escapeHtml(data.tabName)}“</b> (${data.existed ? 'existující list aktualizován' : 'vytvořen nový list'}) a je <b>obousměrně synchronizován</b>.
+        <b>„${escapeHtml(data.tabName)}“</b> (${data.existed ? 'existující list aktualizován' : 'vytvořen nový list'}) a je <b>jednosměrně synchronizován (MCAdmin → Sheets)</b>.
         <div style="margin-top: 6px;">
           <a href="${escapeHtml(data.sheetUrl)}" target="_blank" rel="noopener" class="win-btn" style="text-decoration: none; display: inline-block; font-weight: bold;">
             🌐 Otevřít tento list v Google Sheets ↗
@@ -3120,12 +3120,12 @@ async function loadSyncStatus() {
       document.getElementById('syncNowBtn').disabled = true;
       document.getElementById('forcePushBtn').disabled = true;
     } else {
-      titleEl.innerHTML = `🟢 Google Sheets synchronizace: <span style="color:#007500; font-weight:bold;">AKTIVNÍ</span>`;
+      titleEl.innerHTML = `🟢 Jednosměrná synchronizace (MCAdmin → Google Sheets): <span style="color:#007500; font-weight:bold;">AKTIVNÍ</span>`;
       detailsEl.innerHTML = `
         <div style="margin-bottom: 2px;">• <b>Robotický účet (Service Account):</b> <code>${escapeHtml(s.serviceAccountEmail || '')}</code></div>
         <div style="margin-bottom: 2px;">• <b>Cílová tabulka:</b> <a href="${s.sheetUrl}" target="_blank" style="color:var(--w98-navy); font-weight:bold;">Otevřít tabulku v Google Sheets ↗</a> (List: <b>${escapeHtml(s.tab)}</b>)</div>
         <div style="margin-bottom: 2px;">• <b>Poslední proběhlá synchronizace:</b> <b>${s.lastSyncAt || 'Zatím neproběhla'}</b> (Stav: <span style="color:${s.lastResult === 'ok' ? '#007500' : '#b00'}; font-weight:bold;">${s.lastResult === 'ok' ? 'V pořádku ✔' : s.lastError}</span>)</div>
-        <div>• <b>Statistika posledního běhu:</b> Zapsáno do Sheets: <b>${s.lastStats?.appended || 0}</b> nových, <b>${s.lastStats?.toSheets || 0}</b> úprav | Načteno ze Sheets: <b>${s.lastStats?.fromSheets || 0}</b> změn, <b>${s.lastStats?.conflicts || 0}</b> konfliktů</div>
+        <div>• <b>Statistika posledního běhu:</b> Zapsáno do Sheets: <b>${s.lastStats?.appended || 0}</b> nových, <b>${s.lastStats?.toSheets || 0}</b> úprav, <b>${s.lastStats?.deletedRows || 0}</b> smazaných řádků</div>
       `;
       document.getElementById('syncNowBtn').disabled = false;
       document.getElementById('forcePushBtn').disabled = false;

@@ -1,27 +1,21 @@
 // =============================================================================
-//  Obousměrná synchronizace DB <-> Google Sheets
+//  Jednosměrná synchronizace MCAdmin DB -> Google Sheets
 //
-//  Pravidla (odsouhlasená):
-//   1. Klíč řádku = sloupec "ID".
-//   2. Změny z webu se pushují hned (debounce 3 s), ze Sheets se čte každých N s.
-//   3. Konflikt (stejná buňka změněná na obou stranách) => vyhrává Sheets.
-//   4. Nový řádek v Sheets bez ID => nová registrace, ID doplní server.
-//   5. Smazání řádku v Sheets (v hlavním listu nebo v listu pohledu) smaže registraci z DB i ze všech ostatních listů.
-//   6. Neplatné hodnoty ze Sheets se neimportují => "Problémy se synchronizací",
-//      buňka se vrátí na platnou hodnotu z DB.
-//   7. Každá změna jde do audit logu.
-//
-//  Detekce "kdo co změnil" = 3cestné porovnání: hodnota v Sheets vs. v DB vs.
-//  snapshot (poslední synchronizovaná hodnota) uložený v tabulce sync_snapshot.
+//  Pravidla:
+//   1. MCAdmin (SQLite DB) je jediný zdroj pravdy – Sheets nikdy nemění DB.
+//   2. Klíč řádku = sloupec "ID".
+//   3. Změny z webu se pushují po změně (debounce 3 s) i periodicky na pozadí.
+//   4. Ruční úpravy, přidané nebo smazané řádky v Google Sheets jsou při dalším
+//      běhu přepsány/obnoveny podle aktuální databáze MCAdmin (vlastní extra
+//      sloupce přidané uživatelem v hlavičce Sheets zůstávají nedotčeny).
 // =============================================================================
 import fs from 'node:fs';
-import crypto from 'node:crypto';
 import { GoogleAuth } from 'google-auth-library';
 import { config } from './config.js';
-import { db, tx, audit, allRegistrations, allForms, insertRegistration, updateRegistrationField, deleteRegistration, kvGet, kvSet } from './db.js';
+import { db, tx, audit, allRegistrations, allForms, kvGet, kvSet } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
-import { COLUMNS, COLUMN_BY_KEY, FIELDS } from './fields.js';
-import { normalizeValue, validateRegistration, fold, nowLocal } from './validate.js';
+import { COLUMNS, COLUMN_BY_KEY } from './fields.js';
+import { fold, nowLocal } from './validate.js';
 import { matchesColumnFilter } from './domain/column-filters.js';
 
 const ACTOR = 'Google Sheets';
@@ -226,15 +220,6 @@ export async function ensureCustomTab(tabTitle) {
   }
 }
 
-function addIssue({ kind, sheetRow = null, registrationId = null, field = null, value = null, reason, fingerprint }) {
-  const exists = db.prepare('SELECT 1 FROM sync_issues WHERE fingerprint = ? AND resolved = 0').get(fingerprint);
-  if (exists) return false;
-  db.prepare(
-    'INSERT INTO sync_issues (ts, kind, sheet_row, registration_id, field, value, reason, fingerprint) VALUES (?,?,?,?,?,?,?,?)'
-  ).run(nowLocal(), kind, sheetRow, registrationId, field, value, reason, fingerprint);
-  return true;
-}
-
 const rowValues = (rec, colIdx, width) => {
   const arr = new Array(width).fill('');
   arr[colIdx.ID] = String(rec.seq_id || rec.id);
@@ -271,209 +256,152 @@ export function stopSyncScheduler() {
   syncIntervalTimer = null;
 }
 
-/** Synchronizuje jeden konkrétní formulář (databázi) s jeho dedikovaným listem v Google Sheets. */
-async function syncFormTab(form, snaps, deletedGlobalIds, newSnaps, stats) {
+/**
+ * Sestaví čistý plán jednosměrné synchronizace (MCAdmin DB -> Google Sheets) pro jeden hlavní list.
+ * Nikdy nemění databázi ani uživatelem přidané vlastní sloupce mimo schéma MCAdmin.
+ */
+export function planOneWayTabSync({
+  header = [],
+  rows = [],
+  formRecs = [],
+  columns = COLUMNS,
+  deletedSeqSet = new Set(),
+  deletedGlobalIds = new Set(),
+  isPrimaryForm = true,
+  tabName = config.sheetTab,
+} = {}) {
+  const nextHeader = (header || []).map((h) => String(h ?? '').trim());
+  const expectedHeaders = ['ID', ...columns.map((c) => c.label)];
+  const cellWrites = [];
+  const missing = expectedHeaders.filter((h) => !nextHeader.includes(h));
+  if (missing.length) {
+    const start = nextHeader.length;
+    missing.forEach((h, i) => {
+      nextHeader[start + i] = h;
+    });
+    cellWrites.push({ range: `${q(tabName)}!${colLetter(start)}1`, values: [missing] });
+  }
+
+  const colIdx = { ID: nextHeader.indexOf('ID') };
+  for (const c of columns) {
+    const idx = nextHeader.indexOf(c.label);
+    if (idx >= 0) colIdx[c.key] = idx;
+  }
+  const width = nextHeader.length;
+
+  const recsBySeq = new Map(formRecs.map((r) => [Number(r.seq_id || r.id), r]));
+  const seenSeq = new Set();
+  const rowsToDelete = [];
+  const toAppend = [];
+  const newSnaps = new Map();
+  let toSheets = 0;
+
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i] ?? [];
+    const rowNum = i + 1;
+    if (row.every((v) => String(v ?? '').trim() === '')) continue;
+
+    const cell = (key) => (colIdx[key] !== undefined && colIdx[key] >= 0 ? String(row[colIdx[key]] ?? '').trim() : '');
+    const idRaw = cell('ID');
+    const seqId = /^\d+$/.test(idRaw) ? Number(idRaw) : NaN;
+
+    if (
+      idRaw === '' ||
+      Number.isNaN(seqId) ||
+      deletedSeqSet.has(seqId) ||
+      (isPrimaryForm && deletedGlobalIds.has(seqId)) ||
+      !recsBySeq.has(seqId) ||
+      seenSeq.has(seqId)
+    ) {
+      rowsToDelete.push(i);
+      continue;
+    }
+
+    const rec = recsBySeq.get(seqId);
+    seenSeq.add(seqId);
+    const snapObj = {};
+    for (const c of columns) {
+      const dbVal = String(rec[c.key] ?? '');
+      snapObj[c.key] = rec[c.key];
+      if (colIdx[c.key] === undefined) continue;
+      if (cell(c.key) !== dbVal) {
+        cellWrites.push({ range: `${q(tabName)}!${colLetter(colIdx[c.key])}${rowNum}`, values: [[dbVal]] });
+        toSheets++;
+      }
+    }
+    newSnaps.set(rec.id, snapObj);
+  }
+
+  for (const rec of recsBySeq.values()) {
+    const seqId = Number(rec.seq_id || rec.id);
+    if (seenSeq.has(seqId)) continue;
+    const arr = new Array(width).fill('');
+    if (colIdx.ID >= 0) arr[colIdx.ID] = String(seqId);
+    for (const c of columns) {
+      if (colIdx[c.key] !== undefined) arr[colIdx[c.key]] = rec[c.key] ?? '';
+    }
+    toAppend.push(arr);
+    newSnaps.set(rec.id, Object.fromEntries(columns.map((c) => [c.key, rec[c.key]])));
+  }
+
+  return {
+    header: nextHeader,
+    cellWrites,
+    rowsToDelete,
+    toAppend,
+    newSnaps,
+    statsDelta: {
+      toSheets,
+      appended: toAppend.length,
+      deletedRows: rowsToDelete.length,
+    },
+  };
+}
+
+/** Jednosměrně promítne jeden formulář (databázi) do jeho dedikovaného listu v Google Sheets. */
+async function syncFormTab(form, deletedGlobalIds, newSnaps, stats) {
   const tabName = (form.id === 1 ? (form.sheet_tab || config.sheetTab) : form.sheet_tab) || config.sheetTab;
   const sheetId = await ensureTabByName(tabName);
   const read = await api('GET', `${API}/${config.sheetId}/values/${enc(q(tabName))}?valueRenderOption=FORMATTED_VALUE`);
   const rows = read.values ?? [];
-  const header = (rows[0] ?? []).map((h) => String(h ?? '').trim());
 
-  const HEADERS = getHeaders();
-  const cellWrites = [];
-  const missing = HEADERS.filter((h) => !header.includes(h));
-  if (missing.length) {
-    const start = header.length;
-    missing.forEach((h, i) => (header[start + i] = h));
-    cellWrites.push({ range: `${q(tabName)}!${colLetter(start)}1`, values: [missing] });
-  }
-  const colIdx = { ID: header.indexOf('ID') };
-  for (const c of COLUMNS) {
-    const i = header.indexOf(c.label);
-    if (i >= 0) colIdx[c.key] = i;
-  }
-  const width = header.length;
-  const setCell = (rowNum, key, value) =>
-    cellWrites.push({ range: `${q(tabName)}!${colLetter(colIdx[key])}${rowNum}`, values: [[value]] });
-
-  // Pouze registrace patřící do tohoto formuláře (klíčované podle pořadového seq_id v rámci formuláře)
   const formRecs = allRegistrations(form.id);
-  const recsBySeq = new Map(formRecs.map((r) => [Number(r.seq_id || r.id), r]));
   const deletedSeqSet = new Set(kvGet(`deleted_seq_form_${form.id}`, []).map(Number));
 
-  const seenSeq = new Set();
-  const rowsToDelete = [];
-  const toAppend = [];
-
-  tx(() => {
-    for (let i = 1; i < rows.length; i++) {
-      const row = rows[i] ?? [];
-      const rowNum = i + 1;
-      const cell = (key) => String(row[colIdx[key]] ?? '').trim();
-      if (row.every((v) => String(v ?? '').trim() === '')) continue;
-
-      const idRaw = cell('ID');
-
-      // -- pravidlo 4: nový řádek bez ID přidaný přímo v tomto listu Google Sheets --
-      if (idRaw === '') {
-        const input = Object.fromEntries(FIELDS.map((f) => [f.key, cell(f.key)]));
-        const v = validateRegistration(input, form.fieldsConfig);
-        if (!v.ok) {
-          const reason = Object.entries(v.errors)
-            .map(([k, e]) => `${COLUMNS.find((c) => c.key === k)?.label || k}: ${e}`)
-            .join(' | ');
-          const fp = `new:${form.id}:` + crypto.createHash('sha1').update(JSON.stringify(row)).digest('hex');
-          if (addIssue({ kind: `Nový řádek neplatný (${tabName})`, sheetRow: rowNum, reason, fingerprint: fp })) stats.issues++;
-          continue;
-        }
-        const gdpr = normalizeValue({ type: 'bool' }, colIdx.gdpr_consent !== undefined ? cell('gdpr_consent') : '').value;
-        const internalId = insertRegistration(v.data, { gdpr, formId: form.id });
-        const rec = db.prepare('SELECT * FROM registrations WHERE id = ?').get(internalId);
-        const seqId = Number(rec.seq_id || rec.id);
-        recsBySeq.set(seqId, rec);
-        seenSeq.add(seqId);
-        audit({ actor: ACTOR, action: 'create', registrationId: internalId, note: `Nový řádek ${rowNum} přidaný v Google Sheets (${tabName} #${seqId})` });
-        setCell(rowNum, 'ID', String(seqId));
-        for (const c of COLUMNS) if (colIdx[c.key] !== undefined && cell(c.key) !== String(rec[c.key] ?? '')) setCell(rowNum, c.key, rec[c.key]);
-        newSnaps.set(rec.id, Object.fromEntries(COLUMNS.map((c) => [c.key, rec[c.key]])));
-        stats.newFromSheets++;
-        continue;
-      }
-
-      const seqId = /^\d+$/.test(idRaw) ? Number(idRaw) : NaN;
-      if (Number.isNaN(seqId)) {
-        if (addIssue({ kind: `Neplatné ID (${tabName})`, sheetRow: rowNum, value: idRaw, reason: 'ID musí být číslo (nebo prázdné pro nový řádek).', fingerprint: `badid:${form.id}:${rowNum}:${idRaw}` })) stats.issues++;
-        continue;
-      }
-
-      // Pokud byl záznam v tomto formuláři smazán (nebo v hlavním listu zůstal záznam patřící jinému formuláři), smažeme řádek z listu
-      if (deletedSeqSet.has(seqId) || (form.id === 1 && deletedGlobalIds.has(seqId))) {
-        rowsToDelete.push(i);
-        continue;
-      }
-
-      const rec = recsBySeq.get(seqId);
-      if (!rec) {
-        // Kontrola, zda v hlavním listu nezůstal omylem zapsaný záznam z vedlejšího formuláře (podle globálního ID)
-        const otherFormRec = db.prepare('SELECT id, form_id FROM registrations WHERE id = ? AND form_id != ?').get(seqId, form.id);
-        if (otherFormRec) {
-          rowsToDelete.push(i);
-          continue;
-        }
-        if (addIssue({ kind: `Neznámé ID (${tabName})`, sheetRow: rowNum, registrationId: seqId, reason: `Registrace s ID ${seqId} v databázi „${form.title}“ neexistuje.`, fingerprint: `unk:${form.id}:${rowNum}:${seqId}` })) stats.issues++;
-        continue;
-      }
-
-      if (seenSeq.has(seqId)) {
-        if (addIssue({ kind: `Duplicitní ID (${tabName})`, sheetRow: rowNum, registrationId: rec.id, reason: `ID ${seqId} je v listu „${tabName}“ vícekrát – tento řádek se ignoruje.`, fingerprint: `dup:${form.id}:${rowNum}:${seqId}` })) stats.issues++;
-        continue;
-      }
-
-      seenSeq.add(seqId);
-      const snap = snaps.get(rec.id) ?? null;
-      const final = {};
-
-      for (const c of COLUMNS) {
-        if (colIdx[c.key] === undefined) {
-          final[c.key] = rec[c.key];
-          continue;
-        }
-        const sheetVal = cell(c.key);
-        const dbVal = String(rec[c.key] ?? '');
-        const snapVal = snap ? String(snap[c.key] ?? '') : null;
-
-        if (c.readonly) {
-          if (sheetVal !== dbVal) setCell(rowNum, c.key, dbVal);
-          final[c.key] = dbVal;
-          continue;
-        }
-
-        const sheetChanged = snap !== null && sheetVal !== snapVal;
-        const dbChanged = snap === null ? sheetVal !== dbVal : dbVal !== snapVal;
-
-        if (sheetChanged) {
-          const n = normalizeValue(c, sheetVal);
-          if (n.ok) {
-            if (n.value !== dbVal) {
-              const conflict = dbChanged;
-              updateRegistrationField(rec.id, c.key, n.value);
-              rec[c.key] = n.value;
-              audit({
-                actor: ACTOR,
-                action: conflict ? 'conflict' : 'update',
-                registrationId: rec.id,
-                field: c.key,
-                oldValue: dbVal,
-                newValue: n.value,
-                note: conflict ? `Konflikt (${tabName}): na webu změněno na „${dbVal}“, vyhrála hodnota ze Sheets` : null,
-              });
-              stats.fromSheets++;
-              if (conflict) stats.conflicts++;
-            }
-            if (n.value !== sheetVal) setCell(rowNum, c.key, n.value);
-            final[c.key] = n.value;
-          } else {
-            if (addIssue({ kind: `Neplatná hodnota (${tabName})`, sheetRow: rowNum, registrationId: rec.id, field: c.label, value: sheetVal, reason: `${n.error} Buňka vrácena na „${dbVal}“.`, fingerprint: `inv:${form.id}:${rec.id}:${c.key}:${sheetVal}` })) stats.issues++;
-            setCell(rowNum, c.key, dbVal);
-            final[c.key] = dbVal;
-          }
-        } else {
-          if (dbChanged) {
-            setCell(rowNum, c.key, dbVal);
-            stats.toSheets++;
-          }
-          final[c.key] = dbVal;
-        }
-      }
-      newSnaps.set(rec.id, final);
-    }
-
-    // -- záznamy v DB pro tento formulář, které v listu chybí: nové z webu, nebo smazané v Sheets --
-    for (const rec of recsBySeq.values()) {
-      const seqId = Number(rec.seq_id || rec.id);
-      if (seenSeq.has(seqId)) continue;
-      if (snaps.has(rec.id)) {
-        // Záznam v Google Sheets dříve existoval, ale uživatel ho v Sheets smazal => smažeme z DB
-        deleteRegistration(rec.id);
-        deletedGlobalIds.add(rec.id);
-        const delList = kvGet(`deleted_seq_form_${form.id}`, []);
-        if (!delList.includes(seqId)) {
-          delList.push(seqId);
-          kvSet(`deleted_seq_form_${form.id}`, delList);
-        }
-        audit({
-          actor: ACTOR,
-          action: 'delete',
-          registrationId: rec.id,
-          oldValue: JSON.stringify(rec),
-          note: `Řádek smazán v Google Sheets (${tabName} #${seqId}: ${rec.first_name} ${rec.last_name})`,
-        });
-        stats.deletedRows++;
-      } else {
-        // Záznam vznikl na webu a v Sheets ještě není => přidáme ho do Sheets
-        toAppend.push(rowValues(rec, colIdx, width));
-        stats.appended++;
-        newSnaps.set(rec.id, Object.fromEntries(COLUMNS.map((c) => [c.key, rec[c.key]])));
-      }
-    }
+  const plan = planOneWayTabSync({
+    header: rows[0] ?? [],
+    rows,
+    formRecs,
+    columns: COLUMNS,
+    deletedSeqSet,
+    deletedGlobalIds,
+    isPrimaryForm: form.id === 1,
+    tabName,
   });
 
+  for (const [id, snap] of plan.newSnaps) newSnaps.set(id, snap);
+  stats.toSheets += plan.statsDelta.toSheets;
+  stats.appended += plan.statsDelta.appended;
+
   // ---- zápisy do Sheets pro tento list: buňky -> mazání řádků -> přidání řádků ----
-  for (let i = 0; i < cellWrites.length; i += 500) {
-    await api('POST', `${API}/${config.sheetId}/values:batchUpdate`, { valueInputOption: 'RAW', data: cellWrites.slice(i, i + 500) });
+  for (let i = 0; i < plan.cellWrites.length; i += 500) {
+    await api('POST', `${API}/${config.sheetId}/values:batchUpdate`, {
+      valueInputOption: 'RAW',
+      data: plan.cellWrites.slice(i, i + 500),
+    });
   }
-  if (rowsToDelete.length) {
-    const requests = rowsToDelete
+  if (plan.rowsToDelete.length) {
+    const requests = [...plan.rowsToDelete]
       .sort((a, b) => b - a)
       .map((idx) => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: idx, endIndex: idx + 1 } } }));
     await api('POST', `${API}/${config.sheetId}:batchUpdate`, { requests });
-    stats.deletedRows += rowsToDelete.length;
+    stats.deletedRows += plan.rowsToDelete.length;
   }
-  if (toAppend.length) {
+  if (plan.toAppend.length) {
     await api(
       'POST',
       `${API}/${config.sheetId}/values/${enc(q(tabName) + '!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
-      { values: toAppend }
+      { values: plan.toAppend }
     );
   }
 }
@@ -541,7 +469,7 @@ function evaluateViewRows(sv) {
 
 /**
  * Automaticky propojí dříve vytvořené listy v hlavním Google Sheetu, které se jmenují
- * stejně jako uložený pohled v DB (např. list „Zeny alergie“ vytvořený před zapnutím 2-way syncu).
+ * stejně jako uložený pohled v DB (např. list „Zeny alergie“ vytvořený před zapnutím synchronizace).
  */
 async function autoDiscoverExistingSavedViewTabs(forms) {
   if (!config.sheetId) return;
@@ -601,10 +529,11 @@ async function autoDiscoverExistingSavedViewTabs(forms) {
 }
 
 /**
- * Fáze 1 pro pohledový list: přečte změny buněk a nově přidané řádky z pohledového listu v Google Sheets do DB.
+ * Fáze 1 pro pohledový list (pouze čtení stavu listu): ověří existenci listu a načte jeho aktuální řádky
+ * pro porovnání před zápisem. Nikdy nemění DB podle obsahu Google Sheets.
  * Pokud byl list v Google Sheets smazán, vrátí { removed: true }, aby se synchronizace pohledu ukončila.
  */
-async function readFromExportedViewSheet(sv, snaps, deletedGlobalIds, stats) {
+async function inspectExportedViewSheet(sv) {
   let meta;
   try {
     meta = await api('GET', `${API}/${sv.spreadsheetId}?fields=sheets.properties`);
@@ -633,199 +562,7 @@ async function readFromExportedViewSheet(sv, snaps, deletedGlobalIds, stats) {
     'GET',
     `${API}/${sv.spreadsheetId}/values/${enc(q(actualTabName))}?valueRenderOption=FORMATTED_VALUE`
   );
-  const sheetRows = read.values ?? [];
-  const header = (sheetRows[0] ?? []).map((h) => String(h ?? '').trim());
-
-  const colIdx = { ID: header.indexOf('ID') };
-  for (const c of COLUMNS) {
-    const idx = header.indexOf(c.label);
-    if (idx >= 0) colIdx[c.key] = idx;
-  }
-
-  const formId = Number(sv.formId) || 1;
-  const formRecs = allRegistrations(formId);
-  const recsBySeq = new Map(formRecs.map((r) => [Number(r.seq_id || r.id), r]));
-  const deletedSeqSet = new Set(kvGet(`deleted_seq_form_${formId}`, []).map(Number));
-
-  // Pokud ještě nemáme snapshot tohoto pohledu (např. čerstvě objevený list), inicializujeme ho podle aktuální DB
-  const isInitialDiscovery = !sv.rowSnapshots;
-  if (isInitialDiscovery) {
-    sv.rowSnapshots = {};
-    for (const r of formRecs) {
-      const sId = Number(r.seq_id || r.id);
-      sv.rowSnapshots[sId] = Object.fromEntries(COLUMNS.map((c) => [c.key, String(r[c.key] ?? '')]));
-    }
-  }
-
-  const seenViewSeq = new Set();
-
-  tx(() => {
-    for (let i = 1; i < sheetRows.length; i++) {
-      const row = sheetRows[i] ?? [];
-      const rowNum = i + 1;
-      if (row.every((v) => String(v ?? '').trim() === '')) continue;
-
-      const cell = (key) => (colIdx[key] !== undefined && colIdx[key] >= 0 ? String(row[colIdx[key]] ?? '').trim() : '');
-      const idRaw = cell('ID');
-
-      // Nový řádek bez ID přidaný přímo v pohledovém listu
-      if (idRaw === '') {
-        const data = {};
-        // Předvyplníme sloupce podle aktivního filtru pohledu (např. Pohlaví = Žena)
-        for (const [fk, fobj] of Object.entries(sv.filters || {})) {
-          if (Array.isArray(fobj?.values) && fobj.values.length > 0) {
-            data[fk] = String(fobj.values[0]);
-          } else if (Array.isArray(fobj) && fobj.length > 0) {
-            data[fk] = String(fobj[0]);
-          }
-        }
-
-        let hasInvalid = false;
-        let hasAnyUserValue = false;
-
-        for (const f of FIELDS) {
-          if (colIdx[f.key] !== undefined && colIdx[f.key] >= 0) {
-            const rawVal = cell(f.key);
-            if (rawVal !== '') {
-              hasAnyUserValue = true;
-              const n = normalizeValue({ ...f, required: false }, rawVal);
-              if (!n.ok) {
-                const fp = `vnew:${sv.id}:${rowNum}:${f.key}:${rawVal}`;
-                if (
-                  addIssue({
-                    kind: `Nový řádek v pohledu neplatný (${actualTabName})`,
-                    sheetRow: rowNum,
-                    field: f.label,
-                    value: rawVal,
-                    reason: n.error,
-                    fingerprint: fp,
-                  })
-                ) {
-                  stats.issues++;
-                }
-                hasInvalid = true;
-              } else {
-                data[f.key] = n.value;
-              }
-            }
-          }
-          if (data[f.key] === undefined) {
-            data[f.key] = f.type === 'bool' ? 'Ne' : '';
-          }
-        }
-
-        if (hasInvalid || !hasAnyUserValue) continue;
-
-        const gdpr =
-          colIdx.gdpr_consent !== undefined && colIdx.gdpr_consent >= 0 && cell('gdpr_consent')
-            ? normalizeValue({ type: 'bool' }, cell('gdpr_consent')).value
-            : 'Ano';
-        const internalId = insertRegistration(data, { gdpr, formId });
-        const newRec = db.prepare('SELECT * FROM registrations WHERE id = ?').get(internalId);
-        const seqId = Number(newRec.seq_id || newRec.id);
-        recsBySeq.set(seqId, newRec);
-        seenViewSeq.add(seqId);
-        audit({
-          actor: ACTOR,
-          action: 'create',
-          registrationId: internalId,
-          note: `Nový řádek ${rowNum} přidaný v listu pohledu „${actualTabName}“ (#${seqId})`,
-        });
-        stats.newFromSheets++;
-        continue;
-      }
-
-      const seqId = /^\d+$/.test(idRaw) ? Number(idRaw) : NaN;
-      if (Number.isNaN(seqId)) continue;
-      if (deletedSeqSet.has(seqId) || (formId === 1 && deletedGlobalIds.has(seqId))) continue;
-
-      seenViewSeq.add(seqId);
-
-      const rec = recsBySeq.get(seqId);
-      if (!rec) continue;
-
-      const viewSnap = sv.rowSnapshots?.[seqId] || null;
-      const mainSnap = snaps.get(rec.id) || null;
-
-      for (const c of COLUMNS) {
-        if (colIdx[c.key] === undefined || colIdx[c.key] < 0 || c.readonly) continue;
-        const sheetVal = cell(c.key);
-        const dbVal = String(rec[c.key] ?? '');
-        const snapVal =
-          viewSnap && viewSnap[c.key] !== undefined
-            ? String(viewSnap[c.key] ?? '')
-            : mainSnap && mainSnap[c.key] !== undefined
-            ? String(mainSnap[c.key] ?? '')
-            : dbVal;
-
-        if (sheetVal !== snapVal) {
-          const n = normalizeValue({ ...c, required: false }, sheetVal);
-          if (n.ok) {
-            if (n.value !== dbVal) {
-              updateRegistrationField(rec.id, c.key, n.value);
-              rec[c.key] = n.value;
-              audit({
-                actor: ACTOR,
-                action: 'update',
-                registrationId: rec.id,
-                field: c.key,
-                oldValue: dbVal,
-                newValue: n.value,
-                note: `Upraveno v listu pohledu „${actualTabName}“`,
-              });
-              stats.fromSheets++;
-            }
-          } else {
-            const fp = `vinv:${sv.id}:${rec.id}:${c.key}:${sheetVal}`;
-            if (
-              addIssue({
-                kind: `Neplatná hodnota (${actualTabName})`,
-                sheetRow: rowNum,
-                registrationId: rec.id,
-                field: c.label,
-                value: sheetVal,
-                reason: `${n.error} Buňka vrácena na „${dbVal}“.`,
-                fingerprint: fp,
-              })
-            ) {
-              stats.issues++;
-            }
-          }
-        }
-      }
-    }
-
-    // Kontrola smazaných řádků v listu pohledu:
-    // Pokud byl záznam dříve v tomto pohledu (existuje v sv.rowSnapshots), ale uživatel ho v listu pohledu smazal
-    if (!isInitialDiscovery && sv.rowSnapshots) {
-      for (const snapSeqStr of Object.keys(sv.rowSnapshots)) {
-        const snapSeq = Number(snapSeqStr);
-        if (seenViewSeq.has(snapSeq)) continue;
-        if (deletedSeqSet.has(snapSeq)) continue;
-        const rec = recsBySeq.get(snapSeq);
-        if (!rec) continue;
-        if (deletedGlobalIds.has(rec.id)) continue;
-
-        // Pokud záznam v DB stále odpovídá filtrům pohledu (tzn. neměl zmizet kvůli změně na webu),
-        // znamená to, že ho uživatel smazal v listu v Google Sheets => smažeme ho i z DB
-        if (matchesViewFilters(rec, sv.filters, sv.q)) {
-          deleteRegistration(rec.id);
-          deletedGlobalIds.add(rec.id);
-          deletedSeqSet.add(snapSeq);
-          audit({
-            actor: ACTOR,
-            action: 'delete',
-            registrationId: rec.id,
-            oldValue: JSON.stringify(rec),
-            note: `Řádek smazán v listu pohledu „${actualTabName}“ (#${snapSeq}: ${rec.first_name} ${rec.last_name})`,
-          });
-          stats.deletedRows++;
-        }
-      }
-    }
-  });
-
-  return { removed: false, actualTabName, currentSheetRows: sheetRows };
+  return { removed: false, actualTabName, currentSheetRows: read.values ?? [] };
 }
 
 function normalizeSheetMatrix(rows, width) {
@@ -888,7 +625,7 @@ export function removeSyncedViewByViewId(viewId) {
   kvSet('unlinked_view_sheet_ids', Array.from(unlinked));
 }
 
-/** Jeden synchronizační běh (3cestný merge pro každou databázi/formulář i pro vyexportované listy pohledů). */
+/** Jeden jednosměrný synchronizační běh (MCAdmin DB -> Google Sheets pro hlavní listy i pohledy). */
 export async function runSync() {
   const cfg = isConfigured();
   if (!cfg.ok) return { skipped: true, reason: cfg.reason };
@@ -898,9 +635,8 @@ export async function runSync() {
   }
   running = true;
   const started = Date.now();
-  const stats = { fromSheets: 0, toSheets: 0, newFromSheets: 0, appended: 0, restored: 0, deletedRows: 0, conflicts: 0, issues: 0 };
+  const stats = { mode: 'one-way', fromSheets: 0, toSheets: 0, newFromSheets: 0, appended: 0, restored: 0, deletedRows: 0, conflicts: 0, issues: 0 };
   try {
-    const snaps = new Map(db.prepare('SELECT * FROM sync_snapshot').all().map((s) => [s.registration_id, JSON.parse(s.data)]));
     const deletedGlobalIds = new Set(db.prepare('SELECT id FROM deleted_registrations').all().map((r) => r.id));
     const newSnaps = new Map();
 
@@ -909,13 +645,13 @@ export async function runSync() {
     // Objevíme případné dříve vyexportované listy uložených pohledů
     await autoDiscoverExistingSavedViewTabs(forms);
 
-    // FÁZE 1: Čtení změn z vyexportovaných pohledových listů (View Sheets -> DB)
+    // FÁZE 1: Read-only inspekce vyexportovaných pohledových listů (ověření existence & načtení aktuálních buněk)
     const syncedViews = kvGet('synced_view_sheets', []);
     const activeViewsState = [];
     const unlinkedIds = new Set(kvGet('unlinked_view_sheet_ids', []));
 
     for (const sv of syncedViews) {
-      const readState = await readFromExportedViewSheet(sv, snaps, deletedGlobalIds, stats);
+      const readState = await inspectExportedViewSheet(sv);
       if (readState.removed) {
         unlinkedIds.add(sv.id);
         continue;
@@ -923,13 +659,13 @@ export async function runSync() {
       activeViewsState.push({ sv, readState });
     }
 
-    // FÁZE 2: Obousměrná synchronizace hlavních listů databází (Main Form Tabs <-> DB)
+    // FÁZE 2: Jednosměrný push hlavních listů databází (MCAdmin DB -> Main Form Tabs)
     const syncedTabs = new Set();
     for (const f of forms) {
       const tabName = (f.id === 1 ? (f.sheet_tab || config.sheetTab) : f.sheet_tab) || config.sheetTab;
       if (syncedTabs.has(tabName)) continue;
       syncedTabs.add(tabName);
-      await syncFormTab(f, snaps, deletedGlobalIds, newSnaps, stats);
+      await syncFormTab(f, deletedGlobalIds, newSnaps, stats);
     }
 
     // FÁZE 3: Zápis aktuálního vyfiltrovaného stavu z DB do všech pohledových listů (DB -> View Sheets)
@@ -1043,7 +779,7 @@ export function getExportSheetDefaults() {
 
 /**
  * Vyexportuje vybrané sloupce a vyfiltrované řádky pohledu do zadaného Google Sheetu a listu
- * a zaregistruje tento list pro automatickou obousměrnou synchronizaci.
+ * a zaregistruje tento list pro automatickou jednosměrnou synchronizaci (MCAdmin -> Sheets).
  */
 export async function exportViewToSheet({ sheetUrl, tabName, columns, rows, viewConfig = {} }) {
   if (!fs.existsSync(config.serviceAccountFile)) {
@@ -1116,7 +852,7 @@ export async function exportViewToSheet({ sheetUrl, tabName, columns, rows, view
     values,
   });
 
-  // Uložíme konfiguraci tohoto pohledového listu pro živou obousměrnou synchronizaci
+  // Uložíme konfiguraci tohoto pohledového listu pro živou jednosměrnou synchronizaci (MCAdmin -> Sheets)
   const colKeys = columns.map((c) => c.key).filter((k) => k !== 'id');
   const rowSnapshots = {};
   for (const r of rows) {
