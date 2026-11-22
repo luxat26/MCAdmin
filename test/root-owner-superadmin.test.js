@@ -8,6 +8,8 @@ import {
   ROOT_OWNER_EMAIL as CLIENT_ROOT_OWNER_EMAIL,
   isRootOwnerUser,
   applyRootOwnerBadge,
+  formatDesktopUserRoleLabel,
+  applyDesktopUserWindow,
 } from '../public/js/admin/core/api.js';
 import { adminState, updateAdminState } from '../public/js/admin/core/state.js';
 import { openServiceWindow } from '../public/js/admin/windows/service-window.js';
@@ -264,6 +266,7 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
     const adminHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
     const js = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
+    const formJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'form.js'), 'utf8');
     const svcJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'service-window.js'), 'utf8');
 
     assert.ok(css.includes('.root-owner-frame'), 'win98.css must define .root-owner-frame');
@@ -272,7 +275,49 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
     assert.ok(js.includes('isRootOwnerUser'), 'admin.js must use isRootOwnerUser helper');
     assert.ok(js.includes('actorIsRootOwner'), 'admin.js users table must lock superadmin controls behind actorIsRootOwner');
     assert.ok(js.includes('syncDesktopUserWindow(currentUser)'), 'checkAuth must update desktop user window');
+    assert.ok(js.includes('syncDesktopUserWindow(null)'), 'logout and unauthenticated paths must hide desktop user window');
+    assert.ok(formJs.includes("from './admin/core/api.js'"), 'form.js must import shared desktop user helper from ./admin/core/api.js');
+    assert.ok(formJs.includes('applyDesktopUserWindow('), 'form.js must use applyDesktopUserWindow');
+    assert.equal(formJs.includes(ROOT_OWNER_EMAIL), false, 'form.js must not duplicate ROOT_OWNER_EMAIL');
     assert.ok(svcJs.includes('applyRootOwnerBadge(badgeEl, user)'), 'syncServiceWindowHeader must call applyRootOwnerBadge');
+
+    // Unit tests for shared formatDesktopUserRoleLabel & applyDesktopUserWindow
+    assert.equal(formatDesktopUserRoleLabel({ email: ROOT_OWNER_EMAIL, isRootOwner: true }), '👑 Hlavní vlastník (Superadmin²)');
+    assert.equal(formatDesktopUserRoleLabel({ email: 'super@test.local', permissions: { superadmin: true } }), '👑 Superadmin');
+    assert.equal(formatDesktopUserRoleLabel({ email: 'admin@test.local', permissions: { superadmin: false } }), '🛡️ Administrátor');
+    assert.equal(formatDesktopUserRoleLabel(null), '');
+
+    const makeMockEl = () => {
+      const classes = new Set();
+      return {
+        textContent: '',
+        style: {},
+        classList: {
+          add: (c) => classes.add(c),
+          remove: (c) => classes.delete(c),
+          contains: (c) => classes.has(c),
+        },
+      };
+    };
+    const mockWin = makeMockEl();
+    const mockBadge = makeMockEl();
+    const mockRole = makeMockEl();
+    applyDesktopUserWindow({
+      winEl: mockWin,
+      badgeEl: mockBadge,
+      roleEl: mockRole,
+      user: { name: 'Tomáš Lukšík', email: ROOT_OWNER_EMAIL, isRootOwner: true, status: 'active' },
+    });
+    assert.equal(mockWin.style.display, 'block');
+    assert.equal(mockBadge.textContent, `👑 Tomáš Lukšík (${ROOT_OWNER_EMAIL})`);
+    assert.equal(mockBadge.classList.contains('root-owner-frame'), true);
+    assert.equal(mockRole.textContent, '👑 Hlavní vlastník (Superadmin²)');
+
+    applyDesktopUserWindow({ winEl: mockWin, badgeEl: mockBadge, roleEl: mockRole, user: null });
+    assert.equal(mockWin.style.display, 'none');
+    assert.equal(mockBadge.textContent, '');
+    assert.equal(mockBadge.classList.contains('root-owner-frame'), false);
+    assert.equal(mockRole.textContent, '');
 
     // AC1 & AC2: Logout only on desktop/pending alert, no user badge or logout inside module panels
     for (const id of ['desktopUserWindow', 'desktopUserBadge', 'desktopUserRole', 'desktopIconLogout']) {

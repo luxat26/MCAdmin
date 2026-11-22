@@ -2,6 +2,8 @@
 //  Client logic for Internal Win98 Form Studio (Test Fill, Builder, Edit by ID)
 // ==========================================================================
 
+import { applyDesktopUserWindow } from './admin/core/api.js';
+
 let availableForms = [];
 let allSystemFields = [];
 let allGroups = {};
@@ -495,29 +497,12 @@ async function checkAdminSession() {
 
     const perms = currentUser.permissions || {};
     const isSuper = !!perms.superadmin;
-    const isRoot = Boolean(
-      currentUser.isRootOwner ||
-      (currentUser.email && String(currentUser.email).trim().toLowerCase() === 'tomasekluksik@gmail.com')
-    );
-    const userWinEl = document.getElementById('studioDesktopUserWindow');
-    const userBadgeEl = document.getElementById('studioDesktopUserBadge');
-    const userRoleEl = document.getElementById('studioDesktopUserRole');
-    if (userWinEl) userWinEl.style.display = 'block';
-    if (userBadgeEl) {
-      const badgeText = currentUser.name ? `${currentUser.name} (${currentUser.email || ''})` : (currentUser.email || '');
-      if (isRoot && badgeText) {
-        userBadgeEl.textContent = `👑 ${badgeText}`;
-        userBadgeEl.classList.add('root-owner-frame');
-      } else {
-        userBadgeEl.textContent = badgeText;
-        userBadgeEl.classList.remove('root-owner-frame');
-      }
-    }
-    if (userRoleEl) {
-      userRoleEl.textContent = isRoot
-        ? '👑 Hlavní vlastník (Superadmin²)'
-        : (isSuper ? '👑 Superadmin' : '🛡️ Administrátor');
-    }
+    applyDesktopUserWindow({
+      winEl: document.getElementById('studioDesktopUserWindow'),
+      badgeEl: document.getElementById('studioDesktopUserBadge'),
+      roleEl: document.getElementById('studioDesktopUserRole'),
+      user: currentUser
+    });
     const accessDatabases = isSuper || (perms.accessDatabases !== undefined ? !!perms.accessDatabases : true);
     const accessAdmin = isSuper || (perms.accessAdmin !== undefined ? !!perms.accessAdmin : true);
     const accessKiosk = isSuper || (perms.accessKiosk !== undefined ? !!perms.accessKiosk : true);

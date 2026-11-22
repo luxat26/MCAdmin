@@ -5,8 +5,8 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 ---
 
 ## [Issue #59] – 2026-11-22: Odhlášení a info o uživateli pouze na hlavní ploše, čisté názvy oken modulů
-* **Hlavní plocha & odlehčení UI (`public/admin.html`, `public/index.html`, `public/css/win98.css`, `public/js/admin.js`, `public/js/form.js`, `public/js/admin/windows/service-window.js`)**:
-  - Přidáno kompaktní Win98 okno **`👤 Přihlášený uživatel`** přímo na hlavní plochu (`#desktopUserWindow`, `#studioDesktopUserWindow`) včetně zlatého rámečku `.root-owner-frame` a popisu role.
+* **Hlavní plocha & odlehčení UI (`public/admin.html`, `public/index.html`, `public/css/win98.css`, `public/js/admin/core/api.js`, `public/js/admin.js`, `public/js/form.js`, `public/js/admin/windows/service-window.js`)**:
+  - Přidáno kompaktní Win98 okno **`👤 Přihlášený uživatel`** přímo na hlavní plochu (`#desktopUserWindow`, `#studioDesktopUserWindow`) přes sdílený helper `applyDesktopUserWindow()` + `formatDesktopUserRoleLabel()` včetně zlatého rámečku `.root-owner-frame`.
   - Odstraněna duplicitní tlačítka **Odhlásit** i odznaky účtu z hlaviček oken modulů (`#logoutBtn`, `#serviceLogoutBtn`, `#userBadgeEmail`, `#serviceUserBadge`, `#formsManagerUserBadge`) — odhlášení zůstává na ploše přes dvířka (`#desktopIconLogout` / `#studioDesktopIconLogout`) a na `#pendingAlert`.
   - Titlebary oken zobrazují pouze čistý název modulu bez `- <uživatel>` (`Administrativa`, `Servis`, `Databáze`, `Formulář a studio`). Ověřeno v `test/root-owner-superadmin.test.js` a `test/form_studio.test.js`.
 

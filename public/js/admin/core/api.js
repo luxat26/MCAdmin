@@ -179,3 +179,27 @@ export function applyRootOwnerBadge(el, user) {
     el.classList.remove('root-owner-frame');
   }
 }
+
+/**
+ * Returns a Czech role label for the desktop user info window.
+ * @param {{ email?: string, isRootOwner?: boolean, role?: string, permissions?: { superadmin?: boolean } } | null | undefined} user
+ * @returns {string}
+ */
+export function formatDesktopUserRoleLabel(user) {
+  if (!user) return '';
+  if (isRootOwnerUser(user)) return '👑 Hlavní vlastník (Superadmin²)';
+  if (user.permissions?.superadmin || user.role === 'superadmin') return '👑 Superadmin';
+  return '🛡️ Administrátor';
+}
+
+/**
+ * Populates and toggles a desktop user info window (#desktopUserWindow / #studioDesktopUserWindow)
+ * using applyRootOwnerBadge and formatDesktopUserRoleLabel.
+ * @param {{ winEl?: HTMLElement | null, badgeEl?: HTMLElement | null, roleEl?: HTMLElement | null, user?: object | null }} opts
+ */
+export function applyDesktopUserWindow({ winEl, badgeEl, roleEl, user } = {}) {
+  const active = Boolean(user && (!user.status || user.status === 'active'));
+  if (winEl) winEl.style.display = active ? 'block' : 'none';
+  applyRootOwnerBadge(badgeEl || null, active ? user : null);
+  if (roleEl) roleEl.textContent = active ? formatDesktopUserRoleLabel(user) : '';
+}

@@ -2,7 +2,16 @@
 //  MCAdmin Core: Central Barrel Module (ES6 + Retro Win98 window globals)
 // ==========================================================================
 
-import { escapeHtml, apiFetch, api, fmtDate, isRootOwnerUser, applyRootOwnerBadge } from './api.js';
+import {
+  escapeHtml,
+  apiFetch,
+  api,
+  fmtDate,
+  isRootOwnerUser,
+  applyRootOwnerBadge,
+  formatDesktopUserRoleLabel,
+  applyDesktopUserWindow
+} from './api.js';
 import { showActionToast, showToast, clearActionToast } from './toast.js';
 import { adminState, updateAdminState, resetViewSelectionState } from './state.js';
 import {
@@ -47,6 +56,8 @@ export const MCAdminCore = {
   fmtDate,
   isRootOwnerUser,
   applyRootOwnerBadge,
+  formatDesktopUserRoleLabel,
+  applyDesktopUserWindow,
   showActionToast,
   showToast,
   clearActionToast,
@@ -88,6 +99,8 @@ if (typeof window !== 'undefined') {
   window.fmtDate = fmtDate;
   window.isRootOwnerUser = isRootOwnerUser;
   window.applyRootOwnerBadge = applyRootOwnerBadge;
+  window.formatDesktopUserRoleLabel = formatDesktopUserRoleLabel;
+  window.applyDesktopUserWindow = applyDesktopUserWindow;
   window.showActionToast = showActionToast;
   window.showToast = showToast;
   window.clearActionToast = clearActionToast;

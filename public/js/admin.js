@@ -9,6 +9,7 @@ import {
   fmtDate,
   isRootOwnerUser,
   applyRootOwnerBadge,
+  applyDesktopUserWindow,
   showActionToast,
   showToast,
   clearActionToast,
@@ -219,21 +220,13 @@ async function reloadAdminDataIfLoaded() {
 // Win98 core utilities (updateTrayClock, showActionToast, apiFetch) imported from ./admin/core/index.js
 
 // ------------------------------------------------------------- Auth ----
-function formatDesktopUserRoleLabel(user) {
-  if (!user) return '';
-  if (isRootOwnerUser(user)) return '👑 Hlavní vlastník (Superadmin²)';
-  if (user.permissions?.superadmin || user.role === 'superadmin') return '👑 Superadmin';
-  return '🛡️ Administrátor';
-}
-
 function syncDesktopUserWindow(user) {
-  const winEl = document.getElementById('desktopUserWindow');
-  const badgeEl = document.getElementById('desktopUserBadge');
-  const roleEl = document.getElementById('desktopUserRole');
-  const active = Boolean(user && user.status === 'active');
-  if (winEl) winEl.style.display = active ? 'block' : 'none';
-  applyRootOwnerBadge(badgeEl, active ? user : null);
-  if (roleEl) roleEl.textContent = active ? formatDesktopUserRoleLabel(user) : '';
+  applyDesktopUserWindow({
+    winEl: document.getElementById('desktopUserWindow'),
+    badgeEl: document.getElementById('desktopUserBadge'),
+    roleEl: document.getElementById('desktopUserRole'),
+    user
+  });
 }
 
 async function checkAuth() {
@@ -485,6 +478,7 @@ async function logout() {
   closeServiceWindow();
   closeFormsManagerModal();
   window.closeNfcKioskWindow?.();
+  syncDesktopUserWindow(null);
   const deskIcons = document.getElementById('desktopIcons');
   if (deskIcons) deskIcons.style.display = 'none';
   const taskbar = document.getElementById('winTaskbar');
