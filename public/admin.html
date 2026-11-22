@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=33">
+  <link rel="stylesheet" href="/css/win98.css?v=34">
   <style>
     body {
       display: flex;
@@ -306,7 +306,7 @@
             </div>
 
             <!-- Column selector & content filter button -->
-            <button class="win-btn" id="colSelectorBtn" onclick="openColumnSelectorModal()" title="Zvolte, které sloupce a jaký obsah sloupců chcete v tabulce vidět">
+            <button class="win-btn" id="colSelectorBtn" onclick="openColumnSelectorModal()">
               <span>👁️ Sloupce (<span id="visibleColCount">0</span>)<span id="activeFiltersBadge" style="display:none; color:#000080; font-weight:bold;"></span></span>
             </button>
 
@@ -316,7 +316,7 @@
               <select id="savedViewsSelect" class="win-select" onchange="onSelectView(this.value)" style="max-width: 150px;">
                 <option value="">Výchozí pohled</option>
               </select>
-              <button class="win-btn" id="openSaveViewBtn" onclick="openSaveViewModal()" title="Uložit aktuální výběr sloupců a filtrů obsahu pod názvem">💾 Uložit</button>
+              <button class="win-btn" id="openSaveViewBtn" onclick="openSaveViewModal()">💾 Uložit</button>
               <button class="win-btn" id="delViewBtn" onclick="deleteCurrentView()" title="Smazat uložený pohled" style="display:none;">🗑️</button>
             </div>
 
@@ -334,17 +334,17 @@
 
             <!-- Switches bar (left side, same level as right-aligned export buttons) -->
             <div class="win-switches-bar" id="registrationsSwitchesBar" role="group" aria-label="Přepínače zobrazení tabulky">
-              <label class="win-switch" id="switchShowNotesWrap" title="Zapnuto: zobrazí sloupec Poznámka v tabulce. Vypnuto: u jména jen ikona 💬 s náhledem po najetí.">
+              <label class="win-switch" id="switchShowNotesWrap">
                 <input type="checkbox" id="switchShowNotes" onchange="toggleTableSwitch('showNotes', this.checked)">
                 <span class="win-switch-track"><span class="win-switch-thumb"></span></span>
                 <span class="win-switch-label">💬 Poznámky</span>
               </label>
-              <label class="win-switch" id="switchPaymentColorsWrap" title="Barevné rozlišení plateb: zelená = zaplaceno / 0 Kč, oranžová = nezaplaceno do 7 dnů, červená = nezaplaceno déle než 7 dnů.">
+              <label class="win-switch" id="switchPaymentColorsWrap">
                 <input type="checkbox" id="switchPaymentColors" onchange="toggleTableSwitch('paymentColors', this.checked)">
                 <span class="win-switch-track"><span class="win-switch-thumb"></span></span>
                 <span class="win-switch-label">🎨 Platby</span>
               </label>
-              <label class="win-switch" id="switchEmailHistoryWrap" title="Zapnuto: zobrazí v tabulce sloupeček Pošta s počtem odeslaných e-mailů a náhledem předmětů." style="display: none;">
+              <label class="win-switch" id="switchEmailHistoryWrap" style="display: none;">
                 <input type="checkbox" id="switchEmailHistory" onchange="toggleTableSwitch('showEmails', this.checked)">
                 <span class="win-switch-track"><span class="win-switch-thumb"></span></span>
                 <span class="win-switch-label">✉️ Pošta</span>
@@ -533,9 +533,6 @@
 
             <!-- PODZÁLOŽKA 2: KUCHYNĚ & STRAVA -->
             <div id="stats-sub-catering" class="stats-subtab-panel" style="display: none;">
-              <div style="background: #ffffd0; border: 1px solid #c0a000; padding: 8px 12px; margin-bottom: 10px; font-size: 11px;">
-                🧑‍🍳 <b>Informace pro šéfkuchaře a personál výdejny:</b> Počty porcí a rozpad hlavních chodů.
-              </div>
               <div class="stats-grid-responsive" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px;">
                 <fieldset class="win-fieldset">
                   <legend class="win-legend">🥘 Pátek – Volba oběda</legend>
@@ -620,7 +617,7 @@
 
               <!-- Matice pro tiskárnu / dodavatele -->
               <fieldset class="win-fieldset">
-                <legend class="win-legend" style="color: #000080; font-weight: bold;">📋 Objednávková matice pro dodavatele (Velikost × Barva)</legend>
+                <legend class="win-legend" style="color: #000080; font-weight: bold;">📋 Velikost × Barva</legend>
                 <div style="overflow-x: auto; padding: 4px;">
                   <table class="win-table" id="tableMerchMatrix" style="width: 100%; text-align: center;">
                     <thead>
@@ -737,9 +734,9 @@
                   </label>
                 </div>
                 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                  <label class="win-checkbox-label" style="cursor: pointer; font-size: 11px; background: #fff; border: 1px solid #808080; padding: 2px 6px;" title="Automaticky přeskočí účastníky, kterým už vybraná šablona nebo stejný předmět byla odeslána.">
+                  <label class="win-checkbox-label" style="cursor: pointer; font-size: 11px; background: #fff; border: 1px solid #808080; padding: 2px 6px;">
                     <input type="checkbox" class="win-checkbox" id="emailSkipAlreadySent" checked onchange="updateEmailRecipientTargets()">
-                    <span>🛡️ Vynechat duplicity (už dostali)<span id="emailSkippedCountHint" style="color: #000080; font-weight: bold;"></span></span>
+                    <span>🛡️ Vynechat duplicity<span id="emailSkippedCountHint" style="color: #000080; font-weight: bold;"></span></span>
                   </label>
                   <span id="emailSimulationBadge" class="border-sunken" style="padding: 2px 6px; font-size: 10px; font-weight: bold; background: #ffffd0; color: #a05000;">🧪 SIMULACE AKTIVNÍ</span>
                 </div>
@@ -774,13 +771,13 @@
               <div class="email-compose-split">
                 <div style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;">
                   <label for="emailBodyInput" style="flex-shrink: 0; font-weight: bold; font-size: 11px; margin-bottom: 2px;">
-                    Obsah zprávy (editovatelný text šablony):
+                    Obsah zprávy:
                   </label>
                   <textarea id="emailBodyInput" class="win-input" style="flex: 1; width: 100%; height: 100%; min-height: 0; font-family: monospace; font-size: 12px; resize: none; box-sizing: border-box;" oninput="onEmailContentChanged()"></textarea>
                 </div>
                 <div style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;">
                   <div style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
-                    <span style="font-weight: bold; font-size: 11px;">Živý náhled příjemce (s QR kódem):</span>
+                    <span style="font-weight: bold; font-size: 11px;">Náhled:</span>
                     <button type="button" class="win-btn" style="padding: 0 4px; font-size: 10px;" onclick="renderEmailPreview()">🔄 Obnovit</button>
                   </div>
                   <div id="emailLivePreview" class="border-sunken" style="flex: 1; height: 100%; min-height: 0; background: #fff; overflow-y: auto; overflow-x: hidden; padding: 10px; font-size: 12px; line-height: 1.45; box-sizing: border-box;">
@@ -842,7 +839,7 @@
                       <input type="text" id="editTplName" class="win-input" style="width: 100%;">
                     </div>
                     <div style="flex: 1;">
-                      <label style="font-size: 11px;">Klíč (identifikátor):</label>
+                      <label style="font-size: 11px;">Klíč:</label>
                       <input type="text" id="editTplKey" class="win-input" style="width: 100%;">
                     </div>
                   </div>
@@ -871,7 +868,7 @@
 
                   <!-- SMTP Nastavení -->
                   <fieldset class="win-fieldset">
-                    <legend class="win-legend">📡 Nastavení SMTP serveru (Gmail / Seznam)</legend>
+                    <legend class="win-legend">📡 Nastavení SMTP</legend>
                     <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
                       <!-- Rychlé předvolby -->
                       <div style="display: flex; align-items: center; gap: 6px; padding: 4px; background: #fff; border: 1px solid #999; margin-bottom: 2px;">
@@ -893,7 +890,7 @@
                       </div>
 
                       <div>
-                        <label style="font-weight: bold;">Přihlašovací e-mail (uživatel):</label>
+                        <label style="font-weight: bold;">Přihlašovací e-mail:</label>
                         <input type="email" id="cfgSmtpUser" class="win-input" style="width: 100%;" placeholder="napr. vasejmeno@seznam.cz">
                       </div>
 
@@ -904,9 +901,6 @@
                           <button type="button" class="win-btn" id="btnToggleSmtpPass" style="padding: 2px 8px; font-size: 11px; white-space: nowrap;" onclick="toggleSmtpPasswordVisibility()">👁️ Zobrazit</button>
                           <button type="button" class="win-btn" id="btnCopySmtpPass" style="padding: 2px 8px; font-size: 11px; white-space: nowrap;" onclick="copySmtpPassword()">📋 Kopírovat</button>
                         </div>
-                        <div id="smtpPassHint" style="font-size: 10px; color: #444; margin-top: 3px; background: #ffffd8; border: 1px solid #d4c570; padding: 3px 6px;">
-                          💾 <b>Trvalá paměť:</b> Heslo je uloženo v trvalé paměti serveru (<code>.env</code> i databáze). Protože Google heslo aplikace po vygenerování už znovu neukáže, můžete si jej zde kdykoliv zobrazit nebo zkopírovat.
-                        </div>
                       </div>
 
                       <div style="display: flex; gap: 6px;">
@@ -915,7 +909,7 @@
                           <input type="text" id="cfgSenderName" class="win-input" style="width: 100%;" placeholder="MC 2026 Tým">
                         </div>
                         <div style="flex: 1;">
-                          <label>E-mail odesílatele (From):</label>
+                          <label>E-mail odesílatele:</label>
                           <input type="email" id="cfgSenderEmail" class="win-input" style="width: 100%;" placeholder="info@mc2026.cz">
                         </div>
                       </div>
@@ -932,11 +926,8 @@
                     <legend class="win-legend">🏦 Bankovní spojení a QR platby</legend>
                     <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
                       <div>
-                        <label style="font-weight: bold;">Číslo bankovního účtu (ČR formát):</label>
+                        <label style="font-weight: bold;">Číslo účtu:</label>
                         <input type="text" id="cfgBankAccount" class="win-input" style="width: 100%;" placeholder="123456789/0100">
-                        <div style="font-size: 10px; color: #555; margin-top: 2px;">
-                          Automaticky se převede na mezinárodní IBAN a vygeneruje standardní SPAYD QR platbu.
-                        </div>
                       </div>
 
                       <div style="display: flex; gap: 6px;">
@@ -977,11 +968,11 @@
                   <div style="display: flex; flex-direction: column; gap: 8px; font-size: 11px; padding: 4px;">
                     <label class="win-checkbox-label" style="cursor: pointer;">
                       <input type="checkbox" class="win-checkbox" id="cfgAutoConfirm">
-                      <span><b>Automatické potvrzení registrace na webu:</b> Po odeslání přihlášky na veřejném webu systém ihned pošle účastníkovi e-mail s variabilním symbolem a QR kódem.</span>
+                      <span><b>Automatické potvrzení registrace</b></span>
                     </label>
                     <label class="win-checkbox-label" style="cursor: pointer; background: #ffffd0; padding: 4px; border: 1px dashed #808080;">
                       <input type="checkbox" class="win-checkbox" id="cfgSimulationMode">
-                      <span><b>🧪 Režim simulace (Dry-run):</b> Žádné e-maily se fyzicky neodesílají přes internet, pouze se bezpečně simulují a zaznamenávají do audit logu. Vhodné pro bezpečné testování a vývoj.</span>
+                      <span><b>🧪 Režim simulace</b></span>
                     </label>
                   </div>
                 </fieldset>
@@ -1105,7 +1096,7 @@
               </div>
 
               <fieldset class="win-fieldset" style="display: flex; flex-direction: column; min-height: 0; padding: 6px 8px;">
-                <legend class="win-legend">🔎 Detail vybrané chyby (Stack trace &amp; technické údaje)</legend>
+                <legend class="win-legend">🔎 Detail chyby</legend>
                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 11px; flex-wrap: wrap;">
                   <div id="srvDetailMeta" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                     Vyberte záznam v tabulce výše.
@@ -1704,7 +1695,7 @@
           <div id="modal-sec-notes-mail" class="modal-form-tab-panel" style="display: none;">
             <div style="display: flex; flex-direction: column; gap: 10px;">
               <div class="form-group" id="internalNoteModalFieldGroup" style="background: #fffbe0; border: 1px solid #c2a227; padding: 8px; display: flex; flex-direction: column; gap: 4px;">
-                <label for="m_internal_note" style="font-weight: bold; font-size: 11px; color: #5a4300;">💬 Interní poznámka vedoucích <span style="font-weight: normal; color: #666;">(globální v programu, nesynchronizuje se do Sheets)</span>:</label>
+                <label for="m_internal_note" style="font-weight: bold; font-size: 11px; color: #5a4300;">💬 Interní poznámka:</label>
                 <textarea class="win-textarea" id="m_internal_note" name="internal_note" rows="3" maxlength="2000" placeholder="Interní poznámka k účastníkovi..."></textarea>
               </div>
 
@@ -1733,7 +1724,7 @@
   <div class="win-modal-backdrop" id="colModalBackdrop">
     <div class="win-window modal-content-window" style="width: 560px; max-width: 95vw;">
       <div class="win-titlebar">
-        <div class="win-titlebar-title">👁️ Výběr sloupců a filtrování obsahu</div>
+        <div class="win-titlebar-title">👁️ Sloupce a filtry</div>
         <div class="win-titlebar-controls">
           <button class="win-btn-control" onclick="closeColumnSelectorModal()">×</button>
         </div>
@@ -1743,10 +1734,7 @@
         <button class="win-btn" onclick="setColPreset('contacts')">Základní kontakty</button>
         <button class="win-btn" onclick="setColPreset('logistics')">Logistika & Strava</button>
         <button class="win-btn" onclick="setColPreset('none')">Zrušit sloupce</button>
-        <button class="win-btn" onclick="clearAllDraftColumnFilters()" style="margin-left: auto; color: #800000;" title="Zruší všechny nastavené filtry obsahu sloupců">🧹 Vymazat filtry</button>
-      </div>
-      <div style="padding: 4px 8px; background: #eef4ff; border-bottom: 1px solid #808080; font-size: 11px; color: #222;">
-        💡 Zaškrtnutím vlevo zvolíte <b>viditelné sloupce</b> v tabulce. Tlačítkem <b>🔍 Filtrovat obsah</b> vpravo u libovolného sloupce vyberete konkrétní hodnoty (např. Žena, Brno, Student, XL...).
+        <button class="win-btn" onclick="clearAllDraftColumnFilters()" style="margin-left: auto; color: #800000;">🧹 Vymazat filtry</button>
       </div>
       <div class="border-sunken" id="colChecklistModal" style="padding: 6px; background: #fff; max-height: 390px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;">
         <!-- Checkboxes & expandable value filters -->
@@ -1765,7 +1753,7 @@
   <div class="win-modal-backdrop" id="saveViewModalBackdrop">
     <div class="win-window modal-content-window" style="width: 400px;">
       <div class="win-titlebar">
-        <div class="win-titlebar-title">💾 Uložit pohled (sloupce a filtry)</div>
+        <div class="win-titlebar-title">💾 Uložit pohled</div>
         <div class="win-titlebar-controls">
           <button class="win-btn-control" onclick="closeSaveViewModal()">×</button>
         </div>
@@ -1798,22 +1786,19 @@
 
         <div class="form-group" style="margin-bottom: 10px;">
           <label for="exportSheetUrlInput" style="font-weight: bold; font-size: 11px; display: block; margin-bottom: 3px;">
-            🔗 Adresa (URL) Google Sheetu:
+            🔗 URL Google Sheetu:
           </label>
           <input type="text" id="exportSheetUrlInput" class="win-input" required placeholder="https://docs.google.com/spreadsheets/d/..." style="width: 100%;">
           <div style="font-size: 10px; color: #444; margin-top: 3px;">
-            Předvyplněn je váš hlavní Google Sheet. Můžete vložit adresu jakékoliv jiné tabulky (pokud do ní má přístup servisní účet <code id="exportServiceAccountCode" style="user-select: all; background: #eee; padding: 0 3px;">...</code>).
+            Servisní účet: <code id="exportServiceAccountCode" style="user-select: all; background: #eee; padding: 0 3px;">...</code>
           </div>
         </div>
 
         <div class="form-group" style="margin-bottom: 12px;">
           <label for="exportSheetTabInput" style="font-weight: bold; font-size: 11px; display: block; margin-bottom: 3px;">
-            📑 Název listu (záložky v tabulce):
+            📑 Název listu:
           </label>
           <input type="text" id="exportSheetTabInput" class="win-input" required placeholder="Např. Ženy Brno / Export pohledu" style="width: 100%;">
-          <div style="font-size: 10px; color: #444; margin-top: 3px;">
-            Pokud tento list v Google Sheetu již existuje, data pohledu se zapíší do něj. Pokud neexistuje, automaticky se vytvoří nový list.
-          </div>
         </div>
 
         <div id="exportSheetsResultBox" style="display: none; background: #e6ffe6; border: 1px solid #008000; padding: 8px; font-size: 11px; margin-bottom: 10px;">
@@ -1911,7 +1896,7 @@
           <legend class="win-legend">🛠️ Servis</legend>
           <label class="win-checkbox-label" style="font-weight: bold;">
             <input type="checkbox" class="win-checkbox" id="permUserCanService" onchange="onModulePermToggle()">
-            <span>Plný přístup do Servisu (logy, uživatelé, sync, zálohy, audit, režimy)</span>
+            <span>Povolit přístup</span>
           </label>
         </fieldset>
 
@@ -2401,13 +2386,13 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=33"></script>
+  <script type="module" src="/js/admin/core/index.js?v=34"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=28"></script>
   <script type="module" src="/js/admin/windows/nfc-scanner.js?v=28"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=28"></script>
   <script type="module" src="/js/admin/windows/service-logs.js?v=28"></script>
   <script type="module" src="/js/admin/windows/service-window.js?v=32"></script>
   <script type="module" src="/js/admin/windows/email-history.js?v=31"></script>
-  <script type="module" src="/js/admin.js?v=33"></script>
+  <script type="module" src="/js/admin.js?v=34"></script>
 </body>
 </html>

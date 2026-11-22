@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Studio formulářů & Registrace - Windows 98</title>
-  <link rel="stylesheet" href="/css/win98.css?v=32">
+  <link rel="stylesheet" href="/css/win98.css?v=34">
   <style>
     body {
       display: flex;
@@ -373,15 +373,15 @@
             <label class="form-label" for="cfType">Typ odpovědi:</label>
             <select id="cfType" class="win-select" onchange="onCustomFieldTypeChange(this.value)">
               <option value="text">Krátký text</option>
-              <option value="textarea">Dlouhý text (odstavec)</option>
-              <option value="select">Výběr z možností (roletka)</option>
-              <option value="bool">Ano / Ne (zaškrtávací políčko)</option>
+              <option value="textarea">Dlouhý text</option>
+              <option value="select">Výběr z možností</option>
+              <option value="bool">Ano / Ne</option>
               <option value="number">Číslo</option>
               <option value="date">Datum</option>
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label" for="cfGroup">Zařadit do sekce:</label>
+            <label class="form-label" for="cfGroup">Sekce:</label>
             <select id="cfGroup" class="win-select">
               <option value="personal">1. Osobní &amp; CASD</option>
               <option value="accommodation">2. Ubytování</option>
@@ -393,12 +393,12 @@
           </div>
         </div>
         <div class="form-group" id="cfOptionsGroup" style="display: none; margin-bottom: 8px;">
-          <label class="form-label" for="cfOptions">Možnosti na výběr (oddělené čárkou):<span class="req">*</span></label>
-          <input type="text" id="cfOptions" class="win-input" placeholder="Např. Neplavec, Plavec začátečník, Zdatný plavec">
+          <label class="form-label" for="cfOptions">Možnosti:<span class="req">*</span></label>
+          <input type="text" id="cfOptions" class="win-input" placeholder="Možnost 1, Možnost 2...">
         </div>
         <div class="form-group" style="margin-bottom: 8px;">
-          <label class="form-label" for="cfPlaceholder">Nápověda v poli (nepovinné):</label>
-          <input type="text" id="cfPlaceholder" class="win-input" maxlength="100" placeholder="Např. Uveďte doplňující informaci...">
+          <label class="form-label" for="cfPlaceholder">Placeholder:</label>
+          <input type="text" id="cfPlaceholder" class="win-input" maxlength="100">
         </div>
         <div style="display: flex; gap: 16px; margin-bottom: 12px;">
           <label class="win-checkbox-label">
@@ -438,13 +438,13 @@
         </div>
 
         <div class="form-group" style="margin-bottom: 8px;">
-          <label class="form-label" for="editFieldLabel">Popisek otázky / text pole pro účastníky:<span class="req">*</span></label>
+          <label class="form-label" for="editFieldLabel">Popisek pole:<span class="req">*</span></label>
           <input type="text" id="editFieldLabel" class="win-input" required style="width: 100%;">
         </div>
 
         <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
           <div class="form-group">
-            <label class="form-label" for="editFieldGroup">Sekce / Zařazení:</label>
+            <label class="form-label" for="editFieldGroup">Sekce:</label>
             <select id="editFieldGroup" class="win-select" style="width: 100%;">
               <option value="personal">1. Osobní &amp; CASD</option>
               <option value="accommodation">2. Ubytování</option>
@@ -458,10 +458,10 @@
             <label class="form-label" for="editFieldType">Typ pole:</label>
             <select id="editFieldType" class="win-select" style="width: 100%;" onchange="onEditFieldTypeChange(this.value)">
               <option value="text">Krátký text</option>
-              <option value="textarea">Dlouhý text (odstavec)</option>
-              <option value="select">Výběr z možností (roletka)</option>
-              <option value="bool">Ano / Ne (zaškrtávátko)</option>
-              <option value="date">Datum (RRRR-MM-DD)</option>
+              <option value="textarea">Dlouhý text</option>
+              <option value="select">Výběr z možností</option>
+              <option value="bool">Ano / Ne</option>
+              <option value="date">Datum</option>
               <option value="number">Číslo</option>
             </select>
           </div>
@@ -469,16 +469,15 @@
 
         <div class="form-group" id="editFieldOptionsGroup" style="margin-bottom: 8px; display: none;">
           <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px;">
-            <label class="form-label" for="editFieldOptions" style="margin-bottom: 0;">Možnosti výběru (každá na nový řádek nebo oddělené čárkou):</label>
+            <label class="form-label" for="editFieldOptions" style="margin-bottom: 0;">Možnosti:</label>
             <span id="editFieldOptionsCount" style="font-size: 10px; color: #000080; font-weight: bold;">0 možností</span>
           </div>
           <textarea id="editFieldOptions" class="win-textarea" rows="6" style="width: 100%; min-height: 140px; font-family: monospace; font-size: 11.5px; line-height: 1.4; resize: vertical;" placeholder="Možnost 1&#10;Možnost 2&#10;Možnost 3" oninput="updateOptionsCounter(this.value)"></textarea>
-          <span style="font-size: 10px; color: #555;">Zadejte jednotlivé položky pod sebe na nový řádek (nebo oddělte čárkou).</span>
         </div>
 
         <div class="form-group" style="margin-bottom: 8px;">
-          <label class="form-label" for="editFieldPlaceholder">Nápověda v poli (placeholder):</label>
-          <input type="text" id="editFieldPlaceholder" class="win-input" placeholder="Volitelná nápověda pro účastníka..." style="width: 100%;">
+          <label class="form-label" for="editFieldPlaceholder">Placeholder:</label>
+          <input type="text" id="editFieldPlaceholder" class="win-input" style="width: 100%;">
         </div>
 
         <div style="display: flex; gap: 16px; margin-bottom: 12px; background: #e8e8e8; padding: 6px 10px; border: 1px solid #808080;">

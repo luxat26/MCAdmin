@@ -463,18 +463,21 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
   await t.test('Unit: Win98 hover popover builders (buildNoteHoverTooltipHtml & buildEmailHoverTooltipHtml) with XSS protection', () => {
     const noteHtml = buildNoteHoverTooltipHtml('Pozor <script>alert(1)</script>\r\nDruhý řádek', true);
     assert.ok(noteHtml.includes('win-hover-tooltip-header'));
-    assert.ok(noteHtml.includes('💬 Interní poznámka'));
+    assert.ok(noteHtml.includes('💬 Poznámka'));
     assert.ok(noteHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;<br>Druhý řádek'));
-    assert.ok(noteHtml.includes('Kliknutím otevřete kartu 7. Poznámka &amp; Pošta'));
+    assert.equal(noteHtml.includes('Kliknutím'), false);
+    assert.equal(noteHtml.includes('win-hover-tooltip-footer'), false);
     assert.equal(noteHtml.includes('<script>'), false);
 
     const emptyNoteHtml = buildNoteHoverTooltipHtml('', false);
-    assert.ok(emptyNoteHtml.includes('Bez interní poznámky.'));
-    assert.ok(emptyNoteHtml.includes('Kliknutím zobrazíte kartu 7. Poznámka &amp; Pošta'));
+    assert.ok(emptyNoteHtml.includes('Bez poznámky.'));
+    assert.equal(emptyNoteHtml.includes('Kliknutím'), false);
 
     const emptyEmailHtml = buildEmailHoverTooltipHtml({ email_count: 0, email_preview: [] });
-    assert.ok(emptyEmailHtml.includes('✉️ Odeslané e-maily (0)'));
-    assert.ok(emptyEmailHtml.includes('Zatím nebyl odeslán žádný e-mail.'));
+    assert.ok(emptyEmailHtml.includes('✉️ Pošta (0)'));
+    assert.ok(emptyEmailHtml.includes('Žádný odeslaný e-mail.'));
+    assert.equal(emptyEmailHtml.includes('Kliknutím'), false);
+    assert.equal(emptyEmailHtml.includes('win-hover-tooltip-footer'), false);
 
     const emailHtml = buildEmailHoverTooltipHtml({
       email_count: 5,
@@ -482,13 +485,13 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
         { subject: 'Pokyn <img src=x>', sent_at: '22.11.2026', simulated: true },
       ],
     });
-    assert.ok(emailHtml.includes('✉️ Odeslané e-maily (5)'));
+    assert.ok(emailHtml.includes('✉️ Pošta (5)'));
     assert.ok(emailHtml.includes('Pokyn &lt;img src=x&gt;'));
     assert.ok(emailHtml.includes('Simulace'));
     assert.ok(emailHtml.includes('… a dalších 4'));
   });
 
-  await t.test('Static HTML/JS/CSS/Sync verification for AC1, AC2, AC3, AC4 and Win98 Hover Popovers / Tab 7 / PageSize All', () => {
+  await t.test('Static HTML/JS/CSS/Sync verification for AC1, AC2, AC3, AC4, Win98 Hover Popovers, Tab 7, PageSize All & Clean UI Copy', () => {
     const html = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
     assert.ok(!html.includes('id="btnOpenCardToolbar"'), 'Detail button should be removed');
     assert.ok(!html.includes('id="btnMailFiltered"'), 'E-mail button in Registrace toolbar should be removed');
@@ -498,6 +501,10 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     assert.equal(html.includes('id="internalNoteModalBackdrop"'), false, 'Obsolete quick internal note modal must be removed');
     assert.ok(html.includes('<option value="all">Vše</option>'), 'pageSizeSelect must include option value="all" Vše');
     assert.ok(html.includes('id="m_internal_note"'), 'Internal note textarea in participant modal Tab 7 should be present');
+    assert.ok(html.includes('🛡️ Vynechat duplicity<'), 'Email duplicate checkbox should have clean concise label');
+    assert.equal(html.includes('Zaškrtnutím vlevo zvolíte'), false, 'Column modal instructional banner must be removed');
+    assert.equal(html.includes('globální v programu, nesynchronizuje se do Sheets'), false, 'Tab 7 note hint must be removed');
+    assert.equal(html.includes('id="smtpPassHint"'), false, 'Verbose SMTP password hint box must be removed');
 
     const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
     assert.ok(adminJs.includes("const TABLE_SWITCHES_STORAGE_KEY = 'mc_admin_switches_v1'"));
@@ -508,6 +515,7 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     assert.ok(adminJs.includes('showRegistrationHoverTooltip'));
     assert.ok(adminJs.includes('data-win-tooltip="note"'));
     assert.ok(adminJs.includes('data-win-tooltip="email"'));
+    assert.equal(adminJs.includes('Zaškrtněte konkrétní hodnoty, které chcete v pohledu zobrazit'), false, 'Checklist instructional hint must be removed');
     assert.ok(!/class="note-col-cell"[\s\S]{0,250}title="/.test(adminJs), '.note-col-cell must not have native title attribute');
     assert.ok(!/class="email-count-badge[^"]*"[\s\S]{0,250}title="/.test(adminJs), '.email-count-badge must not have native title attribute');
     assert.ok(!/class="note-inline-btn"[^>]*title="/.test(adminJs), '.note-inline-btn must not have native title attribute');
@@ -522,6 +530,7 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     for (const cls of ['.win-switches-bar', '.note-inline-btn', '.note-add-btn', '.row-pay-green', '.row-pay-orange', '.row-pay-red', '.win-hover-tooltip']) {
       assert.ok(win98Css.includes(cls), `win98.css must style ${cls}`);
     }
+    assert.equal(win98Css.includes('.win-hover-tooltip-footer'), false, 'Unused .win-hover-tooltip-footer CSS rule must be removed');
 
     const sheetsJs = fs.readFileSync(path.join(process.cwd(), 'src', 'sheets.js'), 'utf8');
     assert.ok(!sheetsJs.includes('internal_note'), 'sheets.js must never reference internal_note');

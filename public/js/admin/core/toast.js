@@ -76,21 +76,17 @@ export function clearActionToast() {
 /**
  * Builds XSS-safe Win98 hover popover HTML for an internal admin note.
  * @param {string} noteText
- * @param {boolean} [canEdit=false]
+ * @param {boolean} [_canEdit=false]
  * @returns {string}
  */
-export function buildNoteHoverTooltipHtml(noteText, canEdit = false) {
+export function buildNoteHoverTooltipHtml(noteText, _canEdit = false) {
   const clean = String(noteText ?? '').trim();
   const bodyHtml = clean
     ? `<div class="win-hover-tooltip-note">${escapeHtml(clean).replace(/\r?\n/g, '<br>')}</div>`
-    : `<div class="win-hover-tooltip-empty">${canEdit ? 'Zatím bez interní poznámky.' : 'Bez interní poznámky.'}</div>`;
-  const hint = canEdit
-    ? 'Kliknutím otevřete kartu 7. Poznámka &amp; Pošta'
-    : 'Kliknutím zobrazíte kartu 7. Poznámka &amp; Pošta';
+    : '<div class="win-hover-tooltip-empty">Bez poznámky.</div>';
   return `
-    <div class="win-hover-tooltip-header">💬 Interní poznámka</div>
+    <div class="win-hover-tooltip-header">💬 Poznámka</div>
     <div class="win-hover-tooltip-body">${bodyHtml}</div>
-    <div class="win-hover-tooltip-footer">${hint}</div>
   `;
 }
 
@@ -104,7 +100,7 @@ export function buildEmailHoverTooltipHtml(row) {
   const list = Array.isArray(row?.email_preview) ? row.email_preview : [];
   let bodyHtml = '';
   if (!count || !list.length) {
-    bodyHtml = '<div class="win-hover-tooltip-empty">Zatím nebyl odeslán žádný e-mail.</div>';
+    bodyHtml = '<div class="win-hover-tooltip-empty">Žádný odeslaný e-mail.</div>';
   } else {
     bodyHtml = list.map((item) => {
       const simBadge = item.simulated ? '<span class="win-hover-tooltip-sim">Simulace</span>' : '';
@@ -120,9 +116,8 @@ export function buildEmailHoverTooltipHtml(row) {
     }
   }
   return `
-    <div class="win-hover-tooltip-header">✉️ Odeslané e-maily (${count})</div>
+    <div class="win-hover-tooltip-header">✉️ Pošta (${count})</div>
     <div class="win-hover-tooltip-body">${bodyHtml}</div>
-    <div class="win-hover-tooltip-footer">Kliknutím otevřete kartu 7. Poznámka &amp; Pošta</div>
   `;
 }
 

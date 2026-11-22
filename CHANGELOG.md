@@ -4,6 +4,11 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [Issue #63] – 2026-11-22: Odstranění návodných popisků a zdlouhavých vysvětlivek z UI
+* **Čisté rozhraní (`public/js/admin/core/toast.js`, `public/css/win98.css`, `public/admin.html`, `public/js/admin.js`, `public/index.html`)**: Z Win98 hover náhledů (`#winHoverTooltip`) odstraněna patička `Kliknutím…` (jen `💬 Poznámka` a `✉️ Pošta (<n>)`), zkrácen popisek duplicit (`🛡️ Vynechat duplicity`), z modálu `👁️ Sloupce a filtry` odstraněn modrý návodný banner a výkladové věty a zjednoteny popisky v Poště, Statistice, Servisu, Exportu Sheets a Studiu formulářů.
+
+---
+
 ## [Issue #61] – 2026-11-22: Win98 hover náhledy, proklik bubliny do 7. karty a stránkování Vše
 * **Win98 hover popovery (`public/js/admin/core/toast.js`, `public/css/win98.css`, `public/js/admin.js`)**: Nativní `title` tooltipy na ikonách pošty (`✉️`) a poznámkové bubliny (`💬`/`+💬`/`.note-col-cell`) nahrazeny za autentické plovoucí Win98 okénko `#winHoverTooltip` (`buildNoteHoverTooltipHtml`, `buildEmailHoverTooltipHtml` s `escapeHtml`).
 * **Proklik do 7. karty & stránkování `Vše` (`public/admin.html`, `public/js/admin.js`, `src/routes/admin.js`)**: Kliknutí na bublinu poznámky otevře rovnou 7. záložku karty účastníka (`modal-sec-notes-mail`) se zaměřením `#m_internal_note`; zastaralý `#internalNoteModalBackdrop` odstraněn. Do `#pageSizeSelect` pod `250` přidáno `Vše` (`pageSize=all`).
