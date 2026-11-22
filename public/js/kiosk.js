@@ -34,8 +34,7 @@ export const kioskState = {
   isCountdownPaused: false,
   countdownTimer: null,
   hidBuffer: '',
-  lastKeyTime: 0,
-  isWebNfcScanning: false
+  lastKeyTime: 0
 };
 
 /**
@@ -70,34 +69,6 @@ export function extractUidFromRawInput(rawInput) {
     }
   }
   return str;
-}
-
-/**
- * Extracts an NFC UID from a Web NFC `NDEFReadingEvent` (URL record, text record, or chip serialNumber).
- * @param {object} event
- * @returns {string}
- */
-export function extractUidFromNdefEvent(event) {
-  if (!event) return '';
-  const records = event.message?.records;
-  if (Array.isArray(records) || (records && typeof records[Symbol.iterator] === 'function')) {
-    for (const record of records) {
-      if (typeof record?.text === 'string' && record.text.trim()) {
-        const extracted = extractUidFromRawInput(record.text);
-        if (extracted) return extracted;
-      }
-      if (record?.data) {
-        try {
-          const decoded = new TextDecoder(record.encoding || 'utf-8').decode(record.data);
-          const extracted = extractUidFromRawInput(decoded);
-          if (extracted) return extracted;
-        } catch {
-          // Ignore malformed payload
-        }
-      }
-    }
-  }
-  return event.serialNumber ? String(event.serialNumber).trim() : '';
 }
 
 /**
@@ -354,6 +325,18 @@ function clearHidBufferPreview() {
   }
 }
 
+function setKioskIdleMode(isIdle) {
+  if (typeof document === 'undefined') return;
+  const terminal = document.getElementById('kioskTerminalWindow');
+  const hasStaffMode = Boolean(terminal?.classList?.contains?.('has-staff-mode'));
+  const effectiveIdle = Boolean(isIdle) && !hasStaffMode;
+  if (terminal?.classList) {
+    if (effectiveIdle) terminal.classList.add('is-idle');
+    else terminal.classList.remove('is-idle');
+  }
+  setElDisplay('kioskTitlebar', effectiveIdle ? 'none' : 'flex');
+}
+
 function syncKioskChrome(show) {
   setElDisplay('kioskTopStatusBar', show ? 'flex' : 'none');
   setElDisplay('kioskCountdownContainer', show ? 'flex' : 'none');
@@ -377,14 +360,13 @@ export function resetKioskToWelcome() {
   }
   if (typeof document === 'undefined') return;
 
+  setKioskIdleMode(true);
   setElDisplay('kioskWelcomeView', 'flex');
   setElDisplay('kioskCardView', 'none');
   setElDisplay('kioskErrorBox', 'none');
   syncKioskChrome(false);
   const cardContentEl = document.getElementById('kioskCardContent');
   if (cardContentEl) cardContentEl.innerHTML = '';
-  const manualInput = document.getElementById('kioskManualUidInput');
-  if (manualInput) manualInput.value = '';
 }
 
 /**
@@ -395,6 +377,7 @@ export function showKioskError(message) {
   stopKioskCountdown();
   disconnectKioskCardLiveEvents();
   if (typeof document === 'undefined') return;
+  setKioskIdleMode(true);
   setElDisplay('kioskWelcomeView', 'flex');
   setElDisplay('kioskCardView', 'none');
   syncKioskChrome(false);
@@ -437,6 +420,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
     }
 
     if (typeof document !== 'undefined') {
+      setKioskIdleMode(false);
       setElDisplay('kioskErrorBox', 'none');
       setElDisplay('kioskWelcomeView', 'none');
       const cardContentEl = document.getElementById('kioskCardContent');
@@ -453,17 +437,6 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
     showKioskError(`Chyba komunikace se serverem: ${err.message}`);
     return null;
   }
-}
-
-/**
- * Form submit handler for the manual/demo UID input on the welcome screen.
- * @param {Event} [event]
- * @returns {Promise<object|null>}
- */
-export async function submitManualKioskLookup(event) {
-  if (event && typeof event.preventDefault === 'function') event.preventDefault();
-  const inputEl = typeof document !== 'undefined' ? document.getElementById('kioskManualUidInput') : null;
-  return lookupParticipantByUid(inputEl ? inputEl.value : '');
 }
 
 /**
@@ -503,40 +476,16 @@ export function handleKioskGlobalKeydown(event) {
 
   if (typeof event.key === 'string' && event.key.length === 1) {
     kioskState.hidBuffer += event.key;
-    setElDisplay('kioskTopStatusBar', 'flex');
-    const bufferEl = typeof document !== 'undefined' ? document.getElementById('kioskBufferPreview') : null;
-    if (bufferEl) {
-      bufferEl.style.display = 'inline-block';
-      bufferEl.textContent = `Načítám čip: ${kioskState.hidBuffer}`;
+    if (kioskState.currentCard && !kioskState.isDirectPassMode) {
+      setElDisplay('kioskTopStatusBar', 'flex');
+      const bufferEl = typeof document !== 'undefined' ? document.getElementById('kioskBufferPreview') : null;
+      if (bufferEl) {
+        bufferEl.style.display = 'inline-block';
+        bufferEl.textContent = `Načítám čip: ${kioskState.hidBuffer}`;
+      }
     }
   }
   return null;
-}
-
-/**
- * Starts Web NFC (`NDEFReader`) scanning on supported mobile browsers.
- * @returns {Promise<boolean>}
- */
-export async function startWebNfcScan() {
-  const statusEl = typeof document !== 'undefined' ? document.getElementById('kioskWebNfcStatus') : null;
-  if (typeof window === 'undefined' || !('NDEFReader' in window)) {
-    if (statusEl) statusEl.textContent = 'Web NFC není v tomto prohlížeči podporováno.';
-    return false;
-  }
-  try {
-    const reader = new window.NDEFReader();
-    await reader.scan();
-    kioskState.isWebNfcScanning = true;
-    if (statusEl) statusEl.textContent = '📡 Čtečka NFC v telefonu je aktivní – přiložte visačku k zadní straně telefonu…';
-    reader.onreading = (event) => {
-      const uid = extractUidFromNdefEvent(event);
-      if (uid) lookupParticipantByUid(uid);
-    };
-    return true;
-  } catch (err) {
-    if (statusEl) statusEl.textContent = `Nepodařilo se aktivovat Web NFC: ${err.message}`;
-    return false;
-  }
 }
 
 /**
@@ -554,13 +503,6 @@ export function initKioskTerminal() {
   }
   applyKioskTheme(savedTheme);
 
-  const originUrlEl = document.getElementById('kioskExampleOriginUrl');
-  if (originUrlEl && window.location?.origin) {
-    originUrlEl.textContent = `${window.location.origin}/kiosk?uid=MC-A1B2C3D4`;
-  }
-  const webNfcSec = document.getElementById('kioskWebNfcSection');
-  if (webNfcSec && 'NDEFReader' in window) webNfcSec.style.display = 'block';
-
   window.removeEventListener('keydown', handleKioskGlobalKeydown);
   window.addEventListener('keydown', handleKioskGlobalKeydown);
 
@@ -572,15 +514,15 @@ export function initKioskTerminal() {
   if (initialUid && initialUid.trim() && !savedStaffMode) {
     kioskState.isDirectPassMode = true;
     lookupParticipantByUid(initialUid.trim(), { updateHistory: false, directPass: true });
+  } else if (!savedStaffMode) {
+    setKioskIdleMode(true);
   }
 }
 
 if (typeof window !== 'undefined') {
   window.lookupParticipantByUid = lookupParticipantByUid;
-  window.submitManualKioskLookup = submitManualKioskLookup;
   window.toggleKioskCountdownPause = toggleKioskCountdownPause;
   window.resetKioskToWelcome = resetKioskToWelcome;
-  window.startWebNfcScan = startWebNfcScan;
   window.toggleKioskTheme = toggleKioskTheme;
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', initKioskTerminal);

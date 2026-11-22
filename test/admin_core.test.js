@@ -31,13 +31,10 @@ import {
   KIOSK_AUTO_RESET_SECONDS,
   kioskState,
   extractUidFromRawInput,
-  extractUidFromNdefEvent,
   applyKioskTheme,
   toggleKioskTheme,
   renderParticipantCardHtml,
   lookupParticipantByUid,
-  submitManualKioskLookup,
-  startWebNfcScan,
   initKioskTerminal,
   toggleKioskCountdownPause,
   resetKioskToWelcome,
@@ -353,11 +350,15 @@ describe('Issue #34: Public NFC Kiosk Terminal (public/js/kiosk.js)', () => {
       return el;
     };
     [
+      'kioskTerminalWindow', 'kioskTitlebar', 'kioskTopStatusBar', 'kioskTitleResetBtn',
       'kioskWelcomeView', 'kioskCardView', 'kioskCardContent', 'kioskErrorBox', 'kioskErrorMessage',
       'kioskCountdownContainer', 'kioskCountdownSeconds', 'kioskCountdownLabel', 'kioskCountdownBar',
-      'kioskPauseCountdownBtn', 'kioskCardBottomPauseBtn', 'kioskManualUidInput', 'kioskStatusLeft',
-      'kioskBufferPreview', 'kioskExampleOriginUrl', 'kioskWebNfcSection', 'kioskThemeToggleBtn'
+      'kioskPauseCountdownBtn', 'kioskCardBottomPauseBtn', 'kioskStatusLeft',
+      'kioskBufferPreview', 'kioskThemeToggleBtn'
     ].forEach((id) => { const el = makeEl(id); el.attrs = new Map(); el.setAttribute = (k, v) => el.attrs.set(k, v); el.getAttribute = (k) => el.attrs.get(k) ?? null; });
+    domMap.get('kioskTerminalWindow').classList.add('is-idle');
+    domMap.get('kioskTitlebar').style.display = 'none';
+    domMap.get('kioskTopStatusBar').style.display = 'none';
     const rootAttrs = new Map();
     globalThis.document = {
       getElementById: (id) => domMap.get(id) || null,
@@ -379,12 +380,10 @@ describe('Issue #34: Public NFC Kiosk Terminal (public/js/kiosk.js)', () => {
     delete globalThis.window;
   });
 
-  it('extracts UID from plain code, URL query string, and Web NFC NDEF events', () => {
+  it('extracts UID from plain code and URL query string', () => {
     assert.equal(extractUidFromRawInput('  MC-A1B2C3D4  '), 'MC-A1B2C3D4');
     assert.equal(extractUidFromRawInput('https://mc2026.cz/kiosk?uid=MC-99887766&foo=1'), 'MC-99887766');
     assert.equal(extractUidFromRawInput(''), '');
-    assert.equal(extractUidFromNdefEvent({ serialNumber: '04:AA:BB', message: { records: [{ text: 'https://mc2026.cz/kiosk?uid=MC-NDEF1234' }] } }), 'MC-NDEF1234');
-    assert.equal(extractUidFromNdefEvent({ serialNumber: '04:FF:11' }), '04:FF:11');
   });
 
   it('renders complete participant card with workshops 1-9, personal message, and XSS protection', () => {
@@ -409,17 +408,22 @@ describe('Issue #34: Public NFC Kiosk Terminal (public/js/kiosk.js)', () => {
     assert.ok(html.includes('Pokoj 03 / Lůžko 1'));
   });
 
-  it('handles USB HID reader keystrokes + Enter, starts 25s countdown, pauses, and resets to welcome', async () => {
+  it('handles USB HID reader keystrokes silently on idle, reveals titlebar on card, pauses, and restores idle on reset', async () => {
     globalThis.fetch = async (url) => {
       assert.match(url, /\/api\/kiosk\/lookup\?uid=MC-HID001/);
       return new Response(JSON.stringify({ ok: true, card: { id: 10, seq_id: 10, first_name: 'Eva', last_name: 'Čtečková', kiosk_message: 'Vítej Evo!', is_checked_in: true, checked_in_at: '2026-10-15 15:00' } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     };
-    for (const ch of 'MC-HID001') handleKioskGlobalKeydown({ key: ch, target: { tagName: 'BODY' } });
+    for (const ch of 'MC-HID001') {
+      handleKioskGlobalKeydown({ key: ch, target: { tagName: 'BODY' } });
+      assert.equal(domMap.get('kioskTopStatusBar').style.display, 'none');
+    }
     const card = await handleKioskGlobalKeydown({ key: 'Enter', target: { tagName: 'BODY' }, preventDefault() {} });
     assert.ok(card);
     assert.equal(card.first_name, 'Eva');
     assert.equal(domMap.get('kioskCardView').style.display, 'block');
     assert.equal(domMap.get('kioskWelcomeView').style.display, 'none');
+    assert.equal(domMap.get('kioskTerminalWindow').classList.contains('is-idle'), false);
+    assert.equal(domMap.get('kioskTitlebar').style.display, 'flex');
     assert.equal(kioskState.countdownRemaining, KIOSK_AUTO_RESET_SECONDS);
 
     assert.equal(toggleKioskCountdownPause(), true);
@@ -429,6 +433,8 @@ describe('Issue #34: Public NFC Kiosk Terminal (public/js/kiosk.js)', () => {
     resetKioskToWelcome();
     assert.equal(domMap.get('kioskWelcomeView').style.display, 'flex');
     assert.equal(domMap.get('kioskCardView').style.display, 'none');
+    assert.equal(domMap.get('kioskTerminalWindow').classList.contains('is-idle'), true);
+    assert.equal(domMap.get('kioskTitlebar').style.display, 'none');
     assert.equal(globalThis.window.history.lastUrl, '/kiosk');
 
     globalThis.fetch = async () => new Response(JSON.stringify({ error: 'Visačka nebyla nalezena.' }), { status: 404 });
@@ -438,7 +444,7 @@ describe('Issue #34: Public NFC Kiosk Terminal (public/js/kiosk.js)', () => {
     assert.match(domMap.get('kioskErrorMessage').textContent, /nebyla nalezena/i);
   });
 
-  it('supports URL ?uid= auto-lookup on init, manual form submit, and Web NFC NDEFReader scan', async () => {
+  it('supports URL ?uid= auto-lookup on init and reveals #kioskTitlebar while clearing is-idle', async () => {
     let lookedUpUid = '';
     globalThis.fetch = async (url) => {
       const m = url.match(/uid=([^&]+)/);
@@ -446,16 +452,11 @@ describe('Issue #34: Public NFC Kiosk Terminal (public/js/kiosk.js)', () => {
       return new Response(JSON.stringify({ ok: true, card: { id: 11, seq_id: 11, first_name: 'NDEF', last_name: 'Čip' } }), { status: 200 });
     };
     globalThis.window.location.search = '?uid=MC-URLINIT';
-    globalThis.window.NDEFReader = class {
-      async scan() {}
-    };
     initKioskTerminal();
-    assert.equal(domMap.get('kioskWebNfcSection').style.display, 'block');
-    assert.equal(await startWebNfcScan(), true);
-    domMap.get('kioskManualUidInput').value = 'MC-MANUAL01';
-    const manualCard = await submitManualKioskLookup({ preventDefault() {} });
-    assert.equal(manualCard.id, 11);
-    assert.equal(lookedUpUid, 'MC-MANUAL01');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(lookedUpUid, 'MC-URLINIT');
+    assert.equal(domMap.get('kioskTerminalWindow').classList.contains('is-idle'), false);
+    assert.equal(domMap.get('kioskTitlebar').style.display, 'flex');
   });
 
   it('applies and toggles Liquid Glass theme safely without localStorage (Issue #38)', () => {

@@ -200,6 +200,19 @@ html, body {
   -webkit-backdrop-filter: blur(26px) saturate(180%);
   overflow: hidden;
 }
+.kiosk-glass-shell.is-idle {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: visible;
+}
+.kiosk-glass-shell.is-idle .kiosk-error-box {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+}
 
 /* Glass Header */
 .kiosk-glass-header {
@@ -298,21 +311,6 @@ html, body {
 .lg-btn-ghost { background: transparent; box-shadow: none; }
 .lg-btn-icon { width: 34px; height: 34px; padding: 0; font-size: 14px; }
 
-.lg-input {
-  width: 100%;
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--lg-card-border);
-  background: var(--lg-card-bg-strong);
-  color: var(--lg-text-main);
-  font-family: var(--lg-font-mono);
-  font-size: 14px;
-  font-weight: 700;
-  outline: none;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
-}
-.lg-input:focus { border-color: var(--lg-accent); box-shadow: 0 0 0 3px var(--lg-accent-soft); }
-
 .lg-glass-card {
   background: var(--lg-card-bg);
   border: 1px solid var(--lg-card-border);
@@ -332,22 +330,31 @@ html, body {
 .kiosk-error-actions { margin-top: 12px; display: flex; justify-content: flex-end; }
 
 /* Mode 1: Welcome Screen & NFC Radar */
-.kiosk-welcome-view { display: flex; flex-direction: column; gap: 18px; }
+.kiosk-welcome-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+}
 .kiosk-hero-box {
-  padding: 42px 28px;
+  padding: 24px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  gap: 28px;
 }
 .kiosk-nfc-radar {
   position: relative;
-  width: 124px;
-  height: 124px;
+  width: clamp(148px, 22vw, 196px);
+  height: clamp(148px, 22vw, 196px);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 18px;
+  margin-bottom: 0;
 }
 .kiosk-radar-ring {
   position: absolute;
@@ -369,106 +376,18 @@ html, body {
 .kiosk-radar-core {
   position: relative;
   z-index: 2;
-  width: 72px;
-  height: 72px;
+  width: clamp(84px, 12vw, 108px);
+  height: clamp(84px, 12vw, 108px);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 34px;
+  font-size: clamp(38px, 5vw, 50px);
   background: var(--lg-card-bg-strong);
   border: 1px solid var(--lg-card-border);
   box-shadow: 0 10px 28px var(--lg-accent-glow), var(--lg-specular);
 }
-.kiosk-hero-title { margin: 0 0 10px; font-size: clamp(22px, 3vw, 30px); font-weight: 800; letter-spacing: -0.02em; }
-.kiosk-hero-subtitle { margin: 0; max-width: 660px; font-size: 14.5px; color: var(--lg-text-secondary); line-height: 1.6; }
-.kiosk-webnfc-box { margin-top: 22px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.kiosk-webnfc-btn { padding: 11px 22px; font-size: 14px; }
-.kiosk-webnfc-status { font-size: 12.5px; color: var(--lg-accent); font-weight: 500; }
-
-/* Collapsible Tools Accordion */
-.lg-glass-accordion {
-  border-radius: var(--lg-radius-card);
-  border: 1px solid var(--lg-card-border);
-  background: var(--lg-card-bg);
-  box-shadow: var(--lg-shadow-card);
-  overflow: hidden;
-}
-.lg-glass-accordion-summary {
-  padding: 14px 20px;
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--lg-text-secondary);
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  transition: background-color 0.18s ease, color 0.18s ease;
-}
-.lg-glass-accordion-summary:hover { background: var(--lg-card-bg-strong); color: var(--lg-text-main); }
-.lg-glass-accordion-summary::after {
-  content: "";
-  width: 9px;
-  height: 9px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(45deg);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-  opacity: 0.72;
-  margin-top: -3px;
-}
-.lg-glass-accordion[open] > .lg-glass-accordion-summary::after { transform: rotate(-135deg); margin-top: 3px; }
-.lg-glass-accordion-summary::-webkit-details-marker { display: none; }
-.kiosk-welcome-grid { display: grid; grid-template-columns: 1fr; gap: 14px; padding: 4px 18px 18px; }
-.kiosk-org-help-details { margin-top: 2px; }
-.kiosk-org-help-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--lg-text-muted);
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-  padding: 4px 2px;
-}
-.kiosk-org-help-summary::-webkit-details-marker { display: none; }
-.kiosk-org-help-summary::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-right: 1.8px solid currentColor;
-  border-bottom: 1.8px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.kiosk-org-help-details[open] > .kiosk-org-help-summary::before { transform: rotate(45deg); }
-.kiosk-org-help-summary:hover { color: var(--lg-text-secondary); }
-.kiosk-org-help-details[open] .kiosk-org-help-summary { margin-bottom: 10px; }
-.kiosk-tool-card { margin: 0; padding: 16px 18px; }
-.kiosk-tool-legend { font-size: 13px; font-weight: 700; color: var(--lg-text-main); padding: 0 6px; }
-.kiosk-manual-form { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
-.kiosk-manual-label { font-size: 12.5px; font-weight: 600; color: var(--lg-text-secondary); }
-.kiosk-manual-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.kiosk-manual-input { flex: 1; min-width: 180px; }
-.kiosk-manual-tip, .kiosk-help-content { font-size: 12px; color: var(--lg-text-muted); line-height: 1.5; }
-.kiosk-url-example {
-  margin-top: 8px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: var(--lg-card-bg-strong);
-  border: 1px solid var(--lg-divider);
-  font-family: var(--lg-font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--lg-accent);
-  word-break: break-all;
-}
-.kiosk-help-step2 { margin-top: 10px; }
+.kiosk-hero-title { margin: 0; font-size: clamp(26px, 4vw, 40px); font-weight: 800; letter-spacing: -0.025em; }
 
 /* Mode 2: Apple Wallet Pass & Bento Grid */
 .kiosk-card-view { animation: lgCardRevealSpring 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
@@ -652,7 +571,7 @@ html, body {
 
 @media (max-width: 820px) {
   .kiosk-desktop-wrap { padding: 10px; }
-  .kiosk-welcome-grid, .kiosk-card-grid { grid-template-columns: 1fr; }
+  .kiosk-card-grid { grid-template-columns: 1fr; }
   .kiosk-glass-header, .kiosk-toolbar, .kiosk-content-area { padding-left: 14px; padding-right: 14px; }
 }
 

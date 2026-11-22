@@ -540,18 +540,21 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
       }
     });
 
-    await t.test('Veřejná stránka GET /kiosk vrací 200 OK s Liquid Glass (/css/kiosk.css, bez win98.css), /admin drží win98.css a /f/hlavni-2026 vrací Liquid Glass formulář (Issue #34, #38)', async () => {
+    await t.test('Veřejná stránka GET /kiosk vrací 200 OK s čistou čekací plochou Liquid Glass (/css/kiosk.css, bez win98.css), /admin drží win98.css a /f/hlavni-2026 vrací Liquid Glass formulář (Issue #34, #38)', async () => {
       const resPage = await fetch(`${BASE}/kiosk`);
       assert.equal(resPage.status, 200);
       const html = await resPage.text();
-      assert.match(html, /Přilož svou visačku ke čtečce/i);
-      assert.match(html, /id="kioskManualUidInput"/);
-      assert.match(html, /id="kioskNfcHelpBox"/);
-      assert.match(html, /id="kioskWebNfcBtn"/);
+      assert.match(html, /<h1 class="kiosk-hero-title">Přilož visačku<\/h1>/);
+      assert.match(html, /class="[^"]*\bis-idle\b[^"]*"/);
+      assert.match(html, /id="kioskTitlebar"[^>]*style="display:\s*none;?"/);
       assert.match(html, /id="kioskThemeToggleBtn"/);
       assert.match(html, /\/css\/kiosk\.css/);
       assert.equal(/\/css\/win98\.css/.test(html), false, 'GET /kiosk nesmí načítat /css/win98.css');
       assert.match(html, /\/js\/kiosk\.js/);
+
+      for (const forbidden of ['kioskStaffToggleBtn', 'kioskToolsAccordion', 'kioskManualUidInput', 'kioskNfcHelpBox', 'kioskWebNfcBtn', 'kiosk-hero-subtitle']) {
+        assert.equal(html.includes(forbidden), false, `GET /kiosk nesmí obsahovat ${forbidden}`);
+      }
 
       const seenIds = new Set();
       for (const m of html.matchAll(/\bid="([^"]+)"/g)) {
