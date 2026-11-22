@@ -1,0 +1,154 @@
+// =============================================================================
+//  Public Kiosk Live Mail Inbox Renderer & Real-Time SSE Client
+// =============================================================================
+
+let activeEventSource = null;
+let activeVisibilityHandler = null;
+
+/**
+ * Renders the unified Live Mail inbox on the public participant card:
+ * - Latest message displayed prominently at the top (subject, timestamp, body).
+ * - Older messages collapsed inside `<details id="kioskOlderMessagesBox">`.
+ *
+ * @param {object} card
+ * @param {(val: unknown) => string} escapeHtml
+ * @returns {string}
+ */
+export function renderKioskLiveMessagesHtml(card = {}, escapeHtml = (v) => String(v ?? '')) {
+  let messages = Array.isArray(card?.live_messages) ? card.live_messages : [];
+  const legacyText = String(card?.kiosk_message || '').trim();
+  if (messages.length === 0 && legacyText) {
+    messages = [
+      {
+        id: 0,
+        subject: 'Osobní vzkaz od organizátorů',
+        body: legacyText,
+        sent_at: ''
+      }
+    ];
+  }
+
+  if (!messages.length) return '';
+
+  const latest = messages[0];
+  const latestSubject = String(latest.subject || '').trim() || 'Osobní vzkaz od organizátorů';
+  const latestBody = String(latest.body || '').trim();
+  const latestTime = String(latest.sent_at || '').trim();
+
+  const older = messages.slice(1);
+  const olderHtml = older.length
+    ? `<details class="kiosk-older-messages" id="kioskOlderMessagesBox">
+         <summary class="kiosk-older-messages-summary">📜 Starší zprávy (${older.length})</summary>
+         <div class="kiosk-older-messages-list">
+           ${older.map((msg) => {
+             const s = String(msg.subject || '').trim() || 'Zpráva od organizátorů';
+             const b = String(msg.body || '').trim();
+             const t = String(msg.sent_at || '').trim();
+             return `<article class="kiosk-older-message-item">
+               <div class="kiosk-older-message-head">
+                 <b>${escapeHtml(s)}</b>
+                 ${t ? `<span class="kiosk-message-time">🕒 ${escapeHtml(t)}</span>` : ''}
+               </div>
+               ${b ? `<div class="kiosk-older-message-body">${escapeHtml(b)}</div>` : ''}
+             </article>`;
+           }).join('')}
+         </div>
+       </details>`
+    : '';
+
+  return `<div class="kiosk-inbox-wrap" id="kioskLiveInboxWrap">
+    <div class="kiosk-message-banner" id="kioskPersonalMessageBox">
+      <div class="kiosk-message-header">
+        <div class="kiosk-message-title">📡 ${escapeHtml(latestSubject)}</div>
+        ${latestTime ? `<div class="kiosk-message-time">🕒 ${escapeHtml(latestTime)}</div>` : ''}
+      </div>
+      ${latestBody ? `<div class="kiosk-message-body">${escapeHtml(latestBody)}</div>` : ''}
+    </div>
+    ${olderHtml}
+  </div>`;
+}
+
+/**
+ * Disconnects any active public card SSE stream and `visibilitychange` listener.
+ */
+export function disconnectKioskCardLiveEvents() {
+  if (activeEventSource) {
+    try { activeEventSource.close?.(); } catch {}
+    activeEventSource = null;
+  }
+  if (activeVisibilityHandler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+    try { document.removeEventListener('visibilitychange', activeVisibilityHandler); } catch {}
+  }
+  activeVisibilityHandler = null;
+}
+
+/**
+ * Connects to `/api/kiosk/card-events?uid=...` (PII-free SSE ping) and listens for tab focus
+ * to keep the participant card updated in real time without manual reload.
+ *
+ * @param {string} uid
+ * @param {() => void} onRefresh
+ */
+export function connectKioskCardLiveEvents(uid, onRefresh) {
+  disconnectKioskCardLiveEvents();
+  const cleanUid = String(uid || '').trim();
+  if (!cleanUid || typeof onRefresh !== 'function') return;
+
+  if (typeof EventSource !== 'undefined') {
+    try {
+      const es = new EventSource(`/api/kiosk/card-events?uid=${encodeURIComponent(cleanUid)}`);
+      es.addEventListener('card_updated', () => {
+        onRefresh();
+      });
+      activeEventSource = es;
+    } catch {
+      // Ignore SSE errors in restricted environments
+    }
+  }
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    activeVisibilityHandler = () => {
+      if (document.visibilityState === 'visible') {
+        onRefresh();
+      }
+    };
+    document.addEventListener('visibilitychange', activeVisibilityHandler);
+  }
+}
+
+/**
+ * Silently re-fetches `/api/kiosk/lookup` for the currently open card and updates DOM in place.
+ * Preserves the open/closed state of `#kioskOlderMessagesBox`.
+ *
+ * @param {object} kioskState
+ * @param {(card: object) => string} renderParticipantCardHtml
+ * @returns {Promise<object|null>}
+ */
+export async function refreshKioskCardSilently(kioskState, renderParticipantCardHtml) {
+  const uid = String(kioskState?.currentUid || '').trim();
+  if (!uid || typeof fetch !== 'function') return null;
+
+  try {
+    const res = await fetch(`/api/kiosk/lookup?uid=${encodeURIComponent(uid)}&_t=${Date.now()}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.card) return null;
+    if (String(kioskState.currentUid || '').trim().toLowerCase() !== uid.toLowerCase()) return null;
+
+    kioskState.currentCard = data.card;
+    if (typeof document !== 'undefined') {
+      const cardContentEl = document.getElementById('kioskCardContent');
+      if (cardContentEl) {
+        const wasOlderOpen = Boolean(document.getElementById('kioskOlderMessagesBox')?.open);
+        cardContentEl.innerHTML = renderParticipantCardHtml(data.card);
+        if (wasOlderOpen) {
+          const nextOlder = document.getElementById('kioskOlderMessagesBox');
+          if (nextOlder) nextOlder.open = true;
+        }
+      }
+    }
+    return data.card;
+  } catch {
+    return null;
+  }
+}

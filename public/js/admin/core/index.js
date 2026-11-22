@@ -18,6 +18,7 @@ import {
   clearActionToast,
   buildNoteHoverTooltipHtml,
   buildEmailHoverTooltipHtml,
+  buildLiveMailHoverTooltipHtml,
   showWinHoverTooltip,
   moveWinHoverTooltip,
   hideWinHoverTooltip
@@ -72,6 +73,7 @@ export const MCAdminCore = {
   clearActionToast,
   buildNoteHoverTooltipHtml,
   buildEmailHoverTooltipHtml,
+  buildLiveMailHoverTooltipHtml,
   showWinHoverTooltip,
   moveWinHoverTooltip,
   hideWinHoverTooltip,
@@ -120,6 +122,7 @@ if (typeof window !== 'undefined') {
   window.clearActionToast = clearActionToast;
   window.buildNoteHoverTooltipHtml = buildNoteHoverTooltipHtml;
   window.buildEmailHoverTooltipHtml = buildEmailHoverTooltipHtml;
+  window.buildLiveMailHoverTooltipHtml = buildLiveMailHoverTooltipHtml;
   window.showWinHoverTooltip = showWinHoverTooltip;
   window.moveWinHoverTooltip = moveWinHoverTooltip;
   window.hideWinHoverTooltip = hideWinHoverTooltip;

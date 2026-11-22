@@ -5,6 +5,11 @@
 import crypto from 'node:crypto';
 import { fold, nowLocal } from '../../validate.js';
 import { db, tx, audit, insertRegistration } from '../../db.js';
+import {
+  getPublicLiveMessagesForRegistration,
+  getRegistrationLiveMailSummaries,
+  upsertKioskSingleMessage
+} from './live-mail.repo.js';
 
 /**
  * Strict whitelist of fields exposed on the public /kiosk terminal and participant card (GDPR safe).
@@ -78,7 +83,8 @@ export function filterKioskParticipantRow(row, allowedColumns = null) {
     nfc_uid: row.nfc_uid ?? '',
     checked_in_at: row.checked_in_at ?? '',
     tshirt_picked_up_at: row.tshirt_picked_up_at ?? '',
-    kiosk_message: row.kiosk_message ?? ''
+    kiosk_message: row.kiosk_message ?? '',
+    live_message_count: Number(row.live_message_count || (String(row.kiosk_message || '').trim() ? 1 : 0))
   };
 
   for (const key of KIOSK_ADMIN_OPTIONAL_FIELDS) {
@@ -117,6 +123,23 @@ export function findParticipantCardByUid(uid) {
   }
   card.form_title = row.form_title || '';
   card.is_checked_in = Boolean(row.checked_in_at);
+
+  let liveMessages = getPublicLiveMessagesForRegistration(row.id);
+  const legacyMsg = String(row.kiosk_message ?? '').trim();
+  if (liveMessages.length === 0 && legacyMsg) {
+    liveMessages = [
+      {
+        id: 0,
+        subject: 'Osobní vzkaz od organizátorů',
+        body: legacyMsg,
+        sent_at: row.updated_at || ''
+      }
+    ];
+  }
+  card.live_messages = liveMessages;
+  if (!String(card.kiosk_message || '').trim() && liveMessages.length > 0) {
+    card.kiosk_message = liveMessages[0].body || liveMessages[0].subject || '';
+  }
   return card;
 }
 
@@ -136,13 +159,17 @@ export function listKioskParticipants({
     ? db.prepare('SELECT * FROM registrations WHERE form_id = ? ORDER BY seq_id ASC, id ASC').all(Number(formId))
     : db.prepare('SELECT * FROM registrations ORDER BY id ASC').all();
 
+  const liveSummaries = getRegistrationLiveMailSummaries();
+  const hasAnyMessage = (r) =>
+    Boolean(String(r.kiosk_message || '').trim()) || (liveSummaries.get(Number(r.id))?.count || 0) > 0;
+
   const summary = {
     total: allRows.length,
     paired: allRows.filter((r) => Boolean(String(r.nfc_uid || '').trim())).length,
     unpaired: allRows.filter((r) => !String(r.nfc_uid || '').trim()).length,
     checkedIn: allRows.filter((r) => Boolean(String(r.checked_in_at || '').trim())).length,
     tshirtPickedUp: allRows.filter((r) => Boolean(String(r.tshirt_picked_up_at || '').trim())).length,
-    withMessage: allRows.filter((r) => Boolean(String(r.kiosk_message || '').trim())).length
+    withMessage: allRows.filter(hasAnyMessage).length
   };
 
   let filtered = allRows;
@@ -156,7 +183,7 @@ export function listKioskParticipants({
   } else if (normFilter === 'tshirt_picked_up' || normFilter === 'tshirtPickedUp') {
     filtered = filtered.filter((r) => Boolean(String(r.tshirt_picked_up_at || '').trim()));
   } else if (normFilter === 'with_message' || normFilter === 'withMessage') {
-    filtered = filtered.filter((r) => Boolean(String(r.kiosk_message || '').trim()));
+    filtered = filtered.filter(hasAnyMessage);
   }
 
   const needle = fold(String(search || '').trim());
@@ -173,7 +200,14 @@ export function listKioskParticipants({
     });
   }
 
-  const participants = filtered.map((r) => filterKioskParticipantRow(r, allowedColumns));
+  const participants = filtered.map((r) => {
+    const liveCount = liveSummaries.get(Number(r.id))?.count || 0;
+    const rowWithCount = {
+      ...r,
+      live_message_count: liveCount || (String(r.kiosk_message || '').trim() ? 1 : 0)
+    };
+    return filterKioskParticipantRow(rowWithCount, allowedColumns);
+  });
   return {
     summary,
     participants,
@@ -282,6 +316,7 @@ export function updateKioskData(registrationId, options = {}) {
           note: `${label}: Osobní vzkaz na kiosek`
         });
       }
+      upsertKioskSingleMessage({ registrationId: numId, message: cleanMsg, actor });
     }
 
     if (resolvedCheckedIn !== undefined) {

@@ -118,13 +118,13 @@ export function renderKioskParticipantsTable() {
       const fullName = `${p.first_name || ''} ${p.last_name || ''}`.trim() || `Účastník #${p.seq_id || p.id}`;
       const uid = String(p.nfc_uid || '').trim();
       const checkedIn = Boolean(String(p.checked_in_at || '').trim());
-      const hasMsg = Boolean(String(p.kiosk_message || '').trim());
+      const msgCount = Number(p.live_message_count || (String(p.kiosk_message || '').trim() ? 1 : 0));
       return `<tr class="kiosk-participant-row ${isSelected ? 'selected' : ''}" data-kiosk-id="${Number(p.id)}" onclick="selectKioskParticipant(${Number(p.id)})" style="cursor: pointer;">
         <td style="font-weight: bold;">#${escapeHtml(p.seq_id || p.id)}</td>
         <td><b>${escapeHtml(fullName)}</b></td>
         <td style="font-family: var(--w98-font-mono); font-size: 11px;">${uid ? `<span style="color: #000080; font-weight: bold;">🪪 ${escapeHtml(uid)}</span>` : '<span style="color: #777;">— Nespárováno —</span>'}</td>
         <td>${checkedIn ? `<span style="color: #006400; font-weight: bold;">✅ Dorazil (${escapeHtml(p.checked_in_at)})</span>` : '<span style="color: #666;">⏳ Nepotvrzeno</span>'}</td>
-        <td style="text-align: center;">${hasMsg ? '<span title="Má osobní vzkaz na kiosek">📣 Ano</span>' : '—'}</td>
+        <td style="text-align: center;">${msgCount > 0 ? `<span title="Počet zpráv na kartě: ${msgCount}">📣 ${msgCount === 1 ? 'Ano' : msgCount}</span>` : '—'}</td>
       </tr>`;
     })
     .join('');

@@ -15,6 +15,7 @@ import {
   clearActionToast,
   buildNoteHoverTooltipHtml,
   buildEmailHoverTooltipHtml,
+  buildLiveMailHoverTooltipHtml,
   showWinHoverTooltip,
   moveWinHoverTooltip,
   hideWinHoverTooltip,
@@ -58,13 +59,24 @@ import {
   countAlreadySentForCompose
 } from './admin/windows/email-history.js';
 import {
+  renderParticipantLiveMailHistory
+} from './admin/windows/live-mail-history.js';
+import {
+  populateTableVariableSelects,
+  initVariableFieldFocusTracking,
+  insertEmailVariableSmart,
+  initLiveMailSubTabs,
+  loadLiveMailModule,
+  updateLiveMailRecipientTargets
+} from './admin/windows/live-mail.js';
+import {
   getClientFilterKind,
   normalizeClientFiltersState,
   buildActiveFiltersPayload,
   formatClientFilterSummary,
   renderExpandedColumnFilterPanel,
   hydrateExpandedRangeSliders
-} from './admin/core/filter-controls.js?v=35';
+} from './admin/core/filter-controls.js?v=36';
 
 let currentUser = null;
 let allMetaColumns = [];
@@ -92,7 +104,7 @@ const PAYMENT_COLOR_LABEL_MAP = Object.fromEntries(PAYMENT_COLOR_OPTIONS.map((o)
 let tableSwitches = loadTableSwitches();
 
 function loadTableSwitches() {
-  const defaults = { showNotes: false, paymentColors: false, showEmails: false };
+  const defaults = { showNotes: false, paymentColors: false, showEmails: false, showLiveMail: false };
   try {
     const raw = localStorage.getItem(TABLE_SWITCHES_STORAGE_KEY);
     if (!raw) return defaults;
@@ -101,6 +113,7 @@ function loadTableSwitches() {
       showNotes: Boolean(parsed?.showNotes),
       paymentColors: Boolean(parsed?.paymentColors),
       showEmails: Boolean(parsed?.showEmails),
+      showLiveMail: Boolean(parsed?.showLiveMail),
     };
   } catch {
     return defaults;
@@ -128,6 +141,12 @@ function syncTableSwitchesUI() {
   if (emailWrap) emailWrap.style.display = canSeeEmail ? 'inline-flex' : 'none';
   const emailEl = document.getElementById('switchEmailHistory');
   if (emailEl) emailEl.checked = canSeeEmail && Boolean(tableSwitches.showEmails);
+
+  const canSeeLiveMail = Boolean(currentUser?.permissions?.canLiveMail || currentUser?.permissions?.superadmin);
+  const liveWrap = document.getElementById('switchLiveMailHistoryWrap');
+  if (liveWrap) liveWrap.style.display = canSeeLiveMail ? 'inline-flex' : 'none';
+  const liveEl = document.getElementById('switchLiveMailHistory');
+  if (liveEl) liveEl.checked = canSeeLiveMail && Boolean(tableSwitches.showLiveMail);
 }
 
 function toggleTableSwitch(key, isChecked) {
@@ -195,7 +214,8 @@ function getUserPermissionsFlags(user = currentUser) {
     canDelete: isSuper || !!perms.canDelete,
     canExport: isSuper || !!perms.canExport,
     canStats: isSuper || !!perms.canStats,
-    canEmail: isSuper || !!perms.canEmail
+    canEmail: isSuper || !!perms.canEmail,
+    canLiveMail: isSuper || !!perms.canLiveMail
   };
 }
 
@@ -398,6 +418,10 @@ async function checkAuth() {
     if (tabStats) tabStats.style.display = flags.canStats ? 'inline-block' : 'none';
     const tabEmail = document.querySelector('#adminTabs [data-view="email"]');
     if (tabEmail) tabEmail.style.display = flags.canEmail ? 'inline-block' : 'none';
+    const tabLiveMail = document.querySelector('#adminTabs [data-view="live-mail"]');
+    if (tabLiveMail) tabLiveMail.style.display = flags.canLiveMail ? 'inline-block' : 'none';
+    populateTableVariableSelects();
+    initVariableFieldFocusTracking();
     syncTableSwitchesUI();
 
     // Drive OAuth return toast notifications
@@ -545,6 +569,7 @@ function initTabs() {
       if (view === 'registrations') loadRegistrations();
       if (view === 'stats') loadStats();
       if (view === 'email') loadEmailModule();
+      if (view === 'live-mail') loadLiveMailModule();
     });
   });
 }
@@ -976,6 +1001,16 @@ async function loadRegistrations(isManualRefresh = false) {
     const targetAllEl = document.getElementById('emailTargetAllCount');
     if (targetAllEl) targetAllEl.textContent = data.grandTotal || data.total || 0;
 
+    updateAdminState({
+      currentRegistrations,
+      lastTotalMatchedRows,
+      grandTotalRows: data.grandTotal || data.total || 0,
+      currentFormId,
+      columnFilters: getActiveFiltersPayload(),
+      selectedRegistrationIds
+    });
+    updateLiveMailRecipientTargets();
+
     lastRenderedCols = data.columns || [];
     syncTableSwitchesUI();
     renderTableHeaders(data.columns);
@@ -1025,7 +1060,9 @@ function showRegistrationHoverTooltip(event, recordId, kind) {
   const canEdit = Boolean(currentUser?.permissions?.canEdit || currentUser?.permissions?.superadmin);
   const html = kind === 'email'
     ? buildEmailHoverTooltipHtml(rec)
-    : buildNoteHoverTooltipHtml(rec.internal_note ?? '', canEdit);
+    : kind === 'live-mail'
+      ? buildLiveMailHoverTooltipHtml(rec)
+      : buildNoteHoverTooltipHtml(rec.internal_note ?? '', canEdit);
   showWinHoverTooltip(html, event);
 }
 
@@ -1040,9 +1077,11 @@ function renderTableHeaders(cols) {
   const canEdit = !!currentUser?.permissions?.canEdit || !!currentUser?.permissions?.superadmin;
   const canDelete = !!currentUser?.permissions?.canDelete || !!currentUser?.permissions?.superadmin;
   const canSeeEmail = Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
+  const canSeeLiveMail = Boolean(currentUser?.permissions?.canLiveMail || currentUser?.permissions?.superadmin);
   const showActionsCol = canEdit || canDelete;
   const showNotesCol = Boolean(tableSwitches.showNotes);
   const showEmailCol = Boolean(tableSwitches.showEmails) && canSeeEmail;
+  const showLiveMailCol = Boolean(tableSwitches.showLiveMail) && canSeeLiveMail;
   const anchorCol = getNotesAnchorCol(cols);
 
   const headerCells = colsToShow.map((c) => {
@@ -1058,7 +1097,10 @@ function renderTableHeaders(cols) {
       const emailTh = showEmailCol
         ? `<th style="width: 78px; text-align: center;">✉️ Pošta</th>`
         : '';
-      return `${baseTh}${notesTh}${emailTh}`;
+      const liveMailTh = showLiveMailCol
+        ? `<th style="width: 78px; text-align: center;">📡 Live</th>`
+        : '';
+      return `${baseTh}${notesTh}${emailTh}${liveMailTh}`;
     }
     return baseTh;
   }).join('');
@@ -1069,6 +1111,9 @@ function renderTableHeaders(cols) {
   const trailingEmailTh = showEmailCol && !anchorCol
     ? `<th style="width: 78px; text-align: center;">✉️ Pošta</th>`
     : '';
+  const trailingLiveMailTh = showLiveMailCol && !anchorCol
+    ? `<th style="width: 78px; text-align: center;">📡 Live</th>`
+    : '';
 
   thead.innerHTML = `
     <tr>
@@ -1078,6 +1123,7 @@ function renderTableHeaders(cols) {
       ${headerCells}
       ${trailingNotesTh}
       ${trailingEmailTh}
+      ${trailingLiveMailTh}
       ${showActionsCol ? `<th style="width: 140px; text-align: center;">Akce</th>` : ''}
     </tr>
   `;
@@ -1089,9 +1135,11 @@ function renderTableRows(rows, cols) {
   const canEdit = !!currentUser?.permissions?.canEdit || !!currentUser?.permissions?.superadmin;
   const canDelete = !!currentUser?.permissions?.canDelete || !!currentUser?.permissions?.superadmin;
   const canSeeEmail = Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
+  const canSeeLiveMail = Boolean(currentUser?.permissions?.canLiveMail || currentUser?.permissions?.superadmin);
   const showActionsCol = canEdit || canDelete;
   const showNotesCol = Boolean(tableSwitches.showNotes);
   const showEmailCol = Boolean(tableSwitches.showEmails) && canSeeEmail;
+  const showLiveMailCol = Boolean(tableSwitches.showLiveMail) && canSeeLiveMail;
   const showPayColors = Boolean(tableSwitches.paymentColors) && availableColumns.includes('payment_status');
   const anchorCol = getNotesAnchorCol(cols);
 
@@ -1103,7 +1151,7 @@ function renderTableRows(rows, cols) {
     const emptyMsg = onlySelectedFilterActive
       ? '🔍 Žádní ručně vybraní účastníci k zobrazení.'
       : '🔍 Žádné registrace neodpovídají zadanému filtru.';
-    const extraCols = (showActionsCol ? 3 : 2) + (showNotesCol ? 1 : 0) + (showEmailCol ? 1 : 0);
+    const extraCols = (showActionsCol ? 3 : 2) + (showNotesCol ? 1 : 0) + (showEmailCol ? 1 : 0) + (showLiveMailCol ? 1 : 0);
     tbody.innerHTML = `<tr><td colspan="${cols.length + extraCols}" style="text-align: center; padding: 24px; color: #666; font-size: 13px;">${emptyMsg}</td></tr>`;
     updateManualSelectionUI();
     return;
@@ -1152,6 +1200,23 @@ function renderTableRows(rows, cols) {
       `;
     };
 
+    const renderLiveMailCell = () => {
+      const count = Number(r.live_mail_count || 0);
+      return `
+        <td class="email-col-cell" data-live-mail-cell="1" onclick="event.stopPropagation()">
+          <button type="button"
+                  class="live-mail-count-badge ${count > 0 ? 'has-live-mail' : ''}"
+                  data-win-tooltip="live-mail"
+                  onmouseenter="showRegistrationHoverTooltip(event, ${r.id}, 'live-mail')"
+                  onmousemove="moveRegistrationHoverTooltip(event)"
+                  onmouseleave="hideWinHoverTooltip()"
+                  onclick="hideWinHoverTooltip(); openRecordEditModal(${r.id}, 'modal-sec-notes-mail')">
+            📡 ${count}
+          </button>
+        </td>
+      `;
+    };
+
     const dataCells = cols.map((key) => {
       const meta = allMetaColumns.find((c) => c.key === key);
       const isReadonly = meta?.readonly;
@@ -1173,13 +1238,14 @@ function renderTableRows(rows, cols) {
         </td>
       `;
       if (anchorCol && key === anchorCol) {
-        return `${cellHtml}${showNotesCol ? renderNoteCell() : ''}${showEmailCol ? renderEmailCell() : ''}`;
+        return `${cellHtml}${showNotesCol ? renderNoteCell() : ''}${showEmailCol ? renderEmailCell() : ''}${showLiveMailCol ? renderLiveMailCell() : ''}`;
       }
       return cellHtml;
     }).join('');
 
     const trailingNoteCell = showNotesCol && !anchorCol ? renderNoteCell() : '';
     const trailingEmailCell = showEmailCol && !anchorCol ? renderEmailCell() : '';
+    const trailingLiveMailCell = showLiveMailCol && !anchorCol ? renderLiveMailCell() : '';
 
     return `
       <tr id="row-${r.id}" data-id="${r.id}" class="${rowClasses.join(' ')}">
@@ -1190,6 +1256,7 @@ function renderTableRows(rows, cols) {
         ${dataCells}
         ${trailingNoteCell}
         ${trailingEmailCell}
+        ${trailingLiveMailCell}
         ${showActionsCol ? `
           <td style="text-align: center; white-space: nowrap;">
             ${canEdit ? `
@@ -1335,6 +1402,7 @@ function updateManualSelectionUI() {
   const canDelete = isSuper || !!perms.canDelete;
   const canExport = isSuper || !!perms.canExport;
   const canEmail = isSuper || !!perms.canEmail;
+  const canLiveMail = isSuper || !!perms.canLiveMail;
 
   const btnDelete = document.getElementById('btnDeleteSelected');
   if (btnDelete) btnDelete.style.display = canDelete ? 'inline-block' : 'none';
@@ -1348,11 +1416,16 @@ function updateManualSelectionUI() {
   const btnMail = document.getElementById('btnMailSelected');
   if (btnMail) btnMail.style.display = canEmail ? 'inline-block' : 'none';
 
-  // Update target radio count in Pošta
+  const btnLiveMail = document.getElementById('btnLiveMailSelected');
+  if (btnLiveMail) btnLiveMail.style.display = canLiveMail ? 'inline-block' : 'none';
+
+  // Update target radio count in Pošta & Pošta Live
   const emailSelectedCountEl = document.getElementById('emailTargetSelectedCount');
   if (emailSelectedCountEl) {
     emailSelectedCountEl.textContent = count;
   }
+  updateAdminState({ selectedRegistrationIds });
+  updateLiveMailRecipientTargets();
 
   // Update selectAll checkbox state
   const visibleCheckboxes = Array.from(document.querySelectorAll('.row-select-checkbox'));
@@ -1632,6 +1705,7 @@ async function deleteRow(id) {
 function isFilterKeyPermitted(key) {
   if (key === '_payment_color') return availableColumns.includes('payment_status');
   if (key === '_email_history') return Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
+  if (key === '_live_mail_history') return Boolean(currentUser?.permissions?.canLiveMail || currentUser?.permissions?.superadmin);
   return availableColumns.includes(key);
 }
 
@@ -1652,6 +1726,15 @@ function formatEmailTargetLabel(val) {
   return val;
 }
 
+function formatLiveMailTargetLabel(val) {
+  const opt = (columnDistinctValues._live_mail_history || []).find((o) => o.value === val);
+  if (opt?.label) return opt.label;
+  if (val === '__any__') return 'Jakákoliv Live zpráva';
+  if (val.startsWith('tpl:')) return val.slice(4);
+  if (val.startsWith('subj:')) return val.slice(5);
+  return val;
+}
+
 function getColFilterSummary(key, filtersSource = columnFilters) {
   const f = filtersSource?.[key];
   if (!f) return '';
@@ -1662,6 +1745,7 @@ function getColFilterSummary(key, filtersSource = columnFilters) {
     filterMeta,
     paymentColorLabels: PAYMENT_COLOR_LABEL_MAP,
     formatEmailTargetLabel,
+    formatLiveMailTargetLabel,
   });
 }
 
@@ -1680,12 +1764,14 @@ function renderActiveColumnFiltersBar() {
   bar.innerHTML = `
     <span style="font-weight: bold; color: #000080;">🔍 Aktivní filtry sloupců:</span>
     ${keys.map((key) => {
-      const isSpecialVirtual = key === '_payment_color' || key === '_email_history';
+      const isSpecialVirtual = key === '_payment_color' || key === '_email_history' || key === '_live_mail_history';
       const meta = key === '_payment_color'
         ? { key, label: '🎨 Platby' }
         : key === '_email_history'
           ? { key, label: '✉️ Pošta' }
-          : (allMetaColumns.find((c) => c.key === key) || { key, label: key });
+          : key === '_live_mail_history'
+            ? { key, label: '📡 Pošta Live' }
+            : (allMetaColumns.find((c) => c.key === key) || { key, label: key });
       const sum = getColFilterSummary(key, active);
       const isHiddenCol = !isSpecialVirtual && !selectedColumns.includes(key);
       return `
@@ -1816,7 +1902,44 @@ function renderColumnSelectorChecklist() {
     `;
   }
 
-  checklist.innerHTML = paymentColorSectionHtml + emailHistorySectionHtml + availableColumns.map((key) => {
+  let liveMailHistorySectionHtml = '';
+  const canSeeLiveMailFilter = Boolean(currentUser?.permissions?.canLiveMail || currentUser?.permissions?.superadmin);
+  if (canSeeLiveMailFilter) {
+    const liveOpts = Array.isArray(columnDistinctValues._live_mail_history) ? columnDistinctValues._live_mail_history : [];
+    const curLiveFilter = draftColumnFilters._live_mail_history || { values: [], text: '', mode: 'not_sent' };
+    const selectedLiveTargets = new Set(curLiveFilter.values || []);
+    const liveModeVal = curLiveFilter.mode === 'sent' ? 'sent' : 'not_sent';
+    const hasLiveFilter = selectedLiveTargets.size > 0;
+    liveMailHistorySectionHtml = `
+      <div id="colFilterLiveMailHistorySection" style="border: 1px solid ${hasLiveFilter ? '#006080' : '#7aa5b8'}; background: ${hasLiveFilter ? '#eef9fc' : '#f3fbfd'}; padding: 6px 8px; margin-bottom: 4px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; flex-wrap: wrap;">
+          <span style="font-size: 11px; font-weight: bold; color: #005070;">📡 Pošta Live</span>
+          <div style="display: flex; align-items: center; gap: 4px;">
+            <select id="liveMailHistoryFilterModeSelect" class="win-select" style="font-size: 11px; padding: 1px 4px;" onchange="onLiveMailHistoryFilterModeChange(this.value)">
+              <option value="not_sent" ${liveModeVal === 'not_sent' ? 'selected' : ''}>🚫 Ještě nedostali</option>
+              <option value="sent" ${liveModeVal === 'sent' ? 'selected' : ''}>✅ Už dostali</option>
+            </select>
+            ${hasLiveFilter ? `
+              <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px; color: #a00;" onclick="clearDraftColFilter('_live_mail_history')" title="Zrušit filtr historie Pošty Live">× Zrušit</button>
+            ` : ''}
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px;">
+          ${liveOpts.map((opt) => {
+            const isChecked = selectedLiveTargets.has(opt.value) ? 'checked' : '';
+            return `
+              <label class="win-checkbox-label" style="font-size: 11px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(opt.label)} (${opt.count})">
+                <input type="checkbox" class="win-checkbox" data-live-mail-history-filter="${escapeHtml(opt.value)}" ${isChecked} onchange="onToggleDraftColValue('_live_mail_history', this.dataset.liveMailHistoryFilter, this.checked)">
+                <span>${escapeHtml(opt.label)} <span style="color:#666; font-size:10px;">(${opt.count})</span></span>
+              </label>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  checklist.innerHTML = paymentColorSectionHtml + emailHistorySectionHtml + liveMailHistorySectionHtml + availableColumns.map((key) => {
     const meta = allMetaColumns.find((c) => c.key === key) || { key, label: key };
     const checked = draftSelectedColumns.includes(key) ? 'checked' : '';
     const summary = getColFilterSummary(key, draftColumnFilters);
@@ -1887,6 +2010,14 @@ function onEmailHistoryFilterModeChange(mode) {
     draftColumnFilters._email_history = { values: [], text: '', mode: 'not_sent' };
   }
   draftColumnFilters._email_history.mode = mode === 'sent' ? 'sent' : 'not_sent';
+  renderColumnSelectorChecklist();
+}
+
+function onLiveMailHistoryFilterModeChange(mode) {
+  if (!draftColumnFilters._live_mail_history) {
+    draftColumnFilters._live_mail_history = { values: [], text: '', mode: 'not_sent' };
+  }
+  draftColumnFilters._live_mail_history.mode = mode === 'sent' ? 'sent' : 'not_sent';
   renderColumnSelectorChecklist();
 }
 
@@ -2517,6 +2648,7 @@ function openNewRegistrationModal() {
 
   // Switch to first tab in modal
   renderParticipantEmailHistory([], false);
+  renderParticipantLiveMailHistory([], false);
   const firstTab = document.querySelector('#modalFormTabs .win-tab');
   if (firstTab) firstTab.click();
 
@@ -2566,6 +2698,8 @@ async function openRecordEditModal(recordId, initialTabId = null, options = {}) 
 
     const canSeeEmailHistory = Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
     renderParticipantEmailHistory(rec.email_history || [], canSeeEmailHistory);
+    const canSeeLiveMailHistory = Boolean(currentUser?.permissions?.canLiveMail || currentUser?.permissions?.superadmin);
+    renderParticipantLiveMailHistory(rec.live_mail_history || [], canSeeLiveMailHistory);
 
     const targetTab = initialTabId
       ? document.querySelector(`#modalFormTabs [data-modaltab="${initialTabId}"]`)
@@ -2695,10 +2829,11 @@ async function loadUsers(isManual = false) {
               ${hasAdminMod && u.canExport ? '<span class="badge-tag" title="Může exportovat">📄 Export</span> ' : ''}
               ${hasAdminMod && u.canStats ? '<span class="badge-tag" title="Statistika">📈 Stat</span> ' : ''}
               ${hasAdminMod && u.canEmail ? '<span class="badge-tag" title="Pošta">✉️ Pošta</span> ' : ''}
+              ${hasAdminMod && u.canLiveMail ? '<span class="badge-tag" title="Pošta Live">📡 Live</span> ' : ''}
               ${hasKioskMod && canEditKiosk ? '<span class="badge-tag" title="Párování NFC a Check-in">🪪 Edit Kiosek</span> ' : ''}
               ${hasDbMod && canManageDb ? '<span class="badge-tag" title="Zakládání a mazání databází">📁 Správa DB</span> ' : ''}
               ${hasStudioMod && canManageStudio ? '<span class="badge-tag" title="Úprava otázek ve studiu">📝 Edit Studio</span>' : ''}
-              ${(!hasAdminMod || (!u.canCreate && !u.canEdit && !u.canDelete && !u.canExport && !u.canStats && !u.canEmail)) && !(hasKioskMod && canEditKiosk) && !(hasDbMod && canManageDb) && !(hasStudioMod && canManageStudio) ? '<span style="color:#888;">Pouze čtení</span>' : ''}
+              ${(!hasAdminMod || (!u.canCreate && !u.canEdit && !u.canDelete && !u.canExport && !u.canStats && !u.canEmail && !u.canLiveMail)) && !(hasKioskMod && canEditKiosk) && !(hasDbMod && canManageDb) && !(hasStudioMod && canManageStudio) ? '<span style="color:#888;">Pouze čtení</span>' : ''}
             `}
           </td>
           <td style="font-size: 11px;">
@@ -2823,6 +2958,7 @@ async function openUserPermModal(userId, isApproving = false) {
     setChk('permUserCanExport', isApproving ? true : !!u.canExport);
     setChk('permUserCanStats', isApproving ? true : !!u.canStats);
     setChk('permUserCanEmail', isApproving ? true : !!u.canEmail);
+    setChk('permUserCanLiveMail', isApproving ? true : !!u.canLiveMail);
     setChk('permUserCanService', !!u.canService);
 
     setChk('permAccessKiosk', accessKiosk);
@@ -2896,6 +3032,7 @@ async function saveUserPermChanges() {
     canExport: accessAdmin && !!document.getElementById('permUserCanExport')?.checked,
     canStats: accessAdmin && !!document.getElementById('permUserCanStats')?.checked,
     canEmail: accessAdmin && !!document.getElementById('permUserCanEmail')?.checked,
+    canLiveMail: accessAdmin && !!document.getElementById('permUserCanLiveMail')?.checked,
     canService,
     canSync: canService,
     canBackups: canService,
@@ -3553,6 +3690,8 @@ function initEmailSubTabs() {
 
 async function loadEmailModule() {
   try {
+    populateTableVariableSelects();
+    initVariableFieldFocusTracking();
     const cfgRes = await apiFetch('/api/admin/email/config');
     if (cfgRes.ok) {
       const cfgData = await cfgRes.json();
@@ -3620,20 +3759,7 @@ function onEmailTemplateSelect(id) {
 }
 
 function insertEmailVariable(varName) {
-  const bodyInput = document.getElementById('emailBodyInput');
-  if (!bodyInput) return;
-  const tag = `{{${varName}}}`;
-  const start = bodyInput.selectionStart;
-  const end = bodyInput.selectionEnd;
-  const val = bodyInput.value;
-  if (start !== undefined && end !== undefined) {
-    bodyInput.value = val.substring(0, start) + tag + val.substring(end);
-    bodyInput.selectionStart = bodyInput.selectionEnd = start + tag.length;
-  } else {
-    bodyInput.value += tag;
-  }
-  bodyInput.focus();
-  onEmailContentChanged();
+  insertEmailVariableSmart(varName);
 }
 
 function onEmailContentChanged() {
@@ -4224,7 +4350,9 @@ function initEventListeners() {
   initTabs();
   initModalFormTabs();
   initEmailSubTabs();
+  initLiveMailSubTabs();
   initStatsSubTabs();
+  initVariableFieldFocusTracking();
 
   const tableContainer = document.getElementById('tableContainer');
   if (tableContainer) {
@@ -4419,6 +4547,7 @@ window.onToggleDraftColEmpty = onToggleDraftColEmpty;
 window.onToggleDraftRangeMode = onToggleDraftRangeMode;
 window.onDraftRangeChange = onDraftRangeChange;
 window.onEmailHistoryFilterModeChange = onEmailHistoryFilterModeChange;
+window.onLiveMailHistoryFilterModeChange = onLiveMailHistoryFilterModeChange;
 window.onDraftColTextChange = onDraftColTextChange;
 window.selectAllDraftColValues = selectAllDraftColValues;
 window.clearDraftColFilter = clearDraftColFilter;

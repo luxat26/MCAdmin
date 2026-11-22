@@ -1,7 +1,14 @@
 // =============================================================================
-//  Public NFC Kiosk Terminal & Participant Card (/kiosk & /kiosk?uid=<code >)
+//  Public NFC Kiosk Terminal & Participant Card (/kiosk & /kiosk?uid=<code>)
 //  Pure ES6 Module – Isolated from Admin scripts (ADR-005, public/AGENTS.md)
 // =============================================================================
+
+import {
+  renderKioskLiveMessagesHtml,
+  connectKioskCardLiveEvents,
+  disconnectKioskCardLiveEvents,
+  refreshKioskCardSilently
+} from './kiosk-live-mail.js';
 
 export const KIOSK_AUTO_RESET_SECONDS = 25;
 const HID_BUFFER_TIMEOUT_MS = 2500;
@@ -153,12 +160,7 @@ export function renderParticipantCardHtml(card = {}) {
   const payStatus = String(card.payment_status || 'Neuvedeno').trim();
   const payBadgeClass = /zaplaceno/i.test(payStatus) ? 'kiosk-badge-paid' : 'kiosk-badge-unpaid';
 
-  const personalMessageHtml = String(card.kiosk_message || '').trim()
-    ? `<div class="kiosk-message-banner" id="kioskPersonalMessageBox">
-         <div class="kiosk-message-title">📣 Osobní vzkaz od organizátorů</div>
-         <div class="kiosk-message-body">${escapeHtml(card.kiosk_message)}</div>
-       </div>`
-    : '';
+  const personalMessageHtml = renderKioskLiveMessagesHtml(card, escapeHtml);
 
   const activeWorkshops = WORKSHOP_BLOCK_LABELS.filter(({ key }) => String(card[key] || '').trim());
   const workshopsContentHtml = activeWorkshops.length
@@ -363,6 +365,7 @@ function syncKioskChrome(show) {
  */
 export function resetKioskToWelcome() {
   stopKioskCountdown();
+  disconnectKioskCardLiveEvents();
   kioskState.currentUid = '';
   kioskState.currentCard = null;
   kioskState.isDirectPassMode = false;
@@ -390,6 +393,7 @@ export function resetKioskToWelcome() {
  */
 export function showKioskError(message) {
   stopKioskCountdown();
+  disconnectKioskCardLiveEvents();
   if (typeof document === 'undefined') return;
   setElDisplay('kioskWelcomeView', 'flex');
   setElDisplay('kioskCardView', 'none');
@@ -443,6 +447,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
 
     if (kioskState.isDirectPassMode) stopKioskCountdown();
     else startKioskCountdown(KIOSK_AUTO_RESET_SECONDS);
+    connectKioskCardLiveEvents(uid, () => refreshKioskCardSilently(kioskState, renderParticipantCardHtml));
     return data.card;
   } catch (err) {
     showKioskError(`Chyba komunikace se serverem: ${err.message}`);

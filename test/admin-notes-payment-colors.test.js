@@ -506,9 +506,9 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     assert.equal(html.includes('globální v programu, nesynchronizuje se do Sheets'), false, 'Tab 7 note hint must be removed');
     assert.equal(html.includes('id="smtpPassHint"'), false, 'Verbose SMTP password hint box must be removed');
     assert.ok(html.includes('👁️ Sloupce a filtry'), 'Column modal title must be shortened');
-    assert.ok(html.includes('/css/win98.css?v=35'), 'admin.html must bump win98.css cache-buster to v=35');
-    assert.ok(html.includes('/js/admin/core/index.js?v=35'), 'admin.html must bump core/index.js cache-buster to v=35');
-    assert.ok(html.includes('/js/admin.js?v=35'), 'admin.html must bump admin.js cache-buster to v=35');
+    assert.ok(html.includes('/css/win98.css?v=36'), 'admin.html must bump win98.css cache-buster to v=36');
+    assert.ok(html.includes('/js/admin/core/index.js?v=36'), 'admin.html must bump core/index.js cache-buster to v=36');
+    assert.ok(html.includes('/js/admin.js?v=36'), 'admin.html must bump admin.js cache-buster to v=36');
 
     const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
     assert.ok(indexHtml.includes('/css/win98.css?v=35'), 'index.html must bump win98.css cache-buster to v=35');
@@ -520,7 +520,7 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
 
     const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
     assert.ok(adminJs.includes("const TABLE_SWITCHES_STORAGE_KEY = 'mc_admin_switches_v1'"));
-    assert.ok(adminJs.includes('const defaults = { showNotes: false, paymentColors: false, showEmails: false }'));
+    assert.ok(adminJs.includes('const defaults = { showNotes: false, paymentColors: false, showEmails: false, showLiveMail: false }'));
     assert.ok(adminJs.includes('window.toggleTableSwitch = toggleTableSwitch'));
     assert.ok(adminJs.includes('window.openInternalNoteModal = openInternalNoteModal'));
     assert.ok(adminJs.includes("openRecordEditModal(recordId, 'modal-sec-notes-mail', { focusNote: true })"));

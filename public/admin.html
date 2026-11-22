@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=35">
+  <link rel="stylesheet" href="/css/win98.css?v=36">
   <style>
     body {
       display: flex;
@@ -288,6 +288,7 @@
         <button class="win-tab active" data-view="registrations">📊 Registrace</button>
         <button class="win-tab super-only" data-view="stats" id="tabStats" style="display: none;">📈 Statistika</button>
         <button class="win-tab super-only" data-view="email" id="tabEmail" style="display: none;">✉️ Pošta</button>
+        <button class="win-tab super-only" data-view="live-mail" id="tabLiveMail" style="display: none;">📡 Pošta Live</button>
       </div>
 
       <!-- Content Area -->
@@ -370,6 +371,11 @@
                 <span class="win-switch-track"><span class="win-switch-thumb"></span></span>
                 <span class="win-switch-label">✉️ Pošta</span>
               </label>
+              <label class="win-switch" id="switchLiveMailHistoryWrap" style="display: none;">
+                <input type="checkbox" id="switchLiveMailHistory" onchange="toggleTableSwitch('showLiveMail', this.checked)">
+                <span class="win-switch-track"><span class="win-switch-thumb"></span></span>
+                <span class="win-switch-label">📡 Pošta Live</span>
+              </label>
             </div>
           </div>
 
@@ -383,6 +389,9 @@
             <div style="display: flex; align-items: center; gap: 6px;">
               <button type="button" class="win-btn btn-default" id="btnMailSelected" onclick="openMailForSelected()" style="font-weight: bold; padding: 1px 8px; font-size: 11px;">
                 ✉️ E-mail (<span class="manualSelectedCountText">0</span>)
+              </button>
+              <button type="button" class="win-btn" id="btnLiveMailSelected" onclick="openLiveMailForSelected()" style="font-weight: bold; padding: 1px 8px; font-size: 11px; display: none;">
+                📡 Pošta Live (<span class="manualSelectedCountText">0</span>)
               </button>
               <button type="button" class="win-btn" id="btnExportSelectedCsv" onclick="exportSelectedData('csv')">
                 📄 CSV (<span class="manualSelectedCountText">0</span>)
@@ -750,6 +759,9 @@
                 <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('ticket_type')" title="Typ vstupenky">🎫 Vstupenka</button>
                 <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('diet')" title="Specifikace stravy">🥗 Strava</button>
                 <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('city')" title="Město bydliště">🏙️ Město</button>
+                <select id="emailTableVarSelect" data-table-var-select="1" class="win-select" style="font-size: 10px; max-width: 175px;" onchange="onEmailTableVarSelect(this)" title="Vložit proměnnou ze sloupců tabulky">
+                  <option value="">➕ Z tabulky…</option>
+                </select>
               </div>
 
               <!-- Předmět zprávy -->
@@ -839,7 +851,12 @@
                     <input type="text" id="editTplSubject" class="win-input" style="width: 100%;">
                   </div>
                   <div style="flex: 1; display: flex; flex-direction: column; margin-bottom: 8px;">
-                    <label style="font-size: 11px; font-weight: bold;">Text těla e-mailu:</label>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+                      <label style="font-size: 11px; font-weight: bold;">Text těla e-mailu:</label>
+                      <select id="emailTplTableVarSelect" data-table-var-select="1" class="win-select" style="font-size: 10px; max-width: 175px;" onchange="onEmailTableVarSelect(this)" title="Vložit proměnnou z tabulky">
+                        <option value="">➕ Z tabulky…</option>
+                      </select>
+                    </div>
                     <textarea id="editTplBody" class="win-input" style="flex: 1; width: 100%; min-height: 180px; font-family: monospace; font-size: 12px;"></textarea>
                   </div>
                   <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -990,6 +1007,176 @@
                   <div style="padding: 12px; color: #666; font-size: 11px;">Načítám historii e-mailů...</div>
                 </div>
                 <div class="border-sunken" id="emailHistoryDetailPane" style="background: #fff; padding: 8px; overflow-y: auto; height: 100%; display: flex; flex-direction: column;">
+                  <div style="padding: 20px; color: #666; font-size: 11px; text-align: center;">Vyberte rozesílku ze seznamu vlevo.</div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- ================= VIEW 8: POŠTA LIVE (OSOBNÍ KARTY ÚČASTNÍKŮ) ================= -->
+        <div id="view-live-mail" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: hidden;">
+          <div class="win-tabs" id="liveMailSubTabs" style="margin-bottom: 0;">
+            <button class="win-tab active" data-livemailtab="compose">💬 Zpráva</button>
+            <button class="win-tab" data-livemailtab="templates">📋 Šablony</button>
+            <button class="win-tab" data-livemailtab="history">📜 Historie</button>
+          </div>
+
+          <div class="win-tab-body" style="flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 6px;">
+
+            <!-- SUBTAB 1: NOVÁ LIVE ZPRÁVA -->
+            <div id="live-mail-subtab-compose" class="live-mail-subtab-panel" style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;">
+              <div style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; background: #ece9d8; padding: 5px 8px; border: 1px inset #fff;">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 11px;">
+                  <b>Příjemci:</b>
+                  <label class="win-checkbox-label" style="cursor: pointer;">
+                    <input type="radio" name="liveMailTargetMode" value="selected" id="liveMailTargetModeSelected" onchange="updateLiveMailRecipientTargets()">
+                    <span>Ručně vybraní (<b id="liveMailTargetSelectedCount" style="color: #000080;">0</b>)</span>
+                  </label>
+                  <label class="win-checkbox-label" style="cursor: pointer;">
+                    <input type="radio" name="liveMailTargetMode" value="filtered" checked onchange="updateLiveMailRecipientTargets()">
+                    <span>Vyfiltrovaní (<b id="liveMailTargetFilteredCount" style="color: #000080;">0</b>)</span>
+                  </label>
+                  <label class="win-checkbox-label" style="cursor: pointer;">
+                    <input type="radio" name="liveMailTargetMode" value="all" onchange="updateLiveMailRecipientTargets()">
+                    <span>Celá databáze (<b id="liveMailTargetAllCount">0</b>)</span>
+                  </label>
+                  <span id="liveMailNfcSummaryHint" style="font-size: 10px; color: #333;"></span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <label class="win-checkbox-label" style="cursor: pointer; font-size: 11px; background: #fff; border: 1px solid #808080; padding: 2px 6px;">
+                    <input type="checkbox" class="win-checkbox" id="liveMailSkipAlreadySent" checked onchange="updateLiveMailRecipientTargets()">
+                    <span>🛡️ Vynechat duplicity<span id="liveMailSkippedCountHint" style="color: #000080; font-weight: bold;"></span></span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Výběr šablony a tlačítka proměnných -->
+              <div style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px;">
+                <label for="liveMailTemplateSelect" style="font-weight: bold; font-size: 11px;">Šablona:</label>
+                <select id="liveMailTemplateSelect" class="win-select" style="min-width: 200px; font-size: 11px;" onchange="onLiveMailTemplateSelect(this.value)"></select>
+                <div style="border-left: 1px solid #808080; border-right: 1px solid #fff; height: 18px; margin: 0 4px;"></div>
+                <span style="font-size: 11px; font-weight: bold;">Proměnné:</span>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertLiveMailVariable('first_name')" title="Křestní jméno účastníka">👤 Jméno</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertLiveMailVariable('last_name')" title="Příjmení účastníka">👥 Příjmení</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertLiveMailVariable('accommodation_house')" title="Ubytovací objekt">🏠 Objekt</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertLiveMailVariable('accommodation_bed')" title="Pokoj / lůžko">🛏️ Pokoj</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertLiveMailVariable('workshop_group')" title="Skupina workshopů">📚 Workshopy</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertLiveMailVariable('tshirt_size')" title="Velikost trička">👕 Tričko</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertLiveMailVariable('diet')" title="Specifikace stravy">🥗 Strava</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertLiveMailVariable('city')" title="Město bydliště">🏙️ Město</button>
+                <select id="liveMailTableVarSelect" data-table-var-select="1" class="win-select" style="font-size: 10px; max-width: 175px;" onchange="onLiveMailTableVarSelect(this)" title="Vložit proměnnou ze sloupců tabulky">
+                  <option value="">➕ Z tabulky…</option>
+                </select>
+              </div>
+
+              <!-- Předmět zprávy -->
+              <div style="flex-shrink: 0; display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
+                <label for="liveMailSubjectInput" style="font-weight: bold; font-size: 11px; width: 60px;">Předmět:</label>
+                <input type="text" id="liveMailSubjectInput" class="win-input" style="flex: 1;" placeholder="Nadpis zprávy na kartě..." oninput="onLiveMailContentChanged()">
+              </div>
+
+              <!-- Dvouoknový editor -->
+              <div class="email-compose-split">
+                <div style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;">
+                  <label for="liveMailBodyInput" style="flex-shrink: 0; font-weight: bold; font-size: 11px; margin-bottom: 2px;">
+                    Obsah zprávy:
+                  </label>
+                  <textarea id="liveMailBodyInput" class="win-input" style="flex: 1; width: 100%; height: 100%; min-height: 0; font-family: monospace; font-size: 12px; resize: none; box-sizing: border-box;" oninput="onLiveMailContentChanged()"></textarea>
+                </div>
+                <div style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;">
+                  <div style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+                    <span style="font-weight: bold; font-size: 11px;">Náhled na mobilní kartě:</span>
+                    <button type="button" class="win-btn" style="padding: 0 4px; font-size: 10px;" onclick="renderLiveMailPreview()">🔄 Obnovit</button>
+                  </div>
+                  <div id="liveMailLivePreview" class="border-sunken" style="flex: 1; height: 100%; min-height: 0; background: #eef4fb; overflow-y: auto; overflow-x: hidden; padding: 10px; font-size: 12px; line-height: 1.45; box-sizing: border-box;">
+                    Načítám náhled...
+                  </div>
+                </div>
+              </div>
+
+              <!-- Spodní akční lišta -->
+              <div style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; padding: 6px 8px; background: #ece9d8; border: 2px groove #dfdfdf;">
+                <button type="button" class="win-btn btn-default" id="liveMailSendBulkBtn" style="font-weight: bold; padding: 3px 16px; font-size: 12px;" onclick="triggerLiveMailBulkSend()">
+                  🚀 Odeslat Live zprávu (<span id="liveMailSendCountBadge">0</span>)
+                </button>
+              </div>
+
+              <!-- Stavový panel odesílání -->
+              <div id="liveMailSendingProgressBar" style="flex-shrink: 0; display: none; margin-top: 4px; padding: 8px; background: #ffffd0; border: 1px solid #808080; font-size: 11px;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                  <span id="liveMailProgressText" style="font-weight: bold;">Odesílám Live zprávy...</span>
+                  <span id="liveMailProgressPercent">0 %</span>
+                </div>
+                <div class="border-sunken" style="background: #fff; height: 16px; width: 100%; position: relative;">
+                  <div id="liveMailProgressInner" style="background: #006080; height: 100%; width: 0%; transition: width 0.2s;"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUBTAB 2: SPRÁVA LIVE ŠABLON -->
+            <div id="live-mail-subtab-templates" class="live-mail-subtab-panel" style="display: none; flex-direction: column; height: 100%; overflow-y: auto;">
+              <div class="email-templates-split">
+                <div style="display: flex; flex-direction: column;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                    <span style="font-weight: bold; font-size: 11px;">Dostupné Live šablony:</span>
+                    <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 11px;" onclick="newLiveMailTemplate()">➕ Nová</button>
+                  </div>
+                  <div class="border-sunken" style="flex: 1; background: #fff; overflow-y: auto; padding: 2px;">
+                    <div id="liveMailTemplatesList"></div>
+                  </div>
+                </div>
+                <div style="display: flex; flex-direction: column; background: #ece9d8; padding: 8px; border: 1px inset #fff;">
+                  <input type="hidden" id="editLiveTplId" value="">
+                  <div style="display: flex; gap: 8px; margin-bottom: 6px;">
+                    <div style="flex: 2;">
+                      <label style="font-size: 11px; font-weight: bold;">Název šablony:</label>
+                      <input type="text" id="editLiveTplName" class="win-input" style="width: 100%;">
+                    </div>
+                    <div style="flex: 1;">
+                      <label style="font-size: 11px;">Klíč:</label>
+                      <input type="text" id="editLiveTplKey" class="win-input" style="width: 100%;">
+                    </div>
+                  </div>
+                  <div style="margin-bottom: 6px;">
+                    <label style="font-size: 11px; font-weight: bold;">Nadpis (Předmět) zprávy:</label>
+                    <input type="text" id="editLiveTplSubject" class="win-input" style="width: 100%;">
+                  </div>
+                  <div style="flex: 1; display: flex; flex-direction: column; margin-bottom: 8px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+                      <label style="font-size: 11px; font-weight: bold;">Text Live zprávy:</label>
+                      <select id="liveMailTplTableVarSelect" data-table-var-select="1" class="win-select" style="font-size: 10px; max-width: 175px;" onchange="onLiveMailTableVarSelect(this)" title="Vložit proměnnou z tabulky">
+                        <option value="">➕ Z tabulky…</option>
+                      </select>
+                    </div>
+                    <textarea id="editLiveTplBody" class="win-input" style="flex: 1; width: 100%; min-height: 180px; font-family: monospace; font-size: 12px;"></textarea>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <button type="button" class="win-btn" id="btnDeleteLiveTpl" onclick="deleteCurrentLiveTpl()" style="color: #a00; display: none;">🗑️ Smazat šablonu</button>
+                    <div style="display: flex; gap: 6px; margin-left: auto;">
+                      <button type="button" class="win-btn btn-default" onclick="saveCurrentLiveTpl()">💾 Uložit šablonu</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUBTAB 3: HISTORIE POŠTY LIVE -->
+            <div id="live-mail-subtab-history" class="live-mail-subtab-panel" style="display: none; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; gap: 6px;">
+              <div style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: #ece9d8; padding: 5px 8px; border: 1px inset #fff; font-size: 11px;">
+                <div>
+                  <b>📜 Historie odeslaných Live zpráv (<span id="liveMailHistoryTotalCount">0</span>)</b>
+                </div>
+                <div style="display: flex; gap: 6px; align-items: center;">
+                  <button type="button" class="win-btn" id="liveMailHistoryRefreshBtn" onclick="loadLiveMailHistoryCampaigns()">🔄 Obnovit</button>
+                </div>
+              </div>
+              <div class="email-history-split">
+                <div class="border-sunken" id="liveMailHistoryCampaignsList" style="background: #fff; overflow-y: auto; height: 100%;">
+                  <div style="padding: 12px; color: #666; font-size: 11px;">Načítám historii Pošty Live...</div>
+                </div>
+                <div class="border-sunken" id="liveMailHistoryDetailPane" style="background: #fff; padding: 8px; overflow-y: auto; height: 100%; display: flex; flex-direction: column;">
                   <div style="padding: 20px; color: #666; font-size: 11px; text-align: center;">Vyberte rozesílku ze seznamu vlevo.</div>
                 </div>
               </div>
@@ -1696,6 +1883,13 @@
                   <div style="color: #666; font-size: 11px;">Načítám historii pošty...</div>
                 </div>
               </fieldset>
+
+              <fieldset class="win-fieldset" id="participantLiveMailHistorySection" style="display: none; margin: 0;">
+                <legend class="win-legend">📡 Historie Pošty Live (<span id="participantLiveMailHistoryCount">0</span>)</legend>
+                <div id="participantLiveMailHistoryList" style="max-height: 240px; overflow-y: auto; padding: 2px;">
+                  <div style="color: #666; font-size: 11px;">Načítám historii Pošty Live...</div>
+                </div>
+              </fieldset>
             </div>
           </div>
 
@@ -1867,6 +2061,10 @@
               <label class="win-checkbox-label">
                 <input type="checkbox" class="win-checkbox" id="permUserCanEmail">
                 <span>✉️ Pošta</span>
+              </label>
+              <label class="win-checkbox-label">
+                <input type="checkbox" class="win-checkbox" id="permUserCanLiveMail">
+                <span>📡 Pošta Live</span>
               </label>
             </div>
             <div style="font-weight: bold; font-size: 11px; margin-bottom: 4px;">Viditelné sloupce:</div>
@@ -2377,13 +2575,15 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=35"></script>
-  <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=28"></script>
+  <script type="module" src="/js/admin/core/index.js?v=36"></script>
+  <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=29"></script>
   <script type="module" src="/js/admin/windows/nfc-scanner.js?v=28"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=28"></script>
   <script type="module" src="/js/admin/windows/service-logs.js?v=28"></script>
   <script type="module" src="/js/admin/windows/service-window.js?v=32"></script>
   <script type="module" src="/js/admin/windows/email-history.js?v=31"></script>
-  <script type="module" src="/js/admin.js?v=35"></script>
+  <script type="module" src="/js/admin/windows/live-mail-history.js?v=1"></script>
+  <script type="module" src="/js/admin/windows/live-mail.js?v=1"></script>
+  <script type="module" src="/js/admin.js?v=36"></script>
 </body>
 </html>

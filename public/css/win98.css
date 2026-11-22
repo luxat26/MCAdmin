@@ -1979,6 +1979,77 @@ input, select, textarea, button {
   background: #c8dcff;
 }
 
+.live-mail-count-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  font-size: 11px;
+  background: #ece9d8;
+  border: 1px solid #808080;
+  color: #333;
+  cursor: pointer;
+}
+
+.live-mail-count-badge.has-live-mail {
+  background: #d8f3f8;
+  border-color: #006080;
+  color: #005070;
+  font-weight: bold;
+}
+
+.live-mail-count-badge:hover {
+  background: #bfe7f0;
+}
+
+.live-mail-preview-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  color: #334155;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.live-mail-mobile-card {
+  background: rgba(255, 248, 225, 0.96);
+  border: 1px solid rgba(217, 119, 6, 0.45);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.live-mail-mobile-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.live-mail-mobile-card-title {
+  font-weight: bold;
+  font-size: 13px;
+  color: #92400e;
+}
+
+.live-mail-mobile-card-time {
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+.live-mail-mobile-card-body {
+  font-size: 12.5px;
+  color: #0f172a;
+  white-space: pre-line;
+  line-height: 1.5;
+}
+
 .email-history-split {
   display: grid;
   grid-template-columns: 320px 1fr;

@@ -357,6 +357,117 @@ export const MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS idx_email_logs_tpl ON email_logs(template_key);
       `);
     }
+  },
+  {
+    name: '008_live_mail',
+    up(db) {
+      const userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map((r) => r.name));
+      if (!userCols.has('can_live_mail')) {
+        db.exec('ALTER TABLE users ADD COLUMN can_live_mail INTEGER NOT NULL DEFAULT 0');
+      }
+
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS live_mail_templates (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          key TEXT NOT NULL UNIQUE,
+          name TEXT NOT NULL,
+          subject TEXT NOT NULL,
+          body TEXT NOT NULL,
+          is_system INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS live_mail_campaigns (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          kind TEXT NOT NULL DEFAULT 'bulk',
+          template_key TEXT NOT NULL DEFAULT '',
+          template_name TEXT NOT NULL DEFAULT '',
+          subject TEXT NOT NULL DEFAULT '',
+          body TEXT NOT NULL DEFAULT '',
+          actor TEXT NOT NULL DEFAULT '',
+          recipient_count INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS live_mail_messages (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          campaign_id INTEGER NOT NULL REFERENCES live_mail_campaigns(id) ON DELETE CASCADE,
+          registration_id INTEGER,
+          recipient_name TEXT NOT NULL DEFAULT '',
+          subject TEXT NOT NULL DEFAULT '',
+          body TEXT NOT NULL DEFAULT '',
+          template_key TEXT NOT NULL DEFAULT '',
+          sent_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_live_mail_messages_campaign ON live_mail_messages(campaign_id);
+        CREATE INDEX IF NOT EXISTS idx_live_mail_messages_reg ON live_mail_messages(registration_id);
+        CREATE INDEX IF NOT EXISTS idx_live_mail_messages_tpl ON live_mail_messages(template_key);
+      `);
+
+      const now = nowLocal();
+      const tplCount = db.prepare('SELECT COUNT(*) AS cnt FROM live_mail_templates').get()?.cnt || 0;
+      if (tplCount === 0) {
+        const insTpl = db.prepare(`
+          INSERT INTO live_mail_templates (key, name, subject, body, is_system, created_at, updated_at)
+          VALUES (?, ?, ?, ?, 1, ?, ?)
+        `);
+        insTpl.run(
+          'general_info',
+          'Obecná zpráva / Info',
+          'Informace od organizátorů MC 2026',
+          'Ahoj {{first_name}},\n\nmáme pro tebe důležitou zprávu z akce MC 2026.\n\n[Doplňte text zprávy...]\n\nTým organizátorů MC 2026',
+          now,
+          now
+        );
+        insTpl.run(
+          'program_change',
+          'Změna programu / Workshop',
+          'Aktuální změna programu',
+          'Ahoj {{first_name}},\n\nupozorňujeme na změnu v programu (tvoje skupina workshopů: {{workshop_group}}).\n\n[Doplňte podrobnosti o čase a místě...]',
+          now,
+          now
+        );
+        insTpl.run(
+          'accommodation_info',
+          'Info k ubytování / Pokoj',
+          'Informace k tvému ubytování',
+          'Ahoj {{first_name}},\n\ntvé aktuální ubytování je:\n- Objekt: {{accommodation_house}}\n- Pokoj / lůžko: {{accommodation_bed}}\n\nV případě dotazů se zastav na recepci.',
+          now,
+          now
+        );
+      }
+
+      const regCols = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((r) => r.name));
+      if (regCols.has('kiosk_message')) {
+        const legacyRows = db.prepare(`
+          SELECT id, seq_id, first_name, last_name, kiosk_message, updated_at
+          FROM registrations
+          WHERE trim(kiosk_message) != ''
+            AND id NOT IN (
+              SELECT DISTINCT registration_id FROM live_mail_messages WHERE registration_id IS NOT NULL
+            )
+          ORDER BY id ASC
+        `).all();
+
+        const insCamp = db.prepare(`
+          INSERT INTO live_mail_campaigns (kind, template_key, template_name, subject, body, actor, recipient_count, created_at)
+          VALUES ('kiosk_single', '', '', ?, ?, 'Migrace', 1, ?)
+        `);
+        const insMsg = db.prepare(`
+          INSERT INTO live_mail_messages (campaign_id, registration_id, recipient_name, subject, body, template_key, sent_at)
+          VALUES (?, ?, ?, ?, ?, '', ?)
+        `);
+
+        for (const r of legacyRows) {
+          const bodyText = String(r.kiosk_message || '').trim();
+          if (!bodyText) continue;
+          const subjText = 'Osobní vzkaz od organizátorů';
+          const sentAt = r.updated_at || now;
+          const recName = `${r.first_name || ''} ${r.last_name || ''}`.trim() || `#${r.seq_id || r.id}`;
+          const campRes = insCamp.run(subjText, bodyText, sentAt);
+          insMsg.run(Number(campRes.lastInsertRowid), r.id, recName, subjText, bodyText, sentAt);
+        }
+      }
+    }
   }
 ];
 

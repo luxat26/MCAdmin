@@ -29,6 +29,7 @@ export const adminState = {
   columnFilters: {},
   columnDistinctValues: {},
   lastTotalMatchedRows: 0,
+  grandTotalRows: 0,
   kioskParticipants: [],
   kioskSummary: null,
   kioskSelectedId: null,

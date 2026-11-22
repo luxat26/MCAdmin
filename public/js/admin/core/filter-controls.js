@@ -35,7 +35,7 @@ function normalizeFilterObject(key, v) {
   if (Array.isArray(v)) {
     const vals = v.map((x) => String(x ?? '').trim()).filter(Boolean);
     if (!vals.length) return null;
-    return { values: vals, text: '', ...(key === '_email_history' ? { mode: 'not_sent' } : {}) };
+    return { values: vals, text: '', ...(key === '_email_history' || key === '_live_mail_history' ? { mode: 'not_sent' } : {}) };
   }
   if (!v || typeof v !== 'object') return null;
 
@@ -56,7 +56,7 @@ function normalizeFilterObject(key, v) {
   const rangeMode = v.rangeMode === 'age' ? 'age' : (v.rangeMode === 'date' ? 'date' : undefined);
 
   let mode;
-  if (key === '_email_history') {
+  if (key === '_email_history' || key === '_live_mail_history') {
     mode = v.mode === 'sent' ? 'sent' : 'not_sent';
   } else if (VALID_TEXT_MODES.has(v.mode)) {
     mode = v.mode;
@@ -85,7 +85,7 @@ function normalizeFilterObject(key, v) {
   if (mode) out.mode = mode;
 
   // Keep consistent shape for virtual filters
-  if (key === '_email_history') {
+  if (key === '_email_history' || key === '_live_mail_history') {
     out.values = vals;
     out.text = '';
     out.mode = mode;
@@ -164,8 +164,10 @@ export function formatClientFilterSummary(key, f, options = {}) {
       mapped = f.values.map((v) => options.paymentColorLabels[v] || v);
     } else if (key === '_email_history' && typeof options.formatEmailTargetLabel === 'function') {
       mapped = f.values.map(options.formatEmailTargetLabel);
+    } else if (key === '_live_mail_history' && typeof options.formatLiveMailTargetLabel === 'function') {
+      mapped = f.values.map(options.formatLiveMailTargetLabel);
     }
-    const prefix = key === '_email_history'
+    const prefix = key === '_email_history' || key === '_live_mail_history'
       ? (f.mode === 'sent' ? 'Už dostali: ' : 'Ještě nedostali: ')
       : '';
     if (mapped.length <= 2) parts.push(`${prefix}${mapped.join(', ')}`);
@@ -176,7 +178,7 @@ export function formatClientFilterSummary(key, f, options = {}) {
     parts.push(parts.length === 0 ? 'Jen prázdné' : '+ prázdné');
   }
 
-  if (key !== '_email_history') {
+  if (key !== '_email_history' && key !== '_live_mail_history') {
     if (f.mode === 'empty') {
       parts.push('Je prázdné');
     } else if (f.mode === 'not_empty') {
