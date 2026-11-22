@@ -278,7 +278,38 @@ test('Jednosměrná synchronizace (MCAdmin -> Sheets): planOneWayTabSync() & sta
     assert.equal(plan.toAppend.length, 0);
   });
 
-  await t.test('6. Statická ochrana: src/sheets.js nikdy nevolá mutace registrací do DB', () => {
+  await t.test('6. Nečíselné ID, prázdná hlavička a izolace vedlejšího formuláře', () => {
+    const emptySheetPlan = planOneWayTabSync({
+      header: [],
+      rows: [],
+      formRecs: [{ id: 1, seq_id: 1, first_name: 'Jan', last_name: 'Novák', city: 'Brno' }],
+      columns: testCols,
+      tabName: 'Registrace',
+    });
+    assert.deepEqual(emptySheetPlan.cellWrites, [
+      { range: "'Registrace'!A1", values: [['ID', 'Jméno', 'Příjmení', 'Město']] },
+    ]);
+    assert.deepEqual(emptySheetPlan.toAppend, [['1', 'Jan', 'Novák', 'Brno']]);
+
+    const secondaryPlan = planOneWayTabSync({
+      header: ['ID', 'Jméno', 'Příjmení', 'Město'],
+      rows: [
+        ['ID', 'Jméno', 'Příjmení', 'Město'],
+        ['abc', 'Nečíselný', 'Řádek', 'Praha'],
+        ['2', 'Aktivní', 'Vedlejší', 'Brno'],
+      ],
+      formRecs: [{ id: 20, seq_id: 2, first_name: 'Aktivní', last_name: 'Vedlejší', city: 'Brno' }],
+      columns: testCols,
+      deletedGlobalIds: new Set([2]),
+      deletedSeqSet: new Set(),
+      isPrimaryForm: false,
+      tabName: 'Tábor 2',
+    });
+    assert.deepEqual(secondaryPlan.rowsToDelete, [1]);
+    assert.equal(secondaryPlan.toAppend.length, 0);
+  });
+
+  await t.test('7. Statická ochrana: src/sheets.js nikdy nevolá mutace registrací do DB', () => {
     const sheetsSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'sheets.js'), 'utf8');
     for (const forbidden of ['insertRegistration(', 'updateRegistrationField(', 'deleteRegistration(']) {
       assert.equal(sheetsSrc.includes(forbidden), false, `src/sheets.js nesmí obsahovat ${forbidden}`);
