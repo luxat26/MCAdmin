@@ -3,63 +3,24 @@ import assert from 'node:assert/strict';
 import { escapeHtml, apiFetch, api, fmtDate } from '../public/js/admin/core/api.js';
 import { showActionToast, showToast, clearActionToast } from '../public/js/admin/core/toast.js';
 import {
-  getAdminWindowState,
-  setIsAdminMinimized,
-  setIsAdminMaximized,
-  updateTrayClock,
-  minimizeAdminWindow,
-  restoreAdminWindow,
-  toggleAdminMinimize,
-  toggleMaximizeAdminWindow,
-  closeAdminWindow,
-  openAdminWindow,
-  dismissClosedDialog,
-  toggleStartMenu,
-  showAboutDialog,
-  closeAboutDialog,
-  openModal,
-  closeModal,
-  bringToFront,
-  openWin,
-  closeWin,
-  minimizeWin,
-  maximizeWin
+  getAdminWindowState, setIsAdminMinimized, setIsAdminMaximized, updateTrayClock,
+  minimizeAdminWindow, restoreAdminWindow, toggleAdminMinimize, toggleMaximizeAdminWindow,
+  closeAdminWindow, openAdminWindow, dismissClosedDialog, toggleStartMenu,
+  showAboutDialog, closeAboutDialog, openModal, closeModal,
+  bringToFront, openWin, closeWin, minimizeWin, maximizeWin
 } from '../public/js/admin/core/window-manager.js';
 import { MCAdminCore } from '../public/js/admin/core/index.js';
 import { adminState, updateAdminState, resetViewSelectionState } from '../public/js/admin/core/state.js';
 import {
-  KIOSK_AUTO_RESET_SECONDS,
-  kioskState,
-  extractUidFromRawInput,
-  applyKioskTheme,
-  toggleKioskTheme,
-  renderParticipantCardHtml,
-  lookupParticipantByUid,
-  initKioskTerminal,
-  toggleKioskCountdownPause,
-  resetKioskToWelcome,
-  stopKioskCountdown,
-  handleKioskGlobalKeydown
+  KIOSK_AUTO_RESET_SECONDS, kioskState, extractUidFromRawInput, applyKioskTheme, toggleKioskTheme,
+  renderParticipantCardHtml, lookupParticipantByUid, initKioskTerminal, toggleKioskCountdownPause,
+  resetKioskToWelcome, stopKioskCountdown, handleKioskGlobalKeydown
 } from '../public/js/kiosk.js';
 import {
-  extractKioskUidInput,
-  buildKioskCardUrl,
-  openNfcKioskWindow,
-  closeNfcKioskWindow,
-  loadKioskParticipants,
-  setKioskFilter,
-  onKioskSearchInput,
-  clearKioskSearch,
-  selectKioskParticipant,
-  generateKioskUidForSelected,
-  saveSelectedKioskUid,
-  clearSelectedKioskUid,
-  toggleSelectedKioskCheckIn,
-  saveSelectedKioskMessage,
-  clearSelectedKioskMessage,
-  copySelectedKioskCardUrl,
-  openSelectedKioskCardPreview,
-  openPublicKioskTerminal,
+  extractKioskUidInput, buildKioskCardUrl, openNfcKioskWindow, closeNfcKioskWindow, loadKioskParticipants,
+  setKioskFilter, onKioskSearchInput, clearKioskSearch, selectKioskParticipant, generateKioskUidForSelected,
+  saveSelectedKioskUid, clearSelectedKioskUid, toggleSelectedKioskCheckIn, saveSelectedKioskMessage,
+  clearSelectedKioskMessage, copySelectedKioskCardUrl, openSelectedKioskCardPreview, openPublicKioskTerminal,
   submitKioskQuickScan
 } from '../public/js/admin/windows/nfc-kiosk.js';
 
@@ -130,36 +91,77 @@ describe('Win98 Core: api.js (escapeHtml, apiFetch, fmtDate)', () => {
   it('api is an alias for apiFetch', () => {
     assert.equal(api, apiFetch);
   });
+
+  async function runApiRetryScenario(url, options, statuses) {
+    const originalFetch = globalThis.fetch;
+    const prevWindow = globalThis.window;
+    globalThis.window = { location: { pathname: '/admin', href: '' } };
+    const calls = [];
+    const clientErrorCalls = [];
+
+    globalThis.fetch = async (reqUrl, opts) => {
+      if (String(reqUrl).includes('/api/client-error')) {
+        clientErrorCalls.push({ url: reqUrl, opts });
+        return new Response('{}', { status: 200 });
+      }
+      calls.push({ url: reqUrl, opts });
+      const status = statuses[calls.length - 1] ?? statuses[statuses.length - 1];
+      return new Response(status === 200 ? '{"ok":true}' : 'Error', {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+
+    try {
+      const res = await apiFetch(url, options);
+      return { res, calls, clientErrorCalls };
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (prevWindow === undefined) delete globalThis.window;
+      else globalThis.window = prevWindow;
+    }
+  }
+
+  it('apiFetch retries transient 502 on GET and succeeds without reporting client trouble', async () => {
+    const { res, calls, clientErrorCalls } = await runApiRetryScenario('/api/test-retry-get-502-recover', { retryDelays: [0, 0] }, [502, 502, 200]);
+    assert.equal(res.status, 200);
+    assert.equal(calls.length, 3);
+    assert.equal('retryDelays' in calls[0].opts, false);
+    assert.equal(clientErrorCalls.length, 0);
+  });
+
+  it('apiFetch returns 502 and reports once to /api/client-error when GET 502 persists across retries', async () => {
+    const { res, calls, clientErrorCalls } = await runApiRetryScenario('/api/test-retry-get-502-persist', { retryDelays: [0, 0] }, [502, 502, 502]);
+    assert.equal(res.status, 502);
+    assert.equal(calls.length, 3);
+    assert.equal(clientErrorCalls.length, 1);
+  });
+
+  it('apiFetch does not retry POST on 502 and reports to /api/client-error', async () => {
+    const { res, calls, clientErrorCalls } = await runApiRetryScenario('/api/test-no-retry-post-502', { method: 'POST', body: '{}', retryDelays: [0, 0] }, [502]);
+    assert.equal(res.status, 502);
+    assert.equal(calls.length, 1);
+    assert.equal(clientErrorCalls.length, 1);
+  });
+
+  it('apiFetch does not retry GET on 500 and reports to /api/client-error', async () => {
+    const { res, calls, clientErrorCalls } = await runApiRetryScenario('/api/test-no-retry-get-500', { retryDelays: [0, 0] }, [500]);
+    assert.equal(res.status, 500);
+    assert.equal(calls.length, 1);
+    assert.equal(clientErrorCalls.length, 1);
+  });
 });
 
 describe('Win98 Core: toast.js (showActionToast, showToast)', () => {
   beforeEach(() => {
-    // Minimal DOM stub for toast testing in node
     const elements = new Map();
     globalThis.document = {
-      createElement: (tag) => {
-        const el = {
-          tagName: tag.toUpperCase(),
-          id: '',
-          className: '',
-          innerHTML: '',
-          classList: {
-            classes: new Set(),
-            add(c) { this.classes.add(c); },
-            remove(c) { this.classes.delete(c); },
-            contains(c) { return this.classes.has(c); }
-          },
-          style: {}
-        };
-        return el;
-      },
+      createElement: (tag) => ({
+        tagName: tag.toUpperCase(), id: '', className: '', innerHTML: '', style: {},
+        classList: { classes: new Set(), add(c) { this.classes.add(c); }, remove(c) { this.classes.delete(c); }, contains(c) { return this.classes.has(c); } }
+      }),
       getElementById: (id) => elements.get(id) || null,
-      body: {
-        appendChild: (el) => {
-          if (el.id) elements.set(el.id, el);
-          return el;
-        }
-      }
+      body: { appendChild: (el) => { if (el.id) elements.set(el.id, el); return el; } }
     };
   });
 
@@ -196,33 +198,12 @@ describe('Win98 Core: window-manager.js', () => {
   beforeEach(() => {
     domElements = new Map();
     const createFakeEl = (id) => {
-      const el = {
-        id,
-        style: { display: '' },
-        classList: {
-          classes: new Set(),
-          add(c) { this.classes.add(c); },
-          remove(c) { this.classes.delete(c); },
-          contains(c) { return this.classes.has(c); }
-        },
-        textContent: ''
-      };
+      const el = { id, style: { display: '' }, textContent: '', classList: { classes: new Set(), add(c) { this.classes.add(c); }, remove(c) { this.classes.delete(c); }, contains(c) { return this.classes.has(c); } } };
       domElements.set(id, el);
       return el;
     };
-
-    createFakeEl('adminWindow');
-    createFakeEl('taskbarAdminBtn');
-    createFakeEl('trayClock');
-    createFakeEl('appClosedDialog');
-    createFakeEl('startMenu');
-    createFakeEl('startBtn');
-    createFakeEl('aboutModalBackdrop');
-    createFakeEl('customModal');
-
-    globalThis.document = {
-      getElementById: (id) => domElements.get(id) || null
-    };
+    ['adminWindow', 'taskbarAdminBtn', 'trayClock', 'appClosedDialog', 'startMenu', 'startBtn', 'aboutModalBackdrop', 'customModal'].forEach(createFakeEl);
+    globalThis.document = { getElementById: (id) => domElements.get(id) || null };
   });
 
   afterEach(() => {
@@ -313,21 +294,13 @@ describe('Win98 Core: window-manager.js', () => {
 describe('Win98 Core: index.js (barrel & MCAdminCore namespace)', () => {
   it('exports MCAdminCore with all API, toast, and window management utilities', () => {
     assert.ok(MCAdminCore);
-    assert.equal(typeof MCAdminCore.escapeHtml, 'function');
-    assert.equal(typeof MCAdminCore.apiFetch, 'function');
-    assert.equal(typeof MCAdminCore.api, 'function');
-    assert.equal(typeof MCAdminCore.fmtDate, 'function');
-    assert.equal(typeof MCAdminCore.showActionToast, 'function');
-    assert.equal(typeof MCAdminCore.showToast, 'function');
-    assert.equal(typeof MCAdminCore.updateTrayClock, 'function');
-    assert.equal(typeof MCAdminCore.minimizeAdminWindow, 'function');
-    assert.equal(typeof MCAdminCore.restoreAdminWindow, 'function');
-    assert.equal(typeof MCAdminCore.toggleAdminMinimize, 'function');
-    assert.equal(typeof MCAdminCore.toggleStartMenu, 'function');
-    assert.equal(typeof MCAdminCore.showAboutDialog, 'function');
-    assert.equal(typeof MCAdminCore.closeAboutDialog, 'function');
-    assert.equal(typeof MCAdminCore.openModal, 'function');
-    assert.equal(typeof MCAdminCore.closeModal, 'function');
+    for (const key of [
+      'escapeHtml', 'apiFetch', 'api', 'fmtDate', 'showActionToast', 'showToast', 'updateTrayClock',
+      'minimizeAdminWindow', 'restoreAdminWindow', 'toggleAdminMinimize', 'toggleStartMenu',
+      'showAboutDialog', 'closeAboutDialog', 'openModal', 'closeModal'
+    ]) {
+      assert.equal(typeof MCAdminCore[key], 'function');
+    }
   });
 });
 

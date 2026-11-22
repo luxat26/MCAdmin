@@ -73,41 +73,61 @@ if (typeof window !== 'undefined' && !window.__mcClientErrorListenerAttached) {
   });
 }
 
+const TRANSIENT_GATEWAY_STATUSES = new Set([502, 503, 504]);
+const DEFAULT_GET_RETRY_DELAYS_MS = [600, 1500];
+
 /**
  * Standard CSRF-protected and cache-busted fetch wrapper for MCAdmin API endpoints.
  * Automatically appends _t timestamp, sets X-Requested-With and Content-Type headers,
+ * retries transient 502/503/504 responses for idempotent GET/HEAD requests,
  * and handles 401 Unauthorized redirects.
  *
  * @param {string} url
- * @param {RequestInit} [options={}]
+ * @param {RequestInit & { retryDelays?: number[] }} [options={}]
  * @returns {Promise<Response>}
  */
 export async function apiFetch(url, options = {}) {
-  const sep = url.includes('?') ? '&' : '?';
-  const finalUrl = `${url}${sep}_t=${Date.now()}`;
-  const opts = {
-    ...options,
-    headers: {
-      'X-Requested-With': 'fetch',
-      'Content-Type': 'application/json',
-      ...(options.headers || {})
-    }
-  };
+  const { retryDelays, ...fetchOptions } = options;
+  const method = String(fetchOptions.method || 'GET').toUpperCase();
+  const canRetry = (method === 'GET' || method === 'HEAD') && !String(url).includes('/api/client-error');
+  const delays = canRetry ? (Array.isArray(retryDelays) ? retryDelays : DEFAULT_GET_RETRY_DELAYS_MS) : [];
 
-  const res = await fetch(finalUrl, opts);
-  if (res.status === 401) {
-    if (typeof window !== 'undefined' && window.location) {
-      window.location.href = '/admin?unauthorized=1';
+  let res = null;
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    const sep = url.includes('?') ? '&' : '?';
+    const finalUrl = `${url}${sep}_t=${Date.now()}`;
+    const opts = {
+      ...fetchOptions,
+      headers: {
+        'X-Requested-With': 'fetch',
+        'Content-Type': 'application/json',
+        ...(fetchOptions.headers || {})
+      }
+    };
+
+    res = await fetch(finalUrl, opts);
+    if (res.status === 401) {
+      if (typeof window !== 'undefined' && window.location) {
+        window.location.href = '/admin?unauthorized=1';
+      }
+      throw new Error('Nepřihlášen');
     }
-    throw new Error('Nepřihlášen');
+    if (canRetry && TRANSIENT_GATEWAY_STATUSES.has(res.status) && attempt < delays.length) {
+      if (delays[attempt] > 0) {
+        await new Promise((r) => setTimeout(r, delays[attempt]));
+      }
+      continue;
+    }
+    break;
   }
+
   if (res.status >= 500 && !String(url).includes('/api/client-error')) {
     reportClientTrouble({
       level: 'error',
       context: 'admin:apiFetch',
       statusCode: res.status,
       path: String(url),
-      message: `API požadavek selhal (${res.status}) na ${options.method || 'GET'} ${url}`
+      message: `API požadavek selhal (${res.status}) na ${method} ${url}`
     });
   }
   return res;

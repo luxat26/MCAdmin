@@ -506,8 +506,10 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     assert.equal(html.includes('globální v programu, nesynchronizuje se do Sheets'), false, 'Tab 7 note hint must be removed');
     assert.equal(html.includes('id="smtpPassHint"'), false, 'Verbose SMTP password hint box must be removed');
     assert.ok(html.includes('👁️ Sloupce a filtry'), 'Column modal title must be shortened');
-    assert.ok(html.includes('/css/win98.css?v=36'), 'admin.html must bump win98.css cache-buster to v=36');
-    assert.ok(html.includes('/js/admin/core/index.js?v=36'), 'admin.html must bump core/index.js cache-buster to v=36');
+    const cssVerMatch = html.match(/\/css\/win98\.css\?v=(\d+)/);
+    assert.ok(cssVerMatch && Number(cssVerMatch[1]) >= 36, 'admin.html must bump win98.css cache-buster to at least v=36');
+    const coreVerMatch = html.match(/\/js\/admin\/core\/index\.js\?v=(\d+)/);
+    assert.ok(coreVerMatch && Number(coreVerMatch[1]) >= 36, 'admin.html must bump core/index.js cache-buster to at least v=36');
     const adminJsVerMatch = html.match(/\/js\/admin\.js\?v=(\d+)/);
     assert.ok(adminJsVerMatch && Number(adminJsVerMatch[1]) >= 36, 'admin.html must bump admin.js cache-buster to at least v=36');
 
