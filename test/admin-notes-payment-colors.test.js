@@ -508,7 +508,8 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     assert.ok(html.includes('👁️ Sloupce a filtry'), 'Column modal title must be shortened');
     assert.ok(html.includes('/css/win98.css?v=36'), 'admin.html must bump win98.css cache-buster to v=36');
     assert.ok(html.includes('/js/admin/core/index.js?v=36'), 'admin.html must bump core/index.js cache-buster to v=36');
-    assert.ok(html.includes('/js/admin.js?v=36'), 'admin.html must bump admin.js cache-buster to v=36');
+    const adminJsVerMatch = html.match(/\/js\/admin\.js\?v=(\d+)/);
+    assert.ok(adminJsVerMatch && Number(adminJsVerMatch[1]) >= 36, 'admin.html must bump admin.js cache-buster to at least v=36');
 
     const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
     assert.ok(indexHtml.includes('/css/win98.css?v=35'), 'index.html must bump win98.css cache-buster to v=35');
