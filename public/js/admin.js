@@ -219,6 +219,23 @@ async function reloadAdminDataIfLoaded() {
 // Win98 core utilities (updateTrayClock, showActionToast, apiFetch) imported from ./admin/core/index.js
 
 // ------------------------------------------------------------- Auth ----
+function formatDesktopUserRoleLabel(user) {
+  if (!user) return '';
+  if (isRootOwnerUser(user)) return '👑 Hlavní vlastník (Superadmin²)';
+  if (user.permissions?.superadmin || user.role === 'superadmin') return '👑 Superadmin';
+  return '🛡️ Administrátor';
+}
+
+function syncDesktopUserWindow(user) {
+  const winEl = document.getElementById('desktopUserWindow');
+  const badgeEl = document.getElementById('desktopUserBadge');
+  const roleEl = document.getElementById('desktopUserRole');
+  const active = Boolean(user && user.status === 'active');
+  if (winEl) winEl.style.display = active ? 'block' : 'none';
+  applyRootOwnerBadge(badgeEl, active ? user : null);
+  if (roleEl) roleEl.textContent = active ? formatDesktopUserRoleLabel(user) : '';
+}
+
 async function checkAuth() {
   try {
     adminWorkspaceLoaded = false;
@@ -237,8 +254,6 @@ async function checkAuth() {
     if (devLoginBox) devLoginBox.style.display = devLoginAvailable ? 'block' : 'none';
     const roleSwitcherBar = document.getElementById('roleSwitcherBar');
     if (roleSwitcherBar) roleSwitcherBar.style.display = devLoginAvailable ? 'inline-flex' : 'none';
-    const logoutBtn = document.getElementById('logoutBtn');
-    if (logoutBtn) logoutBtn.style.marginLeft = devLoginAvailable ? '0' : 'auto';
     const pendingDevSwitchBtn = document.getElementById('pendingDevSwitchBtn');
     if (pendingDevSwitchBtn) pendingDevSwitchBtn.style.display = devLoginAvailable ? 'inline-block' : 'none';
 
@@ -262,10 +277,11 @@ async function checkAuth() {
     }
 
     if (!data.user) {
-      // Not logged in -> show login screen, hide desktop icons & taskbar
+      // Not logged in -> show login screen, hide desktop icons & user window
       if (deskIcons) deskIcons.style.display = 'none';
       if (taskbar) taskbar.style.display = 'none';
       if (startMenu) startMenu.style.display = 'none';
+      syncDesktopUserWindow(null);
       closeAdminWindow();
       closeServiceWindow();
       document.getElementById('loginScreen').style.display = 'flex';
@@ -286,6 +302,7 @@ async function checkAuth() {
       if (deskIcons) deskIcons.style.display = 'none';
       if (taskbar) taskbar.style.display = 'none';
       if (startMenu) startMenu.style.display = 'none';
+      syncDesktopUserWindow(null);
       closeAdminWindow();
       closeServiceWindow();
       document.getElementById('loginScreen').style.display = 'flex';
@@ -295,6 +312,7 @@ async function checkAuth() {
     }
 
     if (currentUser.status === 'disabled') {
+      syncDesktopUserWindow(null);
       showActionToast('Účet byl zablokován správcem', 'error');
       logout();
       return;
@@ -306,18 +324,15 @@ async function checkAuth() {
     document.getElementById('loginScreen').style.display = 'none';
     closeAdminWindow();
     closeServiceWindow();
+    syncDesktopUserWindow(currentUser);
 
-    // Titles & user info
-    const userName = currentUser.name || currentUser.email || 'Uživatel';
+    // Clean module window titles (user info belongs only on main desktop)
     const adminTitleEl = document.getElementById('adminTitle');
-    if (adminTitleEl) adminTitleEl.textContent = `Administrativa - ${userName}`;
+    if (adminTitleEl) adminTitleEl.textContent = 'Administrativa';
     const serviceTitleEl = document.getElementById('serviceWindowTitle');
-    if (serviceTitleEl) serviceTitleEl.textContent = `Servis - ${userName}`;
+    if (serviceTitleEl) serviceTitleEl.textContent = 'Servis';
     const formsTitleEl = document.getElementById('adminFormsManagerTitle');
-    if (formsTitleEl) formsTitleEl.textContent = `Databáze - ${userName}`;
-    applyRootOwnerBadge(document.getElementById('userBadgeEmail'), currentUser);
-    applyRootOwnerBadge(document.getElementById('serviceUserBadge'), currentUser);
-    applyRootOwnerBadge(document.getElementById('formsManagerUserBadge'), currentUser);
+    if (formsTitleEl) formsTitleEl.textContent = 'Databáze';
 
     // Role switcher dropdown state
     const roleSel = document.getElementById('roleSwitcherSelect');
@@ -755,12 +770,8 @@ function openFormsManagerModal() {
   const modal = document.getElementById('formsManagerModalBackdrop');
   if (modal) modal.style.display = 'flex';
 
-  const userName = currentUser?.name || currentUser?.email || 'Uživatel';
   const titleEl = document.getElementById('adminFormsManagerTitle');
-  if (titleEl) titleEl.textContent = `Databáze - ${userName}`;
-
-  const badgeEl = document.getElementById('formsManagerUserBadge');
-  applyRootOwnerBadge(badgeEl, currentUser);
+  if (titleEl) titleEl.textContent = 'Databáze';
 
   const newBtn = document.getElementById('mgrNewFormBtn');
   if (newBtn) {

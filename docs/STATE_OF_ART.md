@@ -33,7 +33,7 @@
    - **iPhone Safari režim obsluhy (`kiosk-staff.js`)**: přihlášený uživatel s `canEditKiosk` / `superadmin` vidí nenápadné tlačítko `🛠️ Obsluha` (nebo jej zapne z `/admin` tlačítkem `📱 iPhone skener`). Po přiložení karty a klepnutí na horní iOS banner se místo veřejné karty okamžitě provede odbavení v aktivním režimu (*Dorazil*, *Trička* nebo vlastní režim) s barevnou výsledkovou kartou a live SSE propisem na PC.
 
 ### B. Interní rozhraní pro vedoucí (Windows 98 Retro – Fullscreen `100vw × 100vh`)
-- **Bez spodní lišty a Start menu** (každé okno má nahoře jen zavírací `×`, na ploše je čistá ikona `🚪 Odhlásit`).
+- **Bez spodní lišty a Start menu** (každé okno má čistý název modulu bez jména uživatele a jen zavírací `×`; odhlášení přes ikonu dvířek `🚪 Odhlásit` i okno `👤 Přihlášený uživatel` se zlatým rámečkem jsou pouze na hlavní ploše).
 - **5 modulových ikon na ploše s 2-úrovňovými právy (`004_modular_permissions`):**
   1. **📝 Formulář a studio (`/`)**: Editor polí/otázek, živá mapa lůžek, náhled a editace záznamu dle ID (`accessStudio`, `canManageStudio`).
   2. **📁 Databáze**: Fullscreen správa formulářů/databází a Google Sheets tabů (`accessDatabases`, `canManageDatabases`).
@@ -64,9 +64,9 @@
 
 ## 4. Kvalita, testy a invarianty
 
-- **Verze na `main`:** `2.7.0` (PR #54, PR #56).
+- **Verze na `main`:** `2.7.0` (PR #54, PR #56, PR #58).
 - **Fitness Functions (`npm.cmd run check`):** ✅ **0 chyb** (74 JS souborů, 7 chart rolí, 98 zdrojových/doc souborů; 4 evidované legacy monolity: `src/routes/admin.js`, `src/sheets.js`, `public/js/admin.js`, `public/js/form.js`).
-- **Automatizované testy (`npm.cmd test`):** ✅ **287 / 287 testů prošlo** (11 sad, izolovaná DB `data/test-runner.db` + `DISABLE_SHEETS_SYNC=1`).
+- **Automatizované testy (`npm.cmd test`):** ✅ **288 / 288 testů prošlo** (11 sad, izolovaná DB `data/test-runner.db` + `DISABLE_SHEETS_SYNC=1`).
 - **Závazné normy pro další chat:** před úpravami vždy dodržet `GEMINI.md`, 4-vrstvou hierarchii (`ADR-004`), limit 600 řádků na nový/modulární soubor, `tx()` (`BEGIN IMMEDIATE`), `X-Requested-With: fetch` (CSRF), `escapeHtml()` (XSS), Zero-Bloat (žádné nové npm balíčky bez schválení).
 
 ---

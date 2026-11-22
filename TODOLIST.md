@@ -9,6 +9,7 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 | Issue | Oblast / Agent | Název úkolu | Stav & Závislosti |
 | :--- | :--- | :--- | :--- |
+| [#59](https://github.com/luxat26/MCAdmin/issues/59) | `win98-ui` | **[UI/ADMIN] Sjednocení odhlášení a info o přihlášeném účtu pouze na hlavní plochu + čisté názvy oken modulů** | 🧪 Připraveno pro QA |
 | *Později* | `backlog` | **[BACKLOG – POZDĚJI (k detailnímu vysvětlení od uživatele)]** 1) Intuitivnější filtrování a práce s daty · 2) Filtrování u vzkazů v modulu NFC Kiosek · 3) Zpětná vazba od uživatelů. | 🕒 Čeká na upřesnění zadání |
 
 ---
@@ -53,4 +54,4 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 | **iPhone skener & UI Copy** | **Režim obsluhy pro iPhone v Safari (`kiosk-staff.js`) + celowebový audit a zjednodušení textů** | [PR #51](https://github.com/luxat26/MCAdmin/pull/51) | ✅ Merged (`258/258` testů OK) |
 | [#53](https://github.com/luxat26/MCAdmin/issues/53) | **[FEAT/ADMIN] Interní poznámky vedoucích, lišta přepínačů a barevné rozlišení plateb** | [PR #54](https://github.com/luxat26/MCAdmin/pull/54) | ✅ Merged (`271/271` testů OK, `006_internal_notes`, `payment-status.js`) |
 | [#55](https://github.com/luxat26/MCAdmin/issues/55) | **[SEC/AUTH & QA] Root Owner (`superadmin^2`) pro `tomasekluksik@gmail.com`, ochrana superadminů, zlatý rámeček a zpřísnění `qa-agent` charty** | [PR #56](https://github.com/luxat26/MCAdmin/pull/56) | ✅ Merged (`278/278` testů OK, `isRootOwner`, `.root-owner-frame`, `qa-agent` normy) |
-| [#57](https://github.com/luxat26/MCAdmin/issues/57) | **[FEAT/EMAIL & ADMIN] Historie e-mailů s trackováním, 3. switch Pošta, 7. záložka účastníka a filtr Ještě nedostali** | [PR #58](https://github.com/luxat26/MCAdmin/pull/58) | 🔍 `status:in-review` (`288/288` testů OK, `007_email_history`, `email-history.js`) |
+| [#57](https://github.com/luxat26/MCAdmin/issues/57) | **[FEAT/EMAIL & ADMIN] Historie e-mailů s trackováním, 3. switch Pošta, 7. záložka účastníka a filtr Ještě nedostali** | [PR #58](https://github.com/luxat26/MCAdmin/pull/58) | ✅ Merged (`288/288` testů OK, `007_email_history`, `email-history.js`) |

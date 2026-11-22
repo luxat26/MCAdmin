@@ -2026,3 +2026,34 @@ input, select, textarea, button {
   padding: 6px 8px;
   margin-bottom: 6px;
 }
+
+/* Desktop Logged-in User Info Window */
+.desktop-user-window {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 5;
+  min-width: 170px;
+  max-width: min(340px, calc(100vw - 132px));
+  box-shadow: 3px 3px 8px rgba(0, 0, 0, 0.45), inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+}
+
+.desktop-user-window-body {
+  padding: 8px 10px;
+  background: var(--w98-gray);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.desktop-user-badge {
+  font-weight: bold;
+  color: #000080;
+  word-break: break-word;
+}
+
+.desktop-user-role {
+  font-size: 10px;
+  color: #444;
+}

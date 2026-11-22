@@ -259,18 +259,33 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
     assert.ok(auditDel, 'audit_log must record user_deleted');
   });
 
-  await t.test('Frontend CSS, JS a openServiceWindow() zachovávají zlatý rámeček na #serviceUserBadge i #formsManagerUserBadge', () => {
+  await t.test('Frontend CSS, HTML, JS a openServiceWindow() zobrazují uživatele a odhlášení jen na hlavní ploše se zlatým rámečkem', () => {
     const css = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'win98.css'), 'utf8');
+    const adminHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
+    const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
     const js = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
     const svcJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'service-window.js'), 'utf8');
+
     assert.ok(css.includes('.root-owner-frame'), 'win98.css must define .root-owner-frame');
+    assert.ok(css.includes('.desktop-user-window'), 'win98.css must define .desktop-user-window');
     assert.ok(js.includes('root-owner-frame'), 'admin.js must apply .root-owner-frame');
     assert.ok(js.includes('isRootOwnerUser'), 'admin.js must use isRootOwnerUser helper');
     assert.ok(js.includes('actorIsRootOwner'), 'admin.js users table must lock superadmin controls behind actorIsRootOwner');
-    assert.ok(js.includes("applyRootOwnerBadge(badgeEl, currentUser)"), 'openFormsManagerModal must call applyRootOwnerBadge');
+    assert.ok(js.includes('syncDesktopUserWindow(currentUser)'), 'checkAuth must update desktop user window');
     assert.ok(svcJs.includes('applyRootOwnerBadge(badgeEl, user)'), 'syncServiceWindowHeader must call applyRootOwnerBadge');
 
-    // Runtime test for openServiceWindow() keeping golden badge on #serviceUserBadge
+    // AC1 & AC2: Logout only on desktop/pending alert, no user badge or logout inside module panels
+    for (const id of ['desktopUserWindow', 'desktopUserBadge', 'desktopUserRole', 'desktopIconLogout']) {
+      assert.ok(adminHtml.includes(`id="${id}"`), `public/admin.html must contain #${id}`);
+    }
+    for (const removedId of ['logoutBtn', 'serviceLogoutBtn', 'userBadgeEmail', 'serviceUserBadge', 'formsManagerUserBadge']) {
+      assert.equal(adminHtml.includes(`id="${removedId}"`), false, `public/admin.html must NOT contain #${removedId}`);
+    }
+    for (const id of ['studioDesktopIconLogout', 'studioDesktopUserWindow', 'studioDesktopUserBadge', 'studioDesktopUserRole']) {
+      assert.ok(indexHtml.includes(`id="${id}"`), `public/index.html must contain #${id}`);
+    }
+
+    // Runtime test for openServiceWindow() keeping clean title and golden badge on #desktopUserBadge
     const prevDoc = globalThis.document;
     const prevWin = globalThis.window;
     const prevUser = adminState.currentUser;
@@ -288,7 +303,7 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
     };
     const elements = {
       serviceWindowTitle: makeEl(),
-      serviceUserBadge: makeEl(),
+      desktopUserBadge: makeEl(),
       serviceWindow: makeEl(),
       'view-users': makeEl(),
     };
@@ -308,8 +323,9 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
       });
       const opened = openServiceWindow('users');
       assert.equal(opened, true);
-      assert.equal(elements.serviceUserBadge.textContent, `👑 Tomáš Lukšík (${ROOT_OWNER_EMAIL})`);
-      assert.equal(elements.serviceUserBadge.classList.contains('root-owner-frame'), true);
+      assert.equal(elements.serviceWindowTitle.textContent, 'Servis');
+      assert.equal(elements.desktopUserBadge.textContent, `👑 Tomáš Lukšík (${ROOT_OWNER_EMAIL})`);
+      assert.equal(elements.desktopUserBadge.classList.contains('root-owner-frame'), true);
     } finally {
       globalThis.document = prevDoc;
       globalThis.window = prevWin;

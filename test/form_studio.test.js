@@ -73,11 +73,15 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
     assert.ok(indexHtml.includes('➕ Nová otázka\n              </button>\n            </div>'), 'Tlačítko Nová otázka v index.html musí mít správně uzavřené obalující divy');
     assert.ok(indexHtml.includes('id="builderFieldsTable"'), 'builderFieldsTable musí existovat');
 
-    // 4. Titulky oken na obou stranách striktně dodržují formát [Modul] - [Uživatel]
-    assert.ok(adminJs.includes("`Administrativa - ${userName}`"), 'admin.js musí nastavovat Administrativa - ${userName}');
-    assert.ok(adminJs.includes("`Databáze - ${userName}`"), 'admin.js musí nastavovat Databáze - ${userName}');
-    assert.ok(formJs.includes("`Formulář a studio - ${userName}`"), 'form.js musí nastavovat Formulář a studio - ${userName}');
-    assert.ok(formJs.includes("`Databáze - ${userName}`"), 'form.js musí nastavovat Databáze - ${userName}');
+    // 4. Titulky oken na obou stranách zobrazují pouze čistý název modulu (bez jména uživatele)
+    assert.ok(adminJs.includes("adminTitleEl.textContent = 'Administrativa'"), 'admin.js musí nastavovat čistý titulek Administrativa');
+    assert.ok(adminJs.includes("titleEl.textContent = 'Databáze'"), 'admin.js musí nastavovat čistý titulek Databáze');
+    assert.ok(formJs.includes("titleEl.textContent = 'Formulář a studio'"), 'form.js musí nastavovat čistý titulek Formulář a studio');
+    assert.ok(formJs.includes("titleEl.textContent = 'Databáze'"), 'form.js musí nastavovat čistý titulek Databáze');
+    assert.equal(adminJs.includes('Administrativa - ${'), false, 'admin.js nesmí přidávat jméno do titulku Administrativa');
+    assert.equal(adminJs.includes('Databáze - ${'), false, 'admin.js nesmí přidávat jméno do titulku Databáze');
+    assert.equal(formJs.includes('Formulář a studio - ${'), false, 'form.js nesmí přidávat jméno do titulku Formulář a studio');
+    assert.equal(formJs.includes('Databáze - ${'), false, 'form.js nesmí přidávat jméno do titulku Databáze');
   });
 
   await t.test('Rozvržení steps a detailní editor otázek s mazáním (v2.0.0)', async () => {

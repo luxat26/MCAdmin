@@ -19,16 +19,15 @@ const VALID_SERVICE_TABS = new Set(['logs', 'users', 'sync', 'backups', 'audit']
 let activeServiceTab = 'logs';
 
 /**
- * Updates the #serviceWindow title and user badge from current user state.
+ * Updates the #serviceWindow title and desktop user badge from current user state.
  */
 function syncServiceWindowHeader() {
   if (typeof document === 'undefined') return;
   const user = adminState.currentUser;
-  const userName = user?.name || user?.email || 'Uživatel';
   const titleEl = document.getElementById('serviceWindowTitle');
-  if (titleEl) titleEl.textContent = `Servis - ${userName}`;
+  if (titleEl) titleEl.textContent = 'Servis';
 
-  const badgeEl = document.getElementById('serviceUserBadge');
+  const badgeEl = document.getElementById('desktopUserBadge');
   applyRootOwnerBadge(badgeEl, user);
 }
 
