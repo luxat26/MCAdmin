@@ -70,7 +70,8 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
       'gh-autopilot-pipeline',
       'gh-spec-breakdown',
       'gh-issue-worker',
-      'gh-qa-review'
+      'gh-qa-review',
+      'karpathy-guidelines'
     ];
     for (const skill of expectedSkills) {
       const skillPath = path.join(ROOT, '.agents', 'skills', skill, 'SKILL.md');
@@ -92,6 +93,36 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
       assert.ok(autopilotContent.includes(keyword), `gh-autopilot-pipeline/SKILL.md must document "${keyword}"`);
       assert.ok(orchestratorCharter.includes(keyword), `orchestrator.md must document "${keyword}"`);
     }
+  });
+
+  it('verifies Karpathy coding guidelines skill and Lean Autopilot integration', () => {
+    const karpathySkill = fs.readFileSync(
+      path.join(ROOT, '.agents/skills/karpathy-guidelines/SKILL.md'),
+      'utf8'
+    );
+    for (const phrase of [
+      'Think Before Coding',
+      'Simplicity First',
+      'Surgical Changes',
+      'Goal-Driven Execution',
+      'ADR-001'
+    ]) {
+      assert.ok(karpathySkill.includes(phrase), `karpathy-guidelines/SKILL.md must include "${phrase}"`);
+    }
+
+    const geminiDoc = fs.readFileSync(path.join(ROOT, 'GEMINI.md'), 'utf8');
+    assert.ok(geminiDoc.includes('Karpathy Guidelines'), 'GEMINI.md must include Karpathy Guidelines section');
+    assert.ok(
+      geminiDoc.includes('.agents/skills/karpathy-guidelines/SKILL.md'),
+      'GEMINI.md must link to .agents/skills/karpathy-guidelines/SKILL.md'
+    );
+
+    const verifyCharter = fs.readFileSync(path.join(ROOT, '.agents/charters/verify-agent.md'), 'utf8');
+    assert.ok(verifyCharter.includes('drive-by'), 'verify-agent.md must check for drive-by edits');
+    assert.ok(verifyCharter.includes('spekulativní'), 'verify-agent.md must check for speculative bloat');
+
+    const prTemplate = fs.readFileSync(path.join(ROOT, '.github/pull_request_template.md'), 'utf8');
+    assert.ok(prTemplate.includes('Karpathy discipline'), '.github/pull_request_template.md must include Karpathy discipline item');
   });
 
   it('verifies generated CONTEXT_MAP.md includes all modules, monolith landmarks, and matches disk', () => {

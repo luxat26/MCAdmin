@@ -22,7 +22,7 @@ Spouští se pro **Tier 2 více-issue epiky** (pro 1 jasné Issue stačí Orches
 ## 4. Pracovní postup
 1. Ověří `TODOLIST.md` a `CONTEXT_MAP.md`, aby nevznikly duplicitní Issues a správně určil závislosti.
 2. Zkontroluje `L<řádek>` kotvy v dotčených souborech, aby `File Scope` pokryl všechny závislosti (max **1–4 soubory**, diff **do ~400 ř.**).
-3. Řadí Issues zespoda nahoru: DB/API (`area:db-backend` / `area:integrations`) před UI (`area:win98-ui`). Při konfliktu s ADR vrátí `SPEC_CONFLICT` / `PRODUCT_DECISION`.
+3. Řadí Issues zespoda nahoru: DB/API (`area:db-backend` / `area:integrations`) před UI (`area:win98-ui`). Při konfliktu s ADR vrátí `SPEC_CONFLICT` / `PRODUCT_DECISION`. Při nejasném zadání nevolí tiše interpretaci, ale vyvolá `PRODUCT_DECISION`; u bugfix Issues uvede v AC reprodukční test (*reproduce-first*).
 4. Pro každé Issue uloží tělo do `scratch/issue_<n>.md` a vytvoří ho přes `--body-file`.
 5. Zapíše nová Issues do `⏳ Aktivní fronta & Backlog` v `TODOLIST.md` (hlídat limit `<= 80` ř.), ověří `npm.cmd run check` a pushne pouze `TODOLIST.md` do `main` (`docs(todolist): add planned issues ...`).
 
@@ -38,5 +38,6 @@ Spouští se pro **Tier 2 více-issue epiky** (pro 1 jasné Issue stačí Orches
 Orchestrátorovi vrátí česky kompaktní tabulku Issues (`#ID`, URL, `area:*` + agent, pořadí závislostí).
 
 ## 8. Časté chyby
+* Tiché domýšlení nejasného zadání místo vyvolání `PRODUCT_DECISION` nebo vynechání reprodukčního testu v AC u bugfixu.
 * Příliš velké Issue (> 400 ř. diffu) nebo zapomenutý soubor ve `File Scope` (vede k `scope-change`).
 * Překročení 80 řádků v `TODOLIST.md` nebo předávání dlouhého textu přes `--body "..."` místo `--body-file`.

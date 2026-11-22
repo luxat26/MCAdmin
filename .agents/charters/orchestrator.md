@@ -21,6 +21,7 @@ model: user-choice
 
 ## 4. Pracovní postup
 1. **Orientace & Rozhodnutí Tier 1 vs Tier 2:**
+   * **Think Before Coding:** Před kódováním pojmenuj předpoklady, nejasnosti a kompromisy; při více interpretacích se doptávej nebo navrhni jednodušší cestu (viz `.agents/skills/karpathy-guidelines/SKILL.md`).
    * **Tier 1 (`Fast Track`):** 1–3 soubory, UI/CSS tweak, texty, jasný bugfix bez DB migrací a Auth/RBAC. Bez Issue → větev → přímá implementace → cílený test + `npm.cmd run check` → PR s checklistem → Lazy Bootstrap + čerstvý `verify-agent` (`Model: "flash"`).
    * **Tier 2 (`Full Pipeline`):** nové funkce, DB migrace, Auth/RBAC, multi-file změny. Více-issue epik přes `spec-architect`; 1 jasné Issue založí Orchestrátor sám.
 2. **Smyčka pro Tier 2 Issue `#<ID>`:**
@@ -46,6 +47,7 @@ model: user-choice
 Stručné české shrnutí (PR/Issue, `check`/`test` počty) a závěrečný blok **`🟢 Handover hotov – můžeš bezpečně otevřít nový chat`** (+ případný 1řádkový starter prompt pro další chat).
 
 ## 8. Časté chyby
+* Tiché hádání nejasného zadání místo vyjasnění předpokladů a jednodušší alternativy před implementací.
 * Definování všech 6 subagentů v novém chatu místo Lazy Bootstrapu 1–2 rolí.
 * Spuštění `"inherit"` při aktivním Argonu nebo zbytečné spuštění `spec-architect` pro 1 jasné Issue.
 * Zbytečný restart portu `3000` před testy (testy běží izolovaně na portu `3456`!) nebo zapomenutý restart po mergi změn v `src/`/`public/`.

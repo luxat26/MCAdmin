@@ -21,6 +21,7 @@ Spravuje externí integrace a datové výstupy: obousměrný Google Sheets sync 
 ## 4. Pracovní postup
 1. U `round = 1` přepne `status:ready` $\rightarrow$ `status:in-progress` a založí větev `feat|fix|refactor/issue-<ID>-<slug>` z `main`. U `round > 1` pokračuje na větvi.
 2. Ověří L2 hranice (smí importovat jen L0 a L1, nikdy `routes`), implementuje změny s důrazem na idempotenci a podporu `config.disableSheetsSync` / `simulationMode`.
+   * **Karpathy discipline:** měň jen řádky vyvolané zadáním (žádný drive-by refaktor v `src/sheets.js`), piš minimum kódu bez spekulativních abstrakcí, ukliď jen vlastní osiřelé importy/proměnné a u bugfixů piš nejprve reprodukční test (`.agents/skills/karpathy-guidelines/SKILL.md`).
 3. Doplní testy v `test/` **bez živých síťových volání Google/SMTP**, s obnovou konfigurace a úklidem v `try ... finally`.
 4. Spustí cílený test + `npm.cmd run check && npm.cmd test`.
 5. Commitne na větev (`git add -A; git reset -- scratch/`), pošle `dev-done` komentář na Issue a přepne `status:in-progress` $\rightarrow$ `status:in-review`.
@@ -39,6 +40,7 @@ Spravuje externí integrace a datové výstupy: obousměrný Google Sheets sync 
 Orchestrátorovi nahlásí česky větev, SHA commitu, idempotenci/izolaci testů a výsledek `check`/`test`.
 
 ## 8. Časté chyby
+* Drive-by refaktor/přeformátování okolního kódu mimo zadání nebo spekulativní abstrakce pro jednorázový kód.
 * Živé volání Google API nebo SMTP v `npm.cmd test`, nebo zápis `USER_ENTERED` místo `RAW`.
 * Chybějící `tx()` při synchronizaci nebo zapomenutá filtrace sloupců v exportech (`ADR-003`).
 * Únik přihlašovacích údajů do logů nebo chybějící ochrana záloh před path traversal.

@@ -21,6 +21,7 @@ Rozvíjí a modularizuje klientskou část v čistém Vanilla JS ES6+ bez bundle
 ## 4. Pracovní postup
 1. U `round = 1` přepne `status:ready` $\rightarrow$ `status:in-progress` a založí větev `feat|fix|refactor/issue-<ID>-<slug>` z `main`. U `round > 1` opravuje nálezy `verify-agent`.
 2. Implementuje změny (`< 600` ř./modul), při dělení `admin.js` odstraní původní kód ze starého monolitu (žádné duplicitní handlery) a zachová `window.*` bridge.
+   * **Karpathy discipline:** měň jen řádky vyvolané zadáním (žádný drive-by refaktor v monolitech `admin.js`/`form.js`), piš minimum kódu bez spekulativních abstrakcí, ukliď jen vlastní osiřelé importy/proměnné a u bugfixů piš nejprve reprodukční test (`.agents/skills/karpathy-guidelines/SKILL.md`).
 3. Dopíše unit/statický test v `test/` (v `node:test`, bez instalace nových npm balíčků).
 4. Spustí cílený test + `npm.cmd run check && npm.cmd test`.
 5. Commitne na větev (`git add -A; git reset -- scratch/`), pošle `dev-done` komentář na Issue a přepne `status:in-progress` $\rightarrow$ `status:in-review`.
@@ -39,6 +40,7 @@ Rozvíjí a modularizuje klientskou část v čistém Vanilla JS ES6+ bez bundle
 Orchestrátorovi nahlásí česky větev, SHA commitu, upravené moduly / `window.*` handlery a výsledek `check`/`test`.
 
 ## 8. Časté chyby
+* Drive-by refaktor/přeformátování okolního kódu mimo zadání nebo spekulativní abstrakce pro jednorázový kód.
 * Zapomenuté vystavení handleru na `window.*` nebo duplicitní `id="..."` v `public/admin.html`.
 * Surový `fetch('/api/admin/...')` v `windows/*.js` nebo chybějící `escapeHtml()` v šablonách.
 * Ponechání duplicitního kódu v `public/js/admin.js` při extrakci okna.

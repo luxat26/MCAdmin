@@ -20,7 +20,7 @@ S **úplně čistým kontextem** provede QA i Code Review v jediném průchodu (
 3. Just-in-Time dle oblasti diffu: [`.agents/DECISIONS.md`](../DECISIONS.md) & [`.agents/CODING_STANDARDS.md`](../CODING_STANDARDS.md)
 
 ## 4. Pracovní postup
-1. Ověří větev (`git checkout <branch> && git status --short`) a prohlédne celý diff proti `main` (`git diff main`). Zkontroluje `File Scope`, AC checklist a soulad s relevantními ADR (`tx()`, `deleted_registrations`, `req.perms.columns`, 4 vrstvy, `< 600` ř., `apiFetch()`, `escapeHtml()`, `window.*`).
+1. Ověří větev (`git checkout <branch> && git status --short`) a prohlédne celý diff proti `main` (`git diff main`). Zkontroluje `File Scope`, AC checklist a soulad s relevantními ADR (`tx()`, `deleted_registrations`, `req.perms.columns`, 4 vrstvy, `< 600` ř., `apiFetch()`, `escapeHtml()`, `window.*`). Ověří také **Karpathy diff hygiene** (každý změněný řádek odpovídá zadání/AC, žádné nesouvisející přeformátování v monolitech, žádné spekulativní funkce navíc ani vlastní osiřelé importy/proměnné).
 2. U **Tier 2** (nebo pokud chybí pokrytí AC/bezpečnosti): doplní cílený `node:test` v `test/` (úklid v `try ... finally`, `401`/`403` pro nové admin endpointy).
 3. Zaktualizuje `TODOLIST.md` (`<= 80` ř., přesune hotové Issue/PR do posledních 5) a spustí `npm.cmd run map`.
 4. Spustí **jednou** plnou verifikaci: `npm.cmd run check && npm.cmd test`.
@@ -32,8 +32,8 @@ S **úplně čistým kontextem** provede QA i Code Review v jediném průchodu (
 
 ## 5. Normy a šablony
 * `blocker` *(zamítá)*: bezpečnost/GDPR únik (`ADR-003`), XSS, chybějící `tx()`/`deleted_registrations`, pád testů/`check`, zásah mimo scope.
-* `major` *(zamítá)*: nesplněné AC, chybějící `401`/`403` test nového admin endpointu, porušení 4 vrstev/`< 600` ř., rozbitý `window.*`, neaktuální `TODOLIST.md`/mapa.
-* `minor` / `nit` *(schvaluje s poznámkou)*: chybějící JSDoc, drobný styl.
+* `major` *(zamítá)*: nesplněné AC, chybějící `401`/`403` test nového admin endpointu, porušení 4 vrstev/`< 600` ř., rozbitý `window.*`, neaktuální `TODOLIST.md`/mapa, nesouvisející drive-by refaktor mimo zadání nebo nevyžádané spekulativní funkce navíc.
+* `minor` / `nit` *(schvaluje s poznámkou)*: chybějící JSDoc, drobný styl, drobná zbytečná abstrakce pro jednorázový kód, zapomenutý vlastní osiřelý import.
 * **Komentář:** první řádek vždy `<!-- mcadmin:role=verify-agent verdict=<verify-approve|verify-reject|verify-env-failure> round=<N> -->`.
 
 ## 6. Definition of Done
