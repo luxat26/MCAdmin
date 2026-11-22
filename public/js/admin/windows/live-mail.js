@@ -189,13 +189,13 @@ export function updateLiveMailRecipientTargets() {
   const mode = document.querySelector('input[name="liveMailTargetMode"]:checked')?.value
     || (selectedIds.size > 0 ? 'selected' : 'filtered');
 
-  const filteredTotal = Number(adminState.lastTotalMatchedRows || regs.length || 0);
-  const grandTotal = Number(adminState.grandTotalRows || filteredTotal || 0);
+  const filteredCount = regs.length;
+  const grandTotal = Number(adminState.grandTotalRows || adminState.lastTotalMatchedRows || filteredCount || 0);
 
   const selectedEl = document.getElementById('liveMailTargetSelectedCount');
   if (selectedEl) selectedEl.textContent = String(selectedIds.size);
   const filteredEl = document.getElementById('liveMailTargetFilteredCount');
-  if (filteredEl) filteredEl.textContent = String(filteredTotal);
+  if (filteredEl) filteredEl.textContent = String(filteredCount);
   const allEl = document.getElementById('liveMailTargetAllCount');
   if (allEl) allEl.textContent = String(grandTotal);
 
@@ -214,11 +214,9 @@ export function updateLiveMailRecipientTargets() {
     if (bulkBtn) bulkBtn.textContent = `🚀 Odeslat Live zprávu vybraným (${count})`;
   } else if (mode === 'filtered') {
     candidateIds = regs.map((r) => r.id);
-    count = filteredTotal;
+    count = candidateIds.length;
     const pairedVisible = regs.filter((r) => r.has_nfc).length;
-    nfcHint = regs.length > 0
-      ? (filteredTotal > regs.length ? `(na stránce s NFC: ${pairedVisible}/${regs.length})` : `(z toho s NFC: ${pairedVisible})`)
-      : '';
+    nfcHint = regs.length > 0 ? `(z toho s NFC: ${pairedVisible})` : '';
     if (bulkBtn) bulkBtn.textContent = `🚀 Odeslat Live zprávu vyfiltrovaným (${count})`;
   } else {
     candidateIds = regs.map((r) => r.id);
@@ -254,24 +252,7 @@ export async function triggerLiveMailBulkSend() {
   if (mode === 'selected') {
     recipientIds = Array.from(selectedIds);
   } else if (mode === 'filtered') {
-    if ((adminState.lastTotalMatchedRows || 0) > regs.length) {
-      try {
-        const q = document.getElementById('searchInput')?.value?.trim() || '';
-        const formParam = adminState.currentFormId ? `&formId=${adminState.currentFormId}` : '';
-        const filtersParam = encodeURIComponent(JSON.stringify(adminState.columnFilters || {}));
-        const res = await apiFetch(
-          `/api/admin/registrations?pageSize=10000&columns=id&q=${encodeURIComponent(q)}&filters=${filtersParam}${formParam}`
-        );
-        if (res.ok) {
-          const d = await res.json();
-          recipientIds = (d.rows || []).map((r) => r.id);
-        }
-      } catch {
-        recipientIds = regs.map((r) => r.id);
-      }
-    } else {
-      recipientIds = regs.map((r) => r.id);
-    }
+    recipientIds = regs.map((r) => r.id);
   } else {
     try {
       const formParam = adminState.currentFormId ? `&formId=${adminState.currentFormId}` : '';
