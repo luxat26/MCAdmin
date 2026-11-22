@@ -1946,3 +1946,83 @@ input, select, textarea, button {
   border: 2px solid #d4af37;
   box-shadow: inset 1px 1px #fffef0, inset -1px -1px #9e7b12, 0 0 4px rgba(212, 175, 55, 0.55);
 }
+
+/* Email history column badge, campaign split & participant tab */
+.email-col-cell {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.email-count-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  font-size: 11px;
+  background: #ece9d8;
+  border: 1px solid #808080;
+  color: #333;
+  cursor: pointer;
+}
+
+.email-count-badge.has-emails {
+  background: #dce8ff;
+  border-color: #000080;
+  color: #000080;
+  font-weight: bold;
+}
+
+.email-count-badge:hover {
+  background: #c8dcff;
+}
+
+.email-history-split {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 820px) {
+  .email-history-split {
+    grid-template-columns: 1fr;
+    grid-template-rows: 180px 1fr;
+  }
+}
+
+.email-history-card {
+  padding: 6px 8px;
+  border-bottom: 1px solid #dcdcdc;
+  cursor: pointer;
+  background: #fff;
+  color: #000;
+}
+
+.email-history-card:hover {
+  background: #eef4ff;
+}
+
+.email-history-card.active {
+  background: var(--w98-navy);
+  color: #fff;
+}
+
+.email-history-sim-badge {
+  display: inline-block;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: bold;
+  background: #ffffd0;
+  color: #7a4c00;
+  border: 1px solid #b5a040;
+  white-space: nowrap;
+}
+
+.participant-email-item {
+  background: #f9f9f9;
+  border: 1px solid #bbb;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+}

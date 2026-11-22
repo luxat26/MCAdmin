@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=28">
+  <link rel="stylesheet" href="/css/win98.css?v=31">
   <style>
     body {
       display: flex;
@@ -333,6 +333,11 @@
                 <input type="checkbox" id="switchPaymentColors" onchange="toggleTableSwitch('paymentColors', this.checked)">
                 <span class="win-switch-track"><span class="win-switch-thumb"></span></span>
                 <span class="win-switch-label">🎨 Platby</span>
+              </label>
+              <label class="win-switch" id="switchEmailHistoryWrap" title="Zapnuto: zobrazí v tabulce sloupeček Pošta s počtem odeslaných e-mailů a náhledem předmětů." style="display: none;">
+                <input type="checkbox" id="switchEmailHistory" onchange="toggleTableSwitch('showEmails', this.checked)">
+                <span class="win-switch-track"><span class="win-switch-thumb"></span></span>
+                <span class="win-switch-label">✉️ Pošta</span>
               </label>
             </div>
 
@@ -691,6 +696,7 @@
           <div class="win-tabs" id="emailSubTabs" style="margin-bottom: 0;">
             <button class="win-tab active" data-emailtab="compose">✉️ Zpráva</button>
             <button class="win-tab" data-emailtab="templates">📋 Šablony</button>
+            <button class="win-tab" data-emailtab="history">📜 Historie</button>
             <button class="win-tab" data-emailtab="settings">⚙️ Nastavení</button>
           </div>
 
@@ -719,7 +725,11 @@
                     <span>Pouze test</span>
                   </label>
                 </div>
-                <div style="display: flex; align-items: center; gap: 6px;">
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <label class="win-checkbox-label" style="cursor: pointer; font-size: 11px; background: #fff; border: 1px solid #808080; padding: 2px 6px;" title="Automaticky přeskočí účastníky, kterým už vybraná šablona nebo stejný předmět byla odeslána.">
+                    <input type="checkbox" class="win-checkbox" id="emailSkipAlreadySent" checked onchange="updateEmailRecipientTargets()">
+                    <span>🛡️ Vynechat duplicity (už dostali)<span id="emailSkippedCountHint" style="color: #000080; font-weight: bold;"></span></span>
+                  </label>
                   <span id="emailSimulationBadge" class="border-sunken" style="padding: 2px 6px; font-size: 10px; font-weight: bold; background: #ffffd0; color: #a05000;">🧪 SIMULACE AKTIVNÍ</span>
                 </div>
               </div>
@@ -969,6 +979,27 @@
                   <button type="submit" class="win-btn btn-default" style="font-weight: bold; padding: 3px 14px;">💾 Uložit</button>
                 </div>
               </form>
+            </div>
+
+            <!-- SUBTAB 4: HISTORIE ROZESÍLEK -->
+            <div id="email-subtab-history" class="email-subtab-panel" style="display: none; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; gap: 6px;">
+              <div style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: #ece9d8; padding: 5px 8px; border: 1px inset #fff; font-size: 11px;">
+                <div>
+                  <b>📜 Historie odeslaných kampaní (<span id="emailHistoryTotalCount">0</span>)</b>
+                </div>
+                <div style="display: flex; gap: 6px; align-items: center;">
+                  <button type="button" class="win-btn" id="emailHistoryRefreshBtn" onclick="loadEmailHistoryCampaigns()">🔄 Obnovit</button>
+                  <button type="button" class="win-btn" id="emailHistoryClearSimBtn" onclick="clearSimulatedEmailHistory()" style="color: #804000;" title="Smaže všechny rozesílky označené jako [Simulace]">🧹 Smazat simulované</button>
+                </div>
+              </div>
+              <div class="email-history-split">
+                <div class="border-sunken" id="emailHistoryCampaignsList" style="background: #fff; overflow-y: auto; height: 100%;">
+                  <div style="padding: 12px; color: #666; font-size: 11px;">Načítám historii e-mailů...</div>
+                </div>
+                <div class="border-sunken" id="emailHistoryDetailPane" style="background: #fff; padding: 8px; overflow-y: auto; height: 100%; display: flex; flex-direction: column;">
+                  <div style="padding: 20px; color: #666; font-size: 11px; text-align: center;">Vyberte rozesílku ze seznamu vlevo.</div>
+                </div>
+              </div>
             </div>
 
           </div>
@@ -1324,6 +1355,7 @@
           <button type="button" class="win-tab" data-modaltab="modal-sec-workshops">📚 4. Workshopy &amp; Skupinky</button>
           <button type="button" class="win-tab" data-modaltab="modal-sec-finance">💰 5. Finance, Slevy &amp; Tričko</button>
           <button type="button" class="win-tab" data-modaltab="modal-sec-other">📝 6. Vzkazy &amp; Ostatní</button>
+          <button type="button" class="win-tab" data-modaltab="modal-sec-notes-mail" id="modalTabNotesMail">💬 7. Poznámka &amp; Pošta</button>
         </div>
 
         <div class="win-tab-body" style="max-height: calc(85vh - 140px); overflow-y: auto; padding: 10px;">
@@ -1390,10 +1422,6 @@
               <div class="form-group" data-col="church_congregation" style="grid-column: 1 / -1;">
                 <label style="font-weight: bold; font-size: 11px;">Sbor CASD:</label>
                 <input class="win-input" id="m_church_congregation" name="church_congregation" type="text">
-              </div>
-              <div class="form-group" id="internalNoteModalFieldGroup" style="grid-column: 1 / -1; background: #fffbe0; border: 1px solid #c2a227; padding: 6px 8px;">
-                <label for="m_internal_note" style="font-weight: bold; font-size: 11px; color: #5a4300;">💬 Interní poznámka vedoucích <span style="font-weight: normal; color: #666;">(globální v programu, nesynchronizuje se do Sheets)</span>:</label>
-                <textarea class="win-textarea" id="m_internal_note" name="internal_note" rows="2" maxlength="2000" placeholder="Interní poznámka k účastníkovi..."></textarea>
               </div>
             </div>
           </div>
@@ -1666,6 +1694,23 @@
                   <span>Souhlasím s pořizováním fotografií a videozáznamu</span>
                 </label>
               </div>
+            </div>
+          </div>
+
+          <!-- Tab 7: Interní poznámka & Historie pošty -->
+          <div id="modal-sec-notes-mail" class="modal-form-tab-panel" style="display: none;">
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <div class="form-group" id="internalNoteModalFieldGroup" style="background: #fffbe0; border: 1px solid #c2a227; padding: 8px; display: flex; flex-direction: column; gap: 4px;">
+                <label for="m_internal_note" style="font-weight: bold; font-size: 11px; color: #5a4300;">💬 Interní poznámka vedoucích <span style="font-weight: normal; color: #666;">(globální v programu, nesynchronizuje se do Sheets)</span>:</label>
+                <textarea class="win-textarea" id="m_internal_note" name="internal_note" rows="3" maxlength="2000" placeholder="Interní poznámka k účastníkovi..."></textarea>
+              </div>
+
+              <fieldset class="win-fieldset" id="participantEmailHistorySection" style="display: none; margin: 0;">
+                <legend class="win-legend">✉️ Historie odeslané pošty (<span id="participantEmailHistoryCount">0</span>)</legend>
+                <div id="participantEmailHistoryList" style="max-height: 240px; overflow-y: auto; padding: 2px;">
+                  <div style="color: #666; font-size: 11px;">Načítám historii pošty...</div>
+                </div>
+              </fieldset>
             </div>
           </div>
 
@@ -2386,12 +2431,13 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=30"></script>
+  <script type="module" src="/js/admin/core/index.js?v=31"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=28"></script>
   <script type="module" src="/js/admin/windows/nfc-scanner.js?v=28"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=28"></script>
   <script type="module" src="/js/admin/windows/service-logs.js?v=28"></script>
-  <script type="module" src="/js/admin/windows/service-window.js?v=30"></script>
-  <script type="module" src="/js/admin.js?v=30"></script>
+  <script type="module" src="/js/admin/windows/service-window.js?v=31"></script>
+  <script type="module" src="/js/admin/windows/email-history.js?v=31"></script>
+  <script type="module" src="/js/admin.js?v=31"></script>
 </body>
 </html>

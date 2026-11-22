@@ -411,7 +411,7 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
 
     const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
     assert.ok(adminJs.includes("const TABLE_SWITCHES_STORAGE_KEY = 'mc_admin_switches_v1'"));
-    assert.ok(adminJs.includes('const defaults = { showNotes: false, paymentColors: false }'));
+    assert.ok(adminJs.includes('const defaults = { showNotes: false, paymentColors: false, showEmails: false }'));
     assert.ok(adminJs.includes('window.toggleTableSwitch = toggleTableSwitch'));
     assert.ok(adminJs.includes('window.openInternalNoteModal = openInternalNoteModal'));
     assert.ok(adminJs.includes('colFilterPaymentColorSection'));

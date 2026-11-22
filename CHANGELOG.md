@@ -4,6 +4,12 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [Issue #57] – 2026-11-22: Historie e-mailů s trackováním, 3. switch Pošta, 7. záložka účastníka a filtr Ještě nedostali
+* **DB & Repozitář (`007_email_history`, `src/db/repos/email-history.repo.js`, `src/email.js`)**: Nové tabulky `email_campaigns` a `email_logs` ukládají hromadné kampaně i auto-potvrzení (vč. `simulated` a `template_key`). `sendBulkEmails` podporuje `skipAlreadySent` (`customSubject`/`customBody`), testovací e-maily se nelogují.
+* **UI Administrativy (`public/js/admin/windows/email-history.js`, `public/admin.html`, `public/js/admin.js`)**: Podzáložka `Pošta → 📜 Historie` (Master–Detail, hledání příjemců, mazání simulací/kampaní), 3. přepínač `✉️ Pošta` s odznakem počtu a tooltipem předmětů, 7. záložka karty účastníka `💬 7. Poznámka & Pošta`, filtr `_email_history` (`🚫 Ještě nedostali` / `✅ Už dostali`) a checkbox `#emailSkipAlreadySent`. Striktně skryto bez práva `canEmail` (`ADR-003`); ověřeno `test/email-history.test.js` (`287/287` OK).
+
+---
+
 ## [Issue #55] – 2026-11-22: Root Owner (`superadmin^2`), izolace superadminů & zpřísnění `qa-agent` charty
 * **Bezpečnostní hierarchie (`src/auth.js`, `src/routes/admin.js`)**: Exportován `ROOT_OWNER_EMAIL` (`tomasekluksik@gmail.com`) a `isRootOwner(user)`. Účet Root Ownera je neměnný a nesmazatelný pro kohokoliv (`403` na `PATCH`/`approve`/`DELETE`); běžní `superadmin` účty si navzájem nemohou měnit role ani povyšovat na `superadmin` (výhradní právo Root Ownera).
 * **Zlatý rámeček UI (`public/css/win98.css`, `public/js/admin.js`)**: Třída `.root-owner-frame` s `👑` kolem jména v tabulce `Servis → Uživatelé` i hlavičkách oken; zamčené akce `🔒` u chráněných účtů.

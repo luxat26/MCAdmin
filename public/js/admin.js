@@ -46,6 +46,11 @@ import {
   switchServiceTab,
   loadDriveBackupStatus
 } from './admin/windows/service-window.js';
+import {
+  loadEmailHistoryCampaigns,
+  renderParticipantEmailHistory,
+  countAlreadySentForCompose
+} from './admin/windows/email-history.js';
 
 let currentUser = null;
 let allMetaColumns = [];
@@ -73,7 +78,7 @@ const PAYMENT_COLOR_LABEL_MAP = Object.fromEntries(PAYMENT_COLOR_OPTIONS.map((o)
 let tableSwitches = loadTableSwitches();
 
 function loadTableSwitches() {
-  const defaults = { showNotes: false, paymentColors: false };
+  const defaults = { showNotes: false, paymentColors: false, showEmails: false };
   try {
     const raw = localStorage.getItem(TABLE_SWITCHES_STORAGE_KEY);
     if (!raw) return defaults;
@@ -81,6 +86,7 @@ function loadTableSwitches() {
     return {
       showNotes: Boolean(parsed?.showNotes),
       paymentColors: Boolean(parsed?.paymentColors),
+      showEmails: Boolean(parsed?.showEmails),
     };
   } catch {
     return defaults;
@@ -102,6 +108,12 @@ function syncTableSwitchesUI() {
   if (payWrap) payWrap.style.display = canSeePayment ? 'inline-flex' : 'none';
   const payEl = document.getElementById('switchPaymentColors');
   if (payEl) payEl.checked = canSeePayment && Boolean(tableSwitches.paymentColors);
+
+  const canSeeEmail = Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
+  const emailWrap = document.getElementById('switchEmailHistoryWrap');
+  if (emailWrap) emailWrap.style.display = canSeeEmail ? 'inline-flex' : 'none';
+  const emailEl = document.getElementById('switchEmailHistory');
+  if (emailEl) emailEl.checked = canSeeEmail && Boolean(tableSwitches.showEmails);
 }
 
 function toggleTableSwitch(key, isChecked) {
@@ -1000,14 +1012,32 @@ function getNotesAnchorCol(cols) {
   return cols[0];
 }
 
+function formatEmailPreviewTooltip(row) {
+  const count = Number(row?.email_count || 0);
+  const list = Array.isArray(row?.email_preview) ? row.email_preview : [];
+  if (!count || !list.length) {
+    return 'Zatím žádný odeslaný e-mail (klikněte pro zobrazení historie pošty)';
+  }
+  const lines = list.map((item) => {
+    const sim = item.simulated ? ' [Simulace]' : '';
+    return `• ${item.sent_at || ''} – ${item.subject || '(Bez předmětu)'}${sim}`;
+  });
+  if (count > list.length) {
+    lines.push(`… a dalších ${count - list.length}`);
+  }
+  return `Odeslané e-maily (${count}):\n${lines.join('\n')}\n(Kliknutím otevřete detail pošty)`;
+}
+
 function renderTableHeaders(cols) {
   const thead = document.getElementById('tableHead');
   if (!thead) return;
   const colsToShow = [{ key: 'id', label: 'ID' }, ...cols.map((k) => allMetaColumns.find((c) => c.key === k) || { key: k, label: k })];
   const canEdit = !!currentUser?.permissions?.canEdit || !!currentUser?.permissions?.superadmin;
   const canDelete = !!currentUser?.permissions?.canDelete || !!currentUser?.permissions?.superadmin;
+  const canSeeEmail = Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
   const showActionsCol = canEdit || canDelete;
   const showNotesCol = Boolean(tableSwitches.showNotes);
+  const showEmailCol = Boolean(tableSwitches.showEmails) && canSeeEmail;
   const anchorCol = getNotesAnchorCol(cols);
 
   const headerCells = colsToShow.map((c) => {
@@ -1016,14 +1046,23 @@ function renderTableHeaders(cols) {
         ${escapeHtml(c.label)} ${currentSort === c.key ? (currentDir === 'asc' ? '▲' : '▼') : ''}
       </th>
     `;
-    if (showNotesCol && anchorCol && c.key === anchorCol) {
-      return `${baseTh}<th title="Interní poznámka vedoucích (nesynchronizuje se do Sheets)" style="min-width: 150px;">💬 Poznámka</th>`;
+    if (anchorCol && c.key === anchorCol) {
+      const notesTh = showNotesCol
+        ? `<th title="Interní poznámka vedoucích (nesynchronizuje se do Sheets)" style="min-width: 150px;">💬 Poznámka</th>`
+        : '';
+      const emailTh = showEmailCol
+        ? `<th title="Počet odeslaných e-mailů účastníkovi (kliknutím na buňku otevřete historii pošty)" style="width: 78px; text-align: center;">✉️ Pošta</th>`
+        : '';
+      return `${baseTh}${notesTh}${emailTh}`;
     }
     return baseTh;
   }).join('');
 
   const trailingNotesTh = showNotesCol && !anchorCol
     ? `<th title="Interní poznámka vedoucích (nesynchronizuje se do Sheets)" style="min-width: 150px;">💬 Poznámka</th>`
+    : '';
+  const trailingEmailTh = showEmailCol && !anchorCol
+    ? `<th title="Počet odeslaných e-mailů účastníkovi" style="width: 78px; text-align: center;">✉️ Pošta</th>`
     : '';
 
   thead.innerHTML = `
@@ -1033,6 +1072,7 @@ function renderTableHeaders(cols) {
       </th>
       ${headerCells}
       ${trailingNotesTh}
+      ${trailingEmailTh}
       ${showActionsCol ? `<th style="width: 140px; text-align: center;">Akce</th>` : ''}
     </tr>
   `;
@@ -1043,8 +1083,10 @@ function renderTableRows(rows, cols) {
   if (!tbody) return;
   const canEdit = !!currentUser?.permissions?.canEdit || !!currentUser?.permissions?.superadmin;
   const canDelete = !!currentUser?.permissions?.canDelete || !!currentUser?.permissions?.superadmin;
+  const canSeeEmail = Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
   const showActionsCol = canEdit || canDelete;
   const showNotesCol = Boolean(tableSwitches.showNotes);
+  const showEmailCol = Boolean(tableSwitches.showEmails) && canSeeEmail;
   const showPayColors = Boolean(tableSwitches.paymentColors) && availableColumns.includes('payment_status');
   const anchorCol = getNotesAnchorCol(cols);
 
@@ -1056,7 +1098,7 @@ function renderTableRows(rows, cols) {
     const emptyMsg = onlySelectedFilterActive
       ? '🔍 Žádní ručně vybraní účastníci k zobrazení.'
       : '🔍 Žádné registrace neodpovídají zadanému filtru.';
-    const extraCols = (showActionsCol ? 3 : 2) + (showNotesCol ? 1 : 0);
+    const extraCols = (showActionsCol ? 3 : 2) + (showNotesCol ? 1 : 0) + (showEmailCol ? 1 : 0);
     tbody.innerHTML = `<tr><td colspan="${cols.length + extraCols}" style="text-align: center; padding: 24px; color: #666; font-size: 13px;">${emptyMsg}</td></tr>`;
     updateManualSelectionUI();
     return;
@@ -1088,6 +1130,21 @@ function renderTableRows(rows, cols) {
       `;
     };
 
+    const renderEmailCell = () => {
+      const count = Number(r.email_count || 0);
+      const tooltip = formatEmailPreviewTooltip(r);
+      return `
+        <td class="email-col-cell" data-email-cell="1" onclick="event.stopPropagation()">
+          <button type="button"
+                  class="email-count-badge ${count > 0 ? 'has-emails' : ''}"
+                  onclick="openRecordEditModal(${r.id}, 'modal-sec-notes-mail')"
+                  title="${escapeHtml(tooltip)}">
+            ✉️ ${count}
+          </button>
+        </td>
+      `;
+    };
+
     const dataCells = cols.map((key) => {
       const meta = allMetaColumns.find((c) => c.key === key);
       const isReadonly = meta?.readonly;
@@ -1109,13 +1166,14 @@ function renderTableRows(rows, cols) {
           ${formatCellValue(key, val)}${inlineNoteBadge}
         </td>
       `;
-      if (showNotesCol && anchorCol && key === anchorCol) {
-        return `${cellHtml}${renderNoteCell()}`;
+      if (anchorCol && key === anchorCol) {
+        return `${cellHtml}${showNotesCol ? renderNoteCell() : ''}${showEmailCol ? renderEmailCell() : ''}`;
       }
       return cellHtml;
     }).join('');
 
     const trailingNoteCell = showNotesCol && !anchorCol ? renderNoteCell() : '';
+    const trailingEmailCell = showEmailCol && !anchorCol ? renderEmailCell() : '';
 
     return `
       <tr id="row-${r.id}" data-id="${r.id}" class="${rowClasses.join(' ')}">
@@ -1125,6 +1183,7 @@ function renderTableRows(rows, cols) {
         <td style="font-weight: bold; background: #f4f4f4; text-align: center;">${r.seq_id || r.id}</td>
         ${dataCells}
         ${trailingNoteCell}
+        ${trailingEmailCell}
         ${showActionsCol ? `
           <td style="text-align: center; white-space: nowrap;">
             ${canEdit ? `
@@ -1566,6 +1625,7 @@ async function deleteRow(id) {
 // ------------------------------------------------ Column Selector & Content Filters Modal ----
 function isFilterKeyPermitted(key) {
   if (key === '_payment_color') return availableColumns.includes('payment_status');
+  if (key === '_email_history') return Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
   return availableColumns.includes(key);
 }
 
@@ -1576,11 +1636,17 @@ function normalizeFiltersState(rawFilters) {
     if (!isFilterKeyPermitted(k) || !v) continue;
     if (Array.isArray(v)) {
       const vals = v.map((x) => String(x ?? '').trim()).filter(Boolean);
-      if (vals.length) out[k] = { values: vals, text: '' };
+      if (vals.length) out[k] = { values: vals, text: '', ...(k === '_email_history' ? { mode: 'not_sent' } : {}) };
     } else if (typeof v === 'object') {
       const vals = Array.isArray(v.values) ? v.values.map((x) => String(x ?? '').trim()).filter(Boolean) : [];
       const txt = String(v.text ?? (v.op === 'contains' ? v.value : '') ?? '').trim();
-      if (vals.length || txt) out[k] = { values: vals, text: txt };
+      if (vals.length || txt) {
+        out[k] = {
+          values: vals,
+          text: txt,
+          ...(k === '_email_history' ? { mode: v.mode === 'sent' ? 'sent' : 'not_sent' } : {}),
+        };
+      }
     }
   }
   return out;
@@ -1593,10 +1659,23 @@ function getActiveFiltersPayload(filtersSource = columnFilters) {
     const vals = Array.isArray(f.values) ? f.values.filter(Boolean) : [];
     const txt = String(f.text || '').trim();
     if (vals.length || txt) {
-      payload[key] = { values: vals, text: txt };
+      payload[key] = {
+        values: vals,
+        text: txt,
+        ...(key === '_email_history' ? { mode: f.mode === 'sent' ? 'sent' : 'not_sent' } : {}),
+      };
     }
   }
   return payload;
+}
+
+function formatEmailTargetLabel(val) {
+  const opt = (columnDistinctValues._email_history || []).find((o) => o.value === val);
+  if (opt?.label) return opt.label;
+  if (val === '__any__') return 'Jakýkoliv e-mail';
+  if (val.startsWith('tpl:')) return val.slice(4);
+  if (val.startsWith('subj:')) return val.slice(5);
+  return val;
 }
 
 function getColFilterSummary(key, filtersSource = columnFilters) {
@@ -1604,11 +1683,17 @@ function getColFilterSummary(key, filtersSource = columnFilters) {
   if (!f) return '';
   const parts = [];
   if (Array.isArray(f.values) && f.values.length) {
-    const mapped = key === '_payment_color'
-      ? f.values.map((v) => PAYMENT_COLOR_LABEL_MAP[v] || v)
-      : f.values;
-    if (mapped.length <= 2) parts.push(mapped.join(', '));
-    else parts.push(`${mapped.slice(0, 2).join(', ')} (+${mapped.length - 2})`);
+    let mapped = f.values;
+    if (key === '_payment_color') {
+      mapped = f.values.map((v) => PAYMENT_COLOR_LABEL_MAP[v] || v);
+    } else if (key === '_email_history') {
+      mapped = f.values.map(formatEmailTargetLabel);
+    }
+    const prefix = key === '_email_history'
+      ? (f.mode === 'sent' ? 'Už dostali: ' : 'Ještě nedostali: ')
+      : '';
+    if (mapped.length <= 2) parts.push(`${prefix}${mapped.join(', ')}`);
+    else parts.push(`${prefix}${mapped.slice(0, 2).join(', ')} (+${mapped.length - 2})`);
   }
   if (f.text && String(f.text).trim()) {
     parts.push(`„${String(f.text).trim()}“`);
@@ -1631,12 +1716,14 @@ function renderActiveColumnFiltersBar() {
   bar.innerHTML = `
     <span style="font-weight: bold; color: #000080;">🔍 Aktivní filtry sloupců:</span>
     ${keys.map((key) => {
-      const isPaymentColor = key === '_payment_color';
-      const meta = isPaymentColor
+      const isSpecialVirtual = key === '_payment_color' || key === '_email_history';
+      const meta = key === '_payment_color'
         ? { key, label: '🎨 Barevný stav platby' }
-        : (allMetaColumns.find((c) => c.key === key) || { key, label: key });
+        : key === '_email_history'
+          ? { key, label: '✉️ Historie pošty' }
+          : (allMetaColumns.find((c) => c.key === key) || { key, label: key });
       const sum = getColFilterSummary(key, active);
-      const isHiddenCol = !isPaymentColor && !selectedColumns.includes(key);
+      const isHiddenCol = !isSpecialVirtual && !selectedColumns.includes(key);
       return `
         <span style="display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #000080; padding: 1px 6px;">
           <b>${escapeHtml(meta.label)}${isHiddenCol ? ' <span title="Sloupec je skrytý, ale filtr je aktivní" style="color:#666;font-weight:normal;">(skrytý)</span>' : ''}:</b>
@@ -1727,7 +1814,45 @@ function renderColumnSelectorChecklist() {
     `;
   }
 
-  checklist.innerHTML = paymentColorSectionHtml + availableColumns.map((key) => {
+  let emailHistorySectionHtml = '';
+  const canSeeEmailFilter = Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
+  if (canSeeEmailFilter) {
+    const emailOpts = Array.isArray(columnDistinctValues._email_history) ? columnDistinctValues._email_history : [];
+    const curEmailFilter = draftColumnFilters._email_history || { values: [], text: '', mode: 'not_sent' };
+    const selectedTargets = new Set(curEmailFilter.values || []);
+    const modeVal = curEmailFilter.mode === 'sent' ? 'sent' : 'not_sent';
+    const hasEmailFilter = selectedTargets.size > 0;
+    emailHistorySectionHtml = `
+      <div id="colFilterEmailHistorySection" style="border: 1px solid ${hasEmailFilter ? '#000080' : '#8098b8'}; background: ${hasEmailFilter ? '#f0f6ff' : '#f4f8ff'}; padding: 6px 8px; margin-bottom: 4px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; flex-wrap: wrap;">
+          <span style="font-size: 11px; font-weight: bold; color: #000080;">✉️ Filtrovat podle odeslané pošty</span>
+          <div style="display: flex; align-items: center; gap: 4px;">
+            <select id="emailHistoryFilterModeSelect" class="win-select" style="font-size: 11px; padding: 1px 4px;" onchange="onEmailHistoryFilterModeChange(this.value)">
+              <option value="not_sent" ${modeVal === 'not_sent' ? 'selected' : ''}>🚫 Ještě nedostali</option>
+              <option value="sent" ${modeVal === 'sent' ? 'selected' : ''}>✅ Už dostali</option>
+            </select>
+            ${hasEmailFilter ? `
+              <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px; color: #a00;" onclick="clearDraftColFilter('_email_history')" title="Zrušit filtr historie pošty">× Zrušit</button>
+            ` : ''}
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px;">
+          ${emailOpts.map((opt) => {
+            const isChecked = selectedTargets.has(opt.value) ? 'checked' : '';
+            const encodedVal = encodeURIComponent(opt.value);
+            return `
+              <label class="win-checkbox-label" style="font-size: 11px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(opt.label)} (${opt.count})">
+                <input type="checkbox" class="win-checkbox" data-email-history-filter="${escapeHtml(opt.value)}" ${isChecked} onchange="onToggleDraftColValue('_email_history', decodeURIComponent('${encodedVal}'), this.checked)">
+                <span>${escapeHtml(opt.label)} <span style="color:#666; font-size:10px;">(${opt.count})</span></span>
+              </label>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  checklist.innerHTML = paymentColorSectionHtml + emailHistorySectionHtml + availableColumns.map((key) => {
     const meta = allMetaColumns.find((c) => c.key === key) || { key, label: key };
     const checked = draftSelectedColumns.includes(key) ? 'checked' : '';
     const summary = getColFilterSummary(key, draftColumnFilters);
@@ -1815,6 +1940,14 @@ function onToggleDraftColVisible(key, isChecked) {
 
 function toggleExpandColFilter(key) {
   expandedFilterColKey = expandedFilterColKey === key ? null : key;
+  renderColumnSelectorChecklist();
+}
+
+function onEmailHistoryFilterModeChange(mode) {
+  if (!draftColumnFilters._email_history) {
+    draftColumnFilters._email_history = { values: [], text: '', mode: 'not_sent' };
+  }
+  draftColumnFilters._email_history.mode = mode === 'sent' ? 'sent' : 'not_sent';
   renderColumnSelectorChecklist();
 }
 
@@ -2400,6 +2533,7 @@ function openNewRegistrationModal() {
   });
 
   // Switch to first tab in modal
+  renderParticipantEmailHistory([], false);
   const firstTab = document.querySelector('#modalFormTabs .win-tab');
   if (firstTab) firstTab.click();
 
@@ -2409,7 +2543,7 @@ function openNewRegistrationModal() {
   if (firstInput) setTimeout(() => firstInput.focus(), 50);
 }
 
-async function openRecordEditModal(recordId) {
+async function openRecordEditModal(recordId, initialTabId = null) {
   try {
     const res = await apiFetch(`/api/admin/registrations/${recordId}`);
     if (!res.ok) throw new Error('Nelze načíst záznam');
@@ -2446,9 +2580,13 @@ async function openRecordEditModal(recordId) {
     const saveBtn = document.getElementById('saveRecordBtn');
     if (saveBtn) saveBtn.disabled = !canEdit;
 
-    // Switch to first tab
-    const firstTab = document.querySelector('#modalFormTabs .win-tab');
-    if (firstTab) firstTab.click();
+    const canSeeEmailHistory = Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
+    renderParticipantEmailHistory(rec.email_history || [], canSeeEmailHistory);
+
+    const targetTab = initialTabId
+      ? document.querySelector(`#modalFormTabs [data-modaltab="${initialTabId}"]`)
+      : document.querySelector('#modalFormTabs .win-tab');
+    if (targetTab) targetTab.click();
 
     document.getElementById('formModalBackdrop').style.display = 'flex';
   } catch (err) {
@@ -3414,8 +3552,11 @@ function initEmailSubTabs() {
 
       if (target === 'compose') {
         renderEmailPreview();
+        updateEmailRecipientTargets();
       } else if (target === 'templates') {
         renderEmailTemplatesList();
+      } else if (target === 'history') {
+        loadEmailHistoryCampaigns();
       } else if (target === 'settings') {
         loadEmailSettingsForm();
       }
@@ -3433,7 +3574,7 @@ async function loadEmailModule() {
       loadEmailSettingsForm();
     }
 
-    await loadEmailTemplates();
+    await Promise.all([loadEmailTemplates(), loadEmailHistoryCampaigns()]);
     updateEmailRecipientTargets();
 
     const testInput = document.getElementById('emailTestTargetInput');
@@ -3488,6 +3629,7 @@ function onEmailTemplateSelect(id) {
   if (subjInput) subjInput.value = tpl.subject || '';
   if (bodyInput) bodyInput.value = tpl.body || '';
   renderEmailPreview();
+  updateEmailRecipientTargets();
 }
 
 function insertEmailVariable(varName) {
@@ -3508,6 +3650,7 @@ function insertEmailVariable(varName) {
 }
 
 function onEmailContentChanged() {
+  updateEmailRecipientTargets();
   clearTimeout(emailPreviewDebounce);
   emailPreviewDebounce = setTimeout(() => {
     renderEmailPreview();
@@ -3582,18 +3725,33 @@ function updateEmailRecipientTargets() {
   if (selectedCountEl) selectedCountEl.textContent = selectedRegistrationIds.size;
 
   let count = 0;
+  let candidateIds = [];
   if (mode === 'selected') {
-    count = selectedRegistrationIds.size;
+    candidateIds = Array.from(selectedRegistrationIds);
+    count = candidateIds.length;
     if (bulkBtn) bulkBtn.textContent = `🚀 Odeslat zprávu ručně vybraným (${count})`;
   } else if (mode === 'filtered') {
-    count = filteredWithEmail.length;
+    candidateIds = filteredWithEmail.map((r) => r.id);
+    count = candidateIds.length;
     if (bulkBtn) bulkBtn.textContent = `🚀 Odeslat zprávu vyfiltrovaným (${count})`;
   } else if (mode === 'all') {
+    candidateIds = filteredWithEmail.map((r) => r.id);
     count = lastTotalMatchedRows || currentRegistrations.length;
     if (bulkBtn) bulkBtn.textContent = `🚀 Odeslat zprávu všem v databázi (${count})`;
   } else {
     count = 1;
     if (bulkBtn) bulkBtn.textContent = `✉️ Odeslat zkušební test (1)`;
+  }
+
+  const tplId = document.getElementById('emailTemplateSelect')?.value;
+  const activeTpl = emailTemplates.find((t) => String(t.id) === String(tplId));
+  const subj = document.getElementById('emailSubjectInput')?.value || activeTpl?.subject || '';
+  const alreadySentCount = mode === 'single'
+    ? 0
+    : countAlreadySentForCompose({ templateKey: activeTpl?.key || '', subject: subj, candidateIds });
+  const hintEl = document.getElementById('emailSkippedCountHint');
+  if (hintEl) {
+    hintEl.textContent = alreadySentCount > 0 ? ` (${alreadySentCount} již dostalo)` : '';
   }
 
   if (btnCountBadge) btnCountBadge.textContent = count;
@@ -3689,6 +3847,7 @@ async function triggerBulkSend() {
   const subject = document.getElementById('emailSubjectInput')?.value || '';
   const body = document.getElementById('emailBodyInput')?.value || '';
   const tplId = document.getElementById('emailTemplateSelect')?.value;
+  const skipAlreadySent = Boolean(document.getElementById('emailSkipAlreadySent')?.checked);
 
   const btn = document.getElementById('emailSendBulkBtn');
   const progBox = document.getElementById('emailSendingProgressBar');
@@ -3709,7 +3868,8 @@ async function triggerBulkSend() {
         recipientIds,
         templateId: tplId,
         customSubject: subject,
-        customBody: body
+        customBody: body,
+        skipAlreadySent
       })
     });
     const data = await res.json();
@@ -3719,8 +3879,12 @@ async function triggerBulkSend() {
     if (progPct) progPct.textContent = '100 %';
 
     const simNote = data.simulated ? ' [Simulace]' : '';
-    showActionToast(`Hromadná pošta: Úspěšně odesláno ${data.sent} z ${data.total} příjemců${simNote}`);
-    if (progText) progText.textContent = `Dokončeno: Odesláno ${data.sent} z ${data.total} zpráv${simNote}.`;
+    const skippedNote = data.skipped ? ` (vynecháno ${data.skipped} duplicit)` : '';
+    showActionToast(`Hromadná pošta: Odesláno ${data.sent} z ${data.total} příjemců${skippedNote}${simNote}`);
+    if (progText) progText.textContent = `Dokončeno: Odesláno ${data.sent} z ${data.total} zpráv${skippedNote}${simNote}.`;
+
+    await loadEmailHistoryCampaigns();
+    loadRegistrations(false);
 
     setTimeout(() => {
       if (progBox) progBox.style.display = 'none';
@@ -4252,6 +4416,7 @@ window.clearAllDraftColumnFilters = clearAllDraftColumnFilters;
 window.onToggleDraftColVisible = onToggleDraftColVisible;
 window.toggleExpandColFilter = toggleExpandColFilter;
 window.onToggleDraftColValue = onToggleDraftColValue;
+window.onEmailHistoryFilterModeChange = onEmailHistoryFilterModeChange;
 window.onDraftColTextChange = onDraftColTextChange;
 window.selectAllDraftColValues = selectAllDraftColValues;
 window.clearDraftColFilter = clearDraftColFilter;

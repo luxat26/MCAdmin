@@ -319,6 +319,44 @@ export const MIGRATIONS = [
         db.exec("ALTER TABLE registrations ADD COLUMN internal_note TEXT NOT NULL DEFAULT ''");
       }
     }
+  },
+  {
+    name: '007_email_history',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS email_campaigns (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          kind TEXT NOT NULL DEFAULT 'bulk',
+          template_key TEXT NOT NULL DEFAULT '',
+          template_name TEXT NOT NULL DEFAULT '',
+          subject TEXT NOT NULL DEFAULT '',
+          body TEXT NOT NULL DEFAULT '',
+          actor TEXT NOT NULL DEFAULT '',
+          recipient_count INTEGER NOT NULL DEFAULT 0,
+          sent_count INTEGER NOT NULL DEFAULT 0,
+          failed_count INTEGER NOT NULL DEFAULT 0,
+          simulated INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS email_logs (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          campaign_id INTEGER NOT NULL REFERENCES email_campaigns(id) ON DELETE CASCADE,
+          registration_id INTEGER,
+          recipient_email TEXT NOT NULL DEFAULT '',
+          recipient_name TEXT NOT NULL DEFAULT '',
+          subject TEXT NOT NULL DEFAULT '',
+          body TEXT NOT NULL DEFAULT '',
+          template_key TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'sent',
+          error TEXT NOT NULL DEFAULT '',
+          simulated INTEGER NOT NULL DEFAULT 0,
+          sent_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_email_logs_campaign ON email_logs(campaign_id);
+        CREATE INDEX IF NOT EXISTS idx_email_logs_reg ON email_logs(registration_id);
+        CREATE INDEX IF NOT EXISTS idx_email_logs_tpl ON email_logs(template_key);
+      `);
+    }
   }
 ];
 

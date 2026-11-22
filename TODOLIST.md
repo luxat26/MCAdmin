@@ -9,7 +9,7 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 | Issue | Oblast / Agent | Název úkolu | Stav & Závislosti |
 | :--- | :--- | :--- | :--- |
-| *Později* | `backlog` | **[BACKLOG – POZDĚJI (k detailnímu vysvětlení od uživatele)]** 1) Historie e-mailů s trackováním · 2) Intuitivnější filtrování a práce s daty · 3) Filtrování u vzkazů v modulu NFC Kiosek · 4) Zpětná vazba od uživatelů. | 🕒 Čeká na upřesnění zadání |
+| *Později* | `backlog` | **[BACKLOG – POZDĚJI (k detailnímu vysvětlení od uživatele)]** 1) Intuitivnější filtrování a práce s daty · 2) Filtrování u vzkazů v modulu NFC Kiosek · 3) Zpětná vazba od uživatelů. | 🕒 Čeká na upřesnění zadání |
 
 ---
 
@@ -51,5 +51,6 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 | **Mobilní NFC UX** | **KPI v tlačítkách filtrů, Web NFC 4s anti-reopen guard + vibrace & mobilní Master–Detail UI** | [PR #49](https://github.com/luxat26/MCAdmin/pull/49) | ✅ Merged (`258/258` testů OK) |
 | **NFC Live Sync (SSE)** | **Real-time synchronizace modulu NFC Kiosek přes `GET /api/admin/kiosk/events` (`kiosk-live.js`)** | [PR #50](https://github.com/luxat26/MCAdmin/pull/50) | ✅ Merged (`258/258` testů OK) |
 | **iPhone skener & UI Copy** | **Režim obsluhy pro iPhone v Safari (`kiosk-staff.js`) + celowebový audit a zjednodušení textů** | [PR #51](https://github.com/luxat26/MCAdmin/pull/51) | ✅ Merged (`258/258` testů OK) |
-| [#53](https://github.com/luxat26/MCAdmin/issues/53) | **[FEAT/ADMIN] Interní poznámky vedoucích, lišta přepínačů a barevné rozlišení plateb** | [PR #54](https://github.com/luxat26/MCAdmin/pull/54) | 🔍 `status:in-review` (`271/271` testů OK, `006_internal_notes`, `payment-status.js`) |
-| [#55](https://github.com/luxat26/MCAdmin/issues/55) | **[SEC/AUTH & QA] Root Owner (`superadmin^2`) pro `tomasekluksik@gmail.com`, ochrana superadminů, zlatý rámeček a zpřísnění `qa-agent` charty** | [PR #56](https://github.com/luxat26/MCAdmin/pull/56) | 🔍 `status:in-review` (`278/278` testů OK, `isRootOwner`, `.root-owner-frame`, `qa-agent` normy) |
+| [#53](https://github.com/luxat26/MCAdmin/issues/53) | **[FEAT/ADMIN] Interní poznámky vedoucích, lišta přepínačů a barevné rozlišení plateb** | [PR #54](https://github.com/luxat26/MCAdmin/pull/54) | ✅ Merged (`271/271` testů OK, `006_internal_notes`, `payment-status.js`) |
+| [#55](https://github.com/luxat26/MCAdmin/issues/55) | **[SEC/AUTH & QA] Root Owner (`superadmin^2`) pro `tomasekluksik@gmail.com`, ochrana superadminů, zlatý rámeček a zpřísnění `qa-agent` charty** | [PR #56](https://github.com/luxat26/MCAdmin/pull/56) | ✅ Merged (`278/278` testů OK, `isRootOwner`, `.root-owner-frame`, `qa-agent` normy) |
+| [#57](https://github.com/luxat26/MCAdmin/issues/57) | **[FEAT/EMAIL & ADMIN] Historie e-mailů s trackováním, 3. switch Pošta, 7. záložka účastníka a filtr Ještě nedostali** | [PR #58](https://github.com/luxat26/MCAdmin/pull/58) | 🔍 `status:in-review` (`288/288` testů OK, `007_email_history`, `email-history.js`) |
