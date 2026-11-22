@@ -32,6 +32,25 @@ let authClient = null;
 let running = false;
 let rerun = false;
 let debounceTimer = null;
+let syncStartupTimer = null;
+let syncIntervalTimer = null;
+let consecutiveTransientErrors = 0;
+
+const TRANSIENT_SAFE_STATUSES = new Set([429, 500, 502, 503, 504]);
+const TRANSIENT_SAFE_API_STATUSES = new Set(['UNAVAILABLE', 'RESOURCE_EXHAUSTED', 'INTERNAL', 'DEADLINE_EXCEEDED']);
+const TRANSIENT_SAFE_CODES = new Set([
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EAI_AGAIN',
+  'ENOTFOUND',
+  'EPIPE',
+  'ECONNREFUSED',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_SOCKET',
+]);
+const TRANSIENT_MUTATING_STATUSES = new Set([429, 502, 503]);
+const TRANSIENT_MUTATING_API_STATUSES = new Set(['UNAVAILABLE', 'RESOURCE_EXHAUSTED']);
+const TRANSIENT_MUTATING_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
 
 export function sheetsStatus() {
   const configured = isConfigured();
@@ -94,14 +113,76 @@ async function client() {
   return authClient;
 }
 
+/**
+ * Determines whether a Google Sheets API or network error is transient and safe to retry.
+ * @param {unknown} err
+ * @param {string} [method='GET']
+ * @returns {boolean}
+ */
+export function isTransientSheetsError(err, method = 'GET') {
+  const status = Number(err?.response?.status ?? err?.status ?? 0) || null;
+  const apiStatus = String(err?.response?.data?.error?.status || '').toUpperCase();
+  const code = String(err?.code || err?.cause?.code || '').toUpperCase();
+  const upperMethod = String(method || 'GET').toUpperCase();
+
+  if (upperMethod === 'GET' || upperMethod === 'PUT') {
+    return (
+      TRANSIENT_SAFE_STATUSES.has(status) ||
+      TRANSIENT_SAFE_API_STATUSES.has(apiStatus) ||
+      TRANSIENT_SAFE_CODES.has(code)
+    );
+  }
+
+  return (
+    TRANSIENT_MUTATING_STATUSES.has(status) ||
+    TRANSIENT_MUTATING_API_STATUSES.has(apiStatus) ||
+    TRANSIENT_MUTATING_CODES.has(code)
+  );
+}
+
+/**
+ * Executes an async Google Sheets operation with bounded exponential-backoff retries on transient errors.
+ * @template T
+ * @param {() => Promise<T>} fn
+ * @param {{
+ *   method?: string,
+ *   retryDelays?: number[],
+ *   sleep?: (ms: number) => Promise<void>
+ * }} [options={}]
+ * @returns {Promise<T>}
+ */
+export async function executeWithSheetsRetry(
+  fn,
+  {
+    method = 'GET',
+    retryDelays = [500, 1500, 3500],
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  } = {}
+) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (attempt < retryDelays.length && isTransientSheetsError(err, method)) {
+        if (retryDelays[attempt] > 0) await sleep(retryDelays[attempt]);
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 async function api(method, url, data) {
   const c = await client();
   try {
-    const res = await c.request({ method, url, data });
+    const res = await executeWithSheetsRetry(() => c.request({ method, url, data }), { method });
     return res.data;
   } catch (e) {
     const msg = e?.response?.data?.error?.message || e.message;
-    throw new Error(`Google Sheets API: ${msg}`);
+    const wrapped = new Error(`Google Sheets API: ${msg}`);
+    wrapped.statusCode = Number(e?.response?.status ?? e?.status ?? 0) || null;
+    wrapped.isTransient = isTransientSheetsError(e, method);
+    throw wrapped;
   }
 }
 
@@ -170,8 +251,24 @@ export function requestSync(delayMs = 3000) {
 
 export function startSyncScheduler() {
   const tick = () => runSync().catch(() => {});
-  setTimeout(tick, 2000);
-  setInterval(tick, config.syncIntervalSeconds * 1000).unref?.();
+  clearTimeout(syncStartupTimer);
+  clearInterval(syncIntervalTimer);
+  syncStartupTimer = setTimeout(tick, 2000);
+  syncIntervalTimer = setInterval(tick, config.syncIntervalSeconds * 1000);
+  syncIntervalTimer.unref?.();
+}
+
+/**
+ * Stops all scheduled and debounced Google Sheets sync timers.
+ * @returns {void}
+ */
+export function stopSyncScheduler() {
+  clearTimeout(debounceTimer);
+  clearTimeout(syncStartupTimer);
+  clearInterval(syncIntervalTimer);
+  debounceTimer = null;
+  syncStartupTimer = null;
+  syncIntervalTimer = null;
 }
 
 /** Synchronizuje jeden konkrétní formulář (databázi) s jeho dedikovaným listem v Google Sheets. */
@@ -854,12 +951,19 @@ export async function runSync() {
 
     const result = { lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: 'ok', lastError: null, lastStats: stats, lastDurationMs: Date.now() - started };
     kvSet('sync_status', result);
+    consecutiveTransientErrors = 0;
     return result;
   } catch (e) {
+    if (e?.isTransient) {
+      consecutiveTransientErrors += 1;
+    } else {
+      consecutiveTransientErrors = 0;
+    }
     console.error('[sync] chyba:', e.message);
     insertServiceLog({
-      level: 'error',
+      level: (e?.isTransient && consecutiveTransientErrors < 2) ? 'warn' : 'error',
       source: 'sheets',
+      statusCode: e?.statusCode || null,
       message: `Chyba synchronizace Google Sheets: ${e.message}`,
       details: e.stack || String(e)
     });

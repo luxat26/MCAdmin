@@ -76,7 +76,7 @@ import {
   formatClientFilterSummary,
   renderExpandedColumnFilterPanel,
   hydrateExpandedRangeSliders
-} from './admin/core/filter-controls.js?v=36';
+} from './admin/core/filter-controls.js?v=37';
 
 let currentUser = null;
 let allMetaColumns = [];
@@ -478,7 +478,7 @@ async function checkAuth() {
       }
     }
 
-    if ((driveConnected || driveError || openParam || tabParam) && window.history?.replaceState) {
+    if ((driveConnected || driveError || openParam || tabParam || loginErr || urlParams.get('unauthorized') || urlParams.get('logout')) && window.history?.replaceState) {
       window.history.replaceState({}, '', '/admin');
     }
   } catch (err) {
@@ -989,6 +989,14 @@ async function loadRegistrations(isManualRefresh = false) {
 
   try {
     const res = await apiFetch(url);
+    if (!res.ok) {
+      let errMsg = `Server vrátil chybu (${res.status})`;
+      try {
+        const errBody = await res.json();
+        if (errBody?.error) errMsg = errBody.error;
+      } catch {}
+      throw new Error(errMsg);
+    }
     const data = await res.json();
 
     currentRegistrations = data.rows || [];
@@ -1893,9 +1901,10 @@ function renderColumnSelectorChecklist() {
           ${emailOpts.map((opt) => {
             const isChecked = selectedTargets.has(opt.value) ? 'checked' : '';
             return `
-              <label class="win-checkbox-label" style="font-size: 11px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(opt.label)} (${opt.count})">
+              <label class="win-checkbox-label win-checkbox-label--truncate" style="font-size: 11px; cursor: pointer;" title="${escapeHtml(opt.label)} (${opt.count})">
                 <input type="checkbox" class="win-checkbox" data-email-history-filter="${escapeHtml(opt.value)}" ${isChecked} onchange="onToggleDraftColValue('_email_history', this.dataset.emailHistoryFilter, this.checked)">
-                <span>${escapeHtml(opt.label)} <span style="color:#666; font-size:10px;">(${opt.count})</span></span>
+                <span class="win-checkbox-text">${escapeHtml(opt.label)}</span>
+                <span class="win-checkbox-count">(${opt.count})</span>
               </label>
             `;
           }).join('')}
@@ -1930,9 +1939,10 @@ function renderColumnSelectorChecklist() {
           ${liveOpts.map((opt) => {
             const isChecked = selectedLiveTargets.has(opt.value) ? 'checked' : '';
             return `
-              <label class="win-checkbox-label" style="font-size: 11px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(opt.label)} (${opt.count})">
+              <label class="win-checkbox-label win-checkbox-label--truncate" style="font-size: 11px; cursor: pointer;" title="${escapeHtml(opt.label)} (${opt.count})">
                 <input type="checkbox" class="win-checkbox" data-live-mail-history-filter="${escapeHtml(opt.value)}" ${isChecked} onchange="onToggleDraftColValue('_live_mail_history', this.dataset.liveMailHistoryFilter, this.checked)">
-                <span>${escapeHtml(opt.label)} <span style="color:#666; font-size:10px;">(${opt.count})</span></span>
+                <span class="win-checkbox-text">${escapeHtml(opt.label)}</span>
+                <span class="win-checkbox-count">(${opt.count})</span>
               </label>
             `;
           }).join('')}
@@ -2131,9 +2141,10 @@ function onDraftColTextChange(key, textVal) {
       listEl.innerHTML = emptyHtml + filteredDistinct.map((item) => {
         const isValChecked = selectedSet.has(item.value) ? 'checked' : '';
         return `
-          <label class="win-checkbox-label" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.value)} (${item.count}×)">
+          <label class="win-checkbox-label win-checkbox-label--truncate" style="font-size: 11px;" title="${escapeHtml(item.value)} (${item.count}×)">
             <input type="checkbox" class="win-checkbox" ${isValChecked} data-filter-col="${safeKey}" data-filter-val="${escapeHtml(item.value)}" onchange="onToggleDraftColValue(this.dataset.filterCol, this.dataset.filterVal, this.checked)">
-            <span>${escapeHtml(item.value)} <span style="color:#666; font-size:10px;">(${item.count})</span></span>
+            <span class="win-checkbox-text">${escapeHtml(item.value)}</span>
+            <span class="win-checkbox-count">(${item.count})</span>
           </label>
         `;
       }).join('');

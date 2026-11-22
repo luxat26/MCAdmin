@@ -282,9 +282,10 @@ export function renderExpandedColumnFilterPanel({ key, colMeta, filterMeta, dist
           ${filteredDistinct.map((item) => {
             const isValChecked = selectedSet.has(item.value) ? 'checked' : '';
             return `
-              <label class="win-checkbox-label" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.value)} (${item.count}×)">
+              <label class="win-checkbox-label win-checkbox-label--truncate" style="font-size: 11px;" title="${escapeHtml(item.value)} (${item.count}×)">
                 <input type="checkbox" class="win-checkbox" ${isValChecked} data-filter-col="${safeKey}" data-filter-val="${escapeHtml(item.value)}" onchange="onToggleDraftColValue(this.dataset.filterCol, this.dataset.filterVal, this.checked)">
-                <span>${escapeHtml(item.value)} <span style="color:#666; font-size:10px;">(${item.count})</span></span>
+                <span class="win-checkbox-text">${escapeHtml(item.value)}</span>
+                <span class="win-checkbox-count">(${item.count})</span>
               </label>
             `;
           }).join('')}

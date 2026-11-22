@@ -397,8 +397,10 @@ test('Static HTML/CSS/JS verification for AC5 toolbar & ?v=35 cache-busters', ()
   assert.ok(adminHtml.includes('id="exportDropdownMenu"'), 'exportDropdownMenu must exist');
   assert.ok(adminHtml.indexOf('id="toggleFastEditBtn"') < adminHtml.indexOf('id="exportBtnGroup"'), 'exportBtnGroup must follow toggleFastEditBtn');
   assert.ok(adminHtml.indexOf('class="preset-views-bar"') < adminHtml.indexOf('id="registrationsSwitchesBar"'), 'switches bar must be inside preset-views-bar');
-  assert.ok(adminHtml.includes('/css/win98.css?v=36'));
-  assert.ok(adminHtml.includes('/js/admin/core/index.js?v=36'));
+  const cssVerMatch = adminHtml.match(/\/css\/win98\.css\?v=(\d+)/);
+  assert.ok(cssVerMatch && Number(cssVerMatch[1]) >= 36);
+  const coreVerMatch = adminHtml.match(/\/js\/admin\/core\/index\.js\?v=(\d+)/);
+  assert.ok(coreVerMatch && Number(coreVerMatch[1]) >= 36);
   const adminJsVerMatch = adminHtml.match(/\/js\/admin\.js\?v=(\d+)/);
   assert.ok(adminJsVerMatch && Number(adminJsVerMatch[1]) >= 36);
 
@@ -406,9 +408,12 @@ test('Static HTML/CSS/JS verification for AC5 toolbar & ?v=35 cache-busters', ()
   assert.ok(indexHtml.includes('/css/win98.css?v=35'));
 
   const win98Css = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'win98.css'), 'utf8');
-  for (const cls of ['.win-dropdown-wrap', '.win-dropdown-menu', '.win-multi-range', '.win-range-track', '.win-range-segment', '.win-range-thumb', '.win-filter-chip']) {
+  for (const cls of ['.win-dropdown-wrap', '.win-dropdown-menu', '.win-multi-range', '.win-range-track', '.win-range-segment', '.win-range-thumb', '.win-filter-chip', '.win-checkbox-label--truncate', '.win-checkbox-text', '.win-checkbox-count']) {
     assert.ok(win98Css.includes(cls), `win98.css must include ${cls}`);
   }
+  const winCheckboxBlock = win98Css.match(/\.win-checkbox\s*\{[^}]*\}/)?.[0] || '';
+  assert.ok(winCheckboxBlock.includes('flex-shrink: 0'), '.win-checkbox must prevent shrinking');
+  assert.ok(winCheckboxBlock.includes('min-width: 14px'), '.win-checkbox must enforce min-width: 14px');
 
   const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
   assert.equal(adminJs.includes("getElementById('refreshBtn')"), false, 'Dead refreshBtn reference must be removed');
@@ -446,13 +451,22 @@ test('XSS & Edge-case Regression: data-* filter handlers and empty inline slider
   assert.ok(catPanelHtml.includes('data-filter-col="gender"'));
   assert.ok(catPanelHtml.includes('data-filter-val="&#39;-alert(1)-&#39;&lt;script&gt;&quot;x"'));
   assert.ok(catPanelHtml.includes('onchange="onToggleDraftColValue(this.dataset.filterCol, this.dataset.filterVal, this.checked)"'));
+  assert.ok(catPanelHtml.includes('win-checkbox-label--truncate'));
+  assert.ok(catPanelHtml.includes('class="win-checkbox-text"'));
+  assert.ok(catPanelHtml.includes('class="win-checkbox-count"'));
 
   const filterControlsJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'core', 'filter-controls.js'), 'utf8');
   const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
   assert.equal(filterControlsJs.includes('decodeURIComponent('), false, 'filter-controls.js must not use decodeURIComponent in inline handlers');
   assert.equal(adminJs.includes('decodeURIComponent('), false, 'admin.js must not use decodeURIComponent in inline filter handlers');
   assert.ok(adminJs.includes("onchange=\"onToggleDraftColValue('_email_history', this.dataset.emailHistoryFilter, this.checked)\""));
+  assert.ok(adminJs.includes("onchange=\"onToggleDraftColValue('_live_mail_history', this.dataset.liveMailHistoryFilter, this.checked)\""));
   assert.ok(adminJs.includes('onchange="onToggleDraftColValue(this.dataset.filterCol, this.dataset.filterVal, this.checked)"'));
+  assert.ok(adminJs.includes('data-email-history-filter="${escapeHtml(opt.value)}"'));
+  assert.ok(adminJs.includes('data-live-mail-history-filter="${escapeHtml(opt.value)}"'));
+  assert.ok(adminJs.includes('win-checkbox-label--truncate'));
+  assert.ok(adminJs.includes('class="win-checkbox-text"'));
+  assert.ok(adminJs.includes('class="win-checkbox-count"'));
 
   const sliderJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'core', 'multi-range-slider.js'), 'utf8');
   assert.ok(sliderJs.includes("rawStr !== '' ? Number(rawStr) : NaN"), 'multi-range-slider.js must guard empty inline number input');
