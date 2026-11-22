@@ -66,16 +66,16 @@
 | `public/js/client-error-reporter.js` | 55 | `sendClientError` |
 | `public/js/form.js` | 1914 ⚠️ | Legacy Form Studio UI vstupní bod |
 | `public/js/kiosk-live-mail.js` | 155 | `renderKioskLiveMessagesHtml`, `disconnectKioskCardLiveEvents`, `connectKioskCardLiveEvents`, `refreshKioskCardSilently` |
-| `public/js/kiosk-staff.js` | 237 | `STAFF_MODE_STORAGE_KEY`, `getSavedStaffMode`, `setSavedStaffMode`, `renderStaffScanResult`, `runKioskStaffScan`, `toggleKioskStaffPanel`, `selectKioskStaffMode`, `disableKioskStaffMode`, `dismissStaffScanResult`, `forceKioskStaffScan` (+2) |
-| `public/js/kiosk.js` | 590 | `KIOSK_AUTO_RESET_SECONDS`, `WORKSHOP_BLOCK_LABELS`, `kioskState`, `escapeHtml`, `extractUidFromRawInput`, `extractUidFromNdefEvent`, `applyKioskTheme`, `toggleKioskTheme`, `renderParticipantCardHtml`, `stopKioskCountdown` (+9) |
+| `public/js/kiosk-staff.js` | 232 | `STAFF_MODE_STORAGE_KEY`, `getSavedStaffMode`, `setSavedStaffMode`, `renderStaffScanResult`, `runKioskStaffScan`, `selectKioskStaffMode`, `disableKioskStaffMode`, `dismissStaffScanResult`, `forceKioskStaffScan`, `openPublicCardFromStaff` (+1) |
+| `public/js/kiosk.js` | 532 | `KIOSK_AUTO_RESET_SECONDS`, `WORKSHOP_BLOCK_LABELS`, `kioskState`, `escapeHtml`, `extractUidFromRawInput`, `applyKioskTheme`, `toggleKioskTheme`, `renderParticipantCardHtml`, `stopKioskCountdown`, `startKioskCountdown` (+6) |
 | `public/js/participant.js` | 598 | `escapeHtml`, `applyParticipantTheme`, `toggleParticipantTheme`, `initParticipantForm`, `isStepComplete`, `changeWizardStep`, `jumpToWizardStep`, `getWizardState`, `setWizardStateForTest`, `onSubmitParticipantForm` (+1) |
 | `public/js/participant/accommodation-picker.js` | 340 | `participantAccState`, `loadAccommodationData`, `selectHouse`, `selectBed`, `clearSelectedBed`, `renderAccommodationPicker`, `updateLivePriceTally` |
 | `public/js/participant/liquid-controls.js` | 567 | `formatIsoToCzechDate`, `parseFlexibleDateToIso`, `closeAllLiquidPopovers`, `enhanceLiquidControls`, `syncLiquidControls`, `syncLiquidControlError` |
 | `public/admin.html` | 2730 | Win98 Admin UI (registrace, statistiky, pošta, servis, NFC kiosek) |
 | `public/index.html` | 638 | Form Studio UI (builder formulářů, ubytování) |
-| `public/kiosk.html` | 187 | Veřejný NFC kiosek & osobní karta (/kiosk) |
+| `public/kiosk.html` | 122 | Veřejný NFC kiosek & osobní karta (/kiosk) |
 | `public/participant.html` | 104 | Veřejný registrační formulář (/f/:slug) |
-| `public/css/kiosk.css` | 748 | Liquid Glass styly pro NFC kiosek |
+| `public/css/kiosk.css` | 667 | Liquid Glass styly pro NFC kiosek |
 | `public/css/participant.css` | 880 | Liquid Glass styly pro veřejný formulář |
 | `public/css/win98.css` | 2583 | Win98 admin styly, modaly, kiosek, filtry |
 

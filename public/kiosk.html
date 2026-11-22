@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>NFC Kiosek – Mission Camp 2026</title>
-  <link rel="stylesheet" href="/css/kiosk.css?v=5">
+  <link rel="stylesheet" href="/css/kiosk.css?v=6">
 </head>
 <body class="kiosk-body">
   <div class="lg-ambient-bg" aria-hidden="true">
@@ -14,18 +14,15 @@
   </div>
 
   <div class="kiosk-desktop-wrap" id="kioskDesktopWrap">
-    <main class="kiosk-glass-shell kiosk-main-window" id="kioskTerminalWindow">
+    <main class="kiosk-glass-shell kiosk-main-window is-idle" id="kioskTerminalWindow">
 
       <!-- Glass Header -->
-      <header class="kiosk-glass-header" id="kioskTitlebar">
+      <header class="kiosk-glass-header" id="kioskTitlebar" style="display: none;">
         <div class="kiosk-header-brand">
           <span class="kiosk-header-icon" aria-hidden="true">🪪</span>
           <span class="kiosk-header-title" id="kioskWindowTitle">Mission Camp 2026</span>
         </div>
         <div class="kiosk-header-actions">
-          <button type="button" class="lg-btn lg-btn-ghost" id="kioskStaffToggleBtn" onclick="toggleKioskStaffPanel()" style="display: none;" title="Režim obsluhy (iPhone / Safari skener)">
-            🛠️ Obsluha
-          </button>
           <button type="button" class="lg-btn lg-btn-icon" id="kioskThemeToggleBtn" onclick="toggleKioskTheme()" aria-pressed="false" aria-label="Přepnout motiv" title="Přepnout motiv">
             🌙
           </button>
@@ -95,7 +92,7 @@
 
         <!-- MODE 1: Welcome Screen (/kiosk without ?uid=) -->
         <section id="kioskWelcomeView" class="kiosk-welcome-view">
-          <div class="lg-glass-card kiosk-hero-box" id="kioskHeroBox">
+          <div class="kiosk-hero-box" id="kioskHeroBox">
             <div class="kiosk-nfc-radar" aria-hidden="true">
               <div class="kiosk-radar-ring kiosk-radar-ring-1"></div>
               <div class="kiosk-radar-ring kiosk-radar-ring-2"></div>
@@ -103,70 +100,8 @@
               <div class="kiosk-radar-core">🪪</div>
             </div>
 
-            <h1 class="kiosk-hero-title">🪪 Přilož svou visačku ke čtečce…</h1>
-            <p class="kiosk-hero-subtitle">
-              Zobrazí se tvůj pokoj, strava a workshopy.
-            </p>
-
-            <!-- Web NFC (Android Chrome NDEFReader) -->
-            <div id="kioskWebNfcSection" class="kiosk-webnfc-box" style="display: none;">
-              <button type="button" class="lg-btn lg-btn-primary kiosk-webnfc-btn" id="kioskWebNfcBtn" onclick="startWebNfcScan()">
-                📡 Číst NFC
-              </button>
-              <div id="kioskWebNfcStatus" class="kiosk-webnfc-status">
-                Klikni a přilož visačku k telefonu.
-              </div>
-            </div>
+            <h1 class="kiosk-hero-title">Přilož visačku</h1>
           </div>
-
-          <details class="lg-glass-accordion" id="kioskToolsAccordion">
-            <summary class="lg-glass-accordion-summary">
-              ⌨️ Zadat kód
-            </summary>
-            <div class="kiosk-welcome-grid">
-              <!-- Manual / Demo UID Lookup -->
-              <fieldset class="lg-glass-card kiosk-tool-card" id="kioskManualFieldset">
-                <legend class="kiosk-tool-legend">⌨️ Ruční zadání</legend>
-                <form id="kioskManualForm" class="kiosk-manual-form" onsubmit="submitManualKioskLookup(event)">
-                  <label for="kioskManualUidInput" class="kiosk-manual-label">
-                    Kód visačky:
-                  </label>
-                  <div class="kiosk-manual-row">
-                    <input
-                      type="text"
-                      id="kioskManualUidInput"
-                      class="lg-input kiosk-manual-input"
-                      placeholder="MC-A1B2C3D4"
-                      autocomplete="off"
-                    >
-                    <button type="submit" class="lg-btn lg-btn-primary kiosk-manual-submit" id="kioskManualSubmitBtn">
-                      🔍 Zobrazit
-                    </button>
-                  </div>
-                  <div class="kiosk-manual-tip">
-                    💡 USB čtečka funguje kdykoliv bez klikání do pole.
-                  </div>
-                </form>
-              </fieldset>
-
-              <!-- Organizer Help for NFC Card Writing (tucked away) -->
-              <details class="kiosk-org-help-details">
-                <summary class="kiosk-org-help-summary">Nápověda</summary>
-                <fieldset class="lg-glass-card kiosk-tool-card" id="kioskNfcHelpBox">
-                  <legend class="kiosk-tool-legend">📲 Zápis URL na NFC kartu</legend>
-                  <div class="kiosk-help-content">
-                    <div><b>URL pro zápis na čip:</b></div>
-                    <div class="kiosk-url-example" id="kioskExampleOriginUrl">
-                      https://.../kiosk?uid=MC-A1B2C3D4
-                    </div>
-                    <div class="kiosk-help-step2">
-                      Párování najdeš v modulu <b>🪪 NFC Kiosek &amp; Prezence</b>.
-                    </div>
-                  </div>
-                </fieldset>
-              </details>
-            </div>
-          </details>
         </section>
 
         <!-- MODE 2: Participant Card View (/kiosk?uid=<kod> or after scan) -->
@@ -180,7 +115,7 @@
   </div>
 
   <script type="module" src="/js/client-error-reporter.js?v=1"></script>
-  <script type="module" src="/js/kiosk.js?v=5"></script>
-  <script type="module" src="/js/kiosk-staff.js?v=4"></script>
+  <script type="module" src="/js/kiosk.js?v=6"></script>
+  <script type="module" src="/js/kiosk-staff.js?v=5"></script>
 </body>
 </html>

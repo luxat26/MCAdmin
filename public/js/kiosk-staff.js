@@ -39,18 +39,24 @@ function setVisible(id, displayVal) {
 
 function renderStaffBar() {
   if (typeof document === 'undefined') return;
-  const toggleBtn = document.getElementById('kioskStaffToggleBtn');
   const bar = document.getElementById('kioskStaffBar');
   const chips = document.getElementById('kioskStaffModeChips');
   const statusEl = document.getElementById('kioskStaffBarStatus');
+  const terminal = document.getElementById('kioskTerminalWindow');
+  const titlebar = document.getElementById('kioskTitlebar');
+  const active = Boolean(staffAuthorized && staffActiveSlug);
 
-  if (toggleBtn) {
-    toggleBtn.style.display = staffAuthorized ? 'inline-flex' : 'none';
-    toggleBtn.classList.toggle('lg-btn-primary', Boolean(staffActiveSlug));
-    toggleBtn.textContent = staffActiveSlug ? '🛠️ Obsluha: ZAP' : '🛠️ Obsluha';
+  if (terminal?.classList) {
+    if (active) {
+      terminal.classList.add('has-staff-mode');
+      terminal.classList.remove('is-idle');
+    } else {
+      terminal.classList.remove('has-staff-mode');
+    }
   }
+  if (titlebar && active) titlebar.style.display = 'flex';
   if (!bar) return;
-  bar.style.display = staffAuthorized && staffActiveSlug ? 'flex' : 'none';
+  bar.style.display = active ? 'flex' : 'none';
   if (!staffAuthorized) return;
 
   if (chips) {
@@ -146,17 +152,6 @@ export async function runKioskStaffScan(uid, force = false) {
   }
 }
 
-export function toggleKioskStaffPanel() {
-  if (!staffAuthorized) return;
-  if (staffActiveSlug) {
-    setSavedStaffMode('');
-    dismissStaffScanResult();
-  } else {
-    const fallbackSlug = staffModes[0]?.slug || 'checkin';
-    setSavedStaffMode(fallbackSlug);
-  }
-}
-
 export function selectKioskStaffMode(slug) {
   setSavedStaffMode(slug);
 }
@@ -186,6 +181,7 @@ export async function openPublicCardFromStaff() {
 export async function initKioskStaffSupport() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   staffActiveSlug = getSavedStaffMode();
+  if (!staffActiveSlug) return;
 
   try {
     const res = await fetch(`/api/me?_t=${Date.now()}`, { headers: { 'X-Requested-With': 'fetch' } });
@@ -222,7 +218,6 @@ if (typeof window !== 'undefined') {
     return runKioskStaffScan(uid, false);
   };
   Object.assign(window, {
-    toggleKioskStaffPanel,
     selectKioskStaffMode,
     disableKioskStaffMode,
     dismissStaffScanResult,
