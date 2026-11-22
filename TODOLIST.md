@@ -9,7 +9,7 @@ Tento soubor slouží jako lidsky čitelné zrcadlo stavu projektu, otevřených
 
 | Issue | Oblast / Agent | Název úkolu | Stav & Závislosti |
 | :--- | :--- | :--- | :--- |
-| [#55](https://github.com/luxat26/MCAdmin/issues/55) | `area:db-backend`, `area:win98-ui`, `area:architecture` | **[SEC/AUTH & QA] Root Owner (`superadmin^2`) pro `tomasekluksik@gmail.com`, ochrana superadminů, zlatý rámeček a zpřísnění `qa-agent` charty** | 🧪 `status:qa-testing` (`feat/issue-55-root-owner-superadmin`, `277/277` testů OK) |
+| [#55](https://github.com/luxat26/MCAdmin/issues/55) | `area:db-backend`, `area:win98-ui`, `area:architecture` | **[SEC/AUTH & QA] Root Owner (`superadmin^2`) pro `tomasekluksik@gmail.com`, ochrana superadminů, zlatý rámeček a zpřísnění `qa-agent` charty** | 🧪 `status:qa-testing` (`feat/issue-55-root-owner-superadmin`, `278/278` testů OK) |
 | *Později* | `backlog` | **[BACKLOG – POZDĚJI (k detailnímu vysvětlení od uživatele)]** 1) Historie e-mailů s trackováním · 2) Intuitivnější filtrování a práce s daty · 3) Filtrování u vzkazů v modulu NFC Kiosek · 4) Zpětná vazba od uživatelů. | 🕒 Čeká na upřesnění zadání |
 
 ---

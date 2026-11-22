@@ -4,6 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { db } from '../src/db.js';
 import { ROOT_OWNER_EMAIL, isRootOwner, permissions, publicUser } from '../src/auth.js';
+import {
+  ROOT_OWNER_EMAIL as CLIENT_ROOT_OWNER_EMAIL,
+  isRootOwnerUser,
+  applyRootOwnerBadge,
+} from '../public/js/admin/core/api.js';
+import { adminState, updateAdminState } from '../public/js/admin/core/state.js';
+import { openServiceWindow } from '../public/js/admin/windows/service-window.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
@@ -52,6 +59,31 @@ test('Unit: ROOT_OWNER_EMAIL, isRootOwner, permissions & publicUser', () => {
   assert.equal(pubRoot.role, 'superadmin');
   assert.equal(pubRoot.isRootOwner, true);
   assert.equal(pubRoot.permissions.isRootOwner, true);
+
+  assert.equal(CLIENT_ROOT_OWNER_EMAIL, ROOT_OWNER_EMAIL);
+  assert.equal(isRootOwnerUser({ email: 'TomasekLuksik@gmail.com' }), true);
+  assert.equal(isRootOwnerUser({ isRootOwner: true, email: 'x@test.local' }), true);
+  assert.equal(isRootOwnerUser({ email: 'superadmin@test.local' }), false);
+
+  const makeMockEl = () => {
+    const classes = new Set();
+    return {
+      textContent: '',
+      classList: {
+        add: (c) => classes.add(c),
+        remove: (c) => classes.delete(c),
+        contains: (c) => classes.has(c),
+      },
+    };
+  };
+  const badgeEl = makeMockEl();
+  applyRootOwnerBadge(badgeEl, { name: 'Tomáš', email: 'tomasekluksik@gmail.com', isRootOwner: true });
+  assert.equal(badgeEl.textContent, '👑 Tomáš (tomasekluksik@gmail.com)');
+  assert.equal(badgeEl.classList.contains('root-owner-frame'), true);
+
+  applyRootOwnerBadge(badgeEl, { name: 'Pepík', email: 'pepik@test.local', isRootOwner: false });
+  assert.equal(badgeEl.textContent, 'Pepík (pepik@test.local)');
+  assert.equal(badgeEl.classList.contains('root-owner-frame'), false);
 });
 
 test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů', async (t) => {
@@ -90,6 +122,18 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
     'Content-Type': 'application/json',
     'X-Requested-With': 'fetch',
     Cookie: cookie,
+  });
+
+  await t.test('Security: 401 bez přihlášení a 403 bez X-Requested-With na /api/admin/users', async () => {
+    const unauthRes = await fetch(`${BASE}/api/admin/users`);
+    assert.equal(unauthRes.status, 401);
+
+    const noCsrfRes = await fetch(`${BASE}/api/admin/users/${regularAdminId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: rootCookie },
+      body: JSON.stringify({ status: 'active' }),
+    });
+    assert.equal(noCsrfRes.status, 403);
   });
 
   await t.test('Nikdo nemůže upravit, schválit ani smazat Root Ownera (403)', async () => {
@@ -171,15 +215,28 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
     assert.equal(promoted.role, 'superadmin');
     assert.equal(promoted.isRootOwner, false);
 
-    // Root Owner demotes otherSuper back to admin
+    // Root Owner demotes otherSuper back to admin & disables -> audit_log + sessions cleared
+    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(
+      `sess-test-${ts}`,
+      otherSuperId,
+      Date.now() + 60_000
+    );
     const demoteRes = await fetch(`${BASE}/api/admin/users/${otherSuperId}`, {
       method: 'PATCH',
       headers: headersWith(rootCookie),
-      body: JSON.stringify({ role: 'admin', status: 'active' }),
+      body: JSON.stringify({ role: 'admin', status: 'disabled' }),
     });
     assert.equal(demoteRes.status, 200);
     const demoted = await demoteRes.json();
     assert.equal(demoted.role, 'admin');
+    assert.equal(demoted.status, 'disabled');
+
+    const remainingSessions = db.prepare('SELECT COUNT(*) AS cnt FROM sessions WHERE user_id = ?').get(otherSuperId).cnt;
+    assert.equal(remainingSessions, 0, 'Disabled user sessions must be destroyed');
+
+    const auditPerm = db.prepare("SELECT * FROM audit_log WHERE action = 'user_permissions' AND note LIKE ? ORDER BY id DESC LIMIT 1")
+      .get(`%other-super-${ts}@test.local%`);
+    assert.ok(auditPerm, 'audit_log must record user_permissions change');
 
     // Root Owner promotes pending user directly to superadmin on approve
     const approveRes = await fetch(`${BASE}/api/admin/users/${pendingUserId}/approve`, {
@@ -191,20 +248,72 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
     const approved = await approveRes.json();
     assert.equal(approved.role, 'superadmin');
 
-    // Root Owner deletes promoted superadmin
+    // Root Owner deletes promoted superadmin -> audit_log user_deleted
     const delRes = await fetch(`${BASE}/api/admin/users/${regularAdminId}`, {
       method: 'DELETE',
       headers: headersWith(rootCookie),
     });
     assert.equal(delRes.status, 200);
+    const auditDel = db.prepare("SELECT * FROM audit_log WHERE action = 'user_deleted' AND note LIKE ? ORDER BY id DESC LIMIT 1")
+      .get(`%reg-admin-${ts}@test.local%`);
+    assert.ok(auditDel, 'audit_log must record user_deleted');
   });
 
-  await t.test('Frontend CSS & JS obsahují zlatý rámeček a klientský zámek pro Root Ownera', () => {
+  await t.test('Frontend CSS, JS a openServiceWindow() zachovávají zlatý rámeček na #serviceUserBadge i #formsManagerUserBadge', () => {
     const css = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'win98.css'), 'utf8');
     const js = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
+    const svcJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'service-window.js'), 'utf8');
     assert.ok(css.includes('.root-owner-frame'), 'win98.css must define .root-owner-frame');
     assert.ok(js.includes('root-owner-frame'), 'admin.js must apply .root-owner-frame');
     assert.ok(js.includes('isRootOwnerUser'), 'admin.js must use isRootOwnerUser helper');
     assert.ok(js.includes('actorIsRootOwner'), 'admin.js users table must lock superadmin controls behind actorIsRootOwner');
+    assert.ok(js.includes("applyRootOwnerBadge(badgeEl, currentUser)"), 'openFormsManagerModal must call applyRootOwnerBadge');
+    assert.ok(svcJs.includes('applyRootOwnerBadge(badgeEl, user)'), 'syncServiceWindowHeader must call applyRootOwnerBadge');
+
+    // Runtime test for openServiceWindow() keeping golden badge on #serviceUserBadge
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevUser = adminState.currentUser;
+    const makeEl = () => {
+      const classes = new Set();
+      return {
+        textContent: '',
+        style: {},
+        classList: {
+          add: (c) => classes.add(c),
+          remove: (c) => classes.delete(c),
+          contains: (c) => classes.has(c),
+        },
+      };
+    };
+    const elements = {
+      serviceWindowTitle: makeEl(),
+      serviceUserBadge: makeEl(),
+      serviceWindow: makeEl(),
+      'view-users': makeEl(),
+    };
+    try {
+      globalThis.document = {
+        getElementById: (id) => elements[id] || null,
+        querySelectorAll: () => [],
+      };
+      globalThis.window = { loadUsers: () => {} };
+      updateAdminState({
+        currentUser: {
+          name: 'Tomáš Lukšík',
+          email: ROOT_OWNER_EMAIL,
+          isRootOwner: true,
+          permissions: { superadmin: true, canService: true, isRootOwner: true },
+        },
+      });
+      const opened = openServiceWindow('users');
+      assert.equal(opened, true);
+      assert.equal(elements.serviceUserBadge.textContent, `👑 Tomáš Lukšík (${ROOT_OWNER_EMAIL})`);
+      assert.equal(elements.serviceUserBadge.classList.contains('root-owner-frame'), true);
+    } finally {
+      globalThis.document = prevDoc;
+      globalThis.window = prevWin;
+      updateAdminState({ currentUser: prevUser });
+    }
   });
 });

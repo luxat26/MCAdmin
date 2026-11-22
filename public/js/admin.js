@@ -7,6 +7,8 @@ import {
   apiFetch,
   api,
   fmtDate,
+  isRootOwnerUser,
+  applyRootOwnerBadge,
   showActionToast,
   showToast,
   clearActionToast,
@@ -55,21 +57,6 @@ let adminForms = [];
 let currentPage = 1;
 let totalPages = 1;
 let currentPageSize = 50;
-function isRootOwnerUser(u) {
-  return Boolean(u?.isRootOwner || (u?.email && String(u.email).trim().toLowerCase() === 'tomasekluksik@gmail.com'));
-}
-
-function applyRootOwnerBadge(el, text, isRoot) {
-  if (!el) return;
-  if (isRoot) {
-    el.textContent = `👑 ${text}`;
-    el.classList.add('root-owner-frame');
-  } else {
-    el.textContent = text;
-    el.classList.remove('root-owner-frame');
-  }
-}
-
 let currentSort = 'id';
 let currentDir = 'asc';
 let searchDebounce = null;
@@ -309,18 +296,16 @@ async function checkAuth() {
     closeServiceWindow();
 
     // Titles & user info
-    const isRootOwnerActor = isRootOwnerUser(currentUser);
     const userName = currentUser.name || currentUser.email || 'Uživatel';
-    const userBadgeText = currentUser.name ? `${currentUser.name} (${currentUser.email})` : currentUser.email;
     const adminTitleEl = document.getElementById('adminTitle');
     if (adminTitleEl) adminTitleEl.textContent = `Administrativa - ${userName}`;
     const serviceTitleEl = document.getElementById('serviceWindowTitle');
     if (serviceTitleEl) serviceTitleEl.textContent = `Servis - ${userName}`;
     const formsTitleEl = document.getElementById('adminFormsManagerTitle');
     if (formsTitleEl) formsTitleEl.textContent = `Databáze - ${userName}`;
-    applyRootOwnerBadge(document.getElementById('userBadgeEmail'), userBadgeText, isRootOwnerActor);
-    applyRootOwnerBadge(document.getElementById('serviceUserBadge'), userBadgeText, isRootOwnerActor);
-    applyRootOwnerBadge(document.getElementById('formsManagerUserBadge'), userBadgeText, isRootOwnerActor);
+    applyRootOwnerBadge(document.getElementById('userBadgeEmail'), currentUser);
+    applyRootOwnerBadge(document.getElementById('serviceUserBadge'), currentUser);
+    applyRootOwnerBadge(document.getElementById('formsManagerUserBadge'), currentUser);
 
     // Role switcher dropdown state
     const roleSel = document.getElementById('roleSwitcherSelect');
@@ -763,9 +748,7 @@ function openFormsManagerModal() {
   if (titleEl) titleEl.textContent = `Databáze - ${userName}`;
 
   const badgeEl = document.getElementById('formsManagerUserBadge');
-  if (badgeEl) {
-    badgeEl.textContent = currentUser?.name ? `${currentUser.name} (${currentUser.email})` : (currentUser?.email || '');
-  }
+  applyRootOwnerBadge(badgeEl, currentUser);
 
   const newBtn = document.getElementById('mgrNewFormBtn');
   if (newBtn) {
