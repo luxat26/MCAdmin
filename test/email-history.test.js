@@ -18,7 +18,11 @@ import {
   filterRowsByEmailHistory,
 } from '../src/db/repos/email-history.repo.js';
 import { sendBulkEmails, sendAutoConfirmEmail } from '../src/email.js';
-import { renderParticipantEmailHistory } from '../public/js/admin/windows/email-history.js';
+import {
+  emailHistoryState,
+  renderParticipantEmailHistory,
+  countAlreadySentForCompose,
+} from '../public/js/admin/windows/email-history.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
@@ -61,6 +65,10 @@ test('Migration 007_email_history: idempotence and table/index creation', () => 
   const tables = new Set(mem.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name));
   assert.ok(tables.has('email_campaigns'));
   assert.ok(tables.has('email_logs'));
+  const indexes = new Set(mem.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map((r) => r.name));
+  assert.ok(indexes.has('idx_email_logs_campaign'));
+  assert.ok(indexes.has('idx_email_logs_reg'));
+  assert.ok(indexes.has('idx_email_logs_tpl'));
   mem.close();
 });
 
@@ -298,7 +306,7 @@ test('API: Email History endpoints, ADR-003 permissions, /email/test exclusion &
     assert.equal(bulkSkipData.skipped, 1);
     createdCampaignIds.push(bulkSkipData.campaignId);
 
-    // History list & detail & delete
+    // History list & detail & delete & 404 & audit_log
     const histRes = await (await fetch(`${BASE}/api/admin/email/history`, {
       headers: { Cookie: superCookie },
     })).json();
@@ -311,15 +319,111 @@ test('API: Email History endpoints, ADR-003 permissions, /email/test exclusion &
     assert.equal(detailRes.ok, true);
     assert.equal(detailRes.recipients.length, 1);
 
+    const notFoundGet = await fetch(`${BASE}/api/admin/email/history/9999999`, {
+      headers: { Cookie: superCookie },
+    });
+    assert.equal(notFoundGet.status, 404);
+
+    const notFoundDel = await fetch(`${BASE}/api/admin/email/history/9999999`, {
+      method: 'DELETE',
+      headers: { 'X-Requested-With': 'fetch', Cookie: superCookie },
+    });
+    assert.equal(notFoundDel.status, 404);
+
     const delRes = await fetch(`${BASE}/api/admin/email/history/${bulkData.campaignId}`, {
       method: 'DELETE',
       headers: { 'X-Requested-With': 'fetch', Cookie: superCookie },
     });
     assert.equal(delRes.status, 200);
     assert.equal(getEmailCampaignDetail(bulkData.campaignId), null);
+
+    const delAudit = db.prepare("SELECT action, note FROM audit_log WHERE action = 'email_history_delete' ORDER BY id DESC LIMIT 1").get();
+    assert.ok(delAudit && delAudit.note.includes(`#${bulkData.campaignId}`), 'audit_log must record email_history_delete');
+
+    // _email_history filter in 'sent' mode (__any__) and ADR-003 rejection for pepik
+    const filterSentAny = encodeURIComponent(JSON.stringify({ _email_history: { mode: 'sent', values: ['__any__'] } }));
+    const superSentAny = await (await fetch(`${BASE}/api/admin/registrations?ids=${rA},${rB}&filters=${filterSentAny}`, {
+      headers: { Cookie: superCookie },
+    })).json();
+    assert.deepEqual(superSentAny.rows.map((x) => x.id), [rB]);
+
+    const pepikBypassAttempt = await (await fetch(`${BASE}/api/admin/registrations?ids=${rA},${rB}&filters=${filterSentAny}`, {
+      headers: { Cookie: pepikCookie },
+    })).json();
+    assert.deepEqual(pepikBypassAttempt.rows.map((x) => x.id), [rA, rB]);
   });
 
-  await t.test('Frontend HTML & renderParticipantEmailHistory DOM checks (AC2 & AC3)', () => {
+  await t.test('Admin with canEmail (non-superadmin) gets 200 OK & clear-simulated cleans simulated only with audit_log', async () => {
+    const emailAdminAddr = `email-admin-${ts}@test.local`;
+    db.prepare(`
+      INSERT INTO users (email, name, role, status, columns, can_email, access_admin, is_test, created_at)
+      VALUES (?, 'Email Admin', 'admin', 'active', '["first_name","last_name","email"]', 1, 1, 1, datetime('now'))
+    `).run(emailAdminAddr);
+
+    let realCampId = null;
+    try {
+      const mailerCookie = await devLogin(emailAdminAddr);
+
+      // Admin WITH canEmail can access /email/history and sees email_count, email_history, _email_history
+      const histRes = await fetch(`${BASE}/api/admin/email/history`, { headers: { Cookie: mailerCookie } });
+      assert.equal(histRes.status, 200);
+
+      const listRes = await (await fetch(`${BASE}/api/admin/registrations?ids=${rA},${rB}`, {
+        headers: { Cookie: mailerCookie },
+      })).json();
+      assert.ok(typeof listRes.rows[0].email_count === 'number');
+      assert.ok(Array.isArray(listRes.rows[0].email_preview));
+
+      const detailRes = await (await fetch(`${BASE}/api/admin/registrations/${rB}`, {
+        headers: { Cookie: mailerCookie },
+      })).json();
+      assert.ok(Array.isArray(detailRes.email_history));
+
+      const valsRes = await (await fetch(`${BASE}/api/admin/column-values`, {
+        headers: { Cookie: mailerCookie },
+      })).json();
+      assert.ok(Array.isArray(valsRes._email_history));
+
+      // Create one non-simulated campaign and verify clear-simulated preserves it
+      const realCamp = recordEmailCampaign({
+        kind: 'bulk',
+        templateKey: '',
+        subject: `Ostra kampan ${ts}`,
+        body: 'Ostrý text',
+        actor: 'qa-test',
+        simulated: false,
+        items: [{ registrationId: rA, recipientEmail: `hista-${ts}@example.com`, status: 'sent', simulated: false }],
+      });
+      realCampId = realCamp.campaignId;
+
+      const clearRes = await fetch(`${BASE}/api/admin/email/history/clear-simulated`, {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'fetch', Cookie: mailerCookie },
+      });
+      assert.equal(clearRes.status, 200);
+      const clearData = await clearRes.json();
+      assert.equal(clearData.ok, true);
+      assert.ok(clearData.deletedCount >= 1);
+
+      // Non-simulated campaign still exists; audit_log recorded clear_sim
+      assert.ok(getEmailCampaignDetail(realCampId) !== null);
+      const clearAudit = db.prepare("SELECT action, note FROM audit_log WHERE action = 'email_history_clear_sim' ORDER BY id DESC LIMIT 1").get();
+      assert.ok(clearAudit, 'audit_log must record email_history_clear_sim');
+    } finally {
+      if (realCampId) {
+        try { deleteEmailCampaign(realCampId, 'test-cleanup'); } catch {}
+      }
+      try {
+        const u = db.prepare('SELECT id FROM users WHERE email = ?').get(emailAdminAddr);
+        if (u) {
+          db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+          db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
+        }
+      } catch {}
+    }
+  });
+
+  await t.test('Frontend HTML, Tab 7 internal_note move, countAlreadySentForCompose & XSS checks (AC2-AC4)', () => {
     const html = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
     assert.ok(html.includes('id="switchEmailHistory"'), '3rd switch Email History must exist');
     assert.ok(html.includes('data-emailtab="history"'), 'Historie sub-tab in Pošta must exist');
@@ -328,6 +432,30 @@ test('API: Email History endpoints, ADR-003 permissions, /email/test exclusion &
     assert.ok(html.includes('data-modaltab="modal-sec-notes-mail"'), '7th participant tab must exist');
     assert.ok(html.includes('id="modal-sec-notes-mail"'), '7th tab panel must exist');
     assert.ok(html.includes('id="participantEmailHistorySection"'), 'Participant email history section must exist');
+
+    // Verify m_internal_note moved from Tab 1 (#modal-sec-personal) into Tab 7 (#modal-sec-notes-mail)
+    const tab1Start = html.indexOf('id="modal-sec-personal"');
+    const tab2Start = html.indexOf('id="modal-sec-catering"');
+    const tab7Start = html.indexOf('id="modal-sec-notes-mail"');
+    assert.ok(tab1Start > 0 && tab2Start > tab1Start && tab7Start > tab2Start);
+    const tab1Html = html.slice(tab1Start, tab2Start);
+    const tab7Html = html.slice(tab7Start);
+    assert.equal(tab1Html.includes('id="m_internal_note"'), false, 'm_internal_note must not remain in Tab 1');
+    assert.ok(tab7Html.includes('id="m_internal_note"'), 'm_internal_note must be inside Tab 7');
+
+    // Verify countAlreadySentForCompose helper
+    const prevSentMap = emailHistoryState.sentMap;
+    try {
+      emailHistoryState.sentMap = {
+        byTemplate: { registration_confirm: [10, 20] },
+        bySubject: { 'custom subj': [20, 30] },
+      };
+      assert.equal(countAlreadySentForCompose({ templateKey: 'registration_confirm', candidateIds: [10, 15, 20] }), 2);
+      assert.equal(countAlreadySentForCompose({ templateKey: 'custom', subject: '  Custom Subj ', candidateIds: [10, 20, 30] }), 2);
+      assert.equal(countAlreadySentForCompose({ templateKey: 'registration_confirm', candidateIds: [] }), 0);
+    } finally {
+      emailHistoryState.sentMap = prevSentMap;
+    }
 
     const prevDoc = globalThis.document;
     const elements = {
