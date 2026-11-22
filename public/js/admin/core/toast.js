@@ -72,3 +72,124 @@ export function clearActionToast() {
     if (toast) toast.classList.remove('show');
   }
 }
+
+/**
+ * Builds XSS-safe Win98 hover popover HTML for an internal admin note.
+ * @param {string} noteText
+ * @param {boolean} [canEdit=false]
+ * @returns {string}
+ */
+export function buildNoteHoverTooltipHtml(noteText, canEdit = false) {
+  const clean = String(noteText ?? '').trim();
+  const bodyHtml = clean
+    ? `<div class="win-hover-tooltip-note">${escapeHtml(clean).replace(/\r?\n/g, '<br>')}</div>`
+    : `<div class="win-hover-tooltip-empty">${canEdit ? 'Zatím bez interní poznámky.' : 'Bez interní poznámky.'}</div>`;
+  const hint = canEdit
+    ? 'Kliknutím otevřete kartu 7. Poznámka &amp; Pošta'
+    : 'Kliknutím zobrazíte kartu 7. Poznámka &amp; Pošta';
+  return `
+    <div class="win-hover-tooltip-header">💬 Interní poznámka</div>
+    <div class="win-hover-tooltip-body">${bodyHtml}</div>
+    <div class="win-hover-tooltip-footer">${hint}</div>
+  `;
+}
+
+/**
+ * Builds XSS-safe Win98 hover popover HTML for a participant's email history preview.
+ * @param {{ email_count?: number, email_preview?: Array<{ subject?: string, sent_at?: string, simulated?: boolean }> } | null | undefined} row
+ * @returns {string}
+ */
+export function buildEmailHoverTooltipHtml(row) {
+  const count = Number(row?.email_count || 0);
+  const list = Array.isArray(row?.email_preview) ? row.email_preview : [];
+  let bodyHtml = '';
+  if (!count || !list.length) {
+    bodyHtml = '<div class="win-hover-tooltip-empty">Zatím nebyl odeslán žádný e-mail.</div>';
+  } else {
+    bodyHtml = list.map((item) => {
+      const simBadge = item.simulated ? '<span class="win-hover-tooltip-sim">Simulace</span>' : '';
+      return `
+        <div class="win-hover-tooltip-mail-row">
+          <div class="win-hover-tooltip-mail-subj">${escapeHtml(item.subject || '(Bez předmětu)')} ${simBadge}</div>
+          <div class="win-hover-tooltip-mail-meta">🕒 ${escapeHtml(item.sent_at || '')}</div>
+        </div>
+      `;
+    }).join('');
+    if (count > list.length) {
+      bodyHtml += `<div class="win-hover-tooltip-more">… a dalších ${count - list.length}</div>`;
+    }
+  }
+  return `
+    <div class="win-hover-tooltip-header">✉️ Odeslané e-maily (${count})</div>
+    <div class="win-hover-tooltip-body">${bodyHtml}</div>
+    <div class="win-hover-tooltip-footer">Kliknutím otevřete kartu 7. Poznámka &amp; Pošta</div>
+  `;
+}
+
+function positionWinHoverTooltip(tooltip, event) {
+  if (!tooltip || typeof window === 'undefined') return;
+  const pad = 12;
+  let anchorX = typeof event?.clientX === 'number' ? event.clientX : null;
+  let anchorY = typeof event?.clientY === 'number' ? event.clientY : null;
+  if (anchorX === null || anchorY === null) {
+    const rect = event?.currentTarget?.getBoundingClientRect?.() || event?.target?.getBoundingClientRect?.();
+    if (rect) {
+      anchorX = rect.left + Math.min(20, rect.width / 2);
+      anchorY = rect.bottom;
+    } else {
+      anchorX = 24;
+      anchorY = 24;
+    }
+  }
+  const tipW = tooltip.offsetWidth || 260;
+  const tipH = tooltip.offsetHeight || 110;
+  const maxLeft = Math.max(pad, (window.innerWidth || 1024) - tipW - pad);
+  const maxTop = Math.max(pad, (window.innerHeight || 768) - tipH - pad);
+  let left = anchorX + 14;
+  let top = anchorY + 14;
+  if (left > maxLeft) left = Math.max(pad, anchorX - tipW - 10);
+  if (top > maxTop) top = Math.max(pad, anchorY - tipH - 10);
+  tooltip.style.left = `${Math.round(Math.min(maxLeft, Math.max(pad, left)))}px`;
+  tooltip.style.top = `${Math.round(Math.min(maxTop, Math.max(pad, top)))}px`;
+}
+
+/**
+ * Displays or updates the floating Win98 hover popover (#winHoverTooltip).
+ * @param {string} html
+ * @param {MouseEvent|FocusEvent|object} [event]
+ * @returns {HTMLElement|null}
+ */
+export function showWinHoverTooltip(html, event) {
+  if (typeof document === 'undefined') return null;
+  let tooltip = document.getElementById('winHoverTooltip');
+  if (!tooltip) {
+    tooltip = document.createElement('div');
+    tooltip.id = 'winHoverTooltip';
+    tooltip.className = 'win-hover-tooltip';
+    document.body.appendChild(tooltip);
+  }
+  tooltip.innerHTML = html;
+  tooltip.style.display = 'block';
+  positionWinHoverTooltip(tooltip, event);
+  return tooltip;
+}
+
+/**
+ * Repositions the currently visible Win98 hover popover as the cursor moves.
+ * @param {MouseEvent|object} event
+ */
+export function moveWinHoverTooltip(event) {
+  if (typeof document === 'undefined') return;
+  const tooltip = document.getElementById('winHoverTooltip');
+  if (!tooltip || tooltip.style.display !== 'block') return;
+  positionWinHoverTooltip(tooltip, event);
+}
+
+/**
+ * Hides the floating Win98 hover popover (#winHoverTooltip).
+ */
+export function hideWinHoverTooltip() {
+  if (typeof document === 'undefined') return;
+  const tooltip = document.getElementById('winHoverTooltip');
+  if (tooltip) tooltip.style.display = 'none';
+}

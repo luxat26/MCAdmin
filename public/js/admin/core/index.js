@@ -12,7 +12,16 @@ import {
   formatDesktopUserRoleLabel,
   applyDesktopUserWindow
 } from './api.js';
-import { showActionToast, showToast, clearActionToast } from './toast.js';
+import {
+  showActionToast,
+  showToast,
+  clearActionToast,
+  buildNoteHoverTooltipHtml,
+  buildEmailHoverTooltipHtml,
+  showWinHoverTooltip,
+  moveWinHoverTooltip,
+  hideWinHoverTooltip
+} from './toast.js';
 import { adminState, updateAdminState, resetViewSelectionState } from './state.js';
 import {
   isAdminMinimized,
@@ -61,6 +70,11 @@ export const MCAdminCore = {
   showActionToast,
   showToast,
   clearActionToast,
+  buildNoteHoverTooltipHtml,
+  buildEmailHoverTooltipHtml,
+  showWinHoverTooltip,
+  moveWinHoverTooltip,
+  hideWinHoverTooltip,
   isAdminMinimized,
   isAdminMaximized,
   setIsAdminMinimized,
@@ -104,6 +118,11 @@ if (typeof window !== 'undefined') {
   window.showActionToast = showActionToast;
   window.showToast = showToast;
   window.clearActionToast = clearActionToast;
+  window.buildNoteHoverTooltipHtml = buildNoteHoverTooltipHtml;
+  window.buildEmailHoverTooltipHtml = buildEmailHoverTooltipHtml;
+  window.showWinHoverTooltip = showWinHoverTooltip;
+  window.moveWinHoverTooltip = moveWinHoverTooltip;
+  window.hideWinHoverTooltip = hideWinHoverTooltip;
   window.updateTrayClock = updateTrayClock;
   window.startTrayClock = startTrayClock;
   window.minimizeAdminWindow = minimizeAdminWindow;

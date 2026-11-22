@@ -2057,3 +2057,96 @@ input, select, textarea, button {
   font-size: 10px;
   color: #444;
 }
+
+/* Authentic Win98 Hover Popover Tooltip */
+.win-hover-tooltip {
+  position: fixed;
+  z-index: 2500;
+  display: none;
+  min-width: 220px;
+  max-width: 340px;
+  background: #ffffe1;
+  color: #000;
+  border: 1px solid #000;
+  box-shadow: inset 1px 1px #fff, inset -1px -1px #808080, 3px 3px 8px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.win-hover-tooltip-header {
+  background: var(--w98-blue-active);
+  color: #fff;
+  font-weight: bold;
+  padding: 3px 7px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.win-hover-tooltip-body {
+  padding: 6px 8px;
+  max-height: 220px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.win-hover-tooltip-note {
+  white-space: normal;
+  word-break: break-word;
+  color: #1a1500;
+}
+
+.win-hover-tooltip-empty {
+  color: #666;
+  font-style: italic;
+}
+
+.win-hover-tooltip-mail-row {
+  padding-bottom: 4px;
+  border-bottom: 1px dotted #c8c090;
+}
+
+.win-hover-tooltip-mail-row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.win-hover-tooltip-mail-subj {
+  font-weight: bold;
+  color: #000080;
+  word-break: break-word;
+}
+
+.win-hover-tooltip-mail-meta {
+  font-size: 10px;
+  color: #555;
+  margin-top: 1px;
+}
+
+.win-hover-tooltip-sim {
+  display: inline-block;
+  padding: 0 3px;
+  font-size: 9px;
+  font-weight: bold;
+  background: #fff3b0;
+  color: #7a4c00;
+  border: 1px solid #b5a040;
+  vertical-align: middle;
+}
+
+.win-hover-tooltip-more {
+  font-size: 10px;
+  color: #555;
+  font-style: italic;
+}
+
+.win-hover-tooltip-footer {
+  padding: 3px 8px;
+  background: #ece9d8;
+  border-top: 1px solid #d0ccb8;
+  color: #000080;
+  font-size: 10px;
+  font-weight: bold;
+}

@@ -254,7 +254,11 @@ adminRouter.get('/registrations', async (req, res) => {
     await runSync().catch(() => {});
   }
   const { cols, rows } = queryRegistrations(req.perms, req.query);
-  const pageSize = Math.min(500, Math.max(5, Number(req.query.pageSize) || 50));
+  const rawPageSize = String(req.query.pageSize || '').trim().toLowerCase();
+  const isAllPageSize = rawPageSize === 'all' || Number(rawPageSize) >= 10000;
+  const pageSize = isAllPageSize
+    ? Math.max(1, rows.length || 1)
+    : Math.min(500, Math.max(5, Number(rawPageSize) || 50));
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   const page = Math.min(pages, Math.max(1, Number(req.query.page) || 1));
   const formId = req.query.formId || req.query.form_id;

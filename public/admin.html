@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=32">
+  <link rel="stylesheet" href="/css/win98.css?v=33">
   <style>
     body {
       display: flex;
@@ -433,6 +433,7 @@
                 <option value="50" selected>50</option>
                 <option value="100">100</option>
                 <option value="250">250</option>
+                <option value="all">Vše</option>
               </select>
               <button class="win-btn" id="prevPageBtn" onclick="prevPage()">◄ Předchozí</button>
               <span id="pageNumberText">1 / 1</span>
@@ -2400,42 +2401,13 @@
     </div>
   </div>
 
-  <!-- ================= MODAL: RYCHLÁ INTERNÍ POZNÁMKA ================= -->
-  <div class="win-modal-backdrop" id="internalNoteModalBackdrop">
-    <div class="win-window modal-content-window" style="width: 440px; max-width: 94vw;">
-      <div class="win-titlebar">
-        <div class="win-titlebar-title">
-          <span>💬</span>
-          <span id="internalNoteModalTitle">Interní poznámka</span>
-        </div>
-        <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closeInternalNoteModal()">×</button>
-        </div>
-      </div>
-      <form id="internalNoteForm" onsubmit="saveInternalNoteModal(event)" style="padding: 10px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 8px;">
-        <input type="hidden" id="internalNoteRecordId" value="">
-        <div style="font-size: 11px; color: #444;">
-          Globální poznámka pro všechny vedoucí v Administrativě. <b>Nesynchronizuje se do Google Sheets ani do exportů.</b>
-        </div>
-        <textarea id="internalNoteTextarea" class="win-textarea" rows="5" maxlength="2000" placeholder="Napište interní poznámku k účastníkovi..." style="width: 100%; resize: vertical;"></textarea>
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
-          <button type="button" class="win-btn" id="internalNoteClearBtn" onclick="clearInternalNoteTextarea()" title="Vymazat text poznámky">🗑️ Smazat</button>
-          <div style="display: flex; gap: 6px; margin-left: auto;">
-            <button type="button" class="win-btn" onclick="closeInternalNoteModal()">Zavřít</button>
-            <button type="submit" class="win-btn btn-default" id="internalNoteSaveBtn">💾 Uložit poznámku</button>
-          </div>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <script type="module" src="/js/admin/core/index.js?v=32"></script>
+  <script type="module" src="/js/admin/core/index.js?v=33"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=28"></script>
   <script type="module" src="/js/admin/windows/nfc-scanner.js?v=28"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=28"></script>
   <script type="module" src="/js/admin/windows/service-logs.js?v=28"></script>
   <script type="module" src="/js/admin/windows/service-window.js?v=32"></script>
   <script type="module" src="/js/admin/windows/email-history.js?v=31"></script>
-  <script type="module" src="/js/admin.js?v=32"></script>
+  <script type="module" src="/js/admin.js?v=33"></script>
 </body>
 </html>

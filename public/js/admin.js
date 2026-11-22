@@ -13,6 +13,11 @@ import {
   showActionToast,
   showToast,
   clearActionToast,
+  buildNoteHoverTooltipHtml,
+  buildEmailHoverTooltipHtml,
+  showWinHoverTooltip,
+  moveWinHoverTooltip,
+  hideWinHoverTooltip,
   updateTrayClock,
   minimizeAdminWindow,
   restoreAdminWindow,
@@ -1017,20 +1022,18 @@ function getNotesAnchorCol(cols) {
   return cols[0];
 }
 
-function formatEmailPreviewTooltip(row) {
-  const count = Number(row?.email_count || 0);
-  const list = Array.isArray(row?.email_preview) ? row.email_preview : [];
-  if (!count || !list.length) {
-    return 'Zatím žádný odeslaný e-mail (klikněte pro zobrazení historie pošty)';
-  }
-  const lines = list.map((item) => {
-    const sim = item.simulated ? ' [Simulace]' : '';
-    return `• ${item.sent_at || ''} – ${item.subject || '(Bez předmětu)'}${sim}`;
-  });
-  if (count > list.length) {
-    lines.push(`… a dalších ${count - list.length}`);
-  }
-  return `Odeslané e-maily (${count}):\n${lines.join('\n')}\n(Kliknutím otevřete detail pošty)`;
+function showRegistrationHoverTooltip(event, recordId, kind) {
+  const rec = (currentRegistrations || []).find((r) => Number(r.id) === Number(recordId));
+  if (!rec) return;
+  const canEdit = Boolean(currentUser?.permissions?.canEdit || currentUser?.permissions?.superadmin);
+  const html = kind === 'email'
+    ? buildEmailHoverTooltipHtml(rec)
+    : buildNoteHoverTooltipHtml(rec.internal_note ?? '', canEdit);
+  showWinHoverTooltip(html, event);
+}
+
+function moveRegistrationHoverTooltip(event) {
+  moveWinHoverTooltip(event);
 }
 
 function renderTableHeaders(cols) {
@@ -1122,14 +1125,14 @@ function renderTableRows(rows, cols) {
       const noteDisplay = noteText
         ? escapeHtml(noteText)
         : (canEdit ? '<span class="note-col-empty">+ Přidat poznámku…</span>' : '<span class="note-col-empty">—</span>');
-      const noteTitle = noteText
-        ? `${noteText}${canEdit ? '\n(Kliknutím upravíte poznámku)' : ''}`
-        : (canEdit ? 'Kliknutím přidáte interní poznámku' : 'Bez interní poznámky');
       return `
         <td class="note-col-cell"
             data-note-cell="1"
-            onclick="event.stopPropagation(); openInternalNoteModal(${r.id})"
-            title="${escapeHtml(noteTitle)}">
+            data-win-tooltip="note"
+            onmouseenter="showRegistrationHoverTooltip(event, ${r.id}, 'note')"
+            onmousemove="moveRegistrationHoverTooltip(event)"
+            onmouseleave="hideWinHoverTooltip()"
+            onclick="event.stopPropagation(); hideWinHoverTooltip(); openInternalNoteModal(${r.id})">
           ${noteDisplay}
         </td>
       `;
@@ -1137,13 +1140,15 @@ function renderTableRows(rows, cols) {
 
     const renderEmailCell = () => {
       const count = Number(r.email_count || 0);
-      const tooltip = formatEmailPreviewTooltip(r);
       return `
         <td class="email-col-cell" data-email-cell="1" onclick="event.stopPropagation()">
           <button type="button"
                   class="email-count-badge ${count > 0 ? 'has-emails' : ''}"
-                  onclick="openRecordEditModal(${r.id}, 'modal-sec-notes-mail')"
-                  title="${escapeHtml(tooltip)}">
+                  data-win-tooltip="email"
+                  onmouseenter="showRegistrationHoverTooltip(event, ${r.id}, 'email')"
+                  onmousemove="moveRegistrationHoverTooltip(event)"
+                  onmouseleave="hideWinHoverTooltip()"
+                  onclick="hideWinHoverTooltip(); openRecordEditModal(${r.id}, 'modal-sec-notes-mail')">
             ✉️ ${count}
           </button>
         </td>
@@ -1158,9 +1163,9 @@ function renderTableRows(rows, cols) {
       let inlineNoteBadge = '';
       if (!showNotesCol && anchorCol && key === anchorCol) {
         if (noteText) {
-          inlineNoteBadge = `<button type="button" class="note-inline-btn" onclick="event.stopPropagation(); openInternalNoteModal(${r.id})" title="${escapeHtml(noteText)}">💬</button>`;
+          inlineNoteBadge = `<button type="button" class="note-inline-btn" data-win-tooltip="note" onmouseenter="showRegistrationHoverTooltip(event, ${r.id}, 'note')" onmousemove="moveRegistrationHoverTooltip(event)" onmouseleave="hideWinHoverTooltip()" onclick="event.stopPropagation(); hideWinHoverTooltip(); openInternalNoteModal(${r.id})">💬</button>`;
         } else if (canEdit) {
-          inlineNoteBadge = `<button type="button" class="note-add-btn" onclick="event.stopPropagation(); openInternalNoteModal(${r.id})" title="Přidat interní poznámku">+💬</button>`;
+          inlineNoteBadge = `<button type="button" class="note-add-btn" data-win-tooltip="note" onmouseenter="showRegistrationHoverTooltip(event, ${r.id}, 'note')" onmousemove="moveRegistrationHoverTooltip(event)" onmouseleave="hideWinHoverTooltip()" onclick="event.stopPropagation(); hideWinHoverTooltip(); openInternalNoteModal(${r.id})">+💬</button>`;
         }
       }
       const cellHtml = `
@@ -1467,7 +1472,7 @@ function changeSort(colKey) {
 }
 
 function changePageSize(size) {
-  currentPageSize = Number(size);
+  currentPageSize = size === 'all' ? 'all' : (Number(size) || 50);
   currentPage = 1;
   loadRegistrations();
 }
@@ -2127,73 +2132,8 @@ function applyColumnPreset(presetKey, showToast = true) {
 }
 
 function openInternalNoteModal(recordId) {
-  const rec = (currentRegistrations || []).find((r) => Number(r.id) === Number(recordId));
-  const canEdit = Boolean(currentUser?.permissions?.canEdit || currentUser?.permissions?.superadmin);
-  const backdrop = document.getElementById('internalNoteModalBackdrop');
-  const titleEl = document.getElementById('internalNoteModalTitle');
-  const idInput = document.getElementById('internalNoteRecordId');
-  const textarea = document.getElementById('internalNoteTextarea');
-  const saveBtn = document.getElementById('internalNoteSaveBtn');
-  const clearBtn = document.getElementById('internalNoteClearBtn');
-  if (!backdrop || !textarea || !idInput) return;
-
-  const displayName = rec
-    ? `#${rec.seq_id || rec.id} ${[rec.first_name, rec.last_name].filter(Boolean).join(' ')}`.trim()
-    : `#${recordId}`;
-
-  idInput.value = String(recordId);
-  if (titleEl) titleEl.textContent = `Interní poznámka – ${displayName}`;
-  textarea.value = rec?.internal_note ?? '';
-  textarea.readOnly = !canEdit;
-  if (saveBtn) saveBtn.style.display = canEdit ? 'inline-block' : 'none';
-  if (clearBtn) clearBtn.style.display = canEdit ? 'inline-block' : 'none';
-
-  backdrop.style.display = 'flex';
-  if (canEdit) setTimeout(() => textarea.focus(), 30);
-}
-
-function closeInternalNoteModal() {
-  const backdrop = document.getElementById('internalNoteModalBackdrop');
-  if (backdrop) backdrop.style.display = 'none';
-}
-
-function clearInternalNoteTextarea() {
-  const textarea = document.getElementById('internalNoteTextarea');
-  if (textarea && !textarea.readOnly) {
-    textarea.value = '';
-    textarea.focus();
-  }
-}
-
-async function saveInternalNoteModal(e) {
-  if (e) e.preventDefault();
-  const recordId = Number(document.getElementById('internalNoteRecordId')?.value || 0);
-  const textarea = document.getElementById('internalNoteTextarea');
-  const saveBtn = document.getElementById('internalNoteSaveBtn');
-  if (!recordId || !textarea) return;
-
-  const nextVal = textarea.value.trim();
-  if (saveBtn) saveBtn.disabled = true;
-  try {
-    const res = await apiFetch(`/api/admin/registrations/${recordId}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ field: 'internal_note', value: nextVal }),
-    });
-    const out = await res.json();
-    if (!res.ok) throw new Error(out.error || 'Nepodařilo se uložit poznámku');
-
-    const localRec = (currentRegistrations || []).find((r) => Number(r.id) === recordId);
-    if (localRec) localRec.internal_note = out.value ?? nextVal;
-
-    closeInternalNoteModal();
-    const colsToRender = lastRenderedCols.length ? lastRenderedCols : selectedColumns;
-    renderTableRows(currentRegistrations, colsToRender);
-    showActionToast(nextVal ? 'Interní poznámka uložena' : 'Interní poznámka smazána');
-  } catch (err) {
-    showActionToast('Chyba: ' + err.message, 'error');
-  } finally {
-    if (saveBtn) saveBtn.disabled = false;
-  }
+  hideWinHoverTooltip();
+  return openRecordEditModal(recordId, 'modal-sec-notes-mail', { focusNote: true });
 }
 
 // ------------------------------------------------ Saved Views Modal ----
@@ -2548,7 +2488,8 @@ function openNewRegistrationModal() {
   if (firstInput) setTimeout(() => firstInput.focus(), 50);
 }
 
-async function openRecordEditModal(recordId, initialTabId = null) {
+async function openRecordEditModal(recordId, initialTabId = null, options = {}) {
+  hideWinHoverTooltip();
   try {
     const res = await apiFetch(`/api/admin/registrations/${recordId}`);
     if (!res.ok) throw new Error('Nelze načíst záznam');
@@ -2594,6 +2535,9 @@ async function openRecordEditModal(recordId, initialTabId = null) {
     if (targetTab) targetTab.click();
 
     document.getElementById('formModalBackdrop').style.display = 'flex';
+    if (options?.focusNote && canEdit) {
+      setTimeout(() => document.getElementById('m_internal_note')?.focus(), 40);
+    }
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
   }
@@ -4248,6 +4192,11 @@ function initEventListeners() {
   initEmailSubTabs();
   initStatsSubTabs();
 
+  const tableContainer = document.getElementById('tableContainer');
+  if (tableContainer) {
+    tableContainer.addEventListener('scroll', hideWinHoverTooltip, { passive: true });
+  }
+
   // Search input Enter key
   const searchInput = document.getElementById('searchInput');
   if (searchInput) {
@@ -4462,10 +4411,9 @@ window.deleteSelectedRegistrations = deleteSelectedRegistrations;
 window.updateManualSelectionUI = updateManualSelectionUI;
 window.applyColumnPreset = applyColumnPreset;
 window.toggleTableSwitch = toggleTableSwitch;
+window.showRegistrationHoverTooltip = showRegistrationHoverTooltip;
+window.moveRegistrationHoverTooltip = moveRegistrationHoverTooltip;
 window.openInternalNoteModal = openInternalNoteModal;
-window.closeInternalNoteModal = closeInternalNoteModal;
-window.clearInternalNoteTextarea = clearInternalNoteTextarea;
-window.saveInternalNoteModal = saveInternalNoteModal;
 window.initStatsSubTabs = initStatsSubTabs;
 
 // Automatické tiché obnovování tabulky na pozadí (každých 15 s), aby změny z Google Sheets byly hned vidět

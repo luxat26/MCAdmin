@@ -37,7 +37,7 @@
 - **5 modulových ikon na ploše s 2-úrovňovými právy (`004_modular_permissions`):**
   1. **📝 Formulář a studio (`/`)**: Editor polí/otázek, živá mapa lůžek, náhled a editace záznamu dle ID (`accessStudio`, `canManageStudio`).
   2. **📁 Databáze**: Fullscreen správa formulářů/databází a Google Sheets tabů (`accessDatabases`, `canManageDatabases`).
-  3. **🔐 Administrativa**: Registrace (tabulka bez duplicitního tlačítka `Detail` a bez horního tlačítka `E-mail` – otevírání karty dvojklikem, rozšiřitelná lišta přepínačů `#registrationsSwitchesBar` s přepínači `💬 Poznámky`, `🎨 Platby` a `✉️ Pošta` ukládanými do `localStorage`, globální nesynchronizovaná interní poznámka `internal_note` přesunutá do 7. záložky karty `💬 7. Poznámka & Pošta` s rychlým modálem `#internalNoteModalBackdrop` a auditem, barevné rozlišení plateb přes `src/domain/payment-status.js` + filtr `_payment_color`, filtr `_email_history` (`🚫 Ještě nedostali` / `✅ Už dostali`) v modálu `👁️ Sloupce`, rychlá úprava buněk, pohledy, hromadný výběr, export CSV/Excel/Sheets), Statistika (7 podzáložek), Pošta + QR platby + podzáložka `📜 Historie` (`email-history.js`) + deduplikace `#emailSkipAlreadySent` (`accessAdmin` + detailní práva `canEmail` a sloupcová slepota `ADR-003`).
+  3. **🔐 Administrativa**: Registrace (tabulka bez duplicitního tlačítka `Detail` a bez horního tlačítka `E-mail` – otevírání karty dvojklikem, rozšiřitelná lišta přepínačů `#registrationsSwitchesBar` s přepínači `💬 Poznámky`, `🎨 Platby` a `✉️ Pošta` ukládanými do `localStorage`, globální nesynchronizovaná interní poznámka `internal_note` v 7. záložce karty `💬 7. Poznámka & Pošta` s přímým proklikem z bubliny `💬` i odznaku pošty `✉️`, autentické plovoucí Win98 hover náhledy `#winHoverTooltip`, barevné rozlišení plateb přes `src/domain/payment-status.js` + filtr `_payment_color`, filtr `_email_history` (`🚫 Ještě nedostali` / `✅ Už dostali`) v modálu `👁️ Sloupce`, stránkování `25/50/100/250/Vše` (`pageSize=all`), rychlá úprava buněk, pohledy, hromadný výběr, export CSV/Excel/Sheets), Statistika (7 podzáložek), Pošta + QR platby + podzáložka `📜 Historie` (`email-history.js`) + deduplikace `#emailSkipAlreadySent` (`accessAdmin` + detailní práva `canEmail` a sloupcová slepota `ADR-003`).
   4. **🪪 NFC Kiosek & Prezence**:
      - Moduly: `public/js/admin/windows/nfc-kiosk.js`, `nfc-scanner.js`, `kiosk-live.js`.
      - Horní přepínač: `📋 Seznam`, `✅ Dorazil`, `👕 Trička`, libovolné **vlastní režimy organizátorů** (tvorba/mazání jen `superadmin` / `canService`, kontrola platby i volitelného sloupce registrace) + tlačítko `🖥️ Kiosek`.
@@ -64,7 +64,7 @@
 
 ## 4. Kvalita, testy a invarianty
 
-- **Verze na `main`:** `2.7.0` (PR #54, PR #56, PR #58).
+- **Verze na `main`:** `2.7.0` (PR #54, PR #56, PR #58, PR #60).
 - **Fitness Functions (`npm.cmd run check`):** ✅ **0 chyb** (74 JS souborů, 7 chart rolí, 98 zdrojových/doc souborů; 4 evidované legacy monolity: `src/routes/admin.js`, `src/sheets.js`, `public/js/admin.js`, `public/js/form.js`).
 - **Automatizované testy (`npm.cmd test`):** ✅ **288 / 288 testů prošlo** (11 sad, izolovaná DB `data/test-runner.db` + `DISABLE_SHEETS_SYNC=1`).
 - **Závazné normy pro další chat:** před úpravami vždy dodržet `GEMINI.md`, 4-vrstvou hierarchii (`ADR-004`), limit 600 řádků na nový/modulární soubor, `tx()` (`BEGIN IMMEDIATE`), `X-Requested-With: fetch` (CSRF), `escapeHtml()` (XSS), Zero-Bloat (žádné nové npm balíčky bez schválení).

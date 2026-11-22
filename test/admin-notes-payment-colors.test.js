@@ -21,6 +21,10 @@ import {
   parseTimestampMs,
   PAYMENT_OVERDUE_MS,
 } from '../src/domain/payment-status.js';
+import {
+  buildNoteHoverTooltipHtml,
+  buildEmailHoverTooltipHtml,
+} from '../public/js/admin/core/toast.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
@@ -236,7 +240,7 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     const searchData = await searchRes.json();
     assert.deepEqual(searchData.rows.map((r) => r.id), [paidId]);
 
-    // Restricted admin (pepik) sees internal_note globally, but does NOT get payment_color in list or detail
+    // Restricted admin (pepik) sees internal_note globally, but does NOT get payment_color or email preview/count (ADR-003)
     const pepikListRes = await fetch(`${BASE}/api/admin/registrations?ids=${paidId}`, {
       headers: { Cookie: pepikCookie },
     });
@@ -245,6 +249,8 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     assert.equal(pepikList.rows.length, 1);
     assert.equal(pepikList.rows[0].internal_note, 'Domluvena splátka s vedoucím');
     assert.equal(pepikList.rows[0].payment_color, undefined);
+    assert.equal(pepikList.rows[0].email_count, undefined);
+    assert.equal(pepikList.rows[0].email_preview, undefined);
 
     const pepikDetailRes = await fetch(`${BASE}/api/admin/registrations/${paidId}`, {
       headers: { Cookie: pepikCookie },
@@ -397,28 +403,123 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     const pepikValsRes = await fetch(`${BASE}/api/admin/column-values`, { headers: { Cookie: pepikCookie } });
     const pepikVals = await pepikValsRes.json();
     assert.equal(pepikVals._payment_color, undefined);
+    // Verify pageSize=5 paginates, invalid pageSize falls back to 50, and pageSize=all returns all rows on 1 page
+    const extraIds = [];
+    try {
+      for (let i = 1; i <= 3; i++) {
+        extraIds.push(insertRegistration({
+          first_name: `PageExtra${i}`,
+          last_name: 'Tester',
+          email: `page-extra-${i}-${Date.now()}@test.local`,
+        }));
+      }
+      const sixIdsParam = [...createdIds, ...extraIds].join(',');
+
+      const page5Res = await fetch(`${BASE}/api/admin/registrations?ids=${sixIdsParam}&page=1&pageSize=5`, {
+        headers: { Cookie: superCookie },
+      });
+      assert.equal(page5Res.status, 200);
+      const page5Data = await page5Res.json();
+      assert.equal(page5Data.page, 1);
+      assert.equal(page5Data.pages, 2);
+      assert.equal(page5Data.pageSize, 5);
+      assert.equal(page5Data.total, 6);
+      assert.equal(page5Data.rows.length, 5);
+
+      const page5SecondRes = await fetch(`${BASE}/api/admin/registrations?ids=${sixIdsParam}&page=2&pageSize=5`, {
+        headers: { Cookie: superCookie },
+      });
+      assert.equal(page5SecondRes.status, 200);
+      const page5SecondData = await page5SecondRes.json();
+      assert.equal(page5SecondData.page, 2);
+      assert.equal(page5SecondData.pages, 2);
+      assert.equal(page5SecondData.rows.length, 1);
+
+      const invalidPageSizeRes = await fetch(`${BASE}/api/admin/registrations?ids=${sixIdsParam}&pageSize=notanumber`, {
+        headers: { Cookie: superCookie },
+      });
+      assert.equal(invalidPageSizeRes.status, 200);
+      const invalidPageSizeData = await invalidPageSizeRes.json();
+      assert.equal(invalidPageSizeData.pageSize, 50);
+      assert.equal(invalidPageSizeData.pages, 1);
+      assert.equal(invalidPageSizeData.rows.length, 6);
+
+      const pageAllRes = await fetch(`${BASE}/api/admin/registrations?ids=${sixIdsParam}&pageSize=all`, {
+        headers: { Cookie: superCookie },
+      });
+      assert.equal(pageAllRes.status, 200);
+      const pageAllData = await pageAllRes.json();
+      assert.equal(pageAllData.page, 1);
+      assert.equal(pageAllData.pages, 1);
+      assert.equal(pageAllData.total, 6);
+      assert.equal(pageAllData.rows.length, 6);
+    } finally {
+      for (const id of extraIds) {
+        try { deleteRegistration(id); } catch {}
+      }
+    }
   });
 
-  await t.test('Static HTML/JS/CSS/Sync verification for AC1, AC2, AC3, AC4', () => {
+  await t.test('Unit: Win98 hover popover builders (buildNoteHoverTooltipHtml & buildEmailHoverTooltipHtml) with XSS protection', () => {
+    const noteHtml = buildNoteHoverTooltipHtml('Pozor <script>alert(1)</script>\r\nDruhý řádek', true);
+    assert.ok(noteHtml.includes('win-hover-tooltip-header'));
+    assert.ok(noteHtml.includes('💬 Interní poznámka'));
+    assert.ok(noteHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;<br>Druhý řádek'));
+    assert.ok(noteHtml.includes('Kliknutím otevřete kartu 7. Poznámka &amp; Pošta'));
+    assert.equal(noteHtml.includes('<script>'), false);
+
+    const emptyNoteHtml = buildNoteHoverTooltipHtml('', false);
+    assert.ok(emptyNoteHtml.includes('Bez interní poznámky.'));
+    assert.ok(emptyNoteHtml.includes('Kliknutím zobrazíte kartu 7. Poznámka &amp; Pošta'));
+
+    const emptyEmailHtml = buildEmailHoverTooltipHtml({ email_count: 0, email_preview: [] });
+    assert.ok(emptyEmailHtml.includes('✉️ Odeslané e-maily (0)'));
+    assert.ok(emptyEmailHtml.includes('Zatím nebyl odeslán žádný e-mail.'));
+
+    const emailHtml = buildEmailHoverTooltipHtml({
+      email_count: 5,
+      email_preview: [
+        { subject: 'Pokyn <img src=x>', sent_at: '22.11.2026', simulated: true },
+      ],
+    });
+    assert.ok(emailHtml.includes('✉️ Odeslané e-maily (5)'));
+    assert.ok(emailHtml.includes('Pokyn &lt;img src=x&gt;'));
+    assert.ok(emailHtml.includes('Simulace'));
+    assert.ok(emailHtml.includes('… a dalších 4'));
+  });
+
+  await t.test('Static HTML/JS/CSS/Sync verification for AC1, AC2, AC3, AC4 and Win98 Hover Popovers / Tab 7 / PageSize All', () => {
     const html = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
     assert.ok(!html.includes('id="btnOpenCardToolbar"'), 'Detail button should be removed');
     assert.ok(!html.includes('id="btnMailFiltered"'), 'E-mail button in Registrace toolbar should be removed');
     assert.ok(html.includes('id="registrationsSwitchesBar"'), 'Switches bar should be present');
     assert.ok(html.includes('id="switchShowNotes"'), 'Notes switch should be present');
     assert.ok(html.includes('id="switchPaymentColors"'), 'Payment colors switch should be present');
-    assert.ok(html.includes('id="internalNoteModalBackdrop"'), 'Quick internal note modal should be present');
-    assert.ok(html.includes('id="m_internal_note"'), 'Internal note textarea in participant modal should be present');
+    assert.equal(html.includes('id="internalNoteModalBackdrop"'), false, 'Obsolete quick internal note modal must be removed');
+    assert.ok(html.includes('<option value="all">Vše</option>'), 'pageSizeSelect must include option value="all" Vše');
+    assert.ok(html.includes('id="m_internal_note"'), 'Internal note textarea in participant modal Tab 7 should be present');
 
     const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
     assert.ok(adminJs.includes("const TABLE_SWITCHES_STORAGE_KEY = 'mc_admin_switches_v1'"));
     assert.ok(adminJs.includes('const defaults = { showNotes: false, paymentColors: false, showEmails: false }'));
     assert.ok(adminJs.includes('window.toggleTableSwitch = toggleTableSwitch'));
     assert.ok(adminJs.includes('window.openInternalNoteModal = openInternalNoteModal'));
+    assert.ok(adminJs.includes("openRecordEditModal(recordId, 'modal-sec-notes-mail', { focusNote: true })"));
+    assert.ok(adminJs.includes('showRegistrationHoverTooltip'));
+    assert.ok(adminJs.includes('data-win-tooltip="note"'));
+    assert.ok(adminJs.includes('data-win-tooltip="email"'));
+    assert.ok(!/class="note-col-cell"[\s\S]{0,250}title="/.test(adminJs), '.note-col-cell must not have native title attribute');
+    assert.ok(!/class="email-count-badge[^"]*"[\s\S]{0,250}title="/.test(adminJs), '.email-count-badge must not have native title attribute');
+    assert.ok(!/class="note-inline-btn"[^>]*title="/.test(adminJs), '.note-inline-btn must not have native title attribute');
+    assert.ok(!/class="note-add-btn"[^>]*title="/.test(adminJs), '.note-add-btn must not have native title attribute');
+    for (const deadFn of ['closeInternalNoteModal', 'clearInternalNoteTextarea', 'saveInternalNoteModal']) {
+      assert.equal(adminJs.includes(deadFn), false, `Dead quick-note modal handler ${deadFn} must be removed`);
+    }
     assert.ok(adminJs.includes('colFilterPaymentColorSection'));
     assert.ok(adminJs.includes('data.internal_note = noteInput.value.trim()'));
 
     const win98Css = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'win98.css'), 'utf8');
-    for (const cls of ['.win-switches-bar', '.note-inline-btn', '.note-add-btn', '.row-pay-green', '.row-pay-orange', '.row-pay-red']) {
+    for (const cls of ['.win-switches-bar', '.note-inline-btn', '.note-add-btn', '.row-pay-green', '.row-pay-orange', '.row-pay-red', '.win-hover-tooltip']) {
       assert.ok(win98Css.includes(cls), `win98.css must style ${cls}`);
     }
 

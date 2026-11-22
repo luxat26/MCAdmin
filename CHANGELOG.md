@@ -4,6 +4,12 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
+## [Issue #61] – 2026-11-22: Win98 hover náhledy, proklik bubliny do 7. karty a stránkování Vše
+* **Win98 hover popovery (`public/js/admin/core/toast.js`, `public/css/win98.css`, `public/js/admin.js`)**: Nativní `title` tooltipy na ikonách pošty (`✉️`) a poznámkové bubliny (`💬`/`+💬`/`.note-col-cell`) nahrazeny za autentické plovoucí Win98 okénko `#winHoverTooltip` (`buildNoteHoverTooltipHtml`, `buildEmailHoverTooltipHtml` s `escapeHtml`).
+* **Proklik do 7. karty & stránkování `Vše` (`public/admin.html`, `public/js/admin.js`, `src/routes/admin.js`)**: Kliknutí na bublinu poznámky otevře rovnou 7. záložku karty účastníka (`modal-sec-notes-mail`) se zaměřením `#m_internal_note`; zastaralý `#internalNoteModalBackdrop` odstraněn. Do `#pageSizeSelect` pod `250` přidáno `Vše` (`pageSize=all`).
+
+---
+
 ## [Issue #59] – 2026-11-22: Odhlášení a info o uživateli pouze na hlavní ploše, čisté názvy oken modulů
 * **Hlavní plocha & odlehčení UI (`public/admin.html`, `public/index.html`, `public/css/win98.css`, `public/js/admin/core/api.js`, `public/js/admin.js`, `public/js/form.js`, `public/js/admin/windows/service-window.js`)**:
   - Přidáno kompaktní Win98 okno **`👤 Přihlášený uživatel`** přímo na hlavní plochu (`#desktopUserWindow`, `#studioDesktopUserWindow`) přes sdílený helper `applyDesktopUserWindow()` + `formatDesktopUserRoleLabel()` včetně zlatého rámečku `.root-owner-frame`.
@@ -108,15 +114,8 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 ---
 
 ## [v2.6.0] – 2026-11-17: NFC Kiosek, Osobní karta účastníka (`/kiosk`) & Prezence (Check-in)
-* **Cíl milníku**: Přidat do systému plnohodnotný prototyp NFC informačního kiosku a osobní karty účastníka (`/kiosk` a `/kiosk?uid=<kod>`), včetně správy párování NFC visaček, rychlé recepční prezence (Check-in) a osobních vzkazů od organizátorů ve Windows 98 administraci.
-* **Klíčové změny**:
-  * **[Issue #33](https://github.com/luxat26/MCAdmin/issues/33) ([PR #35](https://github.com/luxat26/MCAdmin/pull/35)) – DB migrace `002_nfc_kiosk`, doménový repozitář `src/db/repos/kiosk.repo.js` & API endpointy**:
-    - V `src/db/migrations.js` přidána idempotentní migrace `002_nfc_kiosk` rozšiřující tabulku `registrations` o interní sloupce `nfc_uid`, `checked_in_at`, `kiosk_message` a parciální unikátní index `idx_registrations_nfc_uid` (mimo `FIELDS`, aby neovlivnily veřejný formulář a Google Sheets).
-    - Vytvořen repozitář Vrstvy 1 `src/db/repos/kiosk.repo.js` se striktním GDPR whitelistem (`KIOSK_PUBLIC_FIELDS`), sloupcovou slepotou (`ADR-003`), mutacemi v `tx()` (`ADR-001`) a plnou podporou Time-Travel obnovy (`ADR-002`).
-    - Přidány routy `GET /kiosk`, `GET /api/kiosk/lookup` a modulární admin router `src/routes/admin/kiosk.routes.js` (`GET /api/admin/kiosk/participants`, `POST /api/admin/kiosk/generate-uid`, `PATCH /api/admin/kiosk/participants/:id`, `POST /api/admin/kiosk/scan`).
-  * **[Issue #34](https://github.com/luxat26/MCAdmin/issues/34) ([PR #36](https://github.com/luxat26/MCAdmin/pull/36)) – Responzivní Win98 terminál `/kiosk` & Admin okno „NFC Kiosek & Prezence"**:
-    - Vytvořen samostatný terminál `public/kiosk.html` + `public/js/kiosk.js` fungující jak v režimu uvítací obrazovky (globální poslech USB HID čtečky, Web NFC pro Android, ruční/demo zadání), tak v režimu přímé URL z NFC karty (`/kiosk?uid=<kod>` pro iPhone i Android), s 25s automatickým odpočtem a možností pozastavení.
-    - Vytvořeno modulární Win98 okno `public/js/admin/windows/nfc-kiosk.js` v `public/admin.html` s KPI přehledem, rychlým recepčním Check-in skenerem, generováním/párováním `nfc_uid`, kopírováním přesné NDEF URL pro zápis na NFC kartu na 1 kliknutí a správou osobních vzkazů (`kiosk_message`).
+* **[Issue #33](https://github.com/luxat26/MCAdmin/issues/33) ([PR #35](https://github.com/luxat26/MCAdmin/pull/35)) – Backend & migrace `002_nfc_kiosk`**: Nový L1 repozitář `src/db/repos/kiosk.repo.js` (GDPR whitelist `KIOSK_PUBLIC_FIELDS`, mutace v `tx()`, Time-Travel audit), veřejný `/kiosk` + `/api/kiosk/lookup` a admin router `src/routes/admin/kiosk.routes.js`.
+* **[Issue #34](https://github.com/luxat26/MCAdmin/issues/34) ([PR #36](https://github.com/luxat26/MCAdmin/pull/36)) – Terminál `/kiosk` & Admin okno NFC**: `public/kiosk.html` + `public/js/kiosk.js` (USB HID čtečka, Web NFC, 25s odpočet) a Win98 modul `public/js/admin/windows/nfc-kiosk.js` (párování `nfc_uid`, Check-in a vzkazy).
 
 ---
 
