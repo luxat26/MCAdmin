@@ -14,6 +14,7 @@ const testEnv = {
   DB_PATH,
   DISABLE_SHEETS_SYNC: '1',
   ALLOW_DEV_LOGIN: '1',
+  TICKETS_API_TOKEN: 'test-tickets-api-token-0123456789abcdef',
   TEST_BASE_URL,
   NODE_ENV: 'test',
 };
@@ -22,6 +23,7 @@ process.env.PORT = PORT;
 process.env.DB_PATH = DB_PATH;
 process.env.DISABLE_SHEETS_SYNC = '1';
 process.env.ALLOW_DEV_LOGIN = '1';
+process.env.TICKETS_API_TOKEN = 'test-tickets-api-token-0123456789abcdef';
 process.env.TEST_BASE_URL = TEST_BASE_URL;
 process.env.NODE_ENV = 'test';
 

@@ -7,7 +7,7 @@
 
 | Vrstva | Soubor | Řádky | Hlavní exporty |
 | :--- | :--- | ---: | :--- |
-| L0 | `src/config.js` | 95 | `ROOT`, `config`, `googleLoginConfigured`, `updateEnvFile` |
+| L0 | `src/config.js` | 96 | `ROOT`, `config`, `googleLoginConfigured`, `updateEnvFile` |
 | L0 | `src/domain/column-filters.js` | 366 | `NO_CHIP_TEXT_COLUMNS`, `TEXT_FILTER_MODES`, `extractIsoDate`, `getColumnFilterKind`, `normalizeRangeEntry`, `isColumnFilterActive`, `matchesColumnFilter`, `buildColumnFilterMetadata` |
 | L0 | `src/domain/payment-status.js` | 68 | `PAYMENT_OVERDUE_DAYS`, `PAYMENT_OVERDUE_MS`, `PAYMENT_COLOR_VALUES`, `PAYMENT_COLOR_LABELS`, `parsePriceNumber`, `parseTimestampMs`, `computePaymentColor` |
 | L0 | `src/domain/template-vars.js` | 74 | `buildTemplateVars`, `interpolateTemplate` |
@@ -32,11 +32,11 @@
 | L2 | `src/services/live-mail.service.js` | 177 | `compileLiveMessage`, `sendBulkLiveMessages` |
 | L2 | `src/services/seed.service.js` | 387 | `seedParticipants` |
 | L2 | `src/sheets.js` | 1164 ⚠️ | `sheetsStatus`, `isTransientSheetsError`, `executeWithSheetsRetry`, `ensureCustomTab`, `requestSync`, `startSyncScheduler`, `stopSyncScheduler`, `matchesViewFilters`, `removeSyncedViewByViewId`, `runSync` (+3) |
-| L3 | `src/routes/admin.js` | 1317 ⚠️ | `adminRouter`, `COLUMNS` |
-| L3 | `src/routes/admin/feedback.routes.js` | 116 | `feedbackRouter` |
+| L3 | `src/routes/admin.js` | 1322 ⚠️ | `adminRouter`, `COLUMNS` |
+| L3 | `src/routes/admin/feedback.routes.js` | 118 | `feedbackRouter` |
 | L3 | `src/routes/admin/kiosk.routes.js` | 200 | `kioskRouter` |
 | L3 | `src/routes/admin/live-mail.routes.js` | 196 | `liveMailRouter` |
-| L3 | `src/routes/admin/middleware.js` | 45 | `requireAuth`, `requirePermission`, `requireSuperadmin`, `requireActive`, `requireAjax` |
+| L3 | `src/routes/admin/middleware.js` | 96 | `verifyTicketsBearerToken`, `requireFeedbackAuth`, `requireAuth`, `requirePermission`, `requireSuperadmin`, `requireActive`, `requireAjax` |
 | L3 | `src/routes/admin/system.routes.js` | 242 | `systemRouter` |
 | L3 | `src/routes/public.js` | 342 | `publicRouter` |
 | L3 | `src/server.js` | 200 | Express 5 vstupní bod, port 3000, routy & scheduler |
@@ -85,10 +85,10 @@
 - **`public/css/win98.css`**: L39 Desktop Workspace & Icons (Shared across pages) · L102 3D Borders · L118 Windows Window Component · L183 Menubar · L201 Toolbar · L211 Standard Buttons · L259 Inputs, Textareas, Selects · L327 Fieldset · L344 Property Sheet Tabs · L384 Status Bar · L400 Data Table (Excel 97 / Access 97 look) · L467 Dialog Modal · L505 Windows 98 Taskbar · L579 Badges and notifications · L591 Responsive adjustments · L611 Edit Mode styling for data table · L625 Sync Countdown Progress Bar · L643 Unified Sync Box Typography · L654 Fast Edit Mode Active · L672 Flash refresh animation · L682 Center Quick Action Confirmation Animation · L744 Statistický modul (Win98 retro pruhy a KPI karty) · L789 Accommodation Picker (Form Studio) · L957 Označený pokoj (červené zvýraznění pro vybraný pokoj účastníka) · L1546 NFC Kiosk Live Scanner Result Card (Win98 High-Contrast Station Feedback) · L1584 NFC Kiosk Mode Bar, Filter Chips, One-Tap Pairing & Mobile-First Master-Detail · L1854 Internal note icon & cell preview · L1918 Payment status row colors (active when payment color switch is ON) · L1961 Root Owner (superadmin^2) golden frame · L1974 Email history column badge, campaign split & participant tab · L2125 Desktop Right Stack (User Info + Feedback Window) · L2142 Desktop Logged-in User Info Window · L2298 Authentic Win98 Hover Popover Tooltip · L2382 Win98 Dropdown Menu (Export menu) · L2424 Win98 Single-Axis Multi-Range Slider · L2566 Text Filter Frequency Chips
 - **`public/js/admin.js`**: L256 Auth · L559 Tabs · L584 Form & Database Switcher · L954 Registrations Grid · L1573 Fast Cell Edit Mode · L1714 Column Selector & Content Filters Modal · L2242 Column Presets & Quick Views · L2305 Saved Views Modal · L2456 Data Export (CSV, XLSX, Google Sheets) · L2627 FORM MODAL (EDIT & NEW) · L2792 SERVICE: USERS · L3094 SUPERADMIN: SYNC · L3244 SERVICE: BACKUPS · L3302 AUDIT & NÁVRAT V ČASE · L3434 STATISTIKY · L3674 POŠTA A E-MAILY · L4361 Event Listeners Wire-up · L4470 Window Global Exports · L4624 Boot Initialization
 - **`public/js/form.js`**: L55 Window Controls · L74 Property Sheet Tabs · L95 Modal Dialog Helpers · L146 Load Config & Multi-Form History · L411 Participant Link & Status Controls · L546 Mode Switcher Logic · L619 Internal Accommodation Logic · L919 Form Builder Logic · L1147 Edit Field Modal & Delete · L1337 Custom Fields Modal · L1434 Edit Record by ID Logic · L1537 History / Forms Modal · L1762 Form Submit Handling · L1839 Boot Initialization
-- **`src/routes/admin.js`**: L66 dotaz nad registracemi · L581 formuláře · L664 vlastní pole · L696 pohledy · L746 SERVIS: USERS · L904 MODULÁRNÍ OPRÁVNĚNÍ · L955 STATISTIKY · L985 POŠTA A E-MAILY
+- **`src/routes/admin.js`**: L72 dotaz nad registracemi · L587 formuláře · L670 vlastní pole · L702 pohledy · L752 SERVIS: USERS · L910 MODULÁRNÍ OPRÁVNĚNÍ · L960 STATISTIKY · L990 POŠTA A E-MAILY
 - **`src/sheets.js`**: L55 sheetsStatus · L70 parseServiceAccountCredentials · L82 isConfigured · L95 serviceAccountEmail · L105 client · L122 isTransientSheetsError · L154 executeWithSheetsRetry · L175 api · L197 ensureTabByName · L207 ensureCustomTab · L229 addIssue · L246 requestSync · L252 startSyncScheduler · L265 stopSyncScheduler · L275 syncFormTab · L482 matchesViewFilters · L501 evaluateViewRows · L546 autoDiscoverExistingSavedViewTabs · L607 readFromExportedViewSheet · L831 normalizeSheetMatrix · L844 writeToExportedViewSheet · L874 removeSyncedViewByViewId · L892 runSync · L983 forcePush · L1036 getExportSheetDefaults · L1048 exportViewToSheet
 
 ## 4. Test Suites (`test/`)
 
-Celkem **27** sad: `accommodation.test.js`, `admin-notes-payment-colors.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `db.test.js`, `email-history.test.js`, `email.test.js`, `feedback-tickets.test.js`, `form_studio.test.js`, `kiosk.test.js`, `kiosk_modes.test.js`, `kiosk_ui.test.js`, `live-mail-read-receipts.test.js`, `live-mail.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `participant_ui.test.js`, `root-owner-superadmin.test.js`, `service-logs.test.js`, `smart-filters-toolbar.test.js`, `stats.test.js`, `sync.test.js`, `v27-workspaces.test.js`, `validate.test.js`, `workflow-guardrails.test.js`.
+Celkem **28** sad: `accommodation.test.js`, `admin-notes-payment-colors.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `db.test.js`, `email-history.test.js`, `email.test.js`, `feedback-tickets-api.test.js`, `feedback-tickets.test.js`, `form_studio.test.js`, `kiosk.test.js`, `kiosk_modes.test.js`, `kiosk_ui.test.js`, `live-mail-read-receipts.test.js`, `live-mail.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `participant_ui.test.js`, `root-owner-superadmin.test.js`, `service-logs.test.js`, `smart-filters-toolbar.test.js`, `stats.test.js`, `sync.test.js`, `v27-workspaces.test.js`, `validate.test.js`, `workflow-guardrails.test.js`.
 Cílený běh: `npm.cmd test -- test/<soubor>.test.js` · Plná kontrola: `npm.cmd run check && npm.cmd test`

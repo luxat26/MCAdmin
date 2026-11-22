@@ -42,6 +42,7 @@ export const config = {
   sheetId: env('GOOGLE_SHEET_ID'),
   sheetTab: env('GOOGLE_SHEET_TAB', 'Registrace'),
   syncIntervalSeconds: Math.max(10, Number(env('SYNC_INTERVAL_SECONDS', '15'))),
+  ticketsApiToken: env('TICKETS_API_TOKEN'),
 };
 
 export const googleLoginConfigured = () => Boolean(config.googleClientId && config.googleClientSecret);

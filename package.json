@@ -12,7 +12,8 @@
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
     "backup": "node --disable-warning=ExperimentalWarning scripts/backup.js",
     "migrate:normalize": "node scripts/migrate-normalize.js",
-    "check:google": "node --disable-warning=ExperimentalWarning scripts/check-google.js"
+    "check:google": "node --disable-warning=ExperimentalWarning scripts/check-google.js",
+    "tickets": "node --disable-warning=ExperimentalWarning scripts/tickets.js"
   },
   "engines": {
     "node": ">=22.13"
