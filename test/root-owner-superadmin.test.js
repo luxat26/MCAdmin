@@ -313,6 +313,38 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
     assert.equal(mockBadge.classList.contains('root-owner-frame'), true);
     assert.equal(mockRole.textContent, '👑 Hlavní vlastník (Superadmin²)');
 
+    applyDesktopUserWindow({
+      winEl: mockWin,
+      badgeEl: mockBadge,
+      roleEl: mockRole,
+      user: { name: 'Jan Novák', email: 'super@test.local', permissions: { superadmin: true }, status: 'active' },
+    });
+    assert.equal(mockWin.style.display, 'block');
+    assert.equal(mockBadge.textContent, 'Jan Novák (super@test.local)');
+    assert.equal(mockBadge.classList.contains('root-owner-frame'), false);
+    assert.equal(mockRole.textContent, '👑 Superadmin');
+
+    applyDesktopUserWindow({
+      winEl: mockWin,
+      badgeEl: mockBadge,
+      roleEl: mockRole,
+      user: { name: 'Pepík Novák', email: 'pepik@test.local', permissions: { superadmin: false }, status: 'active' },
+    });
+    assert.equal(mockWin.style.display, 'block');
+    assert.equal(mockBadge.textContent, 'Pepík Novák (pepik@test.local)');
+    assert.equal(mockBadge.classList.contains('root-owner-frame'), false);
+    assert.equal(mockRole.textContent, '🛡️ Administrátor');
+
+    applyDesktopUserWindow({
+      winEl: mockWin,
+      badgeEl: mockBadge,
+      roleEl: mockRole,
+      user: { name: 'Čekající', email: 'pending@test.local', status: 'pending' },
+    });
+    assert.equal(mockWin.style.display, 'none');
+    assert.equal(mockBadge.textContent, '');
+    assert.equal(mockRole.textContent, '');
+
     applyDesktopUserWindow({ winEl: mockWin, badgeEl: mockBadge, roleEl: mockRole, user: null });
     assert.equal(mockWin.style.display, 'none');
     assert.equal(mockBadge.textContent, '');
@@ -326,6 +358,24 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
     for (const removedId of ['logoutBtn', 'serviceLogoutBtn', 'userBadgeEmail', 'serviceUserBadge', 'formsManagerUserBadge']) {
       assert.equal(adminHtml.includes(`id="${removedId}"`), false, `public/admin.html must NOT contain #${removedId}`);
     }
+    const serviceWinSlice = adminHtml.slice(
+      adminHtml.indexOf('id="serviceWindow"'),
+      adminHtml.indexOf('id="serviceTabs"')
+    );
+    assert.equal(serviceWinSlice.includes('win-header-bar'), false, '#serviceWindow must not contain empty .win-header-bar');
+
+    const formsMgrSlice = adminHtml.slice(
+      adminHtml.indexOf('id="formsManagerModalBackdrop"'),
+      adminHtml.indexOf('id="formsManagerTableBody"')
+    );
+    assert.equal(formsMgrSlice.includes('logout()'), false, '#formsManagerModalBackdrop must not contain logout()');
+
+    const pendingSlice = adminHtml.slice(
+      adminHtml.indexOf('id="pendingAlert"'),
+      adminHtml.indexOf('id="devLoginBox"')
+    );
+    assert.ok(pendingSlice.includes('onclick="logout()"'), '#pendingAlert must keep logout button for pending accounts');
+
     for (const id of ['studioDesktopIconLogout', 'studioDesktopUserWindow', 'studioDesktopUserBadge', 'studioDesktopUserRole']) {
       assert.ok(indexHtml.includes(`id="${id}"`), `public/index.html must contain #${id}`);
     }

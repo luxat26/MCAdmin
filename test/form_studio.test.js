@@ -82,6 +82,14 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
     assert.equal(adminJs.includes('Databáze - ${'), false, 'admin.js nesmí přidávat jméno do titulku Databáze');
     assert.equal(formJs.includes('Formulář a studio - ${'), false, 'form.js nesmí přidávat jméno do titulku Formulář a studio');
     assert.equal(formJs.includes('Databáze - ${'), false, 'form.js nesmí přidávat jméno do titulku Databáze');
+    assert.ok(adminHtml.includes('<span id="kioskAdminWindowTitle">NFC Kiosek</span>'), 'admin.html musí mít čistý titulek NFC Kiosek');
+
+    // 5. Form Studio načítá form.js jako ES modul a zobrazuje okno uživatele + odhlášení na ploše
+    assert.ok(indexHtml.includes('<script type="module" src="/js/form.js?v=32"></script>'), 'index.html musí načítat form.js jako type="module"');
+    assert.ok(indexHtml.includes('id="studioDesktopUserWindow"'), 'index.html musí mít #studioDesktopUserWindow');
+    assert.ok(indexHtml.includes('id="studioDesktopUserBadge"'), 'index.html musí mít #studioDesktopUserBadge');
+    assert.ok(indexHtml.includes('id="studioDesktopUserRole"'), 'index.html musí mít #studioDesktopUserRole');
+    assert.ok(indexHtml.includes('href="/auth/logout?redirect=1" class="desktop-icon" id="studioDesktopIconLogout"'), 'index.html musí mít odkaz odhlášení #studioDesktopIconLogout');
   });
 
   await t.test('Rozvržení steps a detailní editor otázek s mazáním (v2.0.0)', async () => {
