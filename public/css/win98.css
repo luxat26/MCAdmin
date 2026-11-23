@@ -2603,25 +2603,23 @@ input, select, textarea, button {
 }
 
 /* Mobile Layout (Issue #82) – pouze <= 900px, desktop zůstává 1:1 */
-/* Pozn.: pod 900px přebíjí tento blok dříve přidaná pravidla
-   #email-subtab-compose (L1453) a #view-service > div (L1465). */
+/* Pozn.: #email-subtab-compose (L1453) si díky ID specificitě drží vlastní
+   overflow-y; height: auto níže zajistí, že se jeho scroll neaktivuje. */
 @media (max-width: 900px) {
   .win-window.main-admin-window,
   .win-window.fullscreen-workspace-window {
     height: 100vh !important;
     height: 100dvh !important;
-    max-height: 100dvh !important;
   }
   .win-window .admin-content-area {
     min-height: 0;
     overflow-y: auto !important;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
-    padding-bottom: 16px;
+    padding-bottom: 16px !important;
   }
   .admin-content-area .view-panel {
     height: auto !important;
-    min-height: 0;
     overflow: visible !important;
   }
   .admin-content-area .view-panel > .win-tab-body {
@@ -2639,11 +2637,19 @@ input, select, textarea, button {
     height: auto !important;
     overflow: visible !important;
   }
+  /* Tabulka si drží vlastní scroll se sticky hlavičkou, aby 250 řádků
+     nenatáhlo stránku a spodní stránkování zůstalo dosažitelné. */
   #tableContainer {
     flex: none;
     max-height: 60vh;
     max-height: 60dvh;
   }
+}
+
+/* Mobile Modals & Bulk Selection (Issue #82 / Tickety #4 + #2) – pouze <= 768px */
+/* Vnější strop okna modalu (L602–607) i vnitřní strop formuláře se musí
+   uvolnit na stejném breakpointu, jinak obsah vyteče mimo Win98 rám. */
+@media (max-width: 768px) {
   .win-modal-backdrop:not(.fullscreen-modal-backdrop) {
     align-items: flex-start !important;
     overflow-y: auto;
@@ -2653,10 +2659,6 @@ input, select, textarea, button {
     max-height: none !important;
     overflow: visible !important;
   }
-}
-
-/* Mobile Bulk Selection Hide (Issue #82 / Ticket #2) – pouze <= 768px */
-@media (max-width: 768px) {
   #manualSelectionBar {
     display: none !important;
   }
