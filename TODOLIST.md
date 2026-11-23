@@ -6,14 +6,14 @@
 * **Verze & `main`:** `v2.7.0` · `main` čistý po mergi [PR #88](https://github.com/luxat26/MCAdmin/pull/88) (Pošta Live „Vyfiltrovaní“ cílí na zobrazené řádky).
 * **Prostředí:** `npm.cmd test` běží izolovaně na portu `3456` (`data/test-runner.db`, `DISABLE_SHEETS_SYNC=1`). Živý náhled na portu `3000` (`cloudflared` tunnel `task-1463` nikdy nezabíjet).
 * **Aktivní workflow:** **Lean Autopilot v3** (Tier 1 Fast Track bez Issue + `verify-agent` na `flash`; Tier 2 Full Pipeline).
+* **⏸️ Čeká na merge:** [PR #89](https://github.com/luxat26/MCAdmin/pull/89) (`#82` mobilní UI) — větev `fix/issue-82-mobile-ui`, `362/362` OK, verify-agent prošel po 1 kole oprav.
 
 ---
 
 ## ⏳ Aktivní fronta & Backlog
-1. `#82` (`P1`, Tickety #4 + #2) — Mobilní UI scrollování, spodní tlačítka & skrytí bulk výběru v Registracích
-2. `#83` (`P2`, Ticket #3) — Mobilní navigace Zpět & gesta (History API)
-3. `#84` (`P2`, Ticket #6) — Kiosek: odstranit sekci Režimy z karty a otevírat je po dvojkliku
-4. `#85` (`P2`, Ticket #8) — Jednotné řazení tabulek kliknutím na hlavičku sloupce ve všech modulech
+1. `#83` (`P2`, Ticket #3) — Mobilní navigace Zpět & gesta (History API)
+2. `#84` (`P2`, Ticket #6) — Kiosek: odstranit sekci Režimy z karty a otevírat je po dvojkliku
+3. `#85` (`P2`, Ticket #8) — Jednotné řazení tabulek kliknutím na hlavičku sloupce ve všech modulech
 * **Backlog modularizace:** Postupná extrakce repozitářů/routerů/oken z monolitů `src/db.js`, `src/routes/admin.js` a `public/js/admin.js` (kotvy viz `.agents/CONTEXT_MAP.md`).
 
 ---
