@@ -332,6 +332,20 @@ describe('Mobilní navigace Zpět: History API stack (Issue #83)', () => {
     assert.deepEqual(mod.getNavStackKeys(), []);
   });
 
+  it('kiosek a dialog režimu nad ním: Zpět zavírá odshora (scénář z AC)', () => {
+    wm.openModal('kioskAdminModalBackdrop');
+    wm.openModal('kioskCreateModeBackdrop');
+    assert.deepEqual(mod.getNavStackKeys(), ['modal:kioskAdminModalBackdrop', 'modal:kioskCreateModeBackdrop']);
+
+    pressBack();
+    assert.equal(fake.elements.kioskCreateModeBackdrop.style.display, 'none');
+    assert.equal(fake.elements.kioskAdminModalBackdrop.style.display, 'flex', 'kiosek pod dialogem musí zůstat otevřený');
+
+    pressBack();
+    assert.equal(fake.elements.kioskAdminModalBackdrop.style.display, 'none');
+    assert.deepEqual(mod.getNavStackKeys(), []);
+  });
+
   it('na desktopu openModal/closeModal nevytvoří žádný záznam v historii', () => {
     fake.width = 1280;
     wm.openModal('saveViewModalBackdrop');
