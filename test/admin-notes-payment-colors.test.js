@@ -526,7 +526,8 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     assert.ok(adminJs.includes('const defaults = { showNotes: false, paymentColors: false, showEmails: false, showLiveMail: false }'));
     assert.ok(adminJs.includes('window.toggleTableSwitch = toggleTableSwitch'));
     assert.ok(adminJs.includes('window.openInternalNoteModal = openInternalNoteModal'));
-    assert.ok(adminJs.includes("openRecordEditModal(recordId, 'modal-sec-notes-mail', { focusNote: true })"));
+    const formModalJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'form-modal.js'), 'utf8');
+    assert.ok(formModalJs.includes("openRecordEditModal(recordId, 'modal-sec-notes-mail', { focusNote: true })"));
     assert.ok(adminJs.includes('showRegistrationHoverTooltip'));
     assert.ok(adminJs.includes('data-win-tooltip="note"'));
     assert.ok(adminJs.includes('data-win-tooltip="email"'));
@@ -543,7 +544,7 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
       assert.equal(adminJs.includes(deadFn), false, `Dead quick-note modal handler ${deadFn} must be removed`);
     }
     assert.ok(adminJs.includes('colFilterPaymentColorSection'));
-    assert.ok(adminJs.includes('data.internal_note = noteInput.value.trim()'));
+    assert.ok(formModalJs.includes('data.internal_note = noteInput.value.trim()'));
 
     const win98Css = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'win98.css'), 'utf8');
     for (const cls of ['.win-switches-bar', '.note-inline-btn', '.note-add-btn', '.row-pay-green', '.row-pay-orange', '.row-pay-red', '.win-hover-tooltip']) {
