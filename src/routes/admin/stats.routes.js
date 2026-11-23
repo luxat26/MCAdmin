@@ -1,0 +1,36 @@
+import express from 'express';
+import { allRegistrations, allForms } from '../../db.js';
+import { computeStats } from '../../stats.js';
+import { requirePermission } from './middleware.js';
+
+export const statsRouter = express.Router();
+
+// ========================================================= STATISTIKY ====
+statsRouter.get('/stats', requirePermission('canStats', 'Nemáte oprávnění k prohlížení statistik.'), (req, res) => {
+  const formIdParam = req.query.formId || req.query.form_id;
+  const formId = formIdParam && formIdParam !== 'all' ? Number(formIdParam) : null;
+
+  // Načteme záznamy pro daný formulář nebo celou databázi
+  const records = formId ? allRegistrations(formId) : allRegistrations();
+
+  const stats = computeStats({
+    records,
+    allowedColumns: req.perms.columns,
+    customQuery: {
+      groupBy: req.query.groupBy,
+      ageMin: req.query.ageMin,
+      ageMax: req.query.ageMax,
+      gender: req.query.gender,
+      city: req.query.city,
+      search: req.query.q || req.query.search,
+    }
+  });
+
+  const forms = allForms();
+  res.json({
+    ok: true,
+    formId: formId || 'all',
+    forms,
+    stats
+  });
+});

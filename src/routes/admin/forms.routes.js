@@ -1,0 +1,176 @@
+import express from 'express';
+import {
+  audit,
+  allForms,
+  getForm,
+  createForm,
+  updateForm,
+  deleteForm,
+  allCustomFields,
+  createCustomField,
+  deleteCustomField,
+  kvGet,
+  kvSet
+} from '../../db.js';
+import { FIELDS, COLUMNS } from '../../fields.js';
+import { actorOf } from '../../auth.js';
+import { requestSync, ensureCustomTab, removeSyncedViewByViewId } from '../../sheets.js';
+import { listViews, saveView, deleteView } from '../../db/repos/views.repo.js';
+
+export const formsRouter = express.Router();
+
+// ----------------------------------------------------------- formuláře ----
+formsRouter.get('/forms', (_req, res) => {
+  res.json(allForms());
+});
+
+formsRouter.post('/forms', async (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canCreate) {
+    return res.status(403).json({ error: 'Nemáte oprávnění vytvářet nové formuláře.' });
+  }
+  const title = String(req.body?.title || '').trim().slice(0, 80);
+  if (!title) return res.status(400).json({ error: 'Zadejte název formuláře.' });
+  const slug = String(req.body?.slug || title)
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60);
+  const description = String(req.body?.description || '').trim().slice(0, 200);
+  const sheetTab = String(req.body?.sheetTab || req.body?.sheet_tab || title).trim().slice(0, 30);
+  const layoutMode = 'steps';
+  const fieldsConfig = req.body?.fieldsConfig || {};
+
+  const formId = createForm({ slug, title, description, sheetTab, layoutMode, fieldsConfig });
+  const created = getForm(formId);
+  audit({ actor: actorOf(req.user), action: 'form_create', note: `Nový formulář #${formId}: ${created.title} (List: ${created.sheet_tab})` });
+
+  // Vytvoříme záložku i v Google Sheets pokud jsou propojené
+  try {
+    await ensureCustomTab(created.sheet_tab);
+  } catch (e) {
+    console.warn('ensureCustomTab notice:', e.message);
+  }
+
+  res.json({ ok: true, form: created });
+});
+
+formsRouter.patch('/forms/:id', async (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+    return res.status(403).json({ error: 'Nemáte oprávnění upravovat nastavení formulářů.' });
+  }
+  const id = Number(req.params.id);
+  const body = req.body || {};
+  const prev = getForm(id);
+  if (!prev) return res.status(404).json({ error: 'Formulář nenalezen.' });
+
+  try {
+    const f = updateForm(id, {
+      title: body.title,
+      description: body.description,
+      slug: body.slug,
+      sheetTab: body.sheetTab ?? body.sheet_tab,
+      isActive: body.isActive !== undefined ? body.isActive : body.is_active,
+      layoutMode: 'steps',
+      fieldsConfig: body.fieldsConfig ?? body.fields_config,
+    });
+    if (f.sheet_tab && f.sheet_tab !== prev.sheet_tab) {
+      try {
+        await ensureCustomTab(f.sheet_tab);
+        requestSync();
+      } catch {}
+    }
+    audit({ actor: actorOf(req.user), action: 'form_update', note: `Upraven formulář #${id}: ${f.title} (List: ${f.sheet_tab}, Stav: ${f.is_active ? 'Otevřeno' : 'Uzavřeno'})` });
+    res.json({ ok: true, form: f });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+formsRouter.delete('/forms/:id', (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canDelete) {
+    return res.status(403).json({ error: 'Nemáte oprávnění mazat databáze a formuláře.' });
+  }
+  try {
+    const deleted = deleteForm(Number(req.params.id));
+    audit({ actor: actorOf(req.user), action: 'form_delete', note: `Smazána databáze/formulář #${deleted.id}: ${deleted.title} (${deleted.reg_count || 0} záznamů)` });
+    res.json({ ok: true, deleted, forms: allForms() });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+// -------------------------------------------------------- vlastní pole ----
+formsRouter.get('/custom-fields', (_req, res) => {
+  res.json({ customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
+});
+
+formsRouter.post('/custom-fields', (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+    return res.status(403).json({ error: 'Nemáte oprávnění přidávat vlastní otázky.' });
+  }
+  try {
+    const key = createCustomField(req.body || {});
+    audit({ actor: actorOf(req.user), action: 'custom_field_create', field: key, note: `Přidána vlastní otázka: ${req.body?.label || key} (${req.body?.type || 'text'})` });
+    requestSync();
+    res.json({ ok: true, key, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+formsRouter.delete('/custom-fields/:key', (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+    return res.status(403).json({ error: 'Nemáte oprávnění mazat vlastní otázky.' });
+  }
+  try {
+    deleteCustomField(req.params.key);
+    audit({ actor: actorOf(req.user), action: 'custom_field_delete', field: req.params.key, note: `Smazána vlastní otázka: ${req.params.key}` });
+    res.json({ ok: true, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+// ----------------------------------------------------------- pohledy ----
+formsRouter.get('/views', (req, res) => {
+  res.json(listViews(req.user.id));
+});
+
+formsRouter.post('/views', (req, res) => {
+  const name = String(req.body?.name ?? '').trim().slice(0, 60);
+  if (!name) return res.status(400).json({ error: 'Zadejte název pohledu.' });
+  const cfg = req.body?.config ?? {};
+  const viewId = saveView(req.user.id, name, cfg);
+
+  // Pokud je s tímto pohledem propojený list v Google Sheets, aktualizujeme jeho pravidla a spustíme sync
+  const syncedViews = kvGet('synced_view_sheets', []);
+  let updatedSync = false;
+  for (const sv of syncedViews) {
+    if (Number(sv.viewId) === Number(viewId) || String(sv.tabName || '').toLowerCase() === name.toLowerCase()) {
+      sv.viewId = viewId;
+      if (cfg.formId) sv.formId = Number(cfg.formId);
+      if (Array.isArray(cfg.columns) && cfg.columns.length) sv.columns = cfg.columns;
+      if (cfg.filters !== undefined) sv.filters = cfg.filters;
+      if (cfg.q !== undefined) sv.q = cfg.q;
+      if (cfg.sortBy) sv.sort = cfg.sortBy;
+      if (cfg.sortDir) sv.dir = cfg.sortDir;
+      updatedSync = true;
+    }
+  }
+  if (updatedSync) {
+    kvSet('synced_view_sheets', syncedViews);
+    requestSync(500);
+  }
+
+  res.json({ ok: true, id: viewId });
+});
+
+formsRouter.delete('/views/:id', (req, res) => {
+  const id = Number(req.params.id);
+  deleteView(id, req.user.id);
+  removeSyncedViewByViewId(id);
+  res.json({ ok: true });
+});

@@ -1,0 +1,76 @@
+// =============================================================================
+//  Win98 Admin Module: Servisní okno: zálohy databáze
+// =============================================================================
+
+import {
+  apiFetch,
+  api,
+  escapeHtml,
+  showActionToast
+} from '../core/index.js';
+import { loadDriveBackupStatus } from './service-window.js';
+
+let lastLoadedBackups = [];
+
+export function renderBackupsTable(backups = lastLoadedBackups) {
+  const tbody = document.getElementById('backupsTableBody');
+  if (!tbody) return;
+  const rows = Array.isArray(backups) ? backups : [];
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #666; padding: 12px;">Zatím nebyly vytvořeny žádné zálohy.</td></tr>';
+    return;
+  }
+
+  const driveConnected = Boolean(window?.MCAdminCore?.adminState?.driveBackup?.connected);
+
+  tbody.innerHTML = rows.map((b) => `
+    <tr>
+      <td><b>${escapeHtml(b.name)}</b></td>
+      <td>${(b.size / 1024).toFixed(1)} KB</td>
+      <td><a href="/api/admin/backups/${encodeURIComponent(b.name)}/database.sqlite" class="win-btn" style="text-decoration:none;" onclick="showActionToast('Stahování SQLite...')">💾 Stáhnout SQLite</a></td>
+      <td><a href="/api/admin/backups/${encodeURIComponent(b.name)}/registrace.csv" class="win-btn" style="text-decoration:none;" onclick="showActionToast('Stahování CSV...')">📄 Stáhnout CSV</a></td>
+      <td><a href="/api/admin/backups/${encodeURIComponent(b.name)}/registrace.json" class="win-btn" style="text-decoration:none;" onclick="showActionToast('Stahování JSON...')">📋 Stáhnout JSON</a></td>
+      <td>
+        <button type="button" class="win-btn" style="padding: 1px 8px; font-size: 11px;" onclick="uploadBackupToDriveNow('${escapeHtml(b.name)}')" ${driveConnected ? '' : 'disabled title="Nejprve připojte Google Disk níže"'}>
+          ☁️ Nahrát na Disk
+        </button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+export async function loadBackups() {
+  try {
+    const res = await apiFetch('/api/admin/backups');
+    const backups = await res.json();
+    lastLoadedBackups = Array.isArray(backups) ? backups : [];
+    renderBackupsTable(lastLoadedBackups);
+  } catch (err) {
+    console.error('loadBackups error:', err);
+  }
+}
+
+export async function createBackupNow() {
+  try {
+    const res = await apiFetch('/api/admin/backups', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    if (data.drive?.ok) {
+      showActionToast(`Záloha ${data.name} vytvořena a nahrána na Google Disk`);
+    } else {
+      showActionToast(`Záloha ${data.name} vytvořena`);
+    }
+    await loadBackups();
+    if (typeof loadDriveBackupStatus === 'function') {
+      await loadDriveBackupStatus();
+    }
+  } catch (err) {
+    showActionToast('Chyba při vytváření zálohy: ' + err.message, 'error');
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.loadBackups = loadBackups;
+  window.renderBackupsTable = renderBackupsTable;
+  window.createBackupNow = createBackupNow;
+}
