@@ -56,6 +56,7 @@ export * from './toast.js';
 export * from './state.js';
 export * from './window-manager.js';
 export * from './mobile-history.js';
+import './table-sort.js';
 
 export const MCAdminCore = {
   adminState,
