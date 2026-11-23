@@ -14,8 +14,8 @@
 ## ⏳ Aktivní fronta & Backlog
 1. **Ticket #10** (`P1`, epic, Tier 2) — Správa relačních číselníků (workshopy, místnosti, strava, trička, ubytování + kapacity, lektoři, požadavky) propsaných do formulářů a karet účastníků. *Návrh se řeší s uživatelem před implementací.*
 2. **Ticket #9** (`P2`, epic, Tier 2) — Podmíněná logika formuláře (skrýt otázky/sekci, předvyplnit, sleva, omezení výběru pokoje dle pohlaví). Závisí na #10 (číselník pokojů).
-3. **Modularizace 4. kolo** — `public/js/admin.js` (2712 ř.): sekce `Saved Views`, `Column Presets`, `Column Selector`, `Registrations Grid` **zapisují** do lokálních proměnných (`selectedColumns`, `currentViewId`, `currentPage`…). Nejdřív je nutné převést tento stav na `adminState` (dnes se kopíruje jen jednosměrně), teprve pak je lze vyjmout.
-* **Poznámka:** Kola 2 a 3 jsou hotová: `src/routes/admin.js` 584 ř.; `windows/export.js` čte stav tabulky přes `setExportContext(() => ({...}))` z `admin.js`, `windows/form-modal.js` čte `adminState`.
+3. **Modularizace 4. kolo (část 2)** — `public/js/admin.js` (2667 ř.): stav tabulky už je v `adminState` (část 1, viz poznámka), takže lze vyjmout sekce `Saved Views`, `Column Presets`, `Column Selector`, `Registrations Grid` → `windows/*.js`. Čtou/zapisují `adminState.*`; pomocné funkce zůstávají v `admin.js`, dokud se nepřesunou (`setExportContext` ukazuje vzor).
+* **Poznámka:** Kola 2 a 3 jsou hotová (`src/routes/admin.js` 584 ř.). **Stav tabulky** (`selectedColumns`, `currentViewId`, `currentPage`, `columnFilters`… 25 proměnných) žije v `adminState` — nová kód MUSÍ psát `adminState.<name>`, ne lokální `let`; hlídá to `test/admin-state-migration.test.js` (zakazuje i holý spread `...x`).
 * **Backlog modularizace:** Dále `src/sheets.js` (900 ř.) a `public/js/form.js` (1914 ř.) (kotvy viz `.agents/CONTEXT_MAP.md`).
 
 ---

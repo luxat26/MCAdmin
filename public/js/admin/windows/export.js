@@ -2,11 +2,11 @@
 //  Win98 Admin Module: Export dat (CSV, XLSX, Google Sheets)
 // =============================================================================
 
-import { apiFetch, escapeHtml, showActionToast, openModal, closeModal } from '../core/index.js';
+import { apiFetch, escapeHtml, showActionToast, openModal, closeModal, adminState } from '../core/index.js';
 
 /**
- * Stav tabulky (sloupce, filtry, řazení, pohled) žije v lokálních proměnných `admin.js`
- * a do `adminState` se nekopíruje. `admin.js` proto zaregistruje getter čerstvého kontextu.
+ * Stav tabulky (sloupce, filtry, řazení, pohled) se čte z `adminState`. Pomocné funkce,
+ * které žijí v `admin.js` (a závisí na jeho lokálních mapách), sem `admin.js` zaregistruje přes getter.
  * @type {() => object}
  */
 let getExportContext = () => ({});
@@ -14,7 +14,7 @@ let getExportContext = () => ({});
 /** Cache výchozích hodnot exportu do Google Sheets (`/api/admin/export/sheets-info`). */
 let exportSheetsDefaults = null;
 
-/** @param {() => object} fn Vrací { selectedColumns, columnFilters, currentSort, currentDir, currentFormId, currentViewId, savedViews, allMetaColumns, lastTotalMatchedRows, getCurrentAdminFormObj, getActiveFiltersPayload, getColFilterSummary } */
+/** @param {() => object} fn Vrací { getCurrentAdminFormObj, getActiveFiltersPayload, getColFilterSummary } */
 export function setExportContext(fn) {
   getExportContext = fn;
 }
@@ -37,7 +37,8 @@ export function closeExportMenu() {
 }
 
 export function exportData(format) {
-  const { selectedColumns, columnFilters, currentFormId, currentSort, currentDir, getActiveFiltersPayload } = getExportContext();
+  const { selectedColumns, columnFilters, currentFormId, currentSort, currentDir } = adminState;
+  const { getActiveFiltersPayload } = getExportContext();
   const sInput = document.getElementById('searchInput');
   const q = sInput ? sInput.value.trim() : '';
   const cols = selectedColumns.join(',');
@@ -55,7 +56,8 @@ export function exportData(format) {
 }
 
 export async function openExportSheetsModal() {
-  const { getCurrentAdminFormObj, savedViews, currentViewId, getActiveFiltersPayload, columnFilters, allMetaColumns, getColFilterSummary, selectedColumns, lastTotalMatchedRows } = getExportContext();
+  const { savedViews, currentViewId, columnFilters, allMetaColumns, selectedColumns, lastTotalMatchedRows } = adminState;
+  const { getCurrentAdminFormObj, getActiveFiltersPayload, getColFilterSummary } = getExportContext();
   const resBox = document.getElementById('exportSheetsResultBox');
   if (resBox) {
     resBox.style.display = 'none';
@@ -127,7 +129,8 @@ export function closeExportSheetsModal() {
 }
 
 export async function submitExportSheets(e) {
-  const { currentViewId, currentFormId, selectedColumns, getActiveFiltersPayload, columnFilters, currentSort, currentDir } = getExportContext();
+  const { currentViewId, currentFormId, selectedColumns, columnFilters, currentSort, currentDir } = adminState;
+  const { getActiveFiltersPayload } = getExportContext();
   e.preventDefault();
   const sheetUrl = document.getElementById('exportSheetUrlInput')?.value.trim() || '';
   const tabName = document.getElementById('exportSheetTabInput')?.value.trim() || '';
