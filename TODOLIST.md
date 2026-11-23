@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Starší historie je v `CHANGELOG.md` (studený archiv).
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.7.0` · `main` čistý po mergi [PR #94](https://github.com/luxat26/MCAdmin/pull/94) (Kiosek: režimy účastníka v modalu po dvojkliku na řádek).
+* **Verze & `main`:** `v2.7.0` · `main` čistý po mergi [PR #94](https://github.com/luxat26/MCAdmin/pull/94) (Kiosek: režimy účastníka v modalu po dvojkliku na řádek); poté PR #95 (řazení tabulek).
 * **Prostředí:** `npm.cmd test` běží izolovaně na portu `3456` (`data/test-runner.db`, `DISABLE_SHEETS_SYNC=1`). Živý náhled na portu `3000` (`cloudflared` tunnel `task-1463` nikdy nezabíjet).
 * **Aktivní workflow:** **Lean Autopilot v3** (Tier 1 Fast Track bez Issue + `verify-agent` na `flash`; Tier 2 Full Pipeline).
 * **📱 Mobilní navigace Zpět:** zavíratelné vrstvy (modaly, okna, detail kiosku) se registrují přes `pushNavStep()`/`dropNavStep()` z `public/js/admin/core/mobile-history.js`. Nový modal MUSÍ jít přes `openModal()`/`closeModal()` z `window-manager.js`, jinak ho Zpět neobslouží. Nad 900 px je to no-op — desktop 1:1.
@@ -12,9 +12,10 @@
 ---
 
 ## ⏳ Aktivní fronta & Backlog
-1. `#85` (`P2`, Ticket #8) — Jednotné řazení tabulek kliknutím na hlavičku sloupce ve všech modulech
-2. **Modularizace 2. kolo** — `src/routes/admin.js` (782 ř.): sekce `SERVIS: USERS` + `MODULÁRNÍ OPRÁVNĚNÍ` a `/sync/*` → nové `users.repo.js` a `sync-issues.repo.js` (Auth/RBAC, Tier 2) · `public/js/admin.js` (3724 ř.): sekce `POŠTA A E-MAILY` → `windows/email.js`.
-3. **`ADR-001` oprava** — zápisy nad `saved_views` v `src/db/repos/views.repo.js` běží mimo `tx()` (pre-existující stav, odhalen při modularizaci).
+1. **Ticket #10** (`P1`, epic, Tier 2) — Správa relačních číselníků (workshopy, místnosti, strava, trička, ubytování + kapacity, lektoři, požadavky) propsaných do formulářů a karet účastníků. *Návrh se řeší s uživatelem před implementací.*
+2. **Ticket #9** (`P2`, epic, Tier 2) — Podmíněná logika formuláře (skrýt otázky/sekci, předvyplnit, sleva, omezení výběru pokoje dle pohlaví). Závisí na #10 (číselník pokojů).
+3. **Modularizace 2. kolo** — `src/routes/admin.js` (782 ř.): sekce `SERVIS: USERS` + `MODULÁRNÍ OPRÁVNĚNÍ` a `/sync/*` → nové `users.repo.js` a `sync-issues.repo.js` (Auth/RBAC, Tier 2) · `public/js/admin.js` (3724 ř.): sekce `POŠTA A E-MAILY` → `windows/email.js`.
+4. **`ADR-001` oprava** — zápisy nad `saved_views` v `src/db/repos/views.repo.js` běží mimo `tx()` (pre-existující stav, odhalen při modularizaci).
 * **Backlog modularizace:** Dále `src/sheets.js` (900 ř.) a `public/js/form.js` (1914 ř.) (kotvy viz `.agents/CONTEXT_MAP.md`).
 
 ---
@@ -22,8 +23,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [#85](https://github.com/luxat26/MCAdmin/issues/85) / PR #95 | **Jednotné řazení tabulek kliknutím na hlavičku (`core/table-sort.js`)** | ✅ Merged (`391/391` OK) |
 | [#84](https://github.com/luxat26/MCAdmin/issues/84) / [PR #94](https://github.com/luxat26/MCAdmin/pull/94) | **Kiosek: odstranit sekci Režimy z karty a otevírat je po dvojkliku v modalu** | ✅ Merged (`385/385` OK) |
 | — / [PR #93](https://github.com/luxat26/MCAdmin/pull/93) | **Mobilní UI: zachovat checkboxy ručního výběru v Registracích (`#manualSelectionBar` skrytá)** | ✅ Merged (`384/384` OK) |
 | [#83](https://github.com/luxat26/MCAdmin/issues/83) / [PR #92](https://github.com/luxat26/MCAdmin/pull/92) | **Mobilní navigace Zpět & gesta přes History API (`mobile-history.js`)** | ✅ Merged (`384/384` OK) |
 | [#90](https://github.com/luxat26/MCAdmin/issues/90) / [PR #91](https://github.com/luxat26/MCAdmin/pull/91) | **Modularizace 1. kolo: extrakce routerů z `src/routes/admin.js` a oken z `public/js/admin.js`** | ✅ Merged (`362/362` OK) |
-| [#82](https://github.com/luxat26/MCAdmin/issues/82) / [PR #89](https://github.com/luxat26/MCAdmin/pull/89) | **Mobilní UI: scrollování všech modulů, dostupná spodní tlačítka a skrytí bulk výběru** | ✅ Merged (`362/362` OK) |

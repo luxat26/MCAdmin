@@ -52,10 +52,11 @@
 | `public/js/admin.js` | 3749 ⚠️ | Legacy Win98 Admin UI vstupní bod (registrace, modal, filtry) |
 | `public/js/admin/core/api.js` | 226 | `escapeHtml`, `reportClientTrouble`, `apiFetch`, `api`, `fmtDate`, `ROOT_OWNER_EMAIL`, `isRootOwnerUser`, `applyRootOwnerBadge`, `formatDesktopUserRoleLabel`, `applyDesktopUserWindow` |
 | `public/js/admin/core/filter-controls.js` | 360 | `TEXT_MODE_LABELS`, `getClientFilterKind`, `normalizeClientFiltersState`, `buildActiveFiltersPayload`, `formatClientFilterSummary`, `renderExpandedColumnFilterPanel`, `hydrateExpandedRangeSliders` |
-| `public/js/admin/core/index.js` | 152 | `MCAdminCore` |
+| `public/js/admin/core/index.js` | 153 | `MCAdminCore` |
 | `public/js/admin/core/mobile-history.js` | 139 | `MOBILE_NAV_MAX_WIDTH`, `isMobileNavViewport`, `getNavStackKeys`, `pushNavStep`, `dropNavStep`, `clearNavSteps`, `initMobileHistoryNav` |
 | `public/js/admin/core/multi-range-slider.js` | 498 | `SEGMENT_COLORS`, `dateToDayIndex`, `dayIndexToDate`, `formatDateCz`, `formatDateShortCz`, `normalizeNumericRanges`, `computeNextSegmentGap`, `mountMultiRangeSlider` |
 | `public/js/admin/core/state.js` | 81 | `adminState`, `updateAdminState`, `resetViewSelectionState` |
+| `public/js/admin/core/table-sort.js` | 106 | `parseSortableNumber`, `sortIndexes`, `installTableSorting` |
 | `public/js/admin/core/template-var-picker.js` | 156 | `initVariableFieldFocusTracking`, `insertVariableIntoField`, `insertEmailVariableSmart`, `insertLiveMailVariable`, `populateTableVariableSelects`, `onEmailTableVarSelect`, `onLiveMailTableVarSelect` |
 | `public/js/admin/core/toast.js` | 224 | `showActionToast`, `showToast`, `clearActionToast`, `buildNoteHoverTooltipHtml`, `buildEmailHoverTooltipHtml`, `buildLiveMailHoverTooltipHtml`, `showWinHoverTooltip`, `moveWinHoverTooltip`, `hideWinHoverTooltip` |
 | `public/js/admin/core/window-manager.js` | 345 | `isAdminMinimized`, `isAdminMaximized`, `isServiceMinimized`, `setIsAdminMinimized`, `setIsAdminMaximized`, `getAdminWindowState`, `getServiceWindowState`, `updateTrayClock`, `startTrayClock`, `minimizeAdminWindow` (+20) |
@@ -82,7 +83,7 @@
 | `public/js/participant/accommodation-picker.js` | 340 | `participantAccState`, `loadAccommodationData`, `selectHouse`, `selectBed`, `clearSelectedBed`, `renderAccommodationPicker`, `updateLivePriceTally` |
 | `public/js/participant/liquid-controls.js` | 567 | `formatIsoToCzechDate`, `parseFlexibleDateToIso`, `closeAllLiquidPopovers`, `enhanceLiquidControls`, `syncLiquidControls`, `syncLiquidControlError` |
 | `public/admin.html` | 2753 | Win98 Admin UI (registrace, statistiky, pošta, servis, NFC kiosek) |
-| `public/index.html` | 638 | Form Studio UI (builder formulářů, ubytování) |
+| `public/index.html` | 639 | Form Studio UI (builder formulářů, ubytování) |
 | `public/kiosk.html` | 122 | Veřejný NFC kiosek & osobní karta (/kiosk) |
 | `public/participant.html` | 104 | Veřejný registrační formulář (/f/:slug) |
 | `public/css/kiosk.css` | 667 | Liquid Glass styly pro NFC kiosek |
@@ -100,5 +101,5 @@
 
 ## 4. Test Suites (`test/`)
 
-Celkem **31** sad: `accommodation.test.js`, `admin-notes-payment-colors.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `db.test.js`, `email-history.test.js`, `email.test.js`, `feedback-tickets-api.test.js`, `feedback-tickets.test.js`, `form_studio.test.js`, `kiosk.test.js`, `kiosk_modes.test.js`, `kiosk_ui.test.js`, `live-mail-read-receipts.test.js`, `live-mail-targets.test.js`, `live-mail.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `mobile-nav.test.js`, `mobile-ui.test.js`, `participant_ui.test.js`, `root-owner-superadmin.test.js`, `service-logs.test.js`, `smart-filters-toolbar.test.js`, `stats.test.js`, `sync.test.js`, `v27-workspaces.test.js`, `validate.test.js`, `workflow-guardrails.test.js`.
+Celkem **32** sad: `accommodation.test.js`, `admin-notes-payment-colors.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `db.test.js`, `email-history.test.js`, `email.test.js`, `feedback-tickets-api.test.js`, `feedback-tickets.test.js`, `form_studio.test.js`, `kiosk.test.js`, `kiosk_modes.test.js`, `kiosk_ui.test.js`, `live-mail-read-receipts.test.js`, `live-mail-targets.test.js`, `live-mail.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `mobile-nav.test.js`, `mobile-ui.test.js`, `participant_ui.test.js`, `root-owner-superadmin.test.js`, `service-logs.test.js`, `smart-filters-toolbar.test.js`, `stats.test.js`, `sync.test.js`, `table-sort.test.js`, `v27-workspaces.test.js`, `validate.test.js`, `workflow-guardrails.test.js`.
 Cílený běh: `npm.cmd test -- test/<soubor>.test.js` · Plná kontrola: `npm.cmd run check && npm.cmd test`

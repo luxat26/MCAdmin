@@ -461,7 +461,7 @@
 
           <!-- Excel 97 Data Grid -->
           <div class="win-table-container" id="tableContainer">
-            <table class="win-table" id="dataTable">
+            <table class="win-table" id="dataTable" data-no-sort>
               <thead id="tableHead">
                 <!-- Dynamically generated headers -->
               </thead>
@@ -669,7 +669,7 @@
               <fieldset class="win-fieldset">
                 <legend class="win-legend" style="color: #000080; font-weight: bold;">📋 Velikost × Barva</legend>
                 <div style="overflow-x: auto; padding: 4px;">
-                  <table class="win-table" id="tableMerchMatrix" style="width: 100%; text-align: center;">
+                  <table class="win-table" id="tableMerchMatrix" data-no-sort style="width: 100%; text-align: center;">
                     <thead>
                       <tr>
                         <th style="text-align: left;">Velikost</th>
@@ -2732,7 +2732,7 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=37"></script>
+  <script type="module" src="/js/admin/core/index.js?v=38"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=31"></script>
   <script type="module" src="/js/admin/windows/nfc-scanner.js?v=29"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=29"></script>
