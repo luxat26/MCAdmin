@@ -44,7 +44,8 @@ import {
   updateAdminState,
   initMobileHistoryNav,
   pushNavStep,
-  clearNavSteps
+  clearNavSteps,
+  getNavStackKeys
 } from './admin/core/index.js';
 import './admin/windows/nfc-kiosk.js';
 import { loadServiceLogs } from './admin/windows/service-logs.js';
@@ -571,7 +572,12 @@ function initTabs() {
       document.querySelectorAll('#adminTabs .win-tab').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
       const view = tab.dataset.view;
-      if (!restoringTabFromHistory && prevView && prevView !== view) {
+      // Jen jeden krok historie na celou sérii přepnutí záložek: bez toho by
+      // přeskakování mezi 4 záložkami vyrobilo desítky stisků Zpět, než by se
+      // uživatel dostal z /admin. Zpět vrátí na záložku, kde série začala.
+      const navKeys = getNavStackKeys();
+      const topIsTabStep = String(navKeys[navKeys.length - 1] || '').startsWith('tab:');
+      if (!restoringTabFromHistory && prevView && prevView !== view && !topIsTabStep) {
         tabNavStepSeq += 1;
         pushNavStep(`tab:${tabNavStepSeq}:${prevView}>${view}`, () => {
           restoringTabFromHistory = true;

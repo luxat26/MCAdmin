@@ -2,7 +2,10 @@
 //  Win98 Admin Window: NFC Kiosk Modes, Web NFC 1-Tap Pairing & Live Scanner
 // =============================================================================
 
-import { apiFetch, escapeHtml, showActionToast, adminState, updateAdminState, dropNavStep } from '../core/index.js';
+import {
+  apiFetch, escapeHtml, showActionToast, adminState, updateAdminState,
+  dropNavStep, openModal, closeModal
+} from '../core/index.js';
 import {
   extractKioskUidInput, buildKioskCardUrl, getSelectedKioskParticipant,
   showKioskAdminError, loadKioskParticipants, renderKioskAdminWindow
@@ -534,8 +537,7 @@ export async function toggleParticipantModeManual(participantId, modeSlug, compl
 export function openCreateKioskModeDialog() {
   if (!canManageCustomModes()) return showActionToast('Vlastní režimy může vytvářet pouze superadmin nebo servis.', 'error');
   const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; return el; };
-  const el = document.getElementById('kioskCreateModeBackdrop');
-  if (el) el.style.display = 'flex';
+  openModal('kioskCreateModeBackdrop');
   setVal('kioskNewModeName', '')?.focus();
   const paidChk = document.getElementById('kioskNewModeRequirePaid');
   if (paidChk) paidChk.checked = true;
@@ -544,8 +546,7 @@ export function openCreateKioskModeDialog() {
 }
 
 export function closeCreateKioskModeDialog() {
-  const el = document.getElementById('kioskCreateModeBackdrop');
-  if (el) el.style.display = 'none';
+  closeModal('kioskCreateModeBackdrop');
 }
 
 export async function submitCreateKioskMode(e) {
