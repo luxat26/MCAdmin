@@ -268,12 +268,13 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
     const js = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
     const formJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'form.js'), 'utf8');
     const svcJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'service-window.js'), 'utf8');
+    const usersJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'users.js'), 'utf8');
 
     assert.ok(css.includes('.root-owner-frame'), 'win98.css must define .root-owner-frame');
     assert.ok(css.includes('.desktop-user-window'), 'win98.css must define .desktop-user-window');
-    assert.ok(js.includes('root-owner-frame'), 'admin.js must apply .root-owner-frame');
-    assert.ok(js.includes('isRootOwnerUser'), 'admin.js must use isRootOwnerUser helper');
-    assert.ok(js.includes('actorIsRootOwner'), 'admin.js users table must lock superadmin controls behind actorIsRootOwner');
+    assert.ok(usersJs.includes('root-owner-frame'), 'windows/users.js must apply .root-owner-frame');
+    assert.ok(usersJs.includes('isRootOwnerUser'), 'windows/users.js must use isRootOwnerUser helper');
+    assert.ok(usersJs.includes('actorIsRootOwner'), 'windows/users.js users table must lock superadmin controls behind actorIsRootOwner');
     assert.ok(js.includes('syncDesktopUserWindow(currentUser)'), 'checkAuth must update desktop user window');
     assert.ok(js.includes('syncDesktopUserWindow(null)'), 'logout and unauthenticated paths must hide desktop user window');
     assert.ok(formJs.includes("from './admin/core/api.js'"), 'form.js must import shared desktop user helper from ./admin/core/api.js');

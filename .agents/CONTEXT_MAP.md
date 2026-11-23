@@ -23,6 +23,7 @@
 | L1 | `src/db/repos/kiosk.repo.js` | 499 | `KIOSK_PUBLIC_FIELDS`, `KIOSK_ADMIN_OPTIONAL_FIELDS`, `filterKioskParticipantRow`, `findParticipantCardByUid`, `listKioskParticipants`, `generateUniqueNfcUid`, `updateKioskData`, `scanAndCheckInByUid`, `seedDemoParticipantsIfEmpty` |
 | L1 | `src/db/repos/live-mail.repo.js` | 585 | `allLiveMailTemplates`, `getLiveMailTemplate`, `saveLiveMailTemplate`, `deleteLiveMailTemplate`, `getLiveMailRegistrationUids`, `recordLiveMailCampaign`, `upsertKioskSingleMessage`, `getPublicLiveMessagesForRegistration`, `markLiveMessagesReadByUid`, `getRegistrationLiveMailSummaries` (+9) |
 | L1 | `src/db/repos/service-log.repo.js` | 266 | `redactSensitiveText`, `insertServiceLog`, `queryServiceLogs`, `formatServiceLogsForCopy`, `clearServiceLogs` |
+| L1 | `src/db/repos/views.repo.js` | 43 | `listViews`, `saveView`, `deleteView` |
 | L2 | `src/auth.js` | 578 | `ROOT_OWNER_EMAIL`, `isRootOwner`, `parseCookies`, `destroyUserSessions`, `loadUser`, `permissions`, `publicUser`, `requireActive`, `requireSuperadmin`, `requireAjax` (+5) |
 | L2 | `src/backup.js` | 122 | `createBackup`, `pruneBackups`, `listBackups`, `backupFilePath`, `createBackupWithDriveSync`, `scheduleDailyBackup` |
 | L2 | `src/email.js` | 530 | `accountToIban`, `generateSpaydString`, `generateQrCodeDataUrl`, `getPaymentAmount`, `getVariableSymbol`, `compileEmail`, `createTransporter`, `verifySmtp`, `sendEmail`, `sendAutoConfirmEmail` (+1) |
@@ -32,11 +33,14 @@
 | L2 | `src/services/live-mail.service.js` | 177 | `compileLiveMessage`, `sendBulkLiveMessages` |
 | L2 | `src/services/seed.service.js` | 387 | `seedParticipants` |
 | L2 | `src/sheets.js` | 900 ⚠️ | `sheetsStatus`, `isTransientSheetsError`, `executeWithSheetsRetry`, `ensureCustomTab`, `requestSync`, `startSyncScheduler`, `stopSyncScheduler`, `planOneWayTabSync`, `matchesViewFilters`, `removeSyncedViewByViewId` (+4) |
-| L3 | `src/routes/admin.js` | 1322 ⚠️ | `adminRouter`, `COLUMNS` |
+| L3 | `src/routes/admin.js` | 783 ⚠️ | `adminRouter`, `COLUMNS` |
+| L3 | `src/routes/admin/email.routes.js` | 356 | `emailRouter` |
 | L3 | `src/routes/admin/feedback.routes.js` | 118 | `feedbackRouter` |
+| L3 | `src/routes/admin/forms.routes.js` | 177 | `formsRouter` |
 | L3 | `src/routes/admin/kiosk.routes.js` | 200 | `kioskRouter` |
 | L3 | `src/routes/admin/live-mail.routes.js` | 196 | `liveMailRouter` |
 | L3 | `src/routes/admin/middleware.js` | 96 | `verifyTicketsBearerToken`, `requireFeedbackAuth`, `requireAuth`, `requirePermission`, `requireSuperadmin`, `requireActive`, `requireAjax` |
+| L3 | `src/routes/admin/stats.routes.js` | 37 | `statsRouter` |
 | L3 | `src/routes/admin/system.routes.js` | 242 | `systemRouter` |
 | L3 | `src/routes/public.js` | 342 | `publicRouter` |
 | L3 | `src/server.js` | 200 | Express 5 vstupní bod, port 3000, routy & scheduler |
@@ -45,7 +49,7 @@
 
 | Soubor | Řádky | Hlavní exporty / role |
 | :--- | ---: | :--- |
-| `public/js/admin.js` | 4634 ⚠️ | Legacy Win98 Admin UI vstupní bod (registrace, modal, filtry) |
+| `public/js/admin.js` | 3724 ⚠️ | Legacy Win98 Admin UI vstupní bod (registrace, modal, filtry) |
 | `public/js/admin/core/api.js` | 226 | `escapeHtml`, `reportClientTrouble`, `apiFetch`, `api`, `fmtDate`, `ROOT_OWNER_EMAIL`, `isRootOwnerUser`, `applyRootOwnerBadge`, `formatDesktopUserRoleLabel`, `applyDesktopUserWindow` |
 | `public/js/admin/core/filter-controls.js` | 360 | `TEXT_MODE_LABELS`, `getClientFilterKind`, `normalizeClientFiltersState`, `buildActiveFiltersPayload`, `formatClientFilterSummary`, `renderExpandedColumnFilterPanel`, `hydrateExpandedRangeSliders` |
 | `public/js/admin/core/index.js` | 151 | `MCAdminCore` |
@@ -54,6 +58,8 @@
 | `public/js/admin/core/template-var-picker.js` | 156 | `initVariableFieldFocusTracking`, `insertVariableIntoField`, `insertEmailVariableSmart`, `insertLiveMailVariable`, `populateTableVariableSelects`, `onEmailTableVarSelect`, `onLiveMailTableVarSelect` |
 | `public/js/admin/core/toast.js` | 224 | `showActionToast`, `showToast`, `clearActionToast`, `buildNoteHoverTooltipHtml`, `buildEmailHoverTooltipHtml`, `buildLiveMailHoverTooltipHtml`, `showWinHoverTooltip`, `moveWinHoverTooltip`, `hideWinHoverTooltip` |
 | `public/js/admin/core/window-manager.js` | 329 | `isAdminMinimized`, `isAdminMaximized`, `isServiceMinimized`, `setIsAdminMinimized`, `setIsAdminMaximized`, `getAdminWindowState`, `getServiceWindowState`, `updateTrayClock`, `startTrayClock`, `minimizeAdminWindow` (+20) |
+| `public/js/admin/windows/audit.js` | 151 | `loadAuditLog`, `revertAuditEntry`, `rollbackToAuditEntry`, `deleteAuditEntry`, `clearAllAuditLog` |
+| `public/js/admin/windows/backups.js` | 77 | `renderBackupsTable`, `loadBackups`, `createBackupNow` |
 | `public/js/admin/windows/email-history.js` | 377 | `emailHistoryState`, `loadEmailHistoryCampaigns`, `renderEmailHistoryCampaignsList`, `selectEmailHistoryCampaign`, `renderEmailHistoryDetailPane`, `filterEmailHistoryRecipients`, `deleteEmailHistoryCampaign`, `clearSimulatedEmailHistory`, `renderParticipantEmailHistory`, `countAlreadySentForCompose` (+1) |
 | `public/js/admin/windows/feedback-tickets.js` | 574 | `syncDesktopFeedbackWindow`, `switchDesktopFeedbackTab`, `compressFeedbackImageFile`, `addFeedbackDraftFiles`, `onFeedbackAttachmentInputChanged`, `onDesktopFeedbackPaste`, `removeFeedbackDraftAttachment`, `renderFeedbackDraftAttachments`, `submitDesktopFeedbackTicket`, `loadMyFeedbackTickets` (+16) |
 | `public/js/admin/windows/kiosk-live.js` | 96 | `scheduleKioskLiveRefresh`, `startKioskLiveSync`, `stopKioskLiveSync` |
@@ -63,6 +69,9 @@
 | `public/js/admin/windows/nfc-scanner.js` | 596 | `loadKioskModes`, `renderKioskModeTabs`, `renderKioskScannerHeader`, `switchKioskView`, `activateIphoneStaffMode`, `toggleKioskWebNfcScanner`, `stopKioskWebNfcScanner`, `submitKioskModeScan`, `executeKioskModeScan`, `forceLastKioskModeScan` (+9) |
 | `public/js/admin/windows/service-logs.js` | 353 | `getSelectedServiceLog`, `renderServiceLogsSummary`, `renderServiceLogDetail`, `renderServiceLogsTable`, `loadServiceLogs`, `selectServiceLog`, `onServiceLogsFilterChange`, `clearServiceLogsSearch`, `copyServiceErrorLog`, `copySelectedServiceLogDetail` (+2) |
 | `public/js/admin/windows/service-window.js` | 343 | `openServiceWindow`, `closeServiceWindow`, `minimizeServiceWindow`, `toggleServiceMinimize`, `switchServiceTab`, `renderDriveBackupPanel`, `loadDriveBackupStatus`, `saveDriveBackupConfig`, `disconnectDriveBackup`, `uploadBackupToDriveNow` (+1) |
+| `public/js/admin/windows/stats.js` | 258 | `loadStats`, `initStatsSubTabs`, `onStatsFormChange`, `onCustomStatsFilterChange`, `resetCustomStatsFilters` |
+| `public/js/admin/windows/sync.js` | 174 | `loadSyncStatus`, `triggerSyncNow`, `triggerForcePush`, `loadSyncIssues`, `resolveIssue`, `resolveAllIssues` |
+| `public/js/admin/windows/users.js` | 323 | `loadUsers`, `onModulePermToggle`, `openUserPermModal`, `closeUserPermModal`, `setUserColsPreset`, `saveUserPermChanges`, `deleteUser` |
 | `public/js/client-error-reporter.js` | 55 | `sendClientError` |
 | `public/js/form.js` | 1914 ⚠️ | Legacy Form Studio UI vstupní bod |
 | `public/js/kiosk-live-mail.js` | 197 | `renderKioskLiveMessagesHtml`, `disconnectKioskCardLiveEvents`, `connectKioskCardLiveEvents`, `markKioskLiveMessagesReadIfVisible`, `refreshKioskCardSilently` |
@@ -71,7 +80,7 @@
 | `public/js/participant.js` | 598 | `escapeHtml`, `applyParticipantTheme`, `toggleParticipantTheme`, `initParticipantForm`, `isStepComplete`, `changeWizardStep`, `jumpToWizardStep`, `getWizardState`, `setWizardStateForTest`, `onSubmitParticipantForm` (+1) |
 | `public/js/participant/accommodation-picker.js` | 340 | `participantAccState`, `loadAccommodationData`, `selectHouse`, `selectBed`, `clearSelectedBed`, `renderAccommodationPicker`, `updateLivePriceTally` |
 | `public/js/participant/liquid-controls.js` | 567 | `formatIsoToCzechDate`, `parseFlexibleDateToIso`, `closeAllLiquidPopovers`, `enhanceLiquidControls`, `syncLiquidControls`, `syncLiquidControlError` |
-| `public/admin.html` | 2730 | Win98 Admin UI (registrace, statistiky, pošta, servis, NFC kiosek) |
+| `public/admin.html` | 2735 | Win98 Admin UI (registrace, statistiky, pošta, servis, NFC kiosek) |
 | `public/index.html` | 638 | Form Studio UI (builder formulářů, ubytování) |
 | `public/kiosk.html` | 122 | Veřejný NFC kiosek & osobní karta (/kiosk) |
 | `public/participant.html` | 104 | Veřejný registrační formulář (/f/:slug) |
@@ -83,9 +92,9 @@
 
 - **`public/admin.html`**: L237 LOGIN SCREEN (when not authenticated) (#loginScreen) · L300 MAIN ADMIN WINDOW (when authenticated) (#adminWindow) · L347 VIEW 1: REGISTRACE (#view-registrations) · L495 VIEW 6: STATISTIKA (#view-stats) · L751 VIEW 7: POŠTA A E-MAILY (OUTLOOK EXPRESS 98) (#view-email) · L1068 VIEW 8: POŠTA LIVE (OSOBNÍ KARTY ÚČASTNÍKŮ) (#view-live-mail) · L1241 STANDALONE SERVICE WINDOW (canService / superadmin) (#serviceWindow) · L1263 VIEW: SERVISNÍ CHYBOVÝ LOG (#view-service) · L1346 VIEW: UŽIVATELSKÉ TICKETY & ZPĚTNÁ VAZBA (#view-tickets) · L1412 VIEW: UŽIVATELÉ & PRÁVA (#view-users) · L1443 VIEW: GOOGLE SHEETS SYNC (#view-sync) · L1505 VIEW: ZÁLOHY & GOOGLE DISK (#view-backups) · L1586 VIEW: AUDIT LOG (#view-audit) · L1623 MODAL: EDITACE / NOVÁ REGISTRACE VE FORMULÁŘI (#formModalBackdrop) · L2025 MODAL: VÝBĚR SLOUPCŮ A FILTROVÁNÍ OBSAHU (#colModalBackdrop) · L2054 MODAL: ULOŽIT POHLED (#saveViewModalBackdrop) · L2076 MODAL: EXPORT POHLEDU DO GOOGLE SHEETS (#exportSheetsModalBackdrop) · L2116 MODAL: SPRÁVA PRÁV UŽIVATELE / SCHVÁLENÍ (#userPermModalBackdrop) · L2261 MODAL: NOVÝ FORMULÁŘ A DATABÁZE (#createFormModalBackdrop) · L2298 FULLSCREEN WINDOW: SPRÁVA DATABÁZÍ A FORMULÁŘŮ (#formsManagerWindow) · L2365 MODAL: O PROGRAMU (#aboutModalBackdrop) · L2391 FULLSCREEN WINDOW: NFC KIOSEK & PREZENCE (#kioskAdminWindow) · L2423 PANEL A: SEZNAM & PÁROVÁNÍ (#kioskListWorkspacePanel) · L2582 PANEL B: SKENER STANOVIŠTĚ (DORAZIL / TRIČKA / VLASTNÍ) (#kioskScannerWorkspacePanel) · L2640 MODAL: VYTVOŘIT VLASTNÍ KIOSEK REŽIM (Superadmin / Servis) (#kioskCreateModeBackdrop) · L2695 MODAL: NÁHLED PŘÍLOHY TICKETU (#fbImageModalBackdrop)
 - **`public/css/win98.css`**: L39 Desktop Workspace & Icons (Shared across pages) · L102 3D Borders · L118 Windows Window Component · L183 Menubar · L201 Toolbar · L211 Standard Buttons · L259 Inputs, Textareas, Selects · L327 Fieldset · L344 Property Sheet Tabs · L384 Status Bar · L400 Data Table (Excel 97 / Access 97 look) · L467 Dialog Modal · L505 Windows 98 Taskbar · L579 Badges and notifications · L591 Responsive adjustments · L611 Edit Mode styling for data table · L625 Sync Countdown Progress Bar · L643 Unified Sync Box Typography · L654 Fast Edit Mode Active · L672 Flash refresh animation · L682 Center Quick Action Confirmation Animation · L744 Statistický modul (Win98 retro pruhy a KPI karty) · L789 Accommodation Picker (Form Studio) · L957 Označený pokoj (červené zvýraznění pro vybraný pokoj účastníka) · L1546 NFC Kiosk Live Scanner Result Card (Win98 High-Contrast Station Feedback) · L1584 NFC Kiosk Mode Bar, Filter Chips, One-Tap Pairing & Mobile-First Master-Detail · L1854 Internal note icon & cell preview · L1918 Payment status row colors (active when payment color switch is ON) · L1961 Root Owner (superadmin^2) golden frame · L1974 Email history column badge, campaign split & participant tab · L2125 Desktop Right Stack (User Info + Feedback Window) · L2142 Desktop Logged-in User Info Window · L2298 Authentic Win98 Hover Popover Tooltip · L2382 Win98 Dropdown Menu (Export menu) · L2424 Win98 Single-Axis Multi-Range Slider · L2566 Text Filter Frequency Chips · L2605 Mobile Layout (Issue #82) – pouze <= 900px, desktop zůstává 1:1 · L2649 Mobile Modals & Bulk Selection (Issue #82 / Tickety #4 + #2) – pouze <= 768px
-- **`public/js/admin.js`**: L256 Auth · L559 Tabs · L584 Form & Database Switcher · L954 Registrations Grid · L1573 Fast Cell Edit Mode · L1714 Column Selector & Content Filters Modal · L2242 Column Presets & Quick Views · L2305 Saved Views Modal · L2456 Data Export (CSV, XLSX, Google Sheets) · L2627 FORM MODAL (EDIT & NEW) · L2792 SERVICE: USERS · L3094 SUPERADMIN: SYNC · L3244 SERVICE: BACKUPS · L3302 AUDIT & NÁVRAT V ČASE · L3434 STATISTIKY · L3674 POŠTA A E-MAILY · L4361 Event Listeners Wire-up · L4470 Window Global Exports · L4624 Boot Initialization
+- **`public/js/admin.js`**: L253 Auth · L557 Tabs · L582 Form & Database Switcher · L952 Registrations Grid · L1571 Fast Cell Edit Mode · L1712 Column Selector & Content Filters Modal · L2240 Column Presets & Quick Views · L2303 Saved Views Modal · L2454 Data Export (CSV, XLSX, Google Sheets) · L2625 FORM MODAL (EDIT & NEW) · L2790 POŠTA A E-MAILY · L3477 Event Listeners Wire-up · L3586 Window Global Exports · L3714 Boot Initialization
 - **`public/js/form.js`**: L55 Window Controls · L74 Property Sheet Tabs · L95 Modal Dialog Helpers · L146 Load Config & Multi-Form History · L411 Participant Link & Status Controls · L546 Mode Switcher Logic · L619 Internal Accommodation Logic · L919 Form Builder Logic · L1147 Edit Field Modal & Delete · L1337 Custom Fields Modal · L1434 Edit Record by ID Logic · L1537 History / Forms Modal · L1762 Form Submit Handling · L1839 Boot Initialization
-- **`src/routes/admin.js`**: L72 dotaz nad registracemi · L587 formuláře · L670 vlastní pole · L702 pohledy · L752 SERVIS: USERS · L910 MODULÁRNÍ OPRÁVNĚNÍ · L960 STATISTIKY · L990 POŠTA A E-MAILY
+- **`src/routes/admin.js`**: L55 dotaz nad registracemi · L572 SERVIS: USERS · L730 MODULÁRNÍ OPRÁVNĚNÍ
 - **`src/sheets.js`**: L49 sheetsStatus · L64 parseServiceAccountCredentials · L76 isConfigured · L89 serviceAccountEmail · L99 client · L116 isTransientSheetsError · L148 executeWithSheetsRetry · L169 api · L191 ensureTabByName · L201 ensureCustomTab · L231 requestSync · L237 startSyncScheduler · L250 stopSyncScheduler · L263 planOneWayTabSync · L362 syncFormTab · L410 matchesViewFilters · L429 evaluateViewRows · L474 autoDiscoverExistingSavedViewTabs · L536 inspectExportedViewSheet · L568 normalizeSheetMatrix · L581 writeToExportedViewSheet · L611 removeSyncedViewByViewId · L629 runSync · L719 forcePush · L772 getExportSheetDefaults · L784 exportViewToSheet
 
 ## 4. Test Suites (`test/`)
