@@ -8,7 +8,7 @@ import {
 } from '../core/index.js';
 import {
   extractKioskUidInput, buildKioskCardUrl, getSelectedKioskParticipant,
-  showKioskAdminError, loadKioskParticipants, renderKioskAdminWindow
+  showKioskAdminError, loadKioskParticipants, renderKioskAdminWindow, selectKioskParticipant
 } from './nfc-kiosk.js';
 
 let activeNfcScanController = null;
@@ -48,10 +48,7 @@ function extractUidFromNdefEvent(event) {
   return serial ? serial.replace(/:/g, '').toUpperCase() : '';
 }
 
-/**
- * Loads built-in + custom kiosk scan modes from GET /api/admin/kiosk/modes.
- * @returns {Promise<object[]>}
- */
+/** Loads built-in + custom kiosk scan modes from GET /api/admin/kiosk/modes. */
 export async function loadKioskModes() {
   try {
     const formId = adminState.currentFormId || '';
@@ -69,9 +66,7 @@ export async function loadKioskModes() {
   }
 }
 
-/**
- * Renders the top mode switcher bar (Seznam & Párování + Dorazil + Výdej trička + custom modes).
- */
+/** Renders the top mode switcher bar (Seznam & Párování + Dorazil + Výdej trička + custom modes). */
 export function renderKioskModeTabs() {
   if (typeof document === 'undefined') return;
   const bar = document.getElementById('kioskModeTabsBar');
@@ -102,9 +97,7 @@ export function renderKioskModeTabs() {
   bar.innerHTML = `<div class="kiosk-mode-tabs-scroll">${tabsHtml}</div><div class="kiosk-mode-bar-actions">${addBtn}${kioskBtn}</div>`;
 }
 
-/**
- * Updates the active scanner mode header (title, rules badges, delete button for custom modes).
- */
+/** Updates the active scanner mode header (title, rules badges, delete button for custom modes). */
 export function renderKioskScannerHeader() {
   if (typeof document === 'undefined') return;
   const activeView = adminState.kioskActiveView || 'list';
@@ -136,10 +129,7 @@ export function renderKioskScannerHeader() {
   updateWebNfcScannerButtonUI();
 }
 
-/**
- * Switches between 'list' (Seznam & Párování) and any scanner mode slug.
- * @param {string} viewKey
- */
+/** Switches between 'list' (Seznam & Párování) and any scanner mode slug. */
 export function switchKioskView(viewKey = 'list') {
   const nextView = String(viewKey || 'list');
   updateAdminState({ kioskActiveView: nextView });
@@ -196,9 +186,7 @@ export function activateIphoneStaffMode() {
   if (typeof window !== 'undefined') window.location.href = '/kiosk';
 }
 
-/**
- * Starts or stops continuous Android Chrome Web NFC scanning in the active scanner mode.
- */
+/** Starts or stops continuous Android Chrome Web NFC scanning in the active scanner mode. */
 export async function toggleKioskWebNfcScanner() {
   if (activeNfcScanController) {
     stopKioskWebNfcScanner();
@@ -236,9 +224,7 @@ export async function toggleKioskWebNfcScanner() {
   }
 }
 
-/**
- * Stops active Web NFC background scan if running.
- */
+/** Stops active Web NFC background scan if running. */
 export function stopKioskWebNfcScanner() {
   if (activeNfcScanController) {
     try { activeNfcScanController.abort(); } catch {}
@@ -247,10 +233,7 @@ export function stopKioskWebNfcScanner() {
   updateWebNfcScannerButtonUI();
 }
 
-/**
- * Handles form submit from the USB HID reader / manual UID field in scanner mode.
- * @param {Event} [e]
- */
+/** Handles form submit from the USB HID reader / manual UID field in scanner mode. */
 export async function submitKioskModeScan(e) {
   if (e && typeof e.preventDefault === 'function') e.preventDefault();
   const input = typeof document !== 'undefined' ? document.getElementById('kioskModeScanInput') : null;
@@ -266,11 +249,7 @@ export async function submitKioskModeScan(e) {
   return executeKioskModeScan(uid, false);
 }
 
-/**
- * Calls POST /api/admin/kiosk/modes/:slug/scan and updates the big color result card + history.
- * @param {string} nfcUid
- * @param {boolean} [force=false]
- */
+/** Calls POST /api/admin/kiosk/modes/:slug/scan and updates the big color result card + history. */
 export async function executeKioskModeScan(nfcUid, force = false) {
   const slug = adminState.kioskActiveView || 'checkin';
   if (slug === 'list') return null;
@@ -310,9 +289,7 @@ export async function executeKioskModeScan(nfcUid, force = false) {
   }
 }
 
-/**
- * Retries the last ineligible scan with force=true (manual staff override).
- */
+/** Retries the last ineligible scan with force=true (manual staff override). */
 export async function forceLastKioskModeScan() {
   if (!lastIneligibleScan?.nfcUid) return null;
   return executeKioskModeScan(lastIneligibleScan.nfcUid, true);
@@ -366,9 +343,7 @@ function renderKioskScanHistory() {
     .join('');
 }
 
-/**
- * 1-tap mobile pairing: generates/uses MC-XXXXXXXX, writes NDEF URL onto the NFC tag via Web NFC, and saves to DB.
- */
+/** 1-tap mobile pairing: generates/uses MC-XXXXXXXX, writes NDEF URL onto the NFC tag via Web NFC, and saves to DB. */
 export async function pairSelectedParticipantNfcTag() {
   const p = getSelectedKioskParticipant();
   if (!p) {
@@ -487,33 +462,59 @@ function setPairStatusBanner(text) {
   el.textContent = text;
 }
 
-/**
- * Loads and renders the manual mode toggle chips inside the participant detail panel.
- * @param {number} participantId
- */
+/** Loads and renders the manual mode toggle chips inside the participant modes modal. */
 export async function loadSelectedParticipantModes(participantId) {
   if (!participantId || typeof document === 'undefined') return;
-  const box = document.getElementById('kioskDetailModesBox');
+  const box = document.getElementById('kioskParticipantModesList');
   if (!box) return;
   try {
     const res = await apiFetch(`/api/admin/kiosk/participants/${Number(participantId)}/modes`);
     const data = await res.json();
-    if (!res.ok) return;
+    if (!res.ok) {
+      box.innerHTML = `<span style="color:#800000;">${escapeHtml(data?.error || 'Nepodařilo se načíst režimy.')}</span>`;
+      return;
+    }
     const logs = Array.isArray(data.modeLogs) ? data.modeLogs : [];
     const modes = adminState.kioskModes || [];
     const logMap = new Map(logs.map((l) => [l.slug, l]));
     const allModes = modes.length ? modes : logs;
 
-    box.innerHTML = allModes
-      .map((m) => {
-        const st = logMap.get(m.slug);
-        const done = Boolean(st?.completed);
-        const slugEsc = escapeHtml(m.slug);
-        const label = `${escapeHtml(m.icon || '📌')} ${escapeHtml(m.name)}${done && st?.scannedAt ? ` (${escapeHtml(st.scannedAt)})` : ''}`;
-        return `<button type="button" class="win-btn ${done ? 'btn-default' : ''}" onclick="toggleParticipantModeManual(${Number(participantId)}, '${slugEsc}', ${!done})" style="font-size:11px; padding:3px 7px; ${done ? 'background:#d6f5d6; color:#005500;' : ''}">${done ? '✅ ' : '⬜ '}${label}</button>`;
-      })
-      .join('');
-  } catch {}
+    box.innerHTML = allModes.length
+      ? allModes
+          .map((m) => {
+            const st = logMap.get(m.slug);
+            const done = Boolean(st?.completed);
+            const slugEsc = escapeHtml(m.slug);
+            const label = `${escapeHtml(m.icon || '📌')} ${escapeHtml(m.name)}${done && st?.scannedAt ? ` (${escapeHtml(st.scannedAt)})` : ''}`;
+            return `<button type="button" class="win-btn ${done ? 'btn-default' : ''}" onclick="toggleParticipantModeManual(${Number(participantId)}, '${slugEsc}', ${!done})" style="font-size:11px; padding:3px 7px; ${done ? 'background:#d6f5d6; color:#005500;' : ''}">${done ? '✅ ' : '⬜ '}${label}</button>`;
+          })
+          .join('')
+      : '<span style="color:#666;">Žádné režimy k zobrazení.</span>';
+  } catch {
+    box.innerHTML = '<span style="color:#800000;">Nepodařilo se načíst režimy.</span>';
+  }
+}
+
+/** Opens the Win98 modal with mode toggles for the given participant (triggered on row double-click). */
+export async function openKioskParticipantModesModal(participantId) {
+  const numId = Number(participantId || adminState.kioskSelectedId);
+  if (!numId) return;
+  selectKioskParticipant(numId);
+  if (typeof document !== 'undefined') {
+    const p = getSelectedKioskParticipant();
+    const fullName = p ? (`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Účastník #${p.seq_id || p.id}`) : `Účastník #${numId}`;
+    const subEl = document.getElementById('kioskParticipantModesSubtitle');
+    if (subEl) subEl.textContent = p ? `${fullName} (#${p.seq_id || p.id})` : fullName;
+    const listEl = document.getElementById('kioskParticipantModesList');
+    if (listEl) listEl.innerHTML = '<span style="color:#666;">Načítám režimy…</span>';
+  }
+  openModal('kioskParticipantModesModalBackdrop');
+  await loadSelectedParticipantModes(numId);
+}
+
+/** Closes the participant kiosk modes modal. */
+export function closeKioskParticipantModesModal() {
+  closeModal('kioskParticipantModesModalBackdrop');
 }
 
 /**
@@ -590,7 +591,8 @@ if (typeof window !== 'undefined') {
   Object.assign(window, {
     loadKioskModes, switchKioskView, toggleKioskWebNfcScanner, stopKioskWebNfcScanner,
     submitKioskModeScan, executeKioskModeScan, forceLastKioskModeScan, pairSelectedParticipantNfcTag,
-    loadSelectedParticipantModes, toggleParticipantModeManual, openCreateKioskModeDialog,
+    loadSelectedParticipantModes, openKioskParticipantModesModal, closeKioskParticipantModesModal,
+    toggleParticipantModeManual, openCreateKioskModeDialog,
     closeCreateKioskModeDialog, submitCreateKioskMode, deleteActiveCustomKioskMode, closeKioskMobileDetail,
     activateIphoneStaffMode
   });

@@ -2487,10 +2487,6 @@
                     </button>
                   </div>
                   <div id="kioskDetailBadgesBox" class="border-sunken" style="background: #fff; padding: 4px 8px; font-size: 11px; word-break: break-word;"></div>
-                  <div style="margin-top: 6px;">
-                    <div style="font-size: 10px; font-weight: bold; color: #444; margin-bottom: 4px;">Režimy:</div>
-                    <div id="kioskDetailModesBox" style="display: flex; flex-wrap: wrap; gap: 4px;"></div>
-                  </div>
                   <div id="kioskDetailErrorBox" style="display: none; margin-top: 6px; padding: 5px 8px; background: #ffe0e0; border: 1px solid #a00000; color: #800000; font-size: 11px; font-weight: bold;"></div>
                 </fieldset>
 
@@ -2692,6 +2688,28 @@
     </div>
   </div>
 
+  <!-- ================= MODAL: REŽIMY ÚČASTNÍKA V KIOSKU ================= -->
+  <div class="win-modal-backdrop" id="kioskParticipantModesModalBackdrop" style="display: none; z-index: 1100;" onclick="if (event.target === this) closeKioskParticipantModesModal()">
+    <div class="win-window modal-content-window" style="width: 400px; max-width: 94vw;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>🪪</span>
+          <span id="kioskParticipantModesModalTitle">Režimy účastníka</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button type="button" class="win-btn-control" onclick="closeKioskParticipantModesModal()" title="Zavřít">×</button>
+        </div>
+      </div>
+      <div style="padding: 12px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 10px; font-size: 11px;">
+        <div id="kioskParticipantModesSubtitle" style="font-weight: bold; color: #000080; font-size: 12px;">—</div>
+        <div id="kioskParticipantModesList" class="border-sunken" style="background: #fff; padding: 8px; display: flex; flex-wrap: wrap; gap: 6px; min-height: 40px; align-items: center;"></div>
+        <div style="display: flex; justify-content: flex-end; gap: 6px; border-top: 1px solid #808080; padding-top: 8px;">
+          <button type="button" class="win-btn btn-default" onclick="closeKioskParticipantModesModal()">Zavřít</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= MODAL: NÁHLED PŘÍLOHY TICKETU ================= -->
   <div class="win-modal-backdrop" id="fbImageModalBackdrop" style="display: none; z-index: 1200;" onclick="if (event.target === this) closeFeedbackImageModal()">
     <div class="win-window modal-content-window" style="width: auto; max-width: min(92vw, 960px); max-height: 90vh; display: flex; flex-direction: column;">
@@ -2715,9 +2733,9 @@
   </div>
 
   <script type="module" src="/js/admin/core/index.js?v=37"></script>
-  <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=30"></script>
-  <script type="module" src="/js/admin/windows/nfc-scanner.js?v=28"></script>
-  <script type="module" src="/js/admin/windows/kiosk-live.js?v=28"></script>
+  <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=31"></script>
+  <script type="module" src="/js/admin/windows/nfc-scanner.js?v=29"></script>
+  <script type="module" src="/js/admin/windows/kiosk-live.js?v=29"></script>
   <script type="module" src="/js/admin/windows/service-logs.js?v=28"></script>
   <script type="module" src="/js/admin/windows/feedback-tickets.js?v=1"></script>
   <script type="module" src="/js/admin/windows/service-window.js?v=33"></script>

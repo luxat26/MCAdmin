@@ -119,7 +119,7 @@ export function renderKioskParticipantsTable() {
       const uid = String(p.nfc_uid || '').trim();
       const checkedIn = Boolean(String(p.checked_in_at || '').trim());
       const msgCount = Number(p.live_message_count || (String(p.kiosk_message || '').trim() ? 1 : 0));
-      return `<tr class="kiosk-participant-row ${isSelected ? 'selected' : ''}" data-kiosk-id="${Number(p.id)}" onclick="selectKioskParticipant(${Number(p.id)})" style="cursor: pointer;">
+      return `<tr class="kiosk-participant-row ${isSelected ? 'selected' : ''}" data-kiosk-id="${Number(p.id)}" onclick="selectKioskParticipant(${Number(p.id)})" ondblclick="openKioskParticipantModesModal(${Number(p.id)})" style="cursor: pointer;">
         <td style="font-weight: bold;">#${escapeHtml(p.seq_id || p.id)}</td>
         <td><b>${escapeHtml(fullName)}</b></td>
         <td style="font-family: var(--w98-font-mono); font-size: 11px;">${uid ? `<span style="color: #000080; font-weight: bold;">🪪 ${escapeHtml(uid)}</span>` : '<span style="color: #777;">— Nespárováno —</span>'}</td>
@@ -168,7 +168,6 @@ export function renderKioskParticipantDetail() {
   if (urlInput) urlInput.value = uid ? buildKioskCardUrl(uid) : '';
   const msgInput = document.getElementById('kioskDetailMessageInput');
   if (msgInput && document.activeElement !== msgInput) msgInput.value = p.kiosk_message || '';
-  if (typeof window !== 'undefined') window.loadSelectedParticipantModes?.(p.id);
 }
 
 /**

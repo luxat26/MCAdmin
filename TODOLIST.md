@@ -12,10 +12,9 @@
 ---
 
 ## ⏳ Aktivní fronta & Backlog
-1. `#84` (`P2`, Ticket #6) — Kiosek: odstranit sekci Režimy z karty a otevírat je po dvojkliku
-2. `#85` (`P2`, Ticket #8) — Jednotné řazení tabulek kliknutím na hlavičku sloupce ve všech modulech
-3. **Modularizace 2. kolo** — `src/routes/admin.js` (782 ř.): sekce `SERVIS: USERS` + `MODULÁRNÍ OPRÁVNĚNÍ` a `/sync/*` → nové `users.repo.js` a `sync-issues.repo.js` (Auth/RBAC, Tier 2) · `public/js/admin.js` (3724 ř.): sekce `POŠTA A E-MAILY` → `windows/email.js`.
-4. **`ADR-001` oprava** — zápisy nad `saved_views` v `src/db/repos/views.repo.js` běží mimo `tx()` (pre-existující stav, odhalen při modularizaci).
+1. `#85` (`P2`, Ticket #8) — Jednotné řazení tabulek kliknutím na hlavičku sloupce ve všech modulech
+2. **Modularizace 2. kolo** — `src/routes/admin.js` (782 ř.): sekce `SERVIS: USERS` + `MODULÁRNÍ OPRÁVNĚNÍ` a `/sync/*` → nové `users.repo.js` a `sync-issues.repo.js` (Auth/RBAC, Tier 2) · `public/js/admin.js` (3724 ř.): sekce `POŠTA A E-MAILY` → `windows/email.js`.
+3. **`ADR-001` oprava** — zápisy nad `saved_views` v `src/db/repos/views.repo.js` běží mimo `tx()` (pre-existující stav, odhalen při modularizaci).
 * **Backlog modularizace:** Dále `src/sheets.js` (900 ř.) a `public/js/form.js` (1914 ř.) (kotvy viz `.agents/CONTEXT_MAP.md`).
 
 ---

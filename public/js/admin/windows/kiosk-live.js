@@ -11,14 +11,18 @@ let refreshTimer = null;
 let fallbackPollTimer = null;
 let visibilityBound = false;
 
-function isKioskWindowOpen() {
+function isBackdropVisible(id) {
   if (typeof document === 'undefined') return false;
-  const el = document.getElementById('kioskAdminModalBackdrop');
+  const el = document.getElementById(id);
   return Boolean(el && el.style.display && el.style.display !== 'none');
 }
 
+function isKioskWindowOpen() {
+  return isBackdropVisible('kioskAdminModalBackdrop');
+}
+
 /**
- * Triggers a debounced silent refresh of participants, mode counts, and selected participant modes.
+ * Triggers a debounced silent refresh of participants, mode counts, and open participant modes modal.
  */
 export function scheduleKioskLiveRefresh() {
   if (!isKioskWindowOpen()) return;
@@ -27,7 +31,7 @@ export function scheduleKioskLiveRefresh() {
     refreshTimer = null;
     if (!isKioskWindowOpen()) return;
     const tasks = [loadKioskParticipants(), loadKioskModes()];
-    if (adminState.kioskSelectedId) {
+    if (adminState.kioskSelectedId && isBackdropVisible('kioskParticipantModesModalBackdrop')) {
       tasks.push(loadSelectedParticipantModes(adminState.kioskSelectedId));
     }
     Promise.all(tasks).catch(() => {});
