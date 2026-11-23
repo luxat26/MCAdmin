@@ -603,7 +603,7 @@ input, select, textarea, button {
   .win-window.win-dialog {
     width: 96vw !important;
     max-width: 96vw !important;
-    max-height: calc(100vh - 16px) !important;
+    max-height: none !important;
     height: auto !important;
   }
 }
@@ -2600,4 +2600,69 @@ input, select, textarea, button {
 .win-filter-chip span {
   opacity: 0.75;
   font-size: 9px;
+}
+
+/* Mobile Layout (Issue #82) – pouze <= 900px, desktop zůstává 1:1 */
+/* Pozn.: #email-subtab-compose (L1453) si díky ID specificitě drží vlastní
+   overflow-y; height: auto níže zajistí, že se jeho scroll neaktivuje. */
+@media (max-width: 900px) {
+  .win-window.main-admin-window,
+  .win-window.fullscreen-workspace-window {
+    height: 100vh !important;
+    height: 100dvh !important;
+  }
+  .win-window .admin-content-area {
+    min-height: 0;
+    overflow-y: auto !important;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 16px !important;
+  }
+  .admin-content-area .view-panel {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .admin-content-area .view-panel > .win-tab-body {
+    min-height: 0;
+    overflow: visible !important;
+  }
+  .email-subtab-panel,
+  .live-mail-subtab-panel {
+    height: auto !important;
+    min-height: 0;
+    overflow: visible !important;
+  }
+  #view-service > div,
+  #view-tickets > div {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  /* Tabulka si drží vlastní scroll se sticky hlavičkou, aby 250 řádků
+     nenatáhlo stránku a spodní stránkování zůstalo dosažitelné. */
+  #tableContainer {
+    flex: none;
+    max-height: 60vh;
+    max-height: 60dvh;
+  }
+}
+
+/* Mobile Modals & Bulk Selection (Issue #82 / Tickety #4 + #2) – pouze <= 768px */
+/* Vnější strop okna modalu (L602–607) i vnitřní strop formuláře se musí
+   uvolnit na stejném breakpointu, jinak obsah vyteče mimo Win98 rám. */
+@media (max-width: 768px) {
+  .win-modal-backdrop:not(.fullscreen-modal-backdrop) {
+    align-items: flex-start !important;
+    overflow-y: auto;
+    padding: 4px 0 48px;
+  }
+  #recordEditForm .win-tab-body {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  #manualSelectionBar {
+    display: none !important;
+  }
+  #dataTable .row-select-cell {
+    display: none !important;
+  }
 }

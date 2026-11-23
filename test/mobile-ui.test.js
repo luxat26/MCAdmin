@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const MEDIA_TABLET = /@media\s*\(\s*max-width\s*:\s*900px\s*\)\s*\{/;
+const MEDIA_PHONE = /@media\s*\(\s*max-width\s*:\s*768px\s*\)\s*\{/;
+
+const readSource = (...parts) => fs.readFileSync(path.join(process.cwd(), ...parts), 'utf8').replace(/\r\n/g, '\n');
+
+/** Returns bodies of every `@media` block whose header matches headerPattern, brace-counted. */
+function mediaBlocks(css, headerPattern) {
+  const re = new RegExp(headerPattern.source, 'g');
+  const bodies = [];
+  let header;
+  while ((header = re.exec(css)) !== null) {
+    const start = header.index + header[0].length;
+    let depth = 1;
+    let i = start;
+    while (i < css.length && depth > 0) {
+      if (css[i] === '{') depth += 1;
+      else if (css[i] === '}') depth -= 1;
+      i += 1;
+    }
+    bodies.push(css.slice(start, i - 1));
+  }
+  return bodies;
+}
+
+/** Removes every `@media { ... }` block so only unconditional (desktop) CSS remains. */
+function stripMediaBlocks(css) {
+  let out = '';
+  let i = 0;
+  while (i < css.length) {
+    const next = css.indexOf('@media', i);
+    if (next === -1) {
+      out += css.slice(i);
+      break;
+    }
+    out += css.slice(i, next);
+    let j = css.indexOf('{', next) + 1;
+    let depth = 1;
+    while (j < css.length && depth > 0) {
+      if (css[j] === '{') depth += 1;
+      else if (css[j] === '}') depth -= 1;
+      j += 1;
+    }
+    i = j;
+  }
+  return out;
+}
+
+test('Mobilní UI – bulk výběrová lišta i výběrové cely jsou skryté jen pod 768px', () => {
+  const mobile = mediaBlocks(readSource('public', 'css', 'win98.css'), MEDIA_PHONE).join('\n');
+
+  assert.match(mobile, /#manualSelectionBar\s*\{[^}]*display\s*:\s*none\s*!important/);
+  assert.match(mobile, /#dataTable\s+\.row-select-cell\s*\{[^}]*display\s*:\s*none\s*!important/);
+});
+
+test('Mobilní UI – shell používá 100dvh s 100vh fallbackem a scrolluje přes .admin-content-area', () => {
+  const mobile = mediaBlocks(readSource('public', 'css', 'win98.css'), MEDIA_TABLET).join('\n');
+
+  const shell = mobile.match(/\.win-window\.main-admin-window[^{]*\{([^}]*)\}/);
+  assert.ok(shell, 'mobilní blok musí obsahovat pravidlo pro .win-window.main-admin-window');
+  const fallbackAt = shell[1].indexOf('height: 100vh !important;');
+  const dvhAt = shell[1].indexOf('height: 100dvh !important;');
+  assert.ok(fallbackAt !== -1, 'chybí 100vh fallback pro prohlížeče bez podpory dvh');
+  assert.ok(dvhAt > fallbackAt, '100dvh musí následovat za 100vh fallbackem, aby ho přebilo');
+
+  const scroller = mobile.match(/\.win-window\s+\.admin-content-area\s*\{([^}]*)\}/);
+  assert.ok(scroller, 'mobilní blok musí udělat z .admin-content-area scroll kontejner');
+  assert.match(scroller[1], /overflow-y\s*:\s*auto\s*!important/);
+  assert.match(scroller[1], /min-height\s*:\s*0/);
+});
+
+test('Mobilní UI – uvolněné výškové stropy pokrývají Poštu, Poštu Live, Servis i Tickety', () => {
+  const mobile = mediaBlocks(readSource('public', 'css', 'win98.css'), MEDIA_TABLET).join('\n');
+
+  assert.match(mobile, /\.email-subtab-panel/);
+  assert.match(mobile, /\.live-mail-subtab-panel/);
+  assert.match(mobile, /#view-service\s*>\s*div/);
+  assert.match(mobile, /#view-tickets\s*>\s*div/);
+  assert.match(mobile, /\.admin-content-area\s+\.view-panel\s*\{[^}]*height\s*:\s*auto\s*!important/);
+});
+
+test('Mobilní UI – vnější i vnitřní strop modalu se uvolňuje na stejném breakpointu', () => {
+  const css = readSource('public', 'css', 'win98.css');
+  const phone = mediaBlocks(css, MEDIA_PHONE).join('\n');
+  const tablet = mediaBlocks(css, MEDIA_TABLET).join('\n');
+
+  // Vnější rám okna (max-height: 90vh z inline <style> v admin.html) i vnitřní
+  // strop formuláře musí padnout naráz, jinak obsah vyteče mimo Win98 rám.
+  assert.match(phone, /\.win-window\.modal-content-window[^{]*\{[^}]*max-height\s*:\s*none\s*!important/);
+  assert.match(phone, /#recordEditForm\s+\.win-tab-body\s*\{[^}]*max-height\s*:\s*none\s*!important/);
+  assert.match(phone, /\.win-modal-backdrop:not\(\.fullscreen-modal-backdrop\)\s*\{[^}]*overflow-y\s*:\s*auto/);
+
+  assert.doesNotMatch(tablet, /#recordEditForm/, 'uvolnění modalu nesmí platit dřív než uvolnění jeho rámu');
+  assert.doesNotMatch(tablet, /\.win-modal-backdrop/, 'scroll backdropu nesmí platit dřív než uvolnění rámu modalu');
+});
+
+test('Mobilní UI – desktop zůstává 1:1, žádné mobilní pravidlo neuniklo mimo @media', () => {
+  const desktopOnly = stripMediaBlocks(readSource('public', 'css', 'win98.css'));
+
+  assert.doesNotMatch(desktopOnly, /dvh/, 'dynamické viewport jednotky nesmí platit na desktopu');
+
+  // Každý selektor, kterým mobilní bloky uvolňují výšky nebo přepínají scroll.
+  // Únik kteréhokoli z nich mimo @media by rozbil desktopový layout.
+  const mobileOnlySelectors = [
+    '#manualSelectionBar',
+    '.row-select-cell',
+    '.win-window .admin-content-area',
+    '.admin-content-area .view-panel',
+    '.email-subtab-panel',
+    '.live-mail-subtab-panel',
+    '#view-service > div',
+    '#view-tickets > div',
+    '#tableContainer',
+    '.win-modal-backdrop:not(',
+    '#recordEditForm'
+  ];
+  for (const selector of mobileOnlySelectors) {
+    assert.ok(!desktopOnly.includes(selector), `selektor ${selector} nesmí platit mimo @media`);
+  }
+});
+
+test('Mobilní UI – desktopová JS logika hromadného výběru zůstala nedotčená', () => {
+  const adminJs = readSource('public', 'js', 'admin.js');
+
+  assert.match(adminJs, /bar\.style\.display = count > 0 \? 'flex' : 'none'/);
+  assert.match(adminJs, /<th class="row-select-cell"/);
+  assert.match(adminJs, /<td class="row-select-cell"/);
+
+  // Skrytí na mobilu je čistě v CSS – updateManualSelectionUI nesmí větvit podle viewportu.
+  const fn = adminJs.slice(adminJs.indexOf('function updateManualSelectionUI'));
+  const body = fn.slice(0, fn.indexOf('\n}\n') + 2);
+  assert.doesNotMatch(body, /matchMedia|innerWidth/, 'viewport se nesmí detekovat v JS');
+});
+
+test('Mobilní UI – cache-buster admin.html bumpnutý', () => {
+  const adminVersion = Number(readSource('public', 'admin.html').match(/win98\.css\?v=(\d+)/)[1]);
+
+  assert.ok(adminVersion >= 38, `admin.html musí mít win98.css?v >= 38, má ${adminVersion}`);
+});

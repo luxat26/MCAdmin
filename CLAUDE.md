@@ -1,0 +1,50 @@
+# CLAUDE.md – MCAdmin Bootloader (Claude Code)
+
+> **Krok 0 (2-souborový start nového chatu):**
+> 1. Přečti **`TODOLIST.md`** (`<= 80` ř. – Hot State, aktivní fronta, posledních 5 PR).
+> 2. Přečti **`.agents/CONTEXT_MAP.md`** (strojová GPS mapa s `file:line` kotvami).
+> * **Just-in-Time čtení:** `.agents/DECISIONS.md` (`ADR-001`–`ADR-009`), `.agents/CODING_STANDARDS.md`, `src/AGENTS.md` a `public/AGENTS.md` čti až když danou oblast upravuješ.
+> * **`CHANGELOG.md` je studený archiv** — při běžném startu se nečte (aktualizuje se jen při releasu verze).
+
+---
+
+## 1. Tvrdé invarianty projektu (Tahák)
+* **Stack (Zero-Bloat):** Node.js 22+ ESM, Express 5, `node:sqlite` (`WAL`), čisté Vanilla JS ES6+ bez bundleru, Win98 `.win-*` styly (žádné nové npm balíčky bez souhlasu uživatele).
+* **Architektura (`ADR-004`, `ADR-006`):** 4 vrstvy v `src/` (`L0 domain -> L1 db -> L2 services -> L3 routes`), max **600 řádků** na modul, bez `db.prepare()` v `src/routes/admin/*.routes.js`. `src/fields.js` je SSOT pro schéma polí.
+* **Datová integrita (`ADR-001`, `ADR-002`):** Každý DB zápis běží v `tx()` (`BEGIN IMMEDIATE`). Mazání registrací zapisuje JSON snapshot do `audit_log` a ID do `deleted_registrations`; Time-Travel obnova je maže.
+* **Bezpečnost & UI (`ADR-003`, `ADR-005`):** Nepovolený sloupec (`req.perms.columns`) nesmí opustit server. Mutace vyžadují `X-Requested-With: fetch` (`apiFetch()`). HTML šablony používají `escapeHtml()`, sdílený stav `adminState`, žádné blokující `confirm()` při běžné práci v tabulce.
+* **Jazyk:** Kód 100 % anglicky (`camelCase` / `kebab-case` / `snake_case`), UI texty a chyby česky v UTF-8 (zákaz `\uFFFD`).
+
+---
+
+## 2. Coding Discipline (Karpathy Guidelines)
+> Plná pravidla: `.agents/skills/karpathy-guidelines/SKILL.md`. *Tradeoff:* opatrnost má přednost před rychlostí; u triviálních 1řádkových oprav použij zdravý rozum.
+* **Think Before Coding:** Než začneš psát kód, explicitně uveď předpoklady, nejasnosti/tradeoffy a případné jednodušší alternativy — nikdy nehádej potichu.
+* **Simplicity First:** Minimum kódu řešící zadání — žádné spekulativní abstrakce, nevyžádaná konfigurace ani ošetřování nemožných stavů *(nikdy ale nezjednodušuj pryč invarianty `ADR-001`–`009`!)*.
+* **Surgical Changes:** Měň jen řádky související se zadáním (obzvlášť v monolitech `admin.js`/`form.js`/`sheets.js`); nereformátuj okolní kód/komentáře; maž jen osiřelý kód vzniklý TVÝMI úpravami.
+* **Goal-Driven Execution:** U bugfixů nejdřív napiš reprodukující padající test (`npm.cmd test -- test/<soubor>.test.js`), pak oprav; u vícekrokové práce uveď stručný plán `krok → ověření`.
+
+---
+
+## 3. Lean Autopilot (2 úrovně) & Skills
+Sdílené workflow a role jsou v `.agents/skills/` a `.agents/charters/`:
+* **Skills:** `gh-autopilot-pipeline`, `gh-issue-worker`, `gh-qa-review`, `gh-spec-breakdown`, `karpathy-guidelines` (v `.agents/skills/<name>/SKILL.md`).
+* **Tier 1 (Fast Track):** 1–3 soubory, UI/CSS tweak, texty, jasný bugfix bez DB migrací a Auth/RBAC → větev → implementace → čerstvý read-only `verify-agent` (subagent přes `Agent` tool) → PR & merge.
+* **Tier 2 (Full Pipeline):** Nové funkce, DB migrace, Auth/RBAC, multi-file epiky → Issue (`Closes #ID`) → Dev → čerstvý `verify-agent` → PR, značky & limit 3 kol (`ADR-008`).
+* **Nezávislé ověření:** `verify-agent` **nikdy neupravuje `src/` ani `public/**`**; při nálezu `blocker`/`major` vrací `verdict=verify-reject`.
+
+---
+
+## 4. Povinný Handover Gate („Merge -> Nový chat“)
+Po každém úspěšném mergi před rozloučením s uživatelem:
+1. `git checkout main && git pull origin main` (čistý `git status`, `scratch/` mimo Git).
+2. `TODOLIST.md` (`<= 80` ř.) a `.agents/CONTEXT_MAP.md` (`npm.cmd run map`) jsou aktuální.
+3. Pokud se měnil aplikační kód (`src/`, `public/`), provést **1× restart lokálního serveru na portu `3000`** (`node --disable-warning=ExperimentalWarning src/server.js`). Cloudflare Tunnel (`task-1463`) **NIKDY nezabíjet**.
+4. Závěr zprávy ukončit: **`🟢 Handover hotov – můžeš bezpečně otevřít nový chat`** (+ 1řádkový prompt na další krok, pokud čeká).
+
+---
+
+## 5. Provozní příkazy (Windows PowerShell)
+* **Mapa, Check, Testy:** `npm.cmd run map` · `npm.cmd run check` · `npm.cmd test` (cíleně `npm.cmd test -- test/<soubor>.test.js`; izolováno na portu `3456` a `data/test-runner.db`).
+* **Produkční tickety (Railway):** `npm.cmd run tickets -- dump` (výpis + stažení screenshotů do `scratch/tickets/`) · `npm.cmd run tickets -- update <id> --status in_progress --note "..."`
+* **GitHub CLI (`luxat26/MCAdmin`):** `& "$env:LOCALAPPDATA\Programs\gh\gh.exe"` (`git reset -- scratch/` před každým commitem; `git tag -f` zakázáno).
