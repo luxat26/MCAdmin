@@ -412,7 +412,7 @@ test('NFC Kiosek UI – Live Mail pod hlavičkou, read receipts dle visibilitySt
 test('NFC Kiosek UI (Issue #84) – sekce Režimy odstraněna z karty a otevírá se v modalu po dvojkliku v tabulce', async () => {
   const adminHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
   assert.equal(adminHtml.includes('id="kioskDetailModesBox"'), false, 'Karta účastníka v Kiosku nesmí obsahovat #kioskDetailModesBox');
-  assert.ok(adminHtml.includes('id="kioskDetailCheckInToggleBtn"'), 'Horní tlačítko Dorazil na kartě musí zůstat');
+  assert.equal(adminHtml.includes('id="kioskDetailCheckInToggleBtn"'), false, 'Horní tlačítko Dorazil na kartě nesmí být zobrazeno');
   assert.ok(adminHtml.includes('id="kioskParticipantModesModalBackdrop"'), 'Chybí modal #kioskParticipantModesModalBackdrop');
   assert.ok(adminHtml.includes('id="kioskParticipantModesList"'), 'Chybí kontejner #kioskParticipantModesList v modalu');
 
