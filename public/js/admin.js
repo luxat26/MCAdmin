@@ -41,7 +41,11 @@ import {
   isAdminMinimized,
   isAdminMaximized,
   setIsAdminMinimized,
-  updateAdminState
+  updateAdminState,
+  initMobileHistoryNav,
+  pushNavStep,
+  clearNavSteps,
+  getNavStackKeys
 } from './admin/core/index.js';
 import './admin/windows/nfc-kiosk.js';
 import { loadServiceLogs } from './admin/windows/service-logs.js';
@@ -509,6 +513,7 @@ function onRoleSwitcherChange(email) {
 async function logout() {
   currentUser = null;
   updateAdminState({ currentUser: null });
+  clearNavSteps();
   adminWorkspaceLoaded = false;
   document.cookie = 'mc_sid=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT;';
   closeAdminWindow();
@@ -555,12 +560,34 @@ async function switchToTab(view) {
 }
 
 // ------------------------------------------------------------- Tabs ----
+// True while a tab is being restored by the mobile Back button, so restoring
+// does not register another history step (Issue #83).
+let restoringTabFromHistory = false;
+let tabNavStepSeq = 0;
+
 function initTabs() {
   document.querySelectorAll('#adminTabs .win-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
+      const prevView = document.querySelector('#adminTabs .win-tab.active')?.dataset?.view || null;
       document.querySelectorAll('#adminTabs .win-tab').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
       const view = tab.dataset.view;
+      // Jen jeden krok historie na celou sérii přepnutí záložek: bez toho by
+      // přeskakování mezi 4 záložkami vyrobilo desítky stisků Zpět, než by se
+      // uživatel dostal z /admin. Zpět vrátí na záložku, kde série začala.
+      const navKeys = getNavStackKeys();
+      const topIsTabStep = String(navKeys[navKeys.length - 1] || '').startsWith('tab:');
+      if (!restoringTabFromHistory && prevView && prevView !== view && !topIsTabStep) {
+        tabNavStepSeq += 1;
+        pushNavStep(`tab:${tabNavStepSeq}:${prevView}>${view}`, () => {
+          restoringTabFromHistory = true;
+          try {
+            document.querySelector(`#adminTabs .win-tab[data-view="${prevView}"]`)?.click();
+          } finally {
+            restoringTabFromHistory = false;
+          }
+        });
+      }
       document.querySelectorAll('#adminWindow .view-panel').forEach((p) => (p.style.display = 'none'));
       const panel = document.getElementById(`view-${view}`);
       if (panel) panel.style.display = 'flex';
@@ -730,12 +757,12 @@ function openCreateFormModal() {
   if (sInput) sInput.value = '';
   if (tabInput) tabInput.value = '';
   if (dInput) dInput.value = '';
-  document.getElementById('createFormModalBackdrop').style.display = 'flex';
+  openModal('createFormModalBackdrop');
   if (tInput) tInput.focus();
 }
 
 function closeCreateFormModal(reopenManager = true) {
-  document.getElementById('createFormModalBackdrop').style.display = 'none';
+  closeModal('createFormModalBackdrop');
   if (reopenManager) {
     openFormsManagerModal();
   }
@@ -800,8 +827,7 @@ async function submitCreateForm(e) {
 }
 
 function openFormsManagerModal() {
-  const modal = document.getElementById('formsManagerModalBackdrop');
-  if (modal) modal.style.display = 'flex';
+  openModal('formsManagerModalBackdrop');
 
   const titleEl = document.getElementById('adminFormsManagerTitle');
   if (titleEl) titleEl.textContent = 'Databáze';
@@ -817,8 +843,7 @@ function openFormsManagerModal() {
 
 function closeFormsManagerModal() {
   closeRenameFormBox();
-  const modal = document.getElementById('formsManagerModalBackdrop');
-  if (modal) modal.style.display = 'none';
+  closeModal('formsManagerModalBackdrop');
 }
 
 function renderFormsManagerTable() {
@@ -1817,7 +1842,7 @@ async function openColumnSelectorModal() {
   draftColumnFilters = JSON.parse(JSON.stringify(getActiveFiltersPayload(columnFilters)));
   expandedFilterColKey = null;
 
-  document.getElementById('colModalBackdrop').style.display = 'flex';
+  openModal('colModalBackdrop');
   renderColumnSelectorChecklist();
 
   try {
@@ -1834,7 +1859,7 @@ async function openColumnSelectorModal() {
 }
 
 function closeColumnSelectorModal() {
-  document.getElementById('colModalBackdrop').style.display = 'none';
+  closeModal('colModalBackdrop');
 }
 
 function renderColumnSelectorChecklist() {
@@ -2386,7 +2411,7 @@ function openSaveViewModal() {
     `;
   }
 
-  document.getElementById('saveViewModalBackdrop').style.display = 'flex';
+  openModal('saveViewModalBackdrop');
   if (vInput) {
     vInput.focus();
     vInput.select();
@@ -2394,7 +2419,7 @@ function openSaveViewModal() {
 }
 
 function closeSaveViewModal() {
-  document.getElementById('saveViewModalBackdrop').style.display = 'none';
+  closeModal('saveViewModalBackdrop');
 }
 
 async function confirmSaveView() {
@@ -2487,7 +2512,6 @@ function exportData(format) {
 }
 
 async function openExportSheetsModal() {
-  const modal = document.getElementById('exportSheetsModalBackdrop');
   const resBox = document.getElementById('exportSheetsResultBox');
   if (resBox) {
     resBox.style.display = 'none';
@@ -2530,7 +2554,7 @@ async function openExportSheetsModal() {
     }
   }
 
-  if (modal) modal.style.display = 'flex';
+  openModal('exportSheetsModalBackdrop');
 
   try {
     if (!exportSheetsDefaults) {
@@ -2555,8 +2579,7 @@ async function openExportSheetsModal() {
 }
 
 function closeExportSheetsModal() {
-  const modal = document.getElementById('exportSheetsModalBackdrop');
-  if (modal) modal.style.display = 'none';
+  closeModal('exportSheetsModalBackdrop');
 }
 
 async function submitExportSheets(e) {
@@ -2663,7 +2686,7 @@ function openNewRegistrationModal() {
   const firstTab = document.querySelector('#modalFormTabs .win-tab');
   if (firstTab) firstTab.click();
 
-  document.getElementById('formModalBackdrop').style.display = 'flex';
+  openModal('formModalBackdrop');
 
   const firstInput = document.getElementById('m_first_name');
   if (firstInput) setTimeout(() => firstInput.focus(), 50);
@@ -2717,7 +2740,7 @@ async function openRecordEditModal(recordId, initialTabId = null, options = {}) 
       : document.querySelector('#modalFormTabs .win-tab');
     if (targetTab) targetTab.click();
 
-    document.getElementById('formModalBackdrop').style.display = 'flex';
+    openModal('formModalBackdrop');
     if (options?.focusNote && canEdit) {
       setTimeout(() => document.getElementById('m_internal_note')?.focus(), 40);
     }
@@ -2727,7 +2750,7 @@ async function openRecordEditModal(recordId, initialTabId = null, options = {}) 
 }
 
 function closeFormModal() {
-  document.getElementById('formModalBackdrop').style.display = 'none';
+  closeModal('formModalBackdrop');
 }
 
 async function saveRecordForm(e) {
@@ -3714,10 +3737,12 @@ setInterval(() => {
 // ------------------------------------------------ Boot Initialization ----
 if (document.readyState === 'loading') {
   window.addEventListener('DOMContentLoaded', () => {
+    initMobileHistoryNav();
     initEventListeners();
     checkAuth();
   });
 } else {
+  initMobileHistoryNav();
   initEventListeners();
   checkAuth();
 }

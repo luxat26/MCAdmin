@@ -7,7 +7,9 @@ import {
   escapeHtml,
   showActionToast,
   isRootOwnerUser,
-  adminState
+  adminState,
+  openModal,
+  closeModal
 } from '../core/index.js';
 
 export async function loadUsers(isManual = false) {
@@ -215,14 +217,14 @@ export async function openUserPermModal(userId, isApproving = false) {
     }
 
     onModulePermToggle();
-    document.getElementById('userPermModalBackdrop').style.display = 'flex';
+    openModal('userPermModalBackdrop');
   } catch (err) {
     showActionToast('Chyba při otevírání oprávnění: ' + err.message, 'error');
   }
 }
 
 export function closeUserPermModal() {
-  document.getElementById('userPermModalBackdrop').style.display = 'none';
+  closeModal('userPermModalBackdrop');
   cachedUserForPerm = null;
 }
 
