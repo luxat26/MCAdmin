@@ -197,12 +197,14 @@ export function closeServiceWindowDom() {
  */
 export function showDesktop() {
   if (typeof document === 'undefined') return;
+  // Modals first, so their nav steps are dropped before the windows below them.
+  for (const id of ['kioskAdminModalBackdrop', 'formsManagerModalBackdrop']) {
+    closeModal(id);
+  }
+  const startMenu = document.getElementById('startMenu');
+  if (startMenu) startMenu.style.display = 'none';
   minimizeAdminWindow();
   minimizeServiceWindowDom();
-  for (const id of ['kioskAdminModalBackdrop', 'formsManagerModalBackdrop', 'startMenu']) {
-    const el = document.getElementById(id);
-    if (el) el.style.display = 'none';
-  }
   const startBtn = document.getElementById('startBtn');
   if (startBtn) startBtn.classList.remove('active');
 }

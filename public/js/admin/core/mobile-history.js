@@ -6,8 +6,15 @@
  * Why: on mobile the system Back button / back gesture used to leave `/admin`
  * entirely instead of closing the topmost UI layer. This module keeps a LIFO
  * stack of "closable" layers (modals, desktop windows, kiosk mobile detail,
- * admin sub-tabs); each `pushNavStep()` adds one `history.pushState()` entry,
- * and `popstate` closes exactly one layer per Back press.
+ * admin sub-tabs); each `pushNavStep()` adds one `history.pushState()` entry
+ * tagged with the stack depth it represents.
+ *
+ * On `popstate` the stack is reconciled against `history.state.mcNavDepth`
+ * rather than against a count of events: every layer above the depth we landed
+ * on is closed. That is self-correcting by construction — it does not care how
+ * many `popstate` events a single `history.go(-n)` raises, it survives a
+ * reload or a traversal past the end of the history, and Forward cannot close
+ * anything because the target depth is then higher than the stack.
  *
  * Desktop is untouched on purpose: `pushNavStep()` is a no-op above the mobile
  * breakpoint, so no history entries are created and no navigation loops or
@@ -20,16 +27,17 @@
 /** Mobile breakpoint, kept in sync with the `<= 900px` layout `@media` blocks in `win98.css`. */
 export const MOBILE_NAV_MAX_WIDTH = 900;
 
+/**
+ * Identifies the entries this page load pushed. History entries survive a
+ * reload while the stack does not, so a depth tagged by an earlier page load
+ * says nothing about what is open now and is read as depth 0 — otherwise a
+ * leftover higher depth would make the first Back press do nothing.
+ */
+const NAV_SESSION_ID = `mcnav-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
 /** @type {Array<{ key: string, close: () => void }>} */
 const navStack = [];
 
-/**
- * Number of upcoming `popstate` events that our own `history.go()` calls will
- * raise while unwinding UI-initiated closes, and which must not close another
- * layer. One traversal raises exactly one `popstate` no matter how many entries
- * it skips, so this counts `history.go()` calls — not entries removed.
- */
-let pendingSelfPops = 0;
 let popstateBound = false;
 
 /**
@@ -64,7 +72,11 @@ export function pushNavStep(key, close) {
   if (navStack.some((entry) => entry.key === key)) return;
   navStack.push({ key, close });
   if (typeof window !== 'undefined' && window.history?.pushState) {
-    window.history.pushState({ mcNavDepth: navStack.length }, '', window.location?.href);
+    window.history.pushState(
+      { mcNavSession: NAV_SESSION_ID, mcNavDepth: navStack.length },
+      '',
+      window.location?.href
+    );
   }
 }
 
@@ -80,7 +92,6 @@ export function dropNavStep(key) {
   const removed = navStack.length - index;
   navStack.splice(index);
   if (typeof window !== 'undefined' && window.history?.go) {
-    pendingSelfPops += 1;
     window.history.go(-removed);
   }
 }
@@ -91,24 +102,28 @@ export function dropNavStep(key) {
  */
 export function clearNavSteps() {
   navStack.length = 0;
-  pendingSelfPops = 0;
 }
 
 /**
- * Handles one Back press: closes the topmost registered layer, or lets the
- * browser navigate away when nothing is open.
+ * Reconciles the stack with the history entry we landed on: closes every layer
+ * above `history.state.mcNavDepth`, topmost first. A plain Back closes one
+ * layer; a traversal that skips several closes several; a `history.go()` from
+ * `dropNavStep()` closes nothing, because the stack was trimmed before the
+ * jump; Forward closes nothing, because the target depth is higher.
+ * @param {{ state?: { mcNavSession?: string, mcNavDepth?: number } | null }} [event]
  */
-function onPopState() {
-  if (pendingSelfPops > 0) {
-    pendingSelfPops -= 1;
-    return;
-  }
-  const entry = navStack.pop();
-  if (!entry) return;
-  try {
-    entry.close();
-  } catch (err) {
-    if (typeof console !== 'undefined') console.error('[mobile-nav] close failed', entry.key, err);
+function onPopState(event) {
+  const ours = event?.state?.mcNavSession === NAV_SESSION_ID;
+  const rawDepth = ours ? Number(event?.state?.mcNavDepth) : 0;
+  const targetDepth = Number.isFinite(rawDepth) && rawDepth > 0 ? rawDepth : 0;
+  while (navStack.length > targetDepth) {
+    const entry = navStack.pop();
+    if (!entry) break;
+    try {
+      entry.close();
+    } catch (err) {
+      if (typeof console !== 'undefined') console.error('[mobile-nav] close failed', entry.key, err);
+    }
   }
 }
 

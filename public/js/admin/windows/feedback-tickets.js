@@ -2,7 +2,7 @@
 //  Win98 Admin Window: Feedback Tickets (Desktop Widget & Service Management)
 // =============================================================================
 
-import { apiFetch, escapeHtml, fmtDate, showActionToast, adminState, updateAdminState } from '../core/index.js';
+import { apiFetch, escapeHtml, fmtDate, showActionToast, adminState, updateAdminState, openModal, closeModal } from '../core/index.js';
 
 const MAX_ATTACHMENTS = 3;
 const MAX_IMAGE_DIM = 1600;
@@ -524,15 +524,12 @@ export function openFeedbackImageModal(dataUrl, name = 'Příloha') {
   if (titleEl) titleEl.textContent = name || 'Příloha';
   if (imgEl) imgEl.src = safeUrl;
   if (dlEl) { dlEl.href = safeUrl; dlEl.download = name || 'priloha.jpg'; }
-  if (backdrop) backdrop.style.display = 'flex';
+  if (backdrop) openModal('fbImageModalBackdrop');
 }
 
 /** Closes the #fbImageModalBackdrop modal. */
 export function closeFeedbackImageModal() {
-  if (typeof document !== 'undefined') {
-    const el = document.getElementById('fbImageModalBackdrop');
-    if (el) el.style.display = 'none';
-  }
+  if (typeof document !== 'undefined') closeModal('fbImageModalBackdrop');
 }
 
 /** Copies a base64 data URL image to the system clipboard via ClipboardItem when supported. @param {string} dataUrl @returns {Promise<boolean>} */
