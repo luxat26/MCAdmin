@@ -23,8 +23,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| — / [PR #96](https://github.com/luxat26/MCAdmin/pull/96) | **Modularizace 2. kolo (users/sync repa+routery, `windows/email*.js`) + oprava `ADR-001` (`saved_views` v `tx()`)** | 🟡 PR otevřen (`400/400` OK, verify-agent bez rozdílu chování) |
 | [#85](https://github.com/luxat26/MCAdmin/issues/85) / PR #95 | **Jednotné řazení tabulek kliknutím na hlavičku (`core/table-sort.js`)** | ✅ Merged (`391/391` OK) |
 | [#84](https://github.com/luxat26/MCAdmin/issues/84) / [PR #94](https://github.com/luxat26/MCAdmin/pull/94) | **Kiosek: odstranit sekci Režimy z karty a otevírat je po dvojkliku v modalu** | ✅ Merged (`385/385` OK) |
 | — / [PR #93](https://github.com/luxat26/MCAdmin/pull/93) | **Mobilní UI: zachovat checkboxy ručního výběru v Registracích (`#manualSelectionBar` skrytá)** | ✅ Merged (`384/384` OK) |
 | [#83](https://github.com/luxat26/MCAdmin/issues/83) / [PR #92](https://github.com/luxat26/MCAdmin/pull/92) | **Mobilní navigace Zpět & gesta přes History API (`mobile-history.js`)** | ✅ Merged (`384/384` OK) |
-| [#90](https://github.com/luxat26/MCAdmin/issues/90) / [PR #91](https://github.com/luxat26/MCAdmin/pull/91) | **Modularizace 1. kolo: extrakce routerů z `src/routes/admin.js` a oken z `public/js/admin.js`** | ✅ Merged (`362/362` OK) |
