@@ -87,7 +87,7 @@
 | `public/participant.html` | 104 | Veřejný registrační formulář (/f/:slug) |
 | `public/css/kiosk.css` | 667 | Liquid Glass styly pro NFC kiosek |
 | `public/css/participant.css` | 880 | Liquid Glass styly pro veřejný formulář |
-| `public/css/win98.css` | 2669 | Win98 admin styly, modaly, kiosek, filtry |
+| `public/css/win98.css` | 2666 | Win98 admin styly, modaly, kiosek, filtry |
 
 ## 3. Monolith Landmarks (`file:line`)
 

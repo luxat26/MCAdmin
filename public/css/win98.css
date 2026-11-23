@@ -2662,7 +2662,4 @@ input, select, textarea, button {
   #manualSelectionBar {
     display: none !important;
   }
-  #dataTable .row-select-cell {
-    display: none !important;
-  }
 }
