@@ -275,7 +275,7 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
     assert.ok(usersJs.includes('root-owner-frame'), 'windows/users.js must apply .root-owner-frame');
     assert.ok(usersJs.includes('isRootOwnerUser'), 'windows/users.js must use isRootOwnerUser helper');
     assert.ok(usersJs.includes('actorIsRootOwner'), 'windows/users.js users table must lock superadmin controls behind actorIsRootOwner');
-    assert.ok(js.includes('syncDesktopUserWindow(currentUser)'), 'checkAuth must update desktop user window');
+    assert.ok(js.includes('syncDesktopUserWindow(adminState.currentUser)'), 'checkAuth must update desktop user window');
     assert.ok(js.includes('syncDesktopUserWindow(null)'), 'logout and unauthenticated paths must hide desktop user window');
     assert.ok(formJs.includes("from './admin/core/api.js'"), 'form.js must import shared desktop user helper from ./admin/core/api.js');
     assert.ok(formJs.includes('applyDesktopUserWindow('), 'form.js must use applyDesktopUserWindow');

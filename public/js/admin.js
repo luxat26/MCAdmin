@@ -42,6 +42,7 @@ import {
   isAdminMaximized,
   setIsAdminMinimized,
   updateAdminState,
+  adminState,
   initMobileHistoryNav,
   pushNavStep,
   clearNavSteps,
@@ -87,18 +88,6 @@ import {
   hydrateExpandedRangeSliders
 } from './admin/core/filter-controls.js?v=37';
 
-let currentUser = null;
-let allMetaColumns = [];
-let availableColumns = []; // Columns permitted for current user
-let selectedColumns = [];  // Columns currently visible in table
-let currentRegistrations = [];
-let currentFormId = null;
-let adminForms = [];
-let currentPage = 1;
-let totalPages = 1;
-let currentPageSize = 50;
-let currentSort = 'id';
-let currentDir = 'asc';
 let searchDebounce = null;
 let lastRenderedCols = [];
 
@@ -139,19 +128,19 @@ function syncTableSwitchesUI() {
   const showNotesEl = document.getElementById('switchShowNotes');
   if (showNotesEl) showNotesEl.checked = Boolean(tableSwitches.showNotes);
 
-  const canSeePayment = availableColumns.includes('payment_status');
+  const canSeePayment = adminState.availableColumns.includes('payment_status');
   const payWrap = document.getElementById('switchPaymentColorsWrap');
   if (payWrap) payWrap.style.display = canSeePayment ? 'inline-flex' : 'none';
   const payEl = document.getElementById('switchPaymentColors');
   if (payEl) payEl.checked = canSeePayment && Boolean(tableSwitches.paymentColors);
 
-  const canSeeEmail = Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
+  const canSeeEmail = Boolean(adminState.currentUser?.permissions?.canEmail || adminState.currentUser?.permissions?.superadmin);
   const emailWrap = document.getElementById('switchEmailHistoryWrap');
   if (emailWrap) emailWrap.style.display = canSeeEmail ? 'inline-flex' : 'none';
   const emailEl = document.getElementById('switchEmailHistory');
   if (emailEl) emailEl.checked = canSeeEmail && Boolean(tableSwitches.showEmails);
 
-  const canSeeLiveMail = Boolean(currentUser?.permissions?.canLiveMail || currentUser?.permissions?.superadmin);
+  const canSeeLiveMail = Boolean(adminState.currentUser?.permissions?.canLiveMail || adminState.currentUser?.permissions?.superadmin);
   const liveWrap = document.getElementById('switchLiveMailHistoryWrap');
   if (liveWrap) liveWrap.style.display = canSeeLiveMail ? 'inline-flex' : 'none';
   const liveEl = document.getElementById('switchLiveMailHistory');
@@ -163,25 +152,12 @@ function toggleTableSwitch(key, isChecked) {
   tableSwitches[key] = Boolean(isChecked);
   saveTableSwitches();
   syncTableSwitchesUI();
-  const colsToRender = lastRenderedCols.length ? lastRenderedCols : selectedColumns;
+  const colsToRender = lastRenderedCols.length ? lastRenderedCols : adminState.selectedColumns;
   renderTableHeaders(colsToRender);
-  renderTableRows(currentRegistrations, colsToRender);
+  renderTableRows(adminState.currentRegistrations, colsToRender);
 }
-let savedViews = [];
-let currentViewId = null;
-let fastCellEditActive = false;
-const selectedRegistrationIds = new Set();
-let onlySelectedFilterActive = false;
-let lastCheckedIndex = null;
 
 // Column content filters state: { [colKey]: { values: string[], text: string } }
-let columnFilters = {};
-let draftSelectedColumns = [];
-let draftColumnFilters = {};
-let columnDistinctValues = {};
-let columnFilterMeta = {};
-let expandedFilterColKey = null;
-let lastTotalMatchedRows = 0;
 
 // Mission Camp 2026 Column Presets for quick switching
 const COLUMN_PRESETS = {
@@ -199,7 +175,7 @@ const COLUMN_PRESETS = {
 
 let adminWorkspaceLoaded = false;
 
-function getUserPermissionsFlags(user = currentUser) {
+function getUserPermissionsFlags(user = adminState.currentUser) {
   const perms = user?.permissions || {};
   const isSuper = !!perms.superadmin;
   return {
@@ -234,8 +210,8 @@ async function openAdminWorkspace() {
   if (!adminWorkspaceLoaded) {
     adminWorkspaceLoaded = true;
     await Promise.all([
-      adminForms.length ? Promise.resolve() : loadAdminForms(),
-      savedViews.length ? Promise.resolve() : loadSavedViews(),
+      adminState.adminForms.length ? Promise.resolve() : loadAdminForms(),
+      adminState.savedViews.length ? Promise.resolve() : loadSavedViews(),
       loadRegistrations()
     ]);
     updateVisibleColBadge();
@@ -274,7 +250,7 @@ async function checkAuth() {
       headers: { 'X-Requested-With': 'fetch' }
     });
     const data = await res.json();
-    allMetaColumns = data.columns || [];
+    adminState.allMetaColumns = data.columns || [];
     renderModalCustomFields();
 
     const deskIcons = document.getElementById('desktopIcons');
@@ -326,10 +302,10 @@ async function checkAuth() {
       return;
     }
 
-    currentUser = data.user;
+    adminState.currentUser = data.user;
 
     // Pending approval state
-    if (currentUser.status === 'pending') {
+    if (adminState.currentUser.status === 'pending') {
       if (deskIcons) deskIcons.style.display = 'none';
       if (taskbar) taskbar.style.display = 'none';
       if (startMenu) startMenu.style.display = 'none';
@@ -342,7 +318,7 @@ async function checkAuth() {
       return;
     }
 
-    if (currentUser.status === 'disabled') {
+    if (adminState.currentUser.status === 'disabled') {
       syncDesktopUserWindow(null);
       showActionToast('Účet byl zablokován správcem', 'error');
       logout();
@@ -355,7 +331,7 @@ async function checkAuth() {
     document.getElementById('loginScreen').style.display = 'none';
     closeAdminWindow();
     closeServiceWindow();
-    syncDesktopUserWindow(currentUser);
+    syncDesktopUserWindow(adminState.currentUser);
 
     // Clean module window titles (user info belongs only on main desktop)
     const adminTitleEl = document.getElementById('adminTitle');
@@ -367,20 +343,14 @@ async function checkAuth() {
 
     // Role switcher dropdown state
     const roleSel = document.getElementById('roleSwitcherSelect');
-    if (roleSel) roleSel.value = currentUser.email;
+    if (roleSel) roleSel.value = adminState.currentUser.email;
 
     // Permissions setup
-    availableColumns = currentUser.permissions.columns || [];
-    const defaultCols = COLUMN_PRESETS.general.filter((k) => availableColumns.includes(k));
-    selectedColumns = defaultCols.length > 0 ? defaultCols : [...availableColumns];
-    updateAdminState({
-      currentUser,
-      allMetaColumns,
-      availableColumns,
-      selectedColumns
-    });
+    adminState.availableColumns = adminState.currentUser.permissions.columns || [];
+    const defaultCols = COLUMN_PRESETS.general.filter((k) => adminState.availableColumns.includes(k));
+    adminState.selectedColumns = defaultCols.length > 0 ? defaultCols : [...adminState.availableColumns];
 
-    const flags = getUserPermissionsFlags(currentUser);
+    const flags = getUserPermissionsFlags(adminState.currentUser);
 
     // 5 Desktop icons & Start menu visibility
     const setVisibleFlex = (id, visible) => {
@@ -407,7 +377,7 @@ async function checkAuth() {
     if (fastEditBtn) fastEditBtn.style.display = flags.canEdit ? 'inline-block' : 'none';
 
     if (!flags.canEdit) {
-      fastCellEditActive = false;
+      adminState.fastCellEditActive = false;
       const tc = document.getElementById('tableContainer');
       if (tc) tc.classList.remove('edit-mode-active');
       const feText = document.getElementById('fastEditStatusText');
@@ -513,8 +483,7 @@ function onRoleSwitcherChange(email) {
 
 // Bulletproof Logout
 async function logout() {
-  currentUser = null;
-  updateAdminState({ currentUser: null });
+  adminState.currentUser = null;
   clearNavSteps();
   adminWorkspaceLoaded = false;
   document.cookie = 'mc_sid=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT;';
@@ -612,7 +581,7 @@ function refreshCurrentTab() {
 async function loadAdminForms() {
   try {
     let forms = [];
-    if (currentUser) {
+    if (adminState.currentUser) {
       try {
         const res = await fetch(`/api/admin/forms?_t=${Date.now()}`, {
           headers: { 'X-Requested-With': 'fetch' }
@@ -630,20 +599,19 @@ async function loadAdminForms() {
         forms = await pubRes.json();
       }
     }
-    adminForms = Array.isArray(forms) ? forms : [];
+    adminState.adminForms = Array.isArray(forms) ? forms : [];
 
-    if (!currentFormId && adminForms.length) {
-      const active = adminForms.find((f) => f.is_active) || adminForms[0];
-      currentFormId = active ? active.id : null;
+    if (!adminState.currentFormId && adminState.adminForms.length) {
+      const active = adminState.adminForms.find((f) => f.is_active) || adminState.adminForms[0];
+      adminState.currentFormId = active ? active.id : null;
     }
-    updateAdminState({ adminForms, currentFormId });
 
     const select = document.getElementById('adminFormSelect');
-    if (select && adminForms.length) {
-      select.innerHTML = adminForms.map((f) => {
+    if (select && adminState.adminForms.length) {
+      select.innerHTML = adminState.adminForms.map((f) => {
         const cnt = f.registration_count ?? f.reg_count ?? 0;
         return `
-          <option value="${f.id}" ${f.id === currentFormId ? 'selected' : ''}>
+          <option value="${f.id}" ${f.id === adminState.currentFormId ? 'selected' : ''}>
             ${escapeHtml(f.title)} (${cnt} reg. ${f.is_active ? '🟢' : '🔴'})
           </option>
         `;
@@ -658,17 +626,17 @@ async function loadAdminForms() {
 }
 
 function getCurrentAdminFormObj() {
-  return adminForms.find((f) => f.id === Number(currentFormId)) || adminForms[0] || null;
+  return adminState.adminForms.find((f) => f.id === Number(adminState.currentFormId)) || adminState.adminForms[0] || null;
 }
 
 function openAdminFormStudio(customSlug) {
-  const f = customSlug ? adminForms.find((x) => x.slug === customSlug) : getCurrentAdminFormObj();
+  const f = customSlug ? adminState.adminForms.find((x) => x.slug === customSlug) : getCurrentAdminFormObj();
   const slug = customSlug || f?.slug || 'hlavni-2026';
   window.location.href = `/?form=${encodeURIComponent(slug)}&mode=builder`;
 }
 
 async function copyAdminParticipantLink(customSlug) {
-  const f = customSlug ? adminForms.find((x) => x.slug === customSlug) : getCurrentAdminFormObj();
+  const f = customSlug ? adminState.adminForms.find((x) => x.slug === customSlug) : getCurrentAdminFormObj();
   const slug = customSlug || f?.slug || 'hlavni-2026';
   const url = `${window.location.origin}/f/${slug}`;
   try {
@@ -686,7 +654,7 @@ async function copyAdminParticipantLink(customSlug) {
 }
 
 function openAdminParticipantPreview(customSlug) {
-  const f = customSlug ? adminForms.find((x) => x.slug === customSlug) : getCurrentAdminFormObj();
+  const f = customSlug ? adminState.adminForms.find((x) => x.slug === customSlug) : getCurrentAdminFormObj();
   const slug = customSlug || f?.slug || 'hlavni-2026';
   window.open(`/f/${encodeURIComponent(slug)}`, '_blank');
   showActionToast('Otevřen náhled účastnického webu');
@@ -695,7 +663,7 @@ function openAdminParticipantPreview(customSlug) {
 function renderModalCustomFields() {
   const grid = document.getElementById('modalCustomFieldsGrid');
   if (!grid) return;
-  const customCols = (allMetaColumns || []).filter((c) => c.isCustom);
+  const customCols = (adminState.allMetaColumns || []).filter((c) => c.isCustom);
   if (!customCols.length) {
     grid.innerHTML = '';
     return;
@@ -742,9 +710,8 @@ function renderModalCustomFields() {
 }
 
 function onAdminFormChange(formId) {
-  currentFormId = formId ? Number(formId) : null;
-  updateAdminState({ currentFormId });
-  currentPage = 1;
+  adminState.currentFormId = formId ? Number(formId) : null;
+  adminState.currentPage = 1;
   loadRegistrations();
   showActionToast('Databáze přepnuta');
 }
@@ -813,9 +780,9 @@ async function submitCreateForm(e) {
     showActionToast(`Formulář „${title}“ byl vytvořen`);
     closeCreateFormModal(false);
     await loadAdminForms();
-    currentFormId = data.form?.id || data.id;
+    adminState.currentFormId = data.form?.id || data.id;
     const select = document.getElementById('adminFormSelect');
-    if (select) select.value = currentFormId;
+    if (select) select.value = adminState.currentFormId;
     if (getUserPermissionsFlags().accessAdmin && adminWorkspaceLoaded) {
       await loadRegistrations();
     }
@@ -839,7 +806,7 @@ function openFormsManagerModal() {
     newBtn.style.display = getUserPermissionsFlags().canManageDatabases ? 'inline-block' : 'none';
   }
 
-  if (adminForms.length > 0) renderFormsManagerTable();
+  if (adminState.adminForms.length > 0) renderFormsManagerTable();
   loadAdminForms();
 }
 
@@ -851,7 +818,7 @@ function closeFormsManagerModal() {
 function renderFormsManagerTable() {
   const tbody = document.getElementById('formsManagerTableBody');
   if (!tbody) return;
-  if (!adminForms || !adminForms.length) {
+  if (!adminState.adminForms || !adminState.adminForms.length) {
     tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 14px; color: #666;">Žádné databáze k dispozici.</td></tr>';
     return;
   }
@@ -859,10 +826,10 @@ function renderFormsManagerTable() {
   const canManageDb = flags.canManageDatabases;
   const canSwitchToAdmin = flags.accessAdmin;
 
-  tbody.innerHTML = adminForms.map((f) => {
+  tbody.innerHTML = adminState.adminForms.map((f) => {
     const cnt = f.registration_count ?? f.reg_count ?? 0;
     return `
-      <tr style="${f.id === currentFormId ? 'background: #ffffcc; font-weight: bold;' : ''}">
+      <tr style="${f.id === adminState.currentFormId ? 'background: #ffffcc; font-weight: bold;' : ''}">
         <td style="text-align: center;">${f.id}</td>
         <td><b>${escapeHtml(f.title)}</b></td>
         <td><code>/f/${escapeHtml(f.slug)}</code></td>
@@ -874,7 +841,7 @@ function renderFormsManagerTable() {
         <td style="white-space: nowrap; text-align: center;">
           ${canSwitchToAdmin ? `
             <button class="win-btn" style="padding: 1px 6px; font-size: 11px;" onclick="selectFormFromManager(${f.id})">
-              ${f.id === currentFormId ? '✔ Zvoleno' : 'Přepnout'}
+              ${f.id === adminState.currentFormId ? '✔ Zvoleno' : 'Přepnout'}
             </button>
           ` : ''}
           ${canManageDb ? `
@@ -894,7 +861,7 @@ function renderFormsManagerTable() {
 }
 
 function openRenameFormBox(formId) {
-  const f = adminForms.find((x) => x.id === Number(formId));
+  const f = adminState.adminForms.find((x) => x.id === Number(formId));
   if (!f) return;
   document.getElementById('renameFormId').value = f.id;
   document.getElementById('renameFormTitle').value = f.title || '';
@@ -935,7 +902,7 @@ async function submitRenameForm() {
 }
 
 async function deleteAdminForm(formId) {
-  const f = adminForms.find((x) => x.id === Number(formId));
+  const f = adminState.adminForms.find((x) => x.id === Number(formId));
   if (!f) return;
   const cnt = f.registration_count ?? f.reg_count ?? 0;
   if (!confirm(`Opravdu chcete trvale smazat databázi a formulář „${f.title}“ (#${f.id}) včetně jejích ${cnt} registrací?`)) {
@@ -945,8 +912,8 @@ async function deleteAdminForm(formId) {
     const res = await apiFetch(`/api/admin/forms/${f.id}`, { method: 'DELETE' });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Chyba při mazání databáze');
-    if (currentFormId === f.id) {
-      currentFormId = 1;
+    if (adminState.currentFormId === f.id) {
+      adminState.currentFormId = 1;
     }
     closeRenameFormBox();
     await loadAdminForms();
@@ -960,15 +927,14 @@ async function deleteAdminForm(formId) {
 }
 
 async function selectFormFromManager(formId) {
-  currentFormId = formId;
-  updateAdminState({ currentFormId });
+  adminState.currentFormId = formId;
   const select = document.getElementById('adminFormSelect');
   if (select) select.value = formId;
   closeFormsManagerModal();
   const wasLoaded = adminWorkspaceLoaded;
   const opened = await openAdminWorkspace();
   if (opened && wasLoaded) {
-    currentPage = 1;
+    adminState.currentPage = 1;
     await loadRegistrations();
   }
   showActionToast('Databáze přepnuta');
@@ -980,7 +946,7 @@ async function selectFormFromManager(formId) {
 function onSearchInput() {
   clearTimeout(searchDebounce);
   searchDebounce = setTimeout(() => {
-    currentPage = 1;
+    adminState.currentPage = 1;
     loadRegistrations();
   }, 250);
 }
@@ -988,7 +954,7 @@ function onSearchInput() {
 function clearSearch() {
   const sInput = document.getElementById('searchInput');
   if (sInput) sInput.value = '';
-  currentPage = 1;
+  adminState.currentPage = 1;
   loadRegistrations();
   showActionToast('Hledání vymazáno');
 }
@@ -1005,12 +971,12 @@ async function loadRegistrations(isManualRefresh = false) {
 
   const qInput = document.getElementById('searchInput');
   const q = qInput ? qInput.value.trim() : '';
-  const colsParam = selectedColumns.join(',');
-  const formParam = currentFormId ? `&formId=${currentFormId}` : '';
+  const colsParam = adminState.selectedColumns.join(',');
+  const formParam = adminState.currentFormId ? `&formId=${adminState.currentFormId}` : '';
   const filtersParam = encodeURIComponent(JSON.stringify(getActiveFiltersPayload()));
   const syncParam = isManualRefresh ? '&sync=1' : '';
 
-  const url = `/api/admin/registrations?page=${currentPage}&pageSize=${currentPageSize}&sort=${currentSort}&dir=${currentDir}&q=${encodeURIComponent(q)}&columns=${encodeURIComponent(colsParam)}&filters=${filtersParam}${formParam}${syncParam}`;
+  const url = `/api/admin/registrations?page=${adminState.currentPage}&pageSize=${adminState.currentPageSize}&sort=${adminState.currentSort}&dir=${adminState.currentDir}&q=${encodeURIComponent(q)}&columns=${encodeURIComponent(colsParam)}&filters=${filtersParam}${formParam}${syncParam}`;
 
   try {
     const res = await apiFetch(url);
@@ -1024,26 +990,19 @@ async function loadRegistrations(isManualRefresh = false) {
     }
     const data = await res.json();
 
-    currentRegistrations = data.rows || [];
-    lastTotalMatchedRows = data.total || 0;
-    currentPage = data.page;
-    totalPages = data.pages;
+    adminState.currentRegistrations = data.rows || [];
+    adminState.lastTotalMatchedRows = data.total || 0;
+    adminState.currentPage = data.page;
+    adminState.totalPages = data.pages;
 
     // Aktualizace počtů pro poštovní modul
-    const filteredWithEmailCount = (currentRegistrations || []).filter((r) => r.email && r.email.trim()).length;
+    const filteredWithEmailCount = (adminState.currentRegistrations || []).filter((r) => r.email && r.email.trim()).length;
     const targetFilteredEl = document.getElementById('emailTargetFilteredCount');
     if (targetFilteredEl) targetFilteredEl.textContent = filteredWithEmailCount;
     const targetAllEl = document.getElementById('emailTargetAllCount');
     if (targetAllEl) targetAllEl.textContent = data.grandTotal || data.total || 0;
 
-    updateAdminState({
-      currentRegistrations,
-      lastTotalMatchedRows,
-      grandTotalRows: data.grandTotal || data.total || 0,
-      currentFormId,
-      columnFilters: getActiveFiltersPayload(),
-      selectedRegistrationIds
-    });
+    updateAdminState({ grandTotalRows: data.grandTotal || data.total || 0 });
     updateLiveMailRecipientTargets();
 
     lastRenderedCols = data.columns || [];
@@ -1090,9 +1049,9 @@ function getNotesAnchorCol(cols) {
 }
 
 function showRegistrationHoverTooltip(event, recordId, kind) {
-  const rec = (currentRegistrations || []).find((r) => Number(r.id) === Number(recordId));
+  const rec = (adminState.currentRegistrations || []).find((r) => Number(r.id) === Number(recordId));
   if (!rec) return;
-  const canEdit = Boolean(currentUser?.permissions?.canEdit || currentUser?.permissions?.superadmin);
+  const canEdit = Boolean(adminState.currentUser?.permissions?.canEdit || adminState.currentUser?.permissions?.superadmin);
   const html = kind === 'email'
     ? buildEmailHoverTooltipHtml(rec)
     : kind === 'live-mail'
@@ -1108,11 +1067,11 @@ function moveRegistrationHoverTooltip(event) {
 function renderTableHeaders(cols) {
   const thead = document.getElementById('tableHead');
   if (!thead) return;
-  const colsToShow = [{ key: 'id', label: 'ID' }, ...cols.map((k) => allMetaColumns.find((c) => c.key === k) || { key: k, label: k })];
-  const canEdit = !!currentUser?.permissions?.canEdit || !!currentUser?.permissions?.superadmin;
-  const canDelete = !!currentUser?.permissions?.canDelete || !!currentUser?.permissions?.superadmin;
-  const canSeeEmail = Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
-  const canSeeLiveMail = Boolean(currentUser?.permissions?.canLiveMail || currentUser?.permissions?.superadmin);
+  const colsToShow = [{ key: 'id', label: 'ID' }, ...cols.map((k) => adminState.allMetaColumns.find((c) => c.key === k) || { key: k, label: k })];
+  const canEdit = !!adminState.currentUser?.permissions?.canEdit || !!adminState.currentUser?.permissions?.superadmin;
+  const canDelete = !!adminState.currentUser?.permissions?.canDelete || !!adminState.currentUser?.permissions?.superadmin;
+  const canSeeEmail = Boolean(adminState.currentUser?.permissions?.canEmail || adminState.currentUser?.permissions?.superadmin);
+  const canSeeLiveMail = Boolean(adminState.currentUser?.permissions?.canLiveMail || adminState.currentUser?.permissions?.superadmin);
   const showActionsCol = canEdit || canDelete;
   const showNotesCol = Boolean(tableSwitches.showNotes);
   const showEmailCol = Boolean(tableSwitches.showEmails) && canSeeEmail;
@@ -1122,7 +1081,7 @@ function renderTableHeaders(cols) {
   const headerCells = colsToShow.map((c) => {
     const baseTh = `
       <th data-sort-key="${c.key}" onclick="changeSort('${c.key}')">
-        ${escapeHtml(c.label)} ${currentSort === c.key ? (currentDir === 'asc' ? '▲' : '▼') : ''}
+        ${escapeHtml(c.label)} ${adminState.currentSort === c.key ? (adminState.currentDir === 'asc' ? '▲' : '▼') : ''}
       </th>
     `;
     if (anchorCol && c.key === anchorCol) {
@@ -1167,23 +1126,23 @@ function renderTableHeaders(cols) {
 function renderTableRows(rows, cols) {
   const tbody = document.getElementById('tableBody');
   if (!tbody) return;
-  const canEdit = !!currentUser?.permissions?.canEdit || !!currentUser?.permissions?.superadmin;
-  const canDelete = !!currentUser?.permissions?.canDelete || !!currentUser?.permissions?.superadmin;
-  const canSeeEmail = Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
-  const canSeeLiveMail = Boolean(currentUser?.permissions?.canLiveMail || currentUser?.permissions?.superadmin);
+  const canEdit = !!adminState.currentUser?.permissions?.canEdit || !!adminState.currentUser?.permissions?.superadmin;
+  const canDelete = !!adminState.currentUser?.permissions?.canDelete || !!adminState.currentUser?.permissions?.superadmin;
+  const canSeeEmail = Boolean(adminState.currentUser?.permissions?.canEmail || adminState.currentUser?.permissions?.superadmin);
+  const canSeeLiveMail = Boolean(adminState.currentUser?.permissions?.canLiveMail || adminState.currentUser?.permissions?.superadmin);
   const showActionsCol = canEdit || canDelete;
   const showNotesCol = Boolean(tableSwitches.showNotes);
   const showEmailCol = Boolean(tableSwitches.showEmails) && canSeeEmail;
   const showLiveMailCol = Boolean(tableSwitches.showLiveMail) && canSeeLiveMail;
-  const showPayColors = Boolean(tableSwitches.paymentColors) && availableColumns.includes('payment_status');
+  const showPayColors = Boolean(tableSwitches.paymentColors) && adminState.availableColumns.includes('payment_status');
   const anchorCol = getNotesAnchorCol(cols);
 
-  const displayRows = onlySelectedFilterActive
-    ? (rows || []).filter((r) => selectedRegistrationIds.has(r.id))
+  const displayRows = adminState.onlySelectedFilterActive
+    ? (rows || []).filter((r) => adminState.selectedRegistrationIds.has(r.id))
     : (rows || []);
 
   if (!displayRows.length) {
-    const emptyMsg = onlySelectedFilterActive
+    const emptyMsg = adminState.onlySelectedFilterActive
       ? '🔍 Žádní ručně vybraní účastníci k zobrazení.'
       : '🔍 Žádné registrace neodpovídají zadanému filtru.';
     const extraCols = (showActionsCol ? 3 : 2) + (showNotesCol ? 1 : 0) + (showEmailCol ? 1 : 0) + (showLiveMailCol ? 1 : 0);
@@ -1193,7 +1152,7 @@ function renderTableRows(rows, cols) {
   }
 
   tbody.innerHTML = displayRows.map((r, idx) => {
-    const isChecked = selectedRegistrationIds.has(r.id);
+    const isChecked = adminState.selectedRegistrationIds.has(r.id);
     const noteText = String(r.internal_note ?? '').trim();
     const rowClasses = [];
     if (isChecked) rowClasses.push('row-selected');
@@ -1253,7 +1212,7 @@ function renderTableRows(rows, cols) {
     };
 
     const dataCells = cols.map((key) => {
-      const meta = allMetaColumns.find((c) => c.key === key);
+      const meta = adminState.allMetaColumns.find((c) => c.key === key);
       const isReadonly = meta?.readonly;
       const isEditable = canEdit && !isReadonly;
       const val = r[key] ?? '';
@@ -1317,21 +1276,21 @@ function toggleRowSelection(id, isChecked, event) {
   const row = document.getElementById(`row-${id}`);
 
   // Shift-click pro výběr rozsahu
-  if (event && event.shiftKey && lastCheckedIndex !== null) {
+  if (event && event.shiftKey && adminState.lastCheckedIndex !== null) {
     const checkboxes = Array.from(document.querySelectorAll('.row-select-checkbox'));
     const currentIndex = checkboxes.findIndex((cb) => Number(cb.dataset.id) === Number(id));
     if (currentIndex !== -1) {
-      const start = Math.min(lastCheckedIndex, currentIndex);
-      const end = Math.max(lastCheckedIndex, currentIndex);
+      const start = Math.min(adminState.lastCheckedIndex, currentIndex);
+      const end = Math.max(adminState.lastCheckedIndex, currentIndex);
       for (let i = start; i <= end; i++) {
         const targetCb = checkboxes[i];
         const targetId = Number(targetCb.dataset.id);
         if (isChecked) {
-          selectedRegistrationIds.add(targetId);
+          adminState.selectedRegistrationIds.add(targetId);
           targetCb.checked = true;
           document.getElementById(`row-${targetId}`)?.classList.add('row-selected');
         } else {
-          selectedRegistrationIds.delete(targetId);
+          adminState.selectedRegistrationIds.delete(targetId);
           targetCb.checked = false;
           document.getElementById(`row-${targetId}`)?.classList.remove('row-selected');
         }
@@ -1343,13 +1302,13 @@ function toggleRowSelection(id, isChecked, event) {
 
   const checkboxes = Array.from(document.querySelectorAll('.row-select-checkbox'));
   const foundIdx = checkboxes.findIndex((cb) => Number(cb.dataset.id) === Number(id));
-  if (foundIdx !== -1) lastCheckedIndex = foundIdx;
+  if (foundIdx !== -1) adminState.lastCheckedIndex = foundIdx;
 
   if (isChecked) {
-    selectedRegistrationIds.add(Number(id));
+    adminState.selectedRegistrationIds.add(Number(id));
     row?.classList.add('row-selected');
   } else {
-    selectedRegistrationIds.delete(Number(id));
+    adminState.selectedRegistrationIds.delete(Number(id));
     row?.classList.remove('row-selected');
   }
 
@@ -1363,10 +1322,10 @@ function toggleSelectAllVisibleRows(isChecked) {
     cb.checked = isChecked;
     const row = document.getElementById(`row-${id}`);
     if (isChecked) {
-      selectedRegistrationIds.add(id);
+      adminState.selectedRegistrationIds.add(id);
       row?.classList.add('row-selected');
     } else {
-      selectedRegistrationIds.delete(id);
+      adminState.selectedRegistrationIds.delete(id);
       row?.classList.remove('row-selected');
     }
   });
@@ -1375,8 +1334,8 @@ function toggleSelectAllVisibleRows(isChecked) {
 }
 
 function clearManualSelection() {
-  selectedRegistrationIds.clear();
-  onlySelectedFilterActive = false;
+  adminState.selectedRegistrationIds.clear();
+  adminState.onlySelectedFilterActive = false;
   const toggleBtn = document.getElementById('btnToggleOnlySelected');
   if (toggleBtn) {
     toggleBtn.textContent = '👁️ Zobrazit jen vybrané';
@@ -1390,22 +1349,22 @@ function clearManualSelection() {
     selectAll.indeterminate = false;
   }
   updateManualSelectionUI();
-  if (currentRegistrations && currentRegistrations.length) {
-    renderTableRows(currentRegistrations, selectedColumns);
+  if (adminState.currentRegistrations && adminState.currentRegistrations.length) {
+    renderTableRows(adminState.currentRegistrations, adminState.selectedColumns);
   }
   showActionToast('Výběr řádků byl zrušen');
 }
 
 function toggleOnlySelectedFilter() {
-  if (!onlySelectedFilterActive && selectedRegistrationIds.size === 0) {
+  if (!adminState.onlySelectedFilterActive && adminState.selectedRegistrationIds.size === 0) {
     showActionToast('Nejprve zaškrtněte alespoň jednoho účastníka', 'error');
     return;
   }
 
-  onlySelectedFilterActive = !onlySelectedFilterActive;
+  adminState.onlySelectedFilterActive = !adminState.onlySelectedFilterActive;
   const toggleBtn = document.getElementById('btnToggleOnlySelected');
   if (toggleBtn) {
-    if (onlySelectedFilterActive) {
+    if (adminState.onlySelectedFilterActive) {
       toggleBtn.textContent = '👁️ Zobrazit všechny';
       toggleBtn.classList.add('btn-default');
     } else {
@@ -1414,11 +1373,11 @@ function toggleOnlySelectedFilter() {
     }
   }
 
-  renderTableRows(currentRegistrations, selectedColumns);
+  renderTableRows(adminState.currentRegistrations, adminState.selectedColumns);
 }
 
 function updateManualSelectionUI() {
-  const count = selectedRegistrationIds.size;
+  const count = adminState.selectedRegistrationIds.size;
   const countEl = document.getElementById('manualSelectedCount');
   if (countEl) countEl.textContent = count;
 
@@ -1432,7 +1391,7 @@ function updateManualSelectionUI() {
   }
 
   // Modulární oprávnění pro zobrazení akčních tlačítek nad vybranými účastníky
-  const perms = currentUser?.permissions || {};
+  const perms = adminState.currentUser?.permissions || {};
   const isSuper = !!perms.superadmin;
   const canDelete = isSuper || !!perms.canDelete;
   const canExport = isSuper || !!perms.canExport;
@@ -1459,7 +1418,6 @@ function updateManualSelectionUI() {
   if (emailSelectedCountEl) {
     emailSelectedCountEl.textContent = count;
   }
-  updateAdminState({ selectedRegistrationIds });
   updateLiveMailRecipientTargets();
 
   // Update selectAll checkbox state
@@ -1481,13 +1439,13 @@ function updateManualSelectionUI() {
 }
 
 function openMailForSelected() {
-  const canEmail = !!currentUser?.permissions?.superadmin || !!currentUser?.permissions?.canEmail;
+  const canEmail = !!adminState.currentUser?.permissions?.superadmin || !!adminState.currentUser?.permissions?.canEmail;
   if (!canEmail) {
     showActionToast('Nemáte oprávnění k odesílání pošty', 'error');
     return;
   }
 
-  if (selectedRegistrationIds.size === 0) {
+  if (adminState.selectedRegistrationIds.size === 0) {
     showActionToast('Nejprve vyberte alespoň jednoho účastníka', 'error');
     return;
   }
@@ -1499,26 +1457,26 @@ function openMailForSelected() {
     updateEmailRecipientTargets();
   }
   renderEmailPreview();
-  showActionToast(`Pošta nastavena pro ${selectedRegistrationIds.size} ručně vybraných účastníků`);
+  showActionToast(`Pošta nastavena pro ${adminState.selectedRegistrationIds.size} ručně vybraných účastníků`);
 }
 
 function exportSelectedData(format) {
-  const canExport = !!currentUser?.permissions?.superadmin || !!currentUser?.permissions?.canExport;
+  const canExport = !!adminState.currentUser?.permissions?.superadmin || !!adminState.currentUser?.permissions?.canExport;
   if (!canExport) {
     showActionToast('Nemáte oprávnění k exportu dat', 'error');
     return;
   }
 
-  if (selectedRegistrationIds.size === 0) {
+  if (adminState.selectedRegistrationIds.size === 0) {
     showActionToast('Nejprve vyberte alespoň jednoho účastníka', 'error');
     return;
   }
 
-  const ids = Array.from(selectedRegistrationIds).join(',');
-  const cols = selectedColumns.join(',');
-  const url = `/api/admin/export?format=${format}&ids=${encodeURIComponent(ids)}&columns=${encodeURIComponent(cols)}&sort=${currentSort}&dir=${currentDir}`;
+  const ids = Array.from(adminState.selectedRegistrationIds).join(',');
+  const cols = adminState.selectedColumns.join(',');
+  const url = `/api/admin/export?format=${format}&ids=${encodeURIComponent(ids)}&columns=${encodeURIComponent(cols)}&sort=${adminState.currentSort}&dir=${adminState.currentDir}`;
 
-  showActionToast(`Exportuji ${selectedRegistrationIds.size} vybraných do ${format.toUpperCase()}...`);
+  showActionToast(`Exportuji ${adminState.selectedRegistrationIds.size} vybraných do ${format.toUpperCase()}...`);
   const a = document.createElement('a');
   a.href = url;
   a.download = `registrace_vyber_${new Date().toISOString().slice(0, 10)}.${format}`;
@@ -1528,19 +1486,19 @@ function exportSelectedData(format) {
 }
 
 async function deleteSelectedRegistrations() {
-  const canDelete = !!currentUser?.permissions?.superadmin || !!currentUser?.permissions?.canDelete;
+  const canDelete = !!adminState.currentUser?.permissions?.superadmin || !!adminState.currentUser?.permissions?.canDelete;
   if (!canDelete) {
     showActionToast('Nemáte oprávnění k mazání registrací', 'error');
     return;
   }
 
-  if (selectedRegistrationIds.size === 0) {
+  if (adminState.selectedRegistrationIds.size === 0) {
     showActionToast('Nejprve vyberte účastníky ke smazání', 'error');
     return;
   }
 
-  const count = selectedRegistrationIds.size;
-  const ids = Array.from(selectedRegistrationIds);
+  const count = adminState.selectedRegistrationIds.size;
+  const ids = Array.from(adminState.selectedRegistrationIds);
 
   try {
     const res = await apiFetch('/api/admin/registrations/batch-delete', {
@@ -1566,50 +1524,50 @@ function formatCellValue(key, val) {
 }
 
 function changeSort(colKey) {
-  if (currentSort === colKey) {
-    currentDir = currentDir === 'asc' ? 'desc' : 'asc';
+  if (adminState.currentSort === colKey) {
+    adminState.currentDir = adminState.currentDir === 'asc' ? 'desc' : 'asc';
   } else {
-    currentSort = colKey;
-    currentDir = 'asc';
+    adminState.currentSort = colKey;
+    adminState.currentDir = 'asc';
   }
   loadRegistrations();
 }
 
 function changePageSize(size) {
-  currentPageSize = size === 'all' ? 'all' : (Number(size) || 50);
-  currentPage = 1;
+  adminState.currentPageSize = size === 'all' ? 'all' : (Number(size) || 50);
+  adminState.currentPage = 1;
   loadRegistrations();
 }
 
 function prevPage() {
-  if (currentPage > 1) {
-    currentPage--;
+  if (adminState.currentPage > 1) {
+    adminState.currentPage--;
     loadRegistrations();
   }
 }
 
 function nextPage() {
-  if (currentPage < totalPages) {
-    currentPage++;
+  if (adminState.currentPage < adminState.totalPages) {
+    adminState.currentPage++;
     loadRegistrations();
   }
 }
 
 // ------------------------------------------------ Fast Cell Edit Mode ----
 function toggleFastEditMode() {
-  if (!currentUser?.permissions?.canEdit && !currentUser?.permissions?.superadmin) {
+  if (!adminState.currentUser?.permissions?.canEdit && !adminState.currentUser?.permissions?.superadmin) {
     showActionToast('Nemáte oprávnění k úpravě buněk', 'error');
     return;
   }
-  fastCellEditActive = !fastCellEditActive;
+  adminState.fastCellEditActive = !adminState.fastCellEditActive;
   const btn = document.getElementById('toggleFastEditBtn');
   const btnText = document.getElementById('fastEditStatusText');
   const tableContainer = document.getElementById('tableContainer');
 
-  if (btnText) btnText.textContent = fastCellEditActive ? 'ZAP' : 'VYP';
+  if (btnText) btnText.textContent = adminState.fastCellEditActive ? 'ZAP' : 'VYP';
 
   if (btn) {
-    if (fastCellEditActive) {
+    if (adminState.fastCellEditActive) {
       btn.classList.add('btn-fast-edit-active');
     } else {
       btn.classList.remove('btn-fast-edit-active');
@@ -1618,7 +1576,7 @@ function toggleFastEditMode() {
 
   if (tableContainer) {
     const stEl = document.getElementById('adminStatusText');
-    if (fastCellEditActive) {
+    if (adminState.fastCellEditActive) {
       tableContainer.classList.add('edit-mode-active');
       if (stEl) stEl.textContent = '✏️ Režim rychlých úprav buněk je AKTIVNÍ. Kliknutím na libovolnou buňku ji můžete okamžitě upravit.';
     } else {
@@ -1627,25 +1585,25 @@ function toggleFastEditMode() {
     }
   }
 
-  showActionToast(fastCellEditActive ? 'Rychlé úpravy: ZAP' : 'Rychlé úpravy: VYP');
+  showActionToast(adminState.fastCellEditActive ? 'Rychlé úpravy: ZAP' : 'Rychlé úpravy: VYP');
 
   // Update tooltips on existing cells
   document.querySelectorAll('#dataTable td.cell-editable').forEach((td) => {
-    td.title = fastCellEditActive ? 'Kliknutím upravíte buňku' : '';
+    td.title = adminState.fastCellEditActive ? 'Kliknutím upravíte buňku' : '';
   });
 }
 
 // Inline Cell Editor
 function startInlineEdit(id, field, tdElement) {
   // Strictly require Fast Edit Mode to be ON and user to have edit permission
-  if (!fastCellEditActive) return;
-  if (!currentUser?.permissions?.canEdit && !currentUser?.permissions?.superadmin) return;
+  if (!adminState.fastCellEditActive) return;
+  if (!adminState.currentUser?.permissions?.canEdit && !adminState.currentUser?.permissions?.superadmin) return;
   if (!tdElement || tdElement.querySelector('input') || tdElement.querySelector('select')) return;
 
-  const rec = currentRegistrations.find((r) => r.id === id);
+  const rec = adminState.currentRegistrations.find((r) => r.id === id);
   const currentVal = rec ? (rec[field] ?? '') : (tdElement.dataset.rawVal || tdElement.textContent.trim());
 
-  const meta = allMetaColumns.find((c) => c.key === field);
+  const meta = adminState.allMetaColumns.find((c) => c.key === field);
 
   // If boolean field, provide quick select or toggle
   let input;
@@ -1718,7 +1676,7 @@ function startInlineEdit(id, field, tdElement) {
 }
 
 async function deleteRow(id) {
-  const rec = currentRegistrations.find((r) => r.id === id);
+  const rec = adminState.currentRegistrations.find((r) => r.id === id);
   const displayId = rec?.seq_id || id;
   try {
     const res = await apiFetch(`/api/admin/registrations/${id}`, { method: 'DELETE' });
@@ -1738,22 +1696,22 @@ async function deleteRow(id) {
 
 // ------------------------------------------------ Column Selector & Content Filters Modal ----
 function isFilterKeyPermitted(key) {
-  if (key === '_payment_color') return availableColumns.includes('payment_status');
-  if (key === '_email_history') return Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
-  if (key === '_live_mail_history') return Boolean(currentUser?.permissions?.canLiveMail || currentUser?.permissions?.superadmin);
-  return availableColumns.includes(key);
+  if (key === '_payment_color') return adminState.availableColumns.includes('payment_status');
+  if (key === '_email_history') return Boolean(adminState.currentUser?.permissions?.canEmail || adminState.currentUser?.permissions?.superadmin);
+  if (key === '_live_mail_history') return Boolean(adminState.currentUser?.permissions?.canLiveMail || adminState.currentUser?.permissions?.superadmin);
+  return adminState.availableColumns.includes(key);
 }
 
 function normalizeFiltersState(rawFilters) {
   return normalizeClientFiltersState(rawFilters, isFilterKeyPermitted);
 }
 
-function getActiveFiltersPayload(filtersSource = columnFilters) {
+function getActiveFiltersPayload(filtersSource = adminState.columnFilters) {
   return buildActiveFiltersPayload(filtersSource, isFilterKeyPermitted);
 }
 
 function formatEmailTargetLabel(val) {
-  const opt = (columnDistinctValues._email_history || []).find((o) => o.value === val);
+  const opt = (adminState.columnDistinctValues._email_history || []).find((o) => o.value === val);
   if (opt?.label) return opt.label;
   if (val === '__any__') return 'Jakýkoliv e-mail';
   if (val.startsWith('tpl:')) return val.slice(4);
@@ -1762,7 +1720,7 @@ function formatEmailTargetLabel(val) {
 }
 
 function formatLiveMailTargetLabel(val) {
-  const opt = (columnDistinctValues._live_mail_history || []).find((o) => o.value === val);
+  const opt = (adminState.columnDistinctValues._live_mail_history || []).find((o) => o.value === val);
   if (opt?.label) return opt.label;
   if (val === '__any__') return 'Jakákoliv Live zpráva';
   if (val.startsWith('tpl:')) return val.slice(4);
@@ -1770,11 +1728,11 @@ function formatLiveMailTargetLabel(val) {
   return val;
 }
 
-function getColFilterSummary(key, filtersSource = columnFilters) {
+function getColFilterSummary(key, filtersSource = adminState.columnFilters) {
   const f = filtersSource?.[key];
   if (!f) return '';
-  const colMeta = allMetaColumns.find((c) => c.key === key) || null;
-  const filterMeta = columnFilterMeta[key] || null;
+  const colMeta = adminState.allMetaColumns.find((c) => c.key === key) || null;
+  const filterMeta = adminState.columnFilterMeta[key] || null;
   return formatClientFilterSummary(key, f, {
     colMeta,
     filterMeta,
@@ -1787,7 +1745,7 @@ function getColFilterSummary(key, filtersSource = columnFilters) {
 function renderActiveColumnFiltersBar() {
   const bar = document.getElementById('activeColumnFiltersBar');
   if (!bar) return;
-  const active = getActiveFiltersPayload(columnFilters);
+  const active = getActiveFiltersPayload(adminState.columnFilters);
   const keys = Object.keys(active);
   if (!keys.length) {
     bar.style.display = 'none';
@@ -1806,9 +1764,9 @@ function renderActiveColumnFiltersBar() {
           ? { key, label: '✉️ Pošta' }
           : key === '_live_mail_history'
             ? { key, label: '📡 Pošta Live' }
-            : (allMetaColumns.find((c) => c.key === key) || { key, label: key });
+            : (adminState.allMetaColumns.find((c) => c.key === key) || { key, label: key });
       const sum = getColFilterSummary(key, active);
-      const isHiddenCol = !isSpecialVirtual && !selectedColumns.includes(key);
+      const isHiddenCol = !isSpecialVirtual && !adminState.selectedColumns.includes(key);
       return `
         <span style="display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #000080; padding: 1px 6px;">
           <b>${escapeHtml(meta.label)}${isHiddenCol ? ' <span style="color:#666;font-weight:normal;">(skrytý)</span>' : ''}:</b>
@@ -1822,8 +1780,8 @@ function renderActiveColumnFiltersBar() {
 }
 
 function removeSingleColumnFilter(key) {
-  delete columnFilters[key];
-  currentPage = 1;
+  delete adminState.columnFilters[key];
+  adminState.currentPage = 1;
   updateVisibleColBadge();
   renderActiveColumnFiltersBar();
   loadRegistrations();
@@ -1831,8 +1789,8 @@ function removeSingleColumnFilter(key) {
 }
 
 function clearAllColumnFilters() {
-  columnFilters = {};
-  currentPage = 1;
+  adminState.columnFilters = {};
+  adminState.currentPage = 1;
   updateVisibleColBadge();
   renderActiveColumnFiltersBar();
   loadRegistrations();
@@ -1840,19 +1798,19 @@ function clearAllColumnFilters() {
 }
 
 async function openColumnSelectorModal() {
-  draftSelectedColumns = [...selectedColumns];
-  draftColumnFilters = JSON.parse(JSON.stringify(getActiveFiltersPayload(columnFilters)));
-  expandedFilterColKey = null;
+  adminState.draftSelectedColumns = [...adminState.selectedColumns];
+  adminState.draftColumnFilters = JSON.parse(JSON.stringify(getActiveFiltersPayload(adminState.columnFilters)));
+  adminState.expandedFilterColKey = null;
 
   openModal('colModalBackdrop');
   renderColumnSelectorChecklist();
 
   try {
-    const formParam = currentFormId ? `?formId=${currentFormId}` : '';
+    const formParam = adminState.currentFormId ? `?formId=${adminState.currentFormId}` : '';
     const res = await apiFetch(`/api/admin/column-values${formParam}`);
     if (res.ok) {
-      columnDistinctValues = await res.json();
-      columnFilterMeta = columnDistinctValues._meta || {};
+      adminState.columnDistinctValues = await res.json();
+      adminState.columnFilterMeta = adminState.columnDistinctValues._meta || {};
       renderColumnSelectorChecklist();
     }
   } catch (err) {
@@ -1869,11 +1827,11 @@ function renderColumnSelectorChecklist() {
   if (!checklist) return;
 
   let paymentColorSectionHtml = '';
-  if (availableColumns.includes('payment_status')) {
+  if (adminState.availableColumns.includes('payment_status')) {
     const colorCounts = Object.fromEntries(
-      (columnDistinctValues._payment_color || []).map((item) => [item.value, item.count])
+      (adminState.columnDistinctValues._payment_color || []).map((item) => [item.value, item.count])
     );
-    const curPayFilter = draftColumnFilters._payment_color || { values: [], text: '' };
+    const curPayFilter = adminState.draftColumnFilters._payment_color || { values: [], text: '' };
     const selectedColors = new Set(curPayFilter.values || []);
     const hasPayFilter = selectedColors.size > 0;
     paymentColorSectionHtml = `
@@ -1901,10 +1859,10 @@ function renderColumnSelectorChecklist() {
   }
 
   let emailHistorySectionHtml = '';
-  const canSeeEmailFilter = Boolean(currentUser?.permissions?.canEmail || currentUser?.permissions?.superadmin);
+  const canSeeEmailFilter = Boolean(adminState.currentUser?.permissions?.canEmail || adminState.currentUser?.permissions?.superadmin);
   if (canSeeEmailFilter) {
-    const emailOpts = Array.isArray(columnDistinctValues._email_history) ? columnDistinctValues._email_history : [];
-    const curEmailFilter = draftColumnFilters._email_history || { values: [], text: '', mode: 'not_sent' };
+    const emailOpts = Array.isArray(adminState.columnDistinctValues._email_history) ? adminState.columnDistinctValues._email_history : [];
+    const curEmailFilter = adminState.draftColumnFilters._email_history || { values: [], text: '', mode: 'not_sent' };
     const selectedTargets = new Set(curEmailFilter.values || []);
     const modeVal = curEmailFilter.mode === 'sent' ? 'sent' : 'not_sent';
     const hasEmailFilter = selectedTargets.size > 0;
@@ -1939,10 +1897,10 @@ function renderColumnSelectorChecklist() {
   }
 
   let liveMailHistorySectionHtml = '';
-  const canSeeLiveMailFilter = Boolean(currentUser?.permissions?.canLiveMail || currentUser?.permissions?.superadmin);
+  const canSeeLiveMailFilter = Boolean(adminState.currentUser?.permissions?.canLiveMail || adminState.currentUser?.permissions?.superadmin);
   if (canSeeLiveMailFilter) {
-    const liveOpts = Array.isArray(columnDistinctValues._live_mail_history) ? columnDistinctValues._live_mail_history : [];
-    const curLiveFilter = draftColumnFilters._live_mail_history || { values: [], text: '', mode: 'not_sent' };
+    const liveOpts = Array.isArray(adminState.columnDistinctValues._live_mail_history) ? adminState.columnDistinctValues._live_mail_history : [];
+    const curLiveFilter = adminState.draftColumnFilters._live_mail_history || { values: [], text: '', mode: 'not_sent' };
     const selectedLiveTargets = new Set(curLiveFilter.values || []);
     const liveModeVal = curLiveFilter.mode === 'sent' ? 'sent' : 'not_sent';
     const hasLiveFilter = selectedLiveTargets.size > 0;
@@ -1976,16 +1934,16 @@ function renderColumnSelectorChecklist() {
     `;
   }
 
-  checklist.innerHTML = paymentColorSectionHtml + emailHistorySectionHtml + liveMailHistorySectionHtml + availableColumns.map((key) => {
-    const meta = allMetaColumns.find((c) => c.key === key) || { key, label: key };
-    const checked = draftSelectedColumns.includes(key) ? 'checked' : '';
-    const summary = getColFilterSummary(key, draftColumnFilters);
+  checklist.innerHTML = paymentColorSectionHtml + emailHistorySectionHtml + liveMailHistorySectionHtml + adminState.availableColumns.map((key) => {
+    const meta = adminState.allMetaColumns.find((c) => c.key === key) || { key, label: key };
+    const checked = adminState.draftSelectedColumns.includes(key) ? 'checked' : '';
+    const summary = getColFilterSummary(key, adminState.draftColumnFilters);
     const hasFilter = !!summary;
-    const isExpanded = expandedFilterColKey === key;
+    const isExpanded = adminState.expandedFilterColKey === key;
 
-    const distinctList = columnDistinctValues[key] || [];
-    const filterMeta = columnFilterMeta[key] || null;
-    const curFilter = draftColumnFilters[key] || { values: [], text: '' };
+    const distinctList = adminState.columnDistinctValues[key] || [];
+    const filterMeta = adminState.columnFilterMeta[key] || null;
+    const curFilter = adminState.draftColumnFilters[key] || { values: [], text: '' };
 
     return `
       <div data-col-filter-row="${escapeHtml(key)}" style="border: 1px solid ${hasFilter ? '#000080' : '#dcdcdc'}; background: ${hasFilter ? '#f0f6ff' : '#fff'}; padding: 4px 6px;">
@@ -2010,8 +1968,8 @@ function renderColumnSelectorChecklist() {
   }).join('');
 
   hydrateExpandedRangeSliders(checklist, {
-    draftColumnFilters,
-    columnFilterMeta,
+    draftColumnFilters: adminState.draftColumnFilters,
+    columnFilterMeta: adminState.columnFilterMeta,
     onRangeChange: onDraftRangeChange,
   });
 
@@ -2021,90 +1979,90 @@ function renderColumnSelectorChecklist() {
 function updateColModalSummaryText() {
   const el = document.getElementById('colModalSummaryText');
   if (!el) return;
-  const activeCount = Object.keys(getActiveFiltersPayload(draftColumnFilters)).length;
-  el.innerHTML = `Sloupce: <b>${draftSelectedColumns.length}</b> | Filtry: <b>${activeCount}</b>`;
+  const activeCount = Object.keys(getActiveFiltersPayload(adminState.draftColumnFilters)).length;
+  el.innerHTML = `Sloupce: <b>${adminState.draftSelectedColumns.length}</b> | Filtry: <b>${activeCount}</b>`;
 }
 
 function onToggleDraftColVisible(key, isChecked) {
   if (isChecked) {
-    if (!draftSelectedColumns.includes(key)) {
-      // Preserve column order from availableColumns
-      draftSelectedColumns = availableColumns.filter((k) => k === key || draftSelectedColumns.includes(k));
+    if (!adminState.draftSelectedColumns.includes(key)) {
+      // Preserve column order from adminState.availableColumns
+      adminState.draftSelectedColumns = adminState.availableColumns.filter((k) => k === key || adminState.draftSelectedColumns.includes(k));
     }
   } else {
-    draftSelectedColumns = draftSelectedColumns.filter((k) => k !== key);
+    adminState.draftSelectedColumns = adminState.draftSelectedColumns.filter((k) => k !== key);
   }
   updateColModalSummaryText();
 }
 
 function toggleExpandColFilter(key) {
-  expandedFilterColKey = expandedFilterColKey === key ? null : key;
+  adminState.expandedFilterColKey = adminState.expandedFilterColKey === key ? null : key;
   renderColumnSelectorChecklist();
 }
 
 function onEmailHistoryFilterModeChange(mode) {
-  if (!draftColumnFilters._email_history) {
-    draftColumnFilters._email_history = { values: [], text: '', mode: 'not_sent' };
+  if (!adminState.draftColumnFilters._email_history) {
+    adminState.draftColumnFilters._email_history = { values: [], text: '', mode: 'not_sent' };
   }
-  draftColumnFilters._email_history.mode = mode === 'sent' ? 'sent' : 'not_sent';
+  adminState.draftColumnFilters._email_history.mode = mode === 'sent' ? 'sent' : 'not_sent';
   renderColumnSelectorChecklist();
 }
 
 function onLiveMailHistoryFilterModeChange(mode) {
-  if (!draftColumnFilters._live_mail_history) {
-    draftColumnFilters._live_mail_history = { values: [], text: '', mode: 'not_sent' };
+  if (!adminState.draftColumnFilters._live_mail_history) {
+    adminState.draftColumnFilters._live_mail_history = { values: [], text: '', mode: 'not_sent' };
   }
-  draftColumnFilters._live_mail_history.mode = mode === 'sent' ? 'sent' : 'not_sent';
+  adminState.draftColumnFilters._live_mail_history.mode = mode === 'sent' ? 'sent' : 'not_sent';
   renderColumnSelectorChecklist();
 }
 
 function onToggleDraftColValue(key, val, isChecked) {
-  if (!draftColumnFilters[key]) {
-    draftColumnFilters[key] = { values: [], text: '' };
+  if (!adminState.draftColumnFilters[key]) {
+    adminState.draftColumnFilters[key] = { values: [], text: '' };
   }
-  const set = new Set(draftColumnFilters[key].values || []);
+  const set = new Set(adminState.draftColumnFilters[key].values || []);
   if (isChecked) set.add(val);
   else set.delete(val);
-  draftColumnFilters[key].values = Array.from(set);
+  adminState.draftColumnFilters[key].values = Array.from(set);
   renderColumnSelectorChecklist();
 }
 
 function onToggleDraftChipValue(key, val) {
-  if (!draftColumnFilters[key]) {
-    draftColumnFilters[key] = { values: [], text: '' };
+  if (!adminState.draftColumnFilters[key]) {
+    adminState.draftColumnFilters[key] = { values: [], text: '' };
   }
-  const set = new Set(draftColumnFilters[key].values || []);
+  const set = new Set(adminState.draftColumnFilters[key].values || []);
   if (set.has(val)) set.delete(val);
   else set.add(val);
-  draftColumnFilters[key].values = Array.from(set);
+  adminState.draftColumnFilters[key].values = Array.from(set);
   renderColumnSelectorChecklist();
 }
 
 function onDraftColTextModeChange(key, mode) {
-  if (!draftColumnFilters[key]) {
-    draftColumnFilters[key] = { values: [], text: '', mode: 'contains' };
+  if (!adminState.draftColumnFilters[key]) {
+    adminState.draftColumnFilters[key] = { values: [], text: '', mode: 'contains' };
   }
-  draftColumnFilters[key].mode = mode;
+  adminState.draftColumnFilters[key].mode = mode;
   if (mode === 'empty' || mode === 'not_empty') {
-    draftColumnFilters[key].text = '';
+    adminState.draftColumnFilters[key].text = '';
   }
   renderColumnSelectorChecklist();
 }
 
 function onToggleDraftColEmpty(key, isChecked) {
-  if (!draftColumnFilters[key]) {
-    draftColumnFilters[key] = { values: [], text: '' };
+  if (!adminState.draftColumnFilters[key]) {
+    adminState.draftColumnFilters[key] = { values: [], text: '' };
   }
-  draftColumnFilters[key].includeEmpty = Boolean(isChecked);
+  adminState.draftColumnFilters[key].includeEmpty = Boolean(isChecked);
   renderColumnSelectorChecklist();
 }
 
 function onToggleDraftRangeMode(key, rangeMode) {
-  const curMode = draftColumnFilters[key]?.rangeMode === 'age' ? 'age' : 'date';
+  const curMode = adminState.draftColumnFilters[key]?.rangeMode === 'age' ? 'age' : 'date';
   const nextMode = rangeMode === 'age' ? 'age' : 'date';
   if (curMode === nextMode) return;
-  draftColumnFilters[key] = {
-    ...(draftColumnFilters[key] || {}),
+  adminState.draftColumnFilters[key] = {
+    ...(adminState.draftColumnFilters[key] || {}),
     rangeMode: nextMode,
     ranges: [],
   };
@@ -2112,17 +2070,17 @@ function onToggleDraftRangeMode(key, rangeMode) {
 }
 
 function onDraftRangeChange(key, patch) {
-  if (!draftColumnFilters[key]) {
-    draftColumnFilters[key] = {};
+  if (!adminState.draftColumnFilters[key]) {
+    adminState.draftColumnFilters[key] = {};
   }
-  draftColumnFilters[key].ranges = Array.isArray(patch?.ranges) ? patch.ranges : [];
-  draftColumnFilters[key].includeEmpty = Boolean(patch?.includeEmpty);
+  adminState.draftColumnFilters[key].ranges = Array.isArray(patch?.ranges) ? patch.ranges : [];
+  adminState.draftColumnFilters[key].includeEmpty = Boolean(patch?.includeEmpty);
 
-  const summary = getColFilterSummary(key, draftColumnFilters);
+  const summary = getColFilterSummary(key, adminState.draftColumnFilters);
   const hasFilter = !!summary;
   const rowEl = document.querySelector(`[data-col-filter-row="${key}"]`);
   const btnEl = document.getElementById(`colFilterBtn_${key}`);
-  const isExpanded = expandedFilterColKey === key;
+  const isExpanded = adminState.expandedFilterColKey === key;
   if (rowEl) {
     rowEl.style.borderColor = hasFilter ? '#000080' : '#dcdcdc';
     rowEl.style.background = hasFilter ? '#f0f6ff' : '#fff';
@@ -2137,17 +2095,17 @@ function onDraftRangeChange(key, patch) {
 }
 
 function onDraftColTextChange(key, textVal) {
-  if (!draftColumnFilters[key]) {
-    draftColumnFilters[key] = { values: [], text: '' };
+  if (!adminState.draftColumnFilters[key]) {
+    adminState.draftColumnFilters[key] = { values: [], text: '' };
   }
-  const meta = allMetaColumns.find((c) => c.key === key) || null;
-  const filterMeta = columnFilterMeta[key] || null;
+  const meta = adminState.allMetaColumns.find((c) => c.key === key) || null;
+  const filterMeta = adminState.columnFilterMeta[key] || null;
   const kind = getClientFilterKind(key, meta, filterMeta);
 
   if (kind === 'categorical') {
-    draftColumnFilters[key].searchBox = textVal;
-    const distinctList = columnDistinctValues[key] || [];
-    const selectedSet = new Set(draftColumnFilters[key].values || []);
+    adminState.draftColumnFilters[key].searchBox = textVal;
+    const distinctList = adminState.columnDistinctValues[key] || [];
+    const selectedSet = new Set(adminState.draftColumnFilters[key].values || []);
     const emptyCount = Number(filterMeta?.emptyCount) || 0;
     const needle = textVal.toLowerCase().trim();
     const filteredDistinct = needle
@@ -2159,7 +2117,7 @@ function onDraftColTextChange(key, textVal) {
       const safeKey = escapeHtml(key);
       const emptyHtml = emptyCount > 0 ? `
         <label class="win-checkbox-label" style="font-size: 11px;">
-          <input type="checkbox" class="win-checkbox" ${draftColumnFilters[key].includeEmpty ? 'checked' : ''} onchange="onToggleDraftColEmpty('${safeKey}', this.checked)">
+          <input type="checkbox" class="win-checkbox" ${adminState.draftColumnFilters[key].includeEmpty ? 'checked' : ''} onchange="onToggleDraftColEmpty('${safeKey}', this.checked)">
           <span>(Prázdné) <span style="color:#666; font-size:10px;">(${emptyCount})</span></span>
         </label>
       ` : '';
@@ -2175,8 +2133,8 @@ function onDraftColTextChange(key, textVal) {
       }).join('');
     }
   } else {
-    draftColumnFilters[key].text = textVal;
-    const summary = getColFilterSummary(key, draftColumnFilters);
+    adminState.draftColumnFilters[key].text = textVal;
+    const summary = getColFilterSummary(key, adminState.draftColumnFilters);
     const hasFilter = !!summary;
     const rowEl = document.querySelector(`[data-col-filter-row="${key}"]`);
     const btnEl = document.getElementById(`colFilterBtn_${key}`);
@@ -2185,7 +2143,7 @@ function onDraftColTextChange(key, textVal) {
       rowEl.style.background = hasFilter ? '#f0f6ff' : '#fff';
     }
     if (btnEl) {
-      btnEl.textContent = `🔍 ${hasFilter ? `Filtr: ${summary}` : 'Filtr'} ${expandedFilterColKey === key ? '▲' : '▼'}`;
+      btnEl.textContent = `🔍 ${hasFilter ? `Filtr: ${summary}` : 'Filtr'} ${adminState.expandedFilterColKey === key ? '▲' : '▼'}`;
       btnEl.style.background = hasFilter ? '#dce8ff' : '';
       btnEl.style.fontWeight = hasFilter ? 'bold' : '';
       btnEl.style.color = hasFilter ? '#000080' : '';
@@ -2195,51 +2153,51 @@ function onDraftColTextChange(key, textVal) {
 }
 
 function selectAllDraftColValues(key) {
-  const distinctList = columnDistinctValues[key] || [];
-  if (!draftColumnFilters[key]) {
-    draftColumnFilters[key] = { values: [], text: '' };
+  const distinctList = adminState.columnDistinctValues[key] || [];
+  if (!adminState.draftColumnFilters[key]) {
+    adminState.draftColumnFilters[key] = { values: [], text: '' };
   }
-  draftColumnFilters[key].values = distinctList.map((x) => x.value);
-  draftColumnFilters[key].text = '';
-  draftColumnFilters[key].searchBox = '';
+  adminState.draftColumnFilters[key].values = distinctList.map((x) => x.value);
+  adminState.draftColumnFilters[key].text = '';
+  adminState.draftColumnFilters[key].searchBox = '';
   renderColumnSelectorChecklist();
 }
 
 function clearDraftColFilter(key) {
-  delete draftColumnFilters[key];
+  delete adminState.draftColumnFilters[key];
   renderColumnSelectorChecklist();
 }
 
 function clearAllDraftColumnFilters() {
-  draftColumnFilters = {};
+  adminState.draftColumnFilters = {};
   renderColumnSelectorChecklist();
   showActionToast('Filtry obsahu vymazány');
 }
 
 function setColPreset(preset) {
   if (preset === 'all') {
-    draftSelectedColumns = [...availableColumns];
+    adminState.draftSelectedColumns = [...adminState.availableColumns];
   } else if (preset === 'none') {
-    draftSelectedColumns = [];
+    adminState.draftSelectedColumns = [];
   } else if (preset === 'contacts') {
     const contactsSet = new Set(['first_name', 'last_name', 'email', 'phone', 'city']);
-    draftSelectedColumns = availableColumns.filter((k) => contactsSet.has(k));
+    adminState.draftSelectedColumns = adminState.availableColumns.filter((k) => contactsSet.has(k));
   } else if (preset === 'logistics') {
     const logSet = new Set(['first_name', 'last_name', 'ticket_type', 'tshirt_size', 'diet', 'allergies', 'accommodation', 'transport']);
-    draftSelectedColumns = availableColumns.filter((k) => logSet.has(k));
+    adminState.draftSelectedColumns = adminState.availableColumns.filter((k) => logSet.has(k));
   }
   renderColumnSelectorChecklist();
   showActionToast('Předvolba sloupců nastavena');
 }
 
 function applyColumnSelection() {
-  if (!draftSelectedColumns.length) {
+  if (!adminState.draftSelectedColumns.length) {
     showActionToast('Vyberte alespoň jeden sloupec k zobrazení', 'error');
     return;
   }
-  selectedColumns = [...draftSelectedColumns];
-  columnFilters = getActiveFiltersPayload(draftColumnFilters);
-  currentPage = 1;
+  adminState.selectedColumns = [...adminState.draftSelectedColumns];
+  adminState.columnFilters = getActiveFiltersPayload(adminState.draftColumnFilters);
+  adminState.currentPage = 1;
   updateVisibleColBadge();
   renderActiveColumnFiltersBar();
   closeColumnSelectorModal();
@@ -2249,11 +2207,11 @@ function applyColumnSelection() {
 
 function updateVisibleColBadge() {
   const el = document.getElementById('visibleColCount');
-  if (el) el.textContent = selectedColumns.length;
+  if (el) el.textContent = adminState.selectedColumns.length;
 
   const filterBadge = document.getElementById('activeFiltersBadge');
   if (filterBadge) {
-    const activeCount = Object.keys(getActiveFiltersPayload(columnFilters)).length;
+    const activeCount = Object.keys(getActiveFiltersPayload(adminState.columnFilters)).length;
     if (activeCount > 0) {
       filterBadge.style.display = 'inline';
       filterBadge.textContent = ` • 🔍 ${activeCount}`;
@@ -2268,10 +2226,10 @@ function updateVisibleColBadge() {
 function applyColumnPreset(presetKey, showToast = true) {
   let cols;
   if (presetKey === 'all' || !COLUMN_PRESETS[presetKey]) {
-    cols = [...availableColumns];
+    cols = [...adminState.availableColumns];
   } else {
     // Only include columns permitted for current user
-    cols = COLUMN_PRESETS[presetKey].filter((c) => availableColumns.includes(c));
+    cols = COLUMN_PRESETS[presetKey].filter((c) => adminState.availableColumns.includes(c));
   }
 
   if (!cols.length) {
@@ -2279,8 +2237,8 @@ function applyColumnPreset(presetKey, showToast = true) {
     return;
   }
 
-  selectedColumns = [...cols];
-  draftSelectedColumns = [...cols];
+  adminState.selectedColumns = [...cols];
+  adminState.draftSelectedColumns = [...cols];
 
   // Update button visual state
   const presetBtnIds = {
@@ -2303,10 +2261,10 @@ function applyColumnPreset(presetKey, showToast = true) {
     }
   });
 
-  currentPage = 1;
+  adminState.currentPage = 1;
   updateVisibleColBadge();
   renderActiveColumnFiltersBar();
-  renderTableHeaders(selectedColumns);
+  renderTableHeaders(adminState.selectedColumns);
   loadRegistrations();
 
   if (showToast) {
@@ -2326,27 +2284,27 @@ function applyColumnPreset(presetKey, showToast = true) {
 async function loadSavedViews() {
   try {
     const res = await apiFetch('/api/admin/views');
-    savedViews = await res.json();
+    adminState.savedViews = await res.json();
     const sel = document.getElementById('savedViewsSelect');
     if (!sel) return;
     sel.innerHTML = '<option value="">Výchozí pohled</option>' +
-      savedViews.map((v) => `<option value="${v.id}" ${v.id === currentViewId ? 'selected' : ''}>${escapeHtml(v.name)}</option>`).join('');
+      adminState.savedViews.map((v) => `<option value="${v.id}" ${v.id === adminState.currentViewId ? 'selected' : ''}>${escapeHtml(v.name)}</option>`).join('');
   } catch (err) {
     console.error('loadSavedViews error:', err);
   }
 }
 
 function onSelectView(viewId) {
-  currentViewId = viewId ? Number(viewId) : null;
+  adminState.currentViewId = viewId ? Number(viewId) : null;
   const delBtn = document.getElementById('delViewBtn');
-  if (delBtn) delBtn.style.display = currentViewId ? 'inline-block' : 'none';
+  if (delBtn) delBtn.style.display = adminState.currentViewId ? 'inline-block' : 'none';
 
-  if (!currentViewId) {
-    selectedColumns = [...availableColumns];
-    columnFilters = {};
-    currentSort = 'id';
-    currentDir = 'asc';
-    currentPage = 1;
+  if (!adminState.currentViewId) {
+    adminState.selectedColumns = [...adminState.availableColumns];
+    adminState.columnFilters = {};
+    adminState.currentSort = 'id';
+    adminState.currentDir = 'asc';
+    adminState.currentPage = 1;
     const sInput = document.getElementById('searchInput');
     if (sInput) sInput.value = '';
     updateVisibleColBadge();
@@ -2356,25 +2314,25 @@ function onSelectView(viewId) {
     return;
   }
 
-  const v = savedViews.find((x) => x.id === currentViewId);
+  const v = adminState.savedViews.find((x) => x.id === adminState.currentViewId);
   if (v && v.config) {
     if (v.config.columns && Array.isArray(v.config.columns) && v.config.columns.length) {
-      selectedColumns = v.config.columns.filter((k) => availableColumns.includes(k));
+      adminState.selectedColumns = v.config.columns.filter((k) => adminState.availableColumns.includes(k));
     } else {
-      selectedColumns = [...availableColumns];
+      adminState.selectedColumns = [...adminState.availableColumns];
     }
-    columnFilters = normalizeFiltersState(v.config.filters || {});
+    adminState.columnFilters = normalizeFiltersState(v.config.filters || {});
     if (v.config.sortBy) {
-      currentSort = v.config.sortBy;
-      currentDir = v.config.sortDir || 'asc';
+      adminState.currentSort = v.config.sortBy;
+      adminState.currentDir = v.config.sortDir || 'asc';
     } else {
-      currentSort = 'id';
-      currentDir = 'asc';
+      adminState.currentSort = 'id';
+      adminState.currentDir = 'asc';
     }
     const sInput = document.getElementById('searchInput');
     if (sInput) sInput.value = v.config.q !== undefined ? v.config.q : '';
 
-    currentPage = 1;
+    adminState.currentPage = 1;
     updateVisibleColBadge();
     renderActiveColumnFiltersBar();
     loadRegistrations();
@@ -2384,26 +2342,26 @@ function onSelectView(viewId) {
 
 function openSaveViewModal() {
   const vInput = document.getElementById('newViewNameInput');
-  const currentView = savedViews.find((x) => x.id === currentViewId);
+  const currentView = adminState.savedViews.find((x) => x.id === adminState.currentViewId);
   if (vInput) vInput.value = currentView ? currentView.name : '';
 
   const summaryBox = document.getElementById('saveViewSummaryBox');
   if (summaryBox) {
-    const colNames = selectedColumns.map((k) => {
-      const m = allMetaColumns.find((c) => c.key === k);
+    const colNames = adminState.selectedColumns.map((k) => {
+      const m = adminState.allMetaColumns.find((c) => c.key === k);
       return m ? m.label : k;
     });
-    const activeFilters = getActiveFiltersPayload(columnFilters);
+    const activeFilters = getActiveFiltersPayload(adminState.columnFilters);
     const filterKeys = Object.keys(activeFilters);
     const filterDesc = filterKeys.length
       ? filterKeys.map((k) => {
-          const m = allMetaColumns.find((c) => c.key === k);
+          const m = adminState.allMetaColumns.find((c) => c.key === k);
           return `${escapeHtml(m ? m.label : k)}: <b>${escapeHtml(getColFilterSummary(k, activeFilters))}</b>`;
         }).join(', ')
       : '<i>žádné (všechny záznamy)</i>';
 
     summaryBox.innerHTML = `
-      <div><b>Sloupce (${selectedColumns.length}):</b> ${escapeHtml(colNames.slice(0, 6).join(', '))}${colNames.length > 6 ? ` (+${colNames.length - 6} dalších)` : ''}</div>
+      <div><b>Sloupce (${adminState.selectedColumns.length}):</b> ${escapeHtml(colNames.slice(0, 6).join(', '))}${colNames.length > 6 ? ` (+${colNames.length - 6} dalších)` : ''}</div>
       <div style="margin-top: 3px;"><b>Filtry obsahu:</b> ${filterDesc}</div>
     `;
   }
@@ -2428,11 +2386,11 @@ async function confirmSaveView() {
   }
   const sInput = document.getElementById('searchInput');
   const cfg = {
-    formId: currentFormId || 1,
-    columns: [...selectedColumns],
-    filters: getActiveFiltersPayload(columnFilters),
-    sortBy: currentSort || 'id',
-    sortDir: currentDir || 'asc',
+    formId: adminState.currentFormId || 1,
+    columns: [...adminState.selectedColumns],
+    filters: getActiveFiltersPayload(adminState.columnFilters),
+    sortBy: adminState.currentSort || 'id',
+    sortDir: adminState.currentDir || 'asc',
     q: sInput ? sInput.value.trim() : '',
   };
 
@@ -2445,9 +2403,9 @@ async function confirmSaveView() {
     closeSaveViewModal();
     await loadSavedViews();
 
-    const saved = savedViews.find((x) => x.name === name);
+    const saved = adminState.savedViews.find((x) => x.name === name);
     if (saved) {
-      currentViewId = saved.id;
+      adminState.currentViewId = saved.id;
       const sel = document.getElementById('savedViewsSelect');
       if (sel) sel.value = saved.id;
       const delBtn = document.getElementById('delViewBtn');
@@ -2460,11 +2418,11 @@ async function confirmSaveView() {
 }
 
 async function deleteCurrentView() {
-  if (!currentViewId) return;
+  if (!adminState.currentViewId) return;
   if (!confirm('Opravdu chcete smazat tento uložený pohled?')) return;
   try {
-    await apiFetch(`/api/admin/views/${currentViewId}`, { method: 'DELETE' });
-    currentViewId = null;
+    await apiFetch(`/api/admin/views/${adminState.currentViewId}`, { method: 'DELETE' });
+    adminState.currentViewId = null;
     await loadSavedViews();
     onSelectView('');
     showActionToast('Pohled byl smazán');
@@ -2475,11 +2433,8 @@ async function deleteCurrentView() {
 
 // escapeHtml helper imported from ./admin/core/index.js
 
-// Kontext pro windows/export.js: čerstvé hodnoty lokálního stavu tabulky při každém exportu.
-setExportContext(() => ({
-  selectedColumns, columnFilters, currentSort, currentDir, currentFormId, currentViewId, savedViews,
-  allMetaColumns, lastTotalMatchedRows, getCurrentAdminFormObj, getActiveFiltersPayload, getColFilterSummary
-}));
+// Pomocné funkce pro windows/export.js (stav tabulky čte přímo z adminState).
+setExportContext(() => ({ getCurrentAdminFormObj, getActiveFiltersPayload, getColFilterSummary }));
 
 // ------------------------------------------------ Event Listeners Wire-up ----
 function initEventListeners() {
@@ -2501,7 +2456,7 @@ function initEventListeners() {
     searchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         clearTimeout(searchDebounce);
-        currentPage = 1;
+        adminState.currentPage = 1;
         loadRegistrations();
       }
     });
@@ -2522,7 +2477,7 @@ function initEventListeners() {
       }
 
       // 1-click inline editing ONLY if Fast Edit is ON and user has canEdit permission
-      if (!fastCellEditActive || (!currentUser?.permissions?.canEdit && !currentUser?.permissions?.superadmin)) return;
+      if (!adminState.fastCellEditActive || (!adminState.currentUser?.permissions?.canEdit && !adminState.currentUser?.permissions?.superadmin)) return;
 
       const td = e.target.closest('td.cell-editable');
       if (td && !td.querySelector('input') && !td.querySelector('select')) {
@@ -2536,7 +2491,7 @@ function initEventListeners() {
     // Double-click handler:
     // If Fast Edit is ON -> edit cell; otherwise double-click opens Karta účastníka!
     dataTable.addEventListener('dblclick', (e) => {
-      if (fastCellEditActive && (currentUser?.permissions?.canEdit || currentUser?.permissions?.superadmin)) {
+      if (adminState.fastCellEditActive && (adminState.currentUser?.permissions?.canEdit || adminState.currentUser?.permissions?.superadmin)) {
         const td = e.target.closest('td.cell-editable');
         if (td && !td.querySelector('input') && !td.querySelector('select')) {
           const tr = td.closest('tr');
@@ -2687,7 +2642,7 @@ window.openInternalNoteModal = openInternalNoteModal;
 
 // Automatické tiché obnovování tabulky na pozadí (každých 15 s), aby změny z Google Sheets byly hned vidět
 setInterval(() => {
-  if (!currentUser || currentUser.status !== 'active') return;
+  if (!adminState.currentUser || adminState.currentUser.status !== 'active') return;
   if (!getUserPermissionsFlags().accessAdmin) return;
   const adminWin = document.getElementById('adminWindow');
   if (!adminWin || adminWin.style.display === 'none') return;
