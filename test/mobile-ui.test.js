@@ -50,11 +50,14 @@ function stripMediaBlocks(css) {
   return out;
 }
 
-test('Mobilní UI – bulk výběrová lišta i výběrové cely jsou skryté jen pod 768px', () => {
-  const mobile = mediaBlocks(readSource('public', 'css', 'win98.css'), MEDIA_PHONE).join('\n');
+test('Mobilní UI – bulk výběrová lišta je skrytá pod 768px, ale výběrové checkboxy v tabulce zůstávají viditelné', () => {
+  const css = readSource('public', 'css', 'win98.css');
+  const phone = mediaBlocks(css, MEDIA_PHONE).join('\n');
+  const tablet = mediaBlocks(css, MEDIA_TABLET).join('\n');
 
-  assert.match(mobile, /#manualSelectionBar\s*\{[^}]*display\s*:\s*none\s*!important/);
-  assert.match(mobile, /#dataTable\s+\.row-select-cell\s*\{[^}]*display\s*:\s*none\s*!important/);
+  assert.match(phone, /#manualSelectionBar\s*\{[^}]*display\s*:\s*none\s*!important/);
+  assert.doesNotMatch(phone, /\.row-select-cell|\.row-select-checkbox/, 'checkbox sloupec v Registracích musí zůstat na mobilu viditelný');
+  assert.doesNotMatch(tablet, /\.row-select-cell|\.row-select-checkbox/, 'checkbox sloupec v Registracích musí zůstat na tabletu/mobilu viditelný');
 });
 
 test('Mobilní UI – shell používá 100dvh s 100vh fallbackem a scrolluje přes .admin-content-area', () => {
@@ -139,5 +142,5 @@ test('Mobilní UI – desktopová JS logika hromadného výběru zůstala nedot�
 test('Mobilní UI – cache-buster admin.html bumpnutý', () => {
   const adminVersion = Number(readSource('public', 'admin.html').match(/win98\.css\?v=(\d+)/)[1]);
 
-  assert.ok(adminVersion >= 38, `admin.html musí mít win98.css?v >= 38, má ${adminVersion}`);
+  assert.ok(adminVersion >= 39, `admin.html musí mít win98.css?v >= 39, má ${adminVersion}`);
 });
