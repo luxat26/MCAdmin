@@ -15,7 +15,7 @@
 1. **Ticket #10** (`P1`, epic, Tier 2) — Správa relačních číselníků (workshopy, místnosti, strava, trička, ubytování + kapacity, lektoři, požadavky) propsaných do formulářů a karet účastníků. *Návrh se řeší s uživatelem před implementací.*
 2. **Ticket #9** (`P2`, epic, Tier 2) — Podmíněná logika formuláře (skrýt otázky/sekci, předvyplnit, sleva, omezení výběru pokoje dle pohlaví). Závisí na #10 (číselník pokojů).
 3. **Modularizace 3. kolo** — `public/js/admin.js` (3045 ř.): další sekce (Registrations Grid, Column Selector, Saved Views, Export, Form Modal) → `windows/*.js`.
-* **Hotovo v nemergnuté větvi (čeká na commit/PR):** Modularizace 2. kolo (`users.repo.js`, `sync-issues.repo.js`, `users.routes.js`, `sync.routes.js`, `windows/email.js` + `email-settings.js`; `src/routes/admin.js` 584 ř.) a oprava `ADR-001` v `views.repo.js` (`test/views-repo.test.js`). `395/395` OK.
+* **Poznámka:** Modularizace 2. kolo a oprava `ADR-001` jsou v `main` (PR #96); `src/routes/admin.js` má 584 ř.
 * **Backlog modularizace:** Dále `src/sheets.js` (900 ř.) a `public/js/form.js` (1914 ř.) (kotvy viz `.agents/CONTEXT_MAP.md`).
 
 ---
@@ -23,7 +23,7 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
-| — / [PR #96](https://github.com/luxat26/MCAdmin/pull/96) | **Modularizace 2. kolo (users/sync repa+routery, `windows/email*.js`) + oprava `ADR-001` (`saved_views` v `tx()`)** | 🟡 PR otevřen (`400/400` OK, verify-agent bez rozdílu chování) |
+| — / [PR #96](https://github.com/luxat26/MCAdmin/pull/96) | **Modularizace 2. kolo (users/sync repa+routery, `windows/email*.js`) + oprava `ADR-001` (`saved_views` v `tx()`)** | ✅ Merged (`400/400` OK) |
 | [#85](https://github.com/luxat26/MCAdmin/issues/85) / PR #95 | **Jednotné řazení tabulek kliknutím na hlavičku (`core/table-sort.js`)** | ✅ Merged (`391/391` OK) |
 | [#84](https://github.com/luxat26/MCAdmin/issues/84) / [PR #94](https://github.com/luxat26/MCAdmin/pull/94) | **Kiosek: odstranit sekci Režimy z karty a otevírat je po dvojkliku v modalu** | ✅ Merged (`385/385` OK) |
 | — / [PR #93](https://github.com/luxat26/MCAdmin/pull/93) | **Mobilní UI: zachovat checkboxy ručního výběru v Registracích (`#manualSelectionBar` skrytá)** | ✅ Merged (`384/384` OK) |
