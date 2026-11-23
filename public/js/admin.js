@@ -41,7 +41,10 @@ import {
   isAdminMinimized,
   isAdminMaximized,
   setIsAdminMinimized,
-  updateAdminState
+  updateAdminState,
+  initMobileHistoryNav,
+  pushNavStep,
+  clearNavSteps
 } from './admin/core/index.js';
 import './admin/windows/nfc-kiosk.js';
 import { loadServiceLogs } from './admin/windows/service-logs.js';
@@ -509,6 +512,7 @@ function onRoleSwitcherChange(email) {
 async function logout() {
   currentUser = null;
   updateAdminState({ currentUser: null });
+  clearNavSteps();
   adminWorkspaceLoaded = false;
   document.cookie = 'mc_sid=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT;';
   closeAdminWindow();
@@ -555,12 +559,27 @@ async function switchToTab(view) {
 }
 
 // ------------------------------------------------------------- Tabs ----
+// True while a tab is being restored by the mobile Back button, so restoring
+// does not register another history step (Issue #83).
+let restoringTabFromHistory = false;
+
 function initTabs() {
   document.querySelectorAll('#adminTabs .win-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
+      const prevView = document.querySelector('#adminTabs .win-tab.active')?.dataset?.view || null;
       document.querySelectorAll('#adminTabs .win-tab').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
       const view = tab.dataset.view;
+      if (!restoringTabFromHistory && prevView && prevView !== view) {
+        pushNavStep(`tab:${prevView}>${view}`, () => {
+          restoringTabFromHistory = true;
+          try {
+            document.querySelector(`#adminTabs .win-tab[data-view="${prevView}"]`)?.click();
+          } finally {
+            restoringTabFromHistory = false;
+          }
+        });
+      }
       document.querySelectorAll('#adminWindow .view-panel').forEach((p) => (p.style.display = 'none'));
       const panel = document.getElementById(`view-${view}`);
       if (panel) panel.style.display = 'flex';
@@ -3714,10 +3733,12 @@ setInterval(() => {
 // ------------------------------------------------ Boot Initialization ----
 if (document.readyState === 'loading') {
   window.addEventListener('DOMContentLoaded', () => {
+    initMobileHistoryNav();
     initEventListeners();
     checkAuth();
   });
 } else {
+  initMobileHistoryNav();
   initEventListeners();
   checkAuth();
 }

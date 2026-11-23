@@ -3,7 +3,7 @@
 // =============================================================================
 
 import {
-  apiFetch, escapeHtml, showActionToast, adminState, updateAdminState, openModal, closeModal
+  apiFetch, escapeHtml, showActionToast, adminState, updateAdminState, openModal, closeModal, pushNavStep
 } from '../core/index.js';
 
 let kioskLoadSeq = 0;
@@ -300,6 +300,7 @@ export function selectKioskParticipant(id) {
     renderKioskParticipantsTable();
   }
   if (typeof document !== 'undefined') document.getElementById('kioskAdminSplitGrid')?.classList?.add('mobile-detail-open');
+  pushNavStep('kiosk:mobile-detail', () => window.closeKioskMobileDetail?.());
   renderKioskParticipantDetail();
 }
 

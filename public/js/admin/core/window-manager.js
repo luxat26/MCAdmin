@@ -2,6 +2,8 @@
 //  MCAdmin Core: Win98 Window & Dialog Manager
 // ==========================================================================
 
+import { pushNavStep, dropNavStep } from './mobile-history.js';
+
 export let isAdminMinimized = false;
 export let isAdminMaximized = true;
 export let isServiceMinimized = true;
@@ -72,6 +74,7 @@ export function minimizeAdminWindow() {
   if (win) win.style.display = 'none';
   if (taskBtn) taskBtn.classList.remove('active');
   isAdminMinimized = true;
+  dropNavStep('win:adminWindow');
 }
 
 /**
@@ -92,6 +95,7 @@ export function restoreAdminWindow() {
   }
   if (srvBtn) srvBtn.classList.remove('active');
   isAdminMinimized = false;
+  pushNavStep('win:adminWindow', minimizeAdminWindow);
 }
 
 /**
@@ -128,6 +132,7 @@ export function closeAdminWindow() {
     taskBtn.classList.remove('active');
   }
   isAdminMinimized = true;
+  dropNavStep('win:adminWindow');
 }
 
 /**
@@ -155,6 +160,7 @@ export function openServiceWindowDom() {
   }
   if (adminBtn) adminBtn.classList.remove('active');
   isServiceMinimized = false;
+  pushNavStep('win:serviceWindow', minimizeServiceWindowDom);
 }
 
 /**
@@ -167,6 +173,7 @@ export function minimizeServiceWindowDom() {
   if (win) win.style.display = 'none';
   if (taskBtn) taskBtn.classList.remove('active');
   isServiceMinimized = true;
+  dropNavStep('win:serviceWindow');
 }
 
 /**
@@ -182,6 +189,7 @@ export function closeServiceWindowDom() {
     taskBtn.classList.remove('active');
   }
   isServiceMinimized = true;
+  dropNavStep('win:serviceWindow');
 }
 
 /**
@@ -231,6 +239,7 @@ export function showAboutDialog() {
   if (typeof document === 'undefined') return;
   const modal = document.getElementById('aboutModalBackdrop');
   if (modal) modal.style.display = 'flex';
+  pushNavStep('modal:aboutModalBackdrop', closeAboutDialog);
 }
 
 /**
@@ -240,6 +249,7 @@ export function closeAboutDialog() {
   if (typeof document === 'undefined') return;
   const modal = document.getElementById('aboutModalBackdrop');
   if (modal) modal.style.display = 'none';
+  dropNavStep('modal:aboutModalBackdrop');
 }
 
 /**
@@ -250,6 +260,7 @@ export function openModal(modalId) {
   if (typeof document === 'undefined') return;
   const modal = document.getElementById(modalId);
   if (modal) modal.style.display = 'flex';
+  pushNavStep(`modal:${modalId}`, () => closeModal(modalId));
 }
 
 /**
@@ -260,6 +271,7 @@ export function closeModal(modalId) {
   if (typeof document === 'undefined') return;
   const modal = document.getElementById(modalId);
   if (modal) modal.style.display = 'none';
+  dropNavStep(`modal:${modalId}`);
 }
 
 let topZIndex = 100;
@@ -288,6 +300,7 @@ export function openWin(winId) {
     win.style.display = 'flex';
     bringToFront(win);
   }
+  pushNavStep(`win:${winId}`, () => closeWin(winId));
 }
 
 /**
@@ -298,6 +311,7 @@ export function closeWin(winId) {
   if (typeof document === 'undefined') return;
   const win = document.getElementById(winId);
   if (win) win.style.display = 'none';
+  dropNavStep(`win:${winId}`);
 }
 
 /**

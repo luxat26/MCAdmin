@@ -2,7 +2,7 @@
 //  Win98 Admin Window: NFC Kiosk Modes, Web NFC 1-Tap Pairing & Live Scanner
 // =============================================================================
 
-import { apiFetch, escapeHtml, showActionToast, adminState, updateAdminState } from '../core/index.js';
+import { apiFetch, escapeHtml, showActionToast, adminState, updateAdminState, dropNavStep } from '../core/index.js';
 import {
   extractKioskUidInput, buildKioskCardUrl, getSelectedKioskParticipant,
   showKioskAdminError, loadKioskParticipants, renderKioskAdminWindow
@@ -462,6 +462,7 @@ function showPairSuccessFlash(visible, subText = '') {
 export function closeKioskMobileDetail() {
   if (typeof document === 'undefined') return;
   document.getElementById('kioskAdminSplitGrid')?.classList?.remove('mobile-detail-open');
+  dropNavStep('kiosk:mobile-detail');
 }
 
 async function savePairedUidToDb(participantId, uid) {
