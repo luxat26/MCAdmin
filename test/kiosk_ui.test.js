@@ -11,7 +11,17 @@ import {
   stopKioskCountdown
 } from '../public/js/kiosk.js';
 import { refreshKioskCardSilently } from '../public/js/kiosk-live-mail.js';
-import { openSelectedKioskCardPreview } from '../public/js/admin/windows/nfc-kiosk.js';
+import { adminState, resetViewSelectionState, clearActionToast } from '../public/js/admin/core/index.js';
+import {
+  openSelectedKioskCardPreview,
+  renderKioskParticipantsTable,
+  renderKioskParticipantDetail
+} from '../public/js/admin/windows/nfc-kiosk.js';
+import {
+  openKioskParticipantModesModal,
+  closeKioskParticipantModesModal,
+  toggleParticipantModeManual
+} from '../public/js/admin/windows/nfc-scanner.js';
 import {
   STAFF_MODE_STORAGE_KEY,
   initKioskStaffSupport,
@@ -391,6 +401,144 @@ test('NFC Kiosek UI – Live Mail pod hlavičkou, read receipts dle visibilitySt
   } finally {
     resetKioskToWelcome();
     stopKioskCountdown();
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('NFC Kiosek UI (Issue #84) – sekce Režimy odstraněna z karty a otevírá se v modalu po dvojkliku v tabulce', async () => {
+  const adminHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
+  assert.equal(adminHtml.includes('id="kioskDetailModesBox"'), false, 'Karta účastníka v Kiosku nesmí obsahovat #kioskDetailModesBox');
+  assert.ok(adminHtml.includes('id="kioskDetailCheckInToggleBtn"'), 'Horní tlačítko Dorazil na kartě musí zůstat');
+  assert.ok(adminHtml.includes('id="kioskParticipantModesModalBackdrop"'), 'Chybí modal #kioskParticipantModesModalBackdrop');
+  assert.ok(adminHtml.includes('id="kioskParticipantModesList"'), 'Chybí kontejner #kioskParticipantModesList v modalu');
+
+  const domMap = new Map();
+  const makeEl = (id) => {
+    const el = {
+      id,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      style: { display: 'none' },
+      classList: {
+        classes: new Set(),
+        add(c) { this.classes.add(c); },
+        remove(c) { this.classes.delete(c); },
+        contains(c) { return this.classes.has(c); }
+      },
+      focus() {}
+    };
+    domMap.set(id, el);
+    return el;
+  };
+  [
+    'kioskParticipantsTableBody', 'kioskParticipantsCountText', 'kioskDetailEmptyBox', 'kioskDetailPanel',
+    'kioskDetailTitleName', 'kioskDetailBadgesBox', 'kioskDetailCheckInToggleBtn', 'kioskDetailUidInput',
+    'kioskDetailCardUrlInput', 'kioskDetailMessageInput', 'kioskAdminErrorBanner', 'kioskDetailErrorBox',
+    'kioskAdminSplitGrid', 'kioskParticipantModesModalBackdrop', 'kioskParticipantModesSubtitle',
+    'kioskParticipantModesList', 'kioskModeTabsBar', 'kioskKpiTotal', 'kioskKpiPaired', 'kioskKpiUnpaired',
+    'kioskKpiCheckedIn', 'kioskKpiWithMessage', 'winActionToast'
+  ].forEach(makeEl);
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevFetch = globalThis.fetch;
+
+  try {
+    resetViewSelectionState();
+    const participant = {
+      id: 55,
+      seq_id: 12,
+      first_name: 'Karolína',
+      last_name: 'Jelínková',
+      nfc_uid: 'MC-4BA64ADC',
+      checked_in_at: '',
+      kiosk_message: '',
+      payment_status: 'Zaplaceno',
+      tshirt_size: 'S',
+      tshirt_color: 'Zelené'
+    };
+    const modes = [
+      { slug: 'checkin', name: 'Dorazil', icon: '✅', isSystem: true, completedCount: 0 },
+      { slug: 'tshirt', name: 'Trička', icon: '👕', isSystem: true, completedCount: 0 }
+    ];
+    let tshirtDone = false;
+    let detailLoadModesCalls = 0;
+    const toggleCalls = [];
+
+    adminState.kioskParticipants = [participant];
+    adminState.kioskSelectedId = 55;
+    adminState.kioskModes = modes;
+
+    globalThis.document = {
+      getElementById: (id) => domMap.get(id) || null,
+      querySelectorAll: () => [],
+      createElement: () => makeEl('toast'),
+      body: { appendChild: (el) => el, removeChild: () => {} }
+    };
+    globalThis.window = {
+      location: { origin: 'http://127.0.0.1:3000', search: '' },
+      matchMedia: () => ({ matches: false }),
+      loadSelectedParticipantModes: () => { detailLoadModesCalls += 1; }
+    };
+    globalThis.fetch = async (url, opts = {}) => {
+      const u = String(url);
+      if (u.includes('/api/admin/kiosk/participants/55/modes')) {
+        return new Response(JSON.stringify({
+          ok: true,
+          modeLogs: [
+            { slug: 'checkin', name: 'Dorazil', icon: '✅', completed: false, scannedAt: '' },
+            { slug: 'tshirt', name: 'Trička', icon: '👕', completed: tshirtDone, scannedAt: tshirtDone ? '2026-10-15 18:00' : '' }
+          ]
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (u.includes('/api/admin/kiosk/participants/55/mode-toggle') && opts.method === 'POST') {
+        const body = JSON.parse(opts.body);
+        toggleCalls.push(body);
+        tshirtDone = Boolean(body.completed);
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      if (u.includes('/api/admin/kiosk/participants?')) {
+        return new Response(JSON.stringify({
+          ok: true,
+          summary: { total: 1, paired: 1, unpaired: 0, checkedIn: 0, withMessage: 0 },
+          participants: [participant]
+        }), { status: 200 });
+      }
+      if (u.includes('/api/admin/kiosk/modes')) {
+        return new Response(JSON.stringify({ ok: true, modes }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch: ${u}`);
+    };
+
+    renderKioskParticipantsTable();
+    assert.ok(
+      domMap.get('kioskParticipantsTableBody').innerHTML.includes('ondblclick="openKioskParticipantModesModal(55)"'),
+      'Řádek účastníka musí mít ondblclick na openKioskParticipantModesModal(55)'
+    );
+
+    renderKioskParticipantDetail();
+    assert.equal(detailLoadModesCalls, 0, 'Jednoduché vybrání účastníka nesmí načítat režimy na kartu');
+
+    await openKioskParticipantModesModal(55);
+    assert.equal(domMap.get('kioskParticipantModesModalBackdrop').style.display, 'flex');
+    assert.equal(domMap.get('kioskParticipantModesSubtitle').textContent, 'Karolína Jelínková (#12)');
+    assert.ok(domMap.get('kioskParticipantModesList').innerHTML.includes("toggleParticipantModeManual(55, 'tshirt', true)"));
+
+    await toggleParticipantModeManual(55, 'tshirt', true);
+    assert.deepEqual(toggleCalls, [{ modeSlug: 'tshirt', completed: true }]);
+    assert.ok(domMap.get('kioskParticipantModesList').innerHTML.includes("toggleParticipantModeManual(55, 'tshirt', false)"));
+    assert.ok(domMap.get('kioskParticipantModesList').innerHTML.includes('2026-10-15 18:00'));
+
+    closeKioskParticipantModesModal();
+    assert.equal(domMap.get('kioskParticipantModesModalBackdrop').style.display, 'none');
+  } finally {
+    clearActionToast();
+    resetViewSelectionState();
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;
     if (prevWin === undefined) delete globalThis.window;
