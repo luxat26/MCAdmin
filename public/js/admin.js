@@ -1127,7 +1127,7 @@ function renderTableHeaders(cols) {
 
   thead.innerHTML = `
     <tr>
-      <th style="width: 28px; text-align: center; padding: 2px;">
+      <th class="row-select-cell" style="width: 28px; text-align: center; padding: 2px;">
         <input type="checkbox" id="selectAllRowsCheckbox" onchange="toggleSelectAllVisibleRows(this.checked)">
       </th>
       ${headerCells}
@@ -1259,7 +1259,7 @@ function renderTableRows(rows, cols) {
 
     return `
       <tr id="row-${r.id}" data-id="${r.id}" class="${rowClasses.join(' ')}">
-        <td style="text-align: center; width: 28px; padding: 2px;" onclick="event.stopPropagation()">
+        <td class="row-select-cell" style="text-align: center; width: 28px; padding: 2px;" onclick="event.stopPropagation()">
           <input type="checkbox" class="row-select-checkbox" data-id="${r.id}" data-index="${idx}" ${isChecked ? 'checked' : ''} onchange="toggleRowSelection(${r.id}, this.checked, event)">
         </td>
         <td style="font-weight: bold; background: #f4f4f4; text-align: center;">${r.seq_id || r.id}</td>

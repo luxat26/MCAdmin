@@ -603,7 +603,7 @@ input, select, textarea, button {
   .win-window.win-dialog {
     width: 96vw !important;
     max-width: 96vw !important;
-    max-height: calc(100vh - 16px) !important;
+    max-height: none !important;
     height: auto !important;
   }
 }
@@ -2600,4 +2600,67 @@ input, select, textarea, button {
 .win-filter-chip span {
   opacity: 0.75;
   font-size: 9px;
+}
+
+/* Mobile Layout (Issue #82) – pouze <= 900px, desktop zůstává 1:1 */
+/* Pozn.: pod 900px přebíjí tento blok dříve přidaná pravidla
+   #email-subtab-compose (L1453) a #view-service > div (L1465). */
+@media (max-width: 900px) {
+  .win-window.main-admin-window,
+  .win-window.fullscreen-workspace-window {
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+  }
+  .win-window .admin-content-area {
+    min-height: 0;
+    overflow-y: auto !important;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 16px;
+  }
+  .admin-content-area .view-panel {
+    height: auto !important;
+    min-height: 0;
+    overflow: visible !important;
+  }
+  .admin-content-area .view-panel > .win-tab-body {
+    min-height: 0;
+    overflow: visible !important;
+  }
+  .email-subtab-panel,
+  .live-mail-subtab-panel {
+    height: auto !important;
+    min-height: 0;
+    overflow: visible !important;
+  }
+  #view-service > div,
+  #view-tickets > div {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  #tableContainer {
+    flex: none;
+    max-height: 60vh;
+    max-height: 60dvh;
+  }
+  .win-modal-backdrop:not(.fullscreen-modal-backdrop) {
+    align-items: flex-start !important;
+    overflow-y: auto;
+    padding: 4px 0 48px;
+  }
+  #recordEditForm .win-tab-body {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}
+
+/* Mobile Bulk Selection Hide (Issue #82 / Ticket #2) – pouze <= 768px */
+@media (max-width: 768px) {
+  #manualSelectionBar {
+    display: none !important;
+  }
+  #dataTable .row-select-cell {
+    display: none !important;
+  }
 }
