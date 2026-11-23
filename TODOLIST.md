@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Starší historie je v `CHANGELOG.md` (studený archiv).
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.7.0` · `main` čistý po mergi [PR #92](https://github.com/luxat26/MCAdmin/pull/92) (mobilní navigace Zpět přes History API).
+* **Verze & `main`:** `v2.7.0` · `main` čistý po mergi [PR #93](https://github.com/luxat26/MCAdmin/pull/93) (obnovený ruční výběr účastníků v Registracích na mobilu).
 * **Prostředí:** `npm.cmd test` běží izolovaně na portu `3456` (`data/test-runner.db`, `DISABLE_SHEETS_SYNC=1`). Živý náhled na portu `3000` (`cloudflared` tunnel `task-1463` nikdy nezabíjet).
 * **Aktivní workflow:** **Lean Autopilot v3** (Tier 1 Fast Track bez Issue + `verify-agent` na `flash`; Tier 2 Full Pipeline).
 * **📱 Mobilní navigace Zpět:** zavíratelné vrstvy (modaly, okna, detail kiosku) se registrují přes `pushNavStep()`/`dropNavStep()` z `public/js/admin/core/mobile-history.js`. Nový modal MUSÍ jít přes `openModal()`/`closeModal()` z `window-manager.js`, jinak ho Zpět neobslouží. Nad 900 px je to no-op — desktop 1:1.
@@ -23,8 +23,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| — / [PR #93](https://github.com/luxat26/MCAdmin/pull/93) | **Mobilní UI: zachovat checkboxy ručního výběru v Registracích (`#manualSelectionBar` skrytá)** | ✅ Merged (`384/384` OK) |
 | [#83](https://github.com/luxat26/MCAdmin/issues/83) / [PR #92](https://github.com/luxat26/MCAdmin/pull/92) | **Mobilní navigace Zpět & gesta přes History API (`mobile-history.js`)** | ✅ Merged (`384/384` OK) |
 | [#90](https://github.com/luxat26/MCAdmin/issues/90) / [PR #91](https://github.com/luxat26/MCAdmin/pull/91) | **Modularizace 1. kolo: extrakce routerů z `src/routes/admin.js` a oken z `public/js/admin.js`** | ✅ Merged (`362/362` OK) |
 | [#82](https://github.com/luxat26/MCAdmin/issues/82) / [PR #89](https://github.com/luxat26/MCAdmin/pull/89) | **Mobilní UI: scrollování všech modulů, dostupná spodní tlačítka a skrytí bulk výběru** | ✅ Merged (`362/362` OK) |
 | [#86](https://github.com/luxat26/MCAdmin/issues/86) / [PR #88](https://github.com/luxat26/MCAdmin/pull/88) | **Pošta Live „Vyfiltrovaní“ bere zobrazené řádky jako Pošta** | ✅ Merged |
-| [#81](https://github.com/luxat26/MCAdmin/issues/81) / [PR #87](https://github.com/luxat26/MCAdmin/pull/87) | **Jednosměrná Google Sheets synchronizace (MCAdmin → Sheets)** | ✅ Merged |
