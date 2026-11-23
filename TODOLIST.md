@@ -14,8 +14,8 @@
 ## ⏳ Aktivní fronta & Backlog
 1. **Ticket #10** (`P1`, epic, Tier 2) — Správa relačních číselníků (workshopy, místnosti, strava, trička, ubytování + kapacity, lektoři, požadavky) propsaných do formulářů a karet účastníků. *Návrh se řeší s uživatelem před implementací.*
 2. **Ticket #9** (`P2`, epic, Tier 2) — Podmíněná logika formuláře (skrýt otázky/sekci, předvyplnit, sleva, omezení výběru pokoje dle pohlaví). Závisí na #10 (číselník pokojů).
-3. **Modularizace 2. kolo** — `src/routes/admin.js` (782 ř.): sekce `SERVIS: USERS` + `MODULÁRNÍ OPRÁVNĚNÍ` a `/sync/*` → nové `users.repo.js` a `sync-issues.repo.js` (Auth/RBAC, Tier 2) · `public/js/admin.js` (3724 ř.): sekce `POŠTA A E-MAILY` → `windows/email.js`.
-4. **`ADR-001` oprava** — zápisy nad `saved_views` v `src/db/repos/views.repo.js` běží mimo `tx()` (pre-existující stav, odhalen při modularizaci).
+3. **Modularizace 3. kolo** — `public/js/admin.js` (3045 ř.): další sekce (Registrations Grid, Column Selector, Saved Views, Export, Form Modal) → `windows/*.js`.
+* **Hotovo v nemergnuté větvi (čeká na commit/PR):** Modularizace 2. kolo (`users.repo.js`, `sync-issues.repo.js`, `users.routes.js`, `sync.routes.js`, `windows/email.js` + `email-settings.js`; `src/routes/admin.js` 584 ř.) a oprava `ADR-001` v `views.repo.js` (`test/views-repo.test.js`). `395/395` OK.
 * **Backlog modularizace:** Dále `src/sheets.js` (900 ř.) a `public/js/form.js` (1914 ř.) (kotvy viz `.agents/CONTEXT_MAP.md`).
 
 ---
