@@ -7,11 +7,12 @@
 // =============================================================================
 
 import { tx, audit, kvGet, kvSet } from '../db.js';
-import { FIELDS, STATIC_OPTIONS } from '../fields.js';
+import { FIELDS, STATIC_OPTIONS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { findCatalog, listColumns, listRows } from '../db/repos/catalogs.repo.js';
-import { countFieldValues, countShirtOrders } from '../db/repos/catalog-usage.repo.js';
+import { countFieldValues, countShirtOrders, listOccupiedBeds } from '../db/repos/catalog-usage.repo.js';
 import {
   buildFieldOptionSets, requiredCatalogSlugs, findOptionItem, withOccupancy, findShirtVariant, shirtKey, buildAliasMap,
+  buildCatalogAccommodationConfig, buildLiveAccommodationHouses, checkAccommodationBedChoice,
 } from '../domain/catalog-options.js';
 
 const CATALOGS_LIVE_KEY = 'catalogs_live';
@@ -20,6 +21,9 @@ const CATALOGS_LIVE_KEY = 'catalogs_live';
 let optionSets = {};
 /** Číselník Trička pro kontrolu skladu. */
 let tshirtCatalog = null;
+/** Číselníky ubytování (objekty + pokoje). */
+let housesCatalog = null;
+let roomsCatalog = null;
 
 export function isCatalogsLive() {
   return kvGet(CATALOGS_LIVE_KEY, false) === true;
@@ -38,6 +42,8 @@ export function refreshCatalogOptions() {
   }
   optionSets = buildFieldOptionSets(FIELDS, catalogs);
   tshirtCatalog = catalogs.tshirts || null;
+  housesCatalog = catalogs.houses || null;
+  roomsCatalog = catalogs.rooms_accommodation || null;
   for (const f of FIELDS) {
     if (!f.catalogSource) continue;
     const items = live ? optionSets[f.key] : null;
@@ -145,6 +151,16 @@ export function checkRegistrationLimits(formId, data, fieldsConfig = {}) {
       if (ordered >= variant.stock) errors.tshirt_size = `Tričko ${label} je vyprodané. Vyberte prosím jinou velikost nebo barvu.`;
     }
   }
+
+  const houseField = FIELDS.find((f) => f.key === 'accommodation_house');
+  if (data.accommodation_house && data.accommodation_bed && !errors.accommodation_house && usesCatalog(houseField, cfg.accommodation_house)) {
+    const check = checkAccommodationBedChoice(
+      buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, ACCOMMODATION_CONFIG),
+      data.accommodation_house,
+      data.accommodation_bed,
+    );
+    if (!check.ok) errors.accommodation_bed = check.error;
+  }
   return errors;
 }
 
@@ -190,6 +206,36 @@ export function getCatalogOccupancy(slug, formId) {
   } else if (slug === 'tshirts') {
     const orders = countShirtOrders(formId);
     for (const row of tshirtCatalog?.rows || []) counts[row.id] = orders.get(shirtKey(row.data?.size, row.data?.color)) || 0;
+  } else if (slug === 'rooms_accommodation') {
+    const configs = buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, ACCOMMODATION_CONFIG);
+    Object.assign(counts, buildLiveAccommodationHouses(configs, listOccupiedBeds(formId)).roomCounts);
   }
   return counts;
+}
+
+/** Aktivní konfigurace ubytovacích objektů a pokojů z číselníků (pro náhled migrace). */
+export function getCatalogAccommodationHouses() {
+  return buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, ACCOMMODATION_CONFIG);
+}
+
+/** Konfigurace ubytování pro daný formulář (číselník při catalogs_live, jinak ruční). */
+export function getAccommodationConfigs(fieldsConfig = {}) {
+  const houseField = FIELDS.find((f) => f.key === 'accommodation_house');
+  return usesCatalog(houseField, fieldsConfig?.accommodation_house)
+    ? buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, ACCOMMODATION_CONFIG)
+    : ACCOMMODATION_CONFIG;
+}
+
+/** Živá obsazenost pokojů a lůžek pro veřejný formulář (`/api/forms/:slug/rooms`). */
+export function getAccommodationHouses(formId, fieldsConfig = {}) {
+  return buildLiveAccommodationHouses(getAccommodationConfigs(fieldsConfig), listOccupiedBeds(formId)).houses;
+}
+
+/** Zda má ubytovací objekt neomezenou kapacitu (bez kolize lůžek). */
+export function isUnlimitedAccommodationHouse(houseName, fieldsConfig = {}) {
+  const name = String(houseName ?? '').trim().toLowerCase();
+  if (!name) return false;
+  const house = getAccommodationConfigs(fieldsConfig).find((h) => h.name.toLowerCase() === name);
+  if (house) return !!house.unlimited;
+  return name === 'vlastní ubytování' || name === 'nepotřebuji ubytování';
 }

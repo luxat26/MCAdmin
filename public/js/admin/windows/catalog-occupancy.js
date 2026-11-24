@@ -1,6 +1,6 @@
 // =============================================================================
-//  Win98 Admin Module: sloupec „Obsazeno“ v okně Číselníky (epic #102, PR3)
-//  Termíny workshopů ukazují přihlášené / kapacitu, Trička objednané / sklad.
+//  Win98 Admin Module: sloupec „Obsazeno“ v okně Číselníky (epic #102, PR3/PR5)
+//  Termíny workshopů a Pokoje ukazují přihlášené / kapacitu (lůžka), Trička objednané / sklad.
 //  Počítá se za formulář vybraný v adminu (kapacita platí za formulář).
 // =============================================================================
 
@@ -8,7 +8,8 @@ import { escapeHtml } from '../core/index.js';
 
 export const OCCUPANCY_COLUMNS = {
   workshop_terms: { label: 'Obsazeno', limitKey: 'capacity', fullText: 'PLNO' },
-  tshirts: { label: 'Objednáno', limitKey: 'stock', fullText: 'VYPRODÁNO' }
+  tshirts: { label: 'Objednáno', limitKey: 'stock', fullText: 'VYPRODÁNO' },
+  rooms_accommodation: { label: 'Obsazeno', limitKey: 'beds', fullText: 'PLNO' }
 };
 
 /** Konfigurace počítaného sloupce pro tabulku, nebo null. */
