@@ -262,6 +262,18 @@ test('PR6 domain: termItems s místností/časem, resolveWorkshopBlockDetails (A
     assert.equal(stats.custom.items.length, 1);
     assert.equal(stats.custom.items[0].label, 'Síla biblického příběhu – Jana Polehna');
     assert.equal(stats.custom.items[0].count, 2);
+
+    // ADR-003: s catalogMeta ale bez oprávnění ke sloupcům nesmí metadata uniknout
+    const restrictedStats = computeStats({
+      records,
+      allowedColumns: ['first_name'],
+      customQuery: { groupBy: 'ws_block1' },
+      catalogMeta: statsMeta,
+    });
+    assert.equal(restrictedStats.mc_accommodation, null);
+    assert.equal(restrictedStats.mc_workshops, null);
+    assert.equal(restrictedStats.mc_merch, null);
+    assert.equal(restrictedStats.custom, null);
   });
 });
 
