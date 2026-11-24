@@ -5,6 +5,7 @@
 
 import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally } from './participant/accommodation-picker.js';
 import { enhanceLiquidControls, syncLiquidControls, syncLiquidControlError, closeAllLiquidPopovers } from './participant/liquid-controls.js';
+import { selectOptionsHtml } from './participant/catalog-options.js';
 
 const THEME_STORAGE_KEY = 'mc_public_theme';
 let formMeta = null;
@@ -157,7 +158,7 @@ function renderFieldControl(f) {
 
   let controlHtml = '';
   if (f.type === 'select') {
-    const opts = (f.options || []).map((o) => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
+    const opts = selectOptionsHtml(f, escapeHtml);
     controlHtml = `<select class="field-select" id="f_${k}" name="${k}" ${f.required ? 'required' : ''}><option value="" disabled selected>Vyberte možnost…</option>${opts}</select>`;
   } else if (f.type === 'textarea') {
     controlHtml = `<textarea class="field-textarea" id="f_${k}" name="${k}" ${f.max ? `maxlength="${f.max}"` : ''} ${f.required ? 'required' : ''} placeholder="${escapeHtml(f.placeholder || '')}"></textarea>`;
@@ -505,7 +506,7 @@ export async function onSubmitParticipantForm(e) {
     });
     const result = await res.json();
 
-    if (res.status === 409) {
+    if (res.status === 409 && !result.errors) {
       showErrorBanner(result.error || 'Vybrané lůžko bylo právě obsazeno. Vyberte si prosím jiné volné lůžko.');
       await loadAccommodationData(formMeta.slug, escapeHtml);
       const accStepIdx = wizardSteps.findIndex((s) => s.isAccommodation);

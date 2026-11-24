@@ -468,6 +468,7 @@ html, body {
   font-weight: 700;
   border-color: rgba(37, 99, 235, 0.24);
 }
+.lg-select-option:disabled { opacity: 0.45; cursor: not-allowed; background: transparent; }
 .lg-select-option-label { flex: 1; line-height: 1.35; }
 .lg-select-option-check { display: inline-flex; align-items: center; color: var(--accent); flex-shrink: 0; }
 

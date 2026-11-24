@@ -1,11 +1,12 @@
 import express from 'express';
-import { db, audit, insertRegistration, getRegistration, allForms, getForm, getFormBySlug } from '../db.js';
+import { db, tx, audit, insertRegistration, getRegistration, allForms, getForm, getFormBySlug } from '../db.js';
 import { findParticipantCardByUid } from '../db/repos/kiosk.repo.js';
 import { markLiveMessagesReadByUid } from '../db/repos/live-mail.repo.js';
 import { registerPublicCardSseClient, broadcastLiveMailChange } from '../services/kiosk-events.service.js';
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
-import { FIELDS, GROUPS, COLUMNS, ACCOMMODATION_CONFIG } from '../fields.js';
+import { FIELDS, GROUPS, COLUMNS, ACCOMMODATION_CONFIG, STATIC_OPTIONS, resolveFieldOptions } from '../fields.js';
 import { validateRegistration } from '../validate.js';
+import { getFieldOptionsMeta, checkRegistrationLimits } from '../services/catalog-options.service.js';
 import { requestSync } from '../sheets.js';
 import { sendAutoConfirmEmail } from '../email.js';
 import { config } from '../config.js';
@@ -25,7 +26,7 @@ function rateLimited(ip) {
 }
 
 publicRouter.get('/api/config', (_req, res) => {
-  res.json({ eventName: config.eventName, groups: GROUPS, fields: FIELDS, columns: COLUMNS });
+  res.json({ eventName: config.eventName, groups: GROUPS, fields: FIELDS, columns: COLUMNS, staticOptions: STATIC_OPTIONS });
 });
 
 publicRouter.get('/api/kiosk/lookup', (req, res) => {
@@ -111,7 +112,8 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
     const placeholder = ov.placeholder !== undefined ? String(ov.placeholder) : (field.placeholder || '');
     const group = ov.group && String(ov.group).trim() ? String(ov.group).trim() : field.group;
     const type = ov.type && String(ov.type).trim() ? String(ov.type).trim() : field.type;
-    const options = Array.isArray(ov.options) ? ov.options : (field.options || []);
+    const options = resolveFieldOptions(field, ov);
+    const optionsMeta = type === 'select' ? getFieldOptionsMeta(f.id, field, ov) : null;
     return {
       key: field.key,
       label,
@@ -119,6 +121,7 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
       type,
       group,
       options,
+      ...(optionsMeta ? { optionsMeta, fullMode: ov.fullMode === 'hide' ? 'hide' : 'disable' } : {}),
       max: field.max,
       placeholder,
       required,
@@ -261,35 +264,44 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
     errors.email = 'Tento e-mail už je zaregistrovaný v tomto formuláři.';
   }
 
-  // Zamezení souběžné dvojí rezervace stejného lůžka
-  if (v.data.accommodation_house && v.data.accommodation_bed) {
-    const h = String(v.data.accommodation_house).trim();
-    const b = String(v.data.accommodation_bed).trim();
-    if (h !== 'Vlastní ubytování' && h !== 'Nepotřebuji ubytování' && b !== 'Bez ubytování' && b !== 'Vlastní ubytování') {
-      const conflict = db.prepare(`
-        SELECT id, first_name, last_name FROM registrations
-        WHERE form_id = ? AND LOWER(accommodation_house) = LOWER(?) AND LOWER(accommodation_bed) = LOWER(?)
-      `).get(form.id, h, b);
-      if (conflict) {
-        return res.status(409).json({
-          error: `Lůžko „${b}“ v objektu „${h}“ již bylo obsazeno jiným účastníkem. Vyberte si prosím jiné volné lůžko.`
-        });
-      }
-    }
-  }
-
   if (Object.keys(errors).length) return res.status(400).json({ error: 'Formulář obsahuje chyby.', errors });
 
-  const internalId = insertRegistration(v.data, { gdpr: 'Ano', formId: form.id });
-  const rec = getRegistration(internalId);
-  const seqId = rec?.seq_id || internalId;
-  const nameNote = [v.data.first_name, v.data.last_name].filter(Boolean).join(' ') || v.data.email || `Záznam #${seqId}`;
-  audit({
-    actor: isOrganizer && body._internalTest ? `Interní formulář (${req.user.email})` : 'Veřejný formulář',
-    action: 'create',
-    registrationId: internalId,
-    note: `${nameNote} (${form.title} #${seqId})`
+  // Kontrola obsazenosti (lůžko, kapacita termínu, sklad triček) a zápis v jedné tx(),
+  // aby dvě souběžné registrace nezabraly poslední místo obě.
+  const outcome = tx(() => {
+    if (v.data.accommodation_house && v.data.accommodation_bed) {
+      const h = String(v.data.accommodation_house).trim();
+      const b = String(v.data.accommodation_bed).trim();
+      if (h !== 'Vlastní ubytování' && h !== 'Nepotřebuji ubytování' && b !== 'Bez ubytování' && b !== 'Vlastní ubytování') {
+        const conflict = db.prepare(`
+          SELECT id, first_name, last_name FROM registrations
+          WHERE form_id = ? AND LOWER(accommodation_house) = LOWER(?) AND LOWER(accommodation_bed) = LOWER(?)
+        `).get(form.id, h, b);
+        if (conflict) {
+          return { conflict: { error: `Lůžko „${b}“ v objektu „${h}“ již bylo obsazeno jiným účastníkem. Vyberte si prosím jiné volné lůžko.` } };
+        }
+      }
+    }
+    const limitErrors = checkRegistrationLimits(form.id, v.data, form.fieldsConfig);
+    if (Object.keys(limitErrors).length) {
+      return { conflict: { error: Object.values(limitErrors)[0], errors: limitErrors } };
+    }
+
+    const newId = insertRegistration(v.data, { gdpr: 'Ano', formId: form.id });
+    const created = getRegistration(newId);
+    const newSeqId = created?.seq_id || newId;
+    const nameNote = [v.data.first_name, v.data.last_name].filter(Boolean).join(' ') || v.data.email || `Záznam #${newSeqId}`;
+    audit({
+      actor: isOrganizer && body._internalTest ? `Interní formulář (${req.user.email})` : 'Veřejný formulář',
+      action: 'create',
+      registrationId: newId,
+      note: `${nameNote} (${form.title} #${newSeqId})`
+    });
+    return { internalId: newId, rec: created, seqId: newSeqId };
   });
+  if (outcome.conflict) return res.status(409).json(outcome.conflict);
+
+  const { internalId, rec, seqId } = outcome;
   requestSync();
   sendAutoConfirmEmail(rec).catch((err) => console.warn('[email] Chyba automatického potvrzení:', err));
   res.json({ ok: true, id: seqId, seqId, internalId, formId: form.id, formTitle: form.title });

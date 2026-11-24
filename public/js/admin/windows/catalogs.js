@@ -12,6 +12,8 @@ import {
   openModal,
   closeModal
 } from '../core/index.js';
+import { showCatalogColumnsDialog } from './catalog-columns.js';
+import { occupancyConfig, formatOccupancyCell } from './catalog-occupancy.js';
 
 export const CATALOG_TYPE_LABELS = { text: 'Text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
 
@@ -21,7 +23,8 @@ export const catalogsState = {
   currentId: null,
   selectedRowId: null,
   search: '',
-  showArchived: false
+  showArchived: false,
+  occupancy: null
 };
 
 const API = '/api/admin/catalogs';
@@ -158,7 +161,17 @@ async function refreshCatalogs() {
     catalogsState.selectedRowId = null;
   }
   if (catalogsState.currentId) await ensureDetail(catalogsState.currentId);
+  await loadOccupancy();
   renderCatalogsWindow();
+}
+
+/** Počty „Obsazeno“ za formulář vybraný v adminu (jen Termíny workshopů a Trička). */
+async function loadOccupancy() {
+  const detail = lookupDetail(catalogsState.currentId);
+  catalogsState.occupancy = null;
+  if (!occupancyConfig(detail)) return;
+  const res = await requestJson(`${API}/${detail.id}/occupancy?formId=${adminState.currentFormId || 1}`).catch(() => null);
+  catalogsState.occupancy = res?.counts || null;
 }
 
 // ------------------------------------------------ Window ----
@@ -185,6 +198,7 @@ export async function selectCatalog(id) {
   if (search) search.value = '';
   try {
     await ensureDetail(catalogsState.currentId);
+    await loadOccupancy();
   } catch (err) {
     showActionToast(err.message, 'error');
   }
@@ -230,20 +244,24 @@ function renderCatalogGrid() {
     return;
   }
   const rows = filterCatalogRows(detail, catalogsState, lookupDetail);
-  const head = detail.columns.map((c) => `<th>${escapeHtml(c.label)}${c.locked ? '<span class="catalog-lock" title="Systémový sloupec">🔒</span>' : ''}</th>`).join('');
+  const occ = catalogsState.occupancy ? occupancyConfig(detail) : null;
+  const head = detail.columns.map((c) => `<th>${escapeHtml(c.label)}${c.locked ? '<span class="catalog-lock" title="Systémový sloupec">🔒</span>' : ''}</th>`).join('')
+    + (occ ? `<th title="Počítá se za formulář vybraný v adminu">${escapeHtml(occ.label)}</th>` : '');
   const body = rows.map((r) => `
     <tr data-row-id="${r.id}" tabindex="0" class="${r.id === catalogsState.selectedRowId ? 'selected' : ''}${r.archived ? ' catalog-row-archived' : ''}">
       ${detail.columns.map((c) => `<td class="${c.type === 'number' ? 'catalog-num' : ''}">${formatCatalogCell(c, r.data?.[c.key], lookupDetail)}</td>`).join('')}
+      ${occ ? `<td>${formatOccupancyCell(catalogsState.occupancy[r.id], r.data?.[occ.limitKey], occ.fullText)}</td>` : ''}
     </tr>`).join('');
   const emptyText = detail.rows.length ? 'Nic neodpovídá hledání.' : 'Žádné záznamy. Přidejte první přes „Nový záznam“.';
-  table.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${detail.columns.length}" class="catalog-empty">${emptyText}</td></tr>`}</tbody>`;
+  table.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${detail.columns.length + (occ ? 1 : 0)}" class="catalog-empty">${emptyText}</td></tr>`}</tbody>`;
 
   const archived = detail.rows.filter((r) => r.archived).length;
   const status = document.getElementById('catalogsStatus');
   if (status) {
     const pane = (text) => `<span class="win-status-pane">${escapeHtml(text)}</span>`;
     status.innerHTML = pane(`${rows.length} záznamů`) + pane(`${detail.columns.length} sloupců`)
-      + (archived ? pane(`${archived} archivovaných`) : '') + pane(canWriteCatalogs() ? 'Dvojklik = upravit' : 'Jen pro čtení');
+      + (archived ? pane(`${archived} archivovaných`) : '')
+      + (occ ? pane(`${occ.label} za formulář: ${adminState.adminForms.find((f) => f.id === (adminState.currentFormId || 1))?.title || '#' + (adminState.currentFormId || 1)}`) : '') + pane(canWriteCatalogs() ? 'Dvojklik = upravit' : 'Jen pro čtení');
   }
 }
 
@@ -449,87 +467,14 @@ export async function deleteOrArchiveCatalogRow() {
 
 // ------------------------------------------------ Columns ----
 
-function columnsDialogBody(detail) {
-  const rows = detail.columns.map((c) => `
-    <tr>
-      <td>${c.locked ? `🔒 ${escapeHtml(c.label)}` : `<input type="text" class="win-input" data-col-label="${c.id}" value="${escapeHtml(c.label)}" aria-label="Název sloupce" maxlength="80">`}</td>
-      <td>${escapeHtml(describeCatalogColumn(c, lookupDetail))}</td>
-      <td class="catalog-col-actions">${c.locked ? '<span class="catalog-muted">systémový</span>' : `
-        <button type="button" class="win-btn" data-col-rename="${c.id}">Přejmenovat</button>
-        <button type="button" class="win-btn" data-col-delete="${c.id}">Odebrat</button>`}</td>
-    </tr>`).join('');
-  const targets = catalogsState.list.filter((x) => x.id !== detail.id).map((x) => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('');
-  return `
-    <div class="win-table-container catalog-col-table"><table class="win-table" data-no-sort><thead><tr><th>Sloupec</th><th>Typ</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-    <fieldset class="win-fieldset"><legend class="win-legend">Přidat sloupec</legend>
-      <div class="catalog-col-add">
-        <input type="text" class="win-input" id="catalogNewColLabel" placeholder="Např. Potřebuje plátno" aria-label="Název nového sloupce" maxlength="80">
-        <select class="win-select" id="catalogNewColType" aria-label="Typ sloupce">
-          ${Object.entries(CATALOG_TYPE_LABELS).map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join('')}
-        </select>
-        <input type="text" class="win-input" id="catalogNewColOptions" placeholder="Možnosti oddělené čárkou" aria-label="Možnosti výběru" style="display:none">
-        <select class="win-select" id="catalogNewColTarget" aria-label="Cílová tabulka" style="display:none">${targets}</select>
-        <label class="win-checkbox-label" id="catalogNewColMultiWrap" style="display:none"><input type="checkbox" class="win-checkbox" id="catalogNewColMulti"><span>více hodnot</span></label>
-        <button type="button" class="win-btn" id="catalogNewColAdd">➕ Přidat</button>
-      </div>
-    </fieldset>`;
-}
-
-function wireColumnsDialog(detail) {
-  const body = document.getElementById('catalogDialogBody');
-  const typeSel = document.getElementById('catalogNewColType');
-  const syncType = () => {
-    const t = typeSel.value;
-    document.getElementById('catalogNewColOptions').style.display = t === 'select' ? '' : 'none';
-    document.getElementById('catalogNewColTarget').style.display = t === 'link' ? '' : 'none';
-    document.getElementById('catalogNewColMultiWrap').style.display = t === 'link' ? '' : 'none';
-  };
-  typeSel.addEventListener('change', syncType);
-  syncType();
-
-  const run = async (action, okMessage) => {
-    showCatalogDialogWarn('');
-    try {
-      await action();
-      showActionToast(okMessage);
-      await refreshCatalogs();
-      openCatalogColumnsDialog();
-    } catch (err) {
-      showCatalogDialogWarn(err.message);
-    }
-  };
-  document.getElementById('catalogNewColAdd').addEventListener('click', () => run(() => requestJson(`${API}/${detail.id}/columns`, {
-    method: 'POST',
-    body: JSON.stringify({
-      label: document.getElementById('catalogNewColLabel').value,
-      type: typeSel.value,
-      options: document.getElementById('catalogNewColOptions').value,
-      linkCatalogId: Number(document.getElementById('catalogNewColTarget').value) || null,
-      multi: document.getElementById('catalogNewColMulti').checked
-    })
-  }), 'Sloupec přidán'));
-  body.querySelectorAll('[data-col-rename]').forEach((b) => b.addEventListener('click', () => {
-    const id = b.dataset.colRename;
-    const label = body.querySelector(`[data-col-label="${id}"]`).value;
-    run(() => requestJson(`${API}/${detail.id}/columns/${id}`, { method: 'PATCH', body: JSON.stringify({ label }) }), 'Sloupec přejmenován');
-  }));
-  body.querySelectorAll('[data-col-delete]').forEach((b) => b.addEventListener('click', () => {
-    if (!b.dataset.armed) {
-      b.dataset.armed = '1';
-      b.textContent = 'Opravdu odebrat?';
-      showCatalogDialogWarn('Odebráním sloupce zmizí jeho hodnoty ze všech záznamů (kopie zůstane v audit logu). Pro potvrzení klikněte znovu.');
-      return;
-    }
-    run(() => requestJson(`${API}/${detail.id}/columns/${b.dataset.colDelete}`, { method: 'DELETE' }), 'Sloupec odebrán');
-  }));
-}
-
 export async function openCatalogColumnsDialog() {
   const detail = lookupDetail(catalogsState.currentId);
   if (!detail || !canWriteCatalogs()) return;
   await Promise.all(catalogsState.list.map((c) => ensureDetail(c.id, 0))).catch(() => {});
-  openCatalogDialog(`Sloupce – ${detail.name}`, columnsDialogBody(detail), [{ label: 'Zavřít', primary: true }]);
-  wireColumnsDialog(detail);
+  showCatalogColumnsDialog({
+    detail, list: catalogsState.list, describe: (c) => describeCatalogColumn(c, lookupDetail), typeLabels: CATALOG_TYPE_LABELS,
+    api: API, openDialog: openCatalogDialog, warn: showCatalogDialogWarn, request: requestJson, refresh: refreshCatalogs, reopen: openCatalogColumnsDialog
+  });
 }
 
 // ------------------------------------------------ Tables ----

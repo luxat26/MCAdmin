@@ -3,10 +3,15 @@
 // ==========================================================================
 
 import { applyDesktopUserWindow } from './admin/core/api.js';
+import {
+  resolveStudioFieldOptions, setupCatalogSource, onEditFieldSourceChange,
+  getSelectedOptionsSource, getManualOptionsList, getSelectedFullMode,
+} from './form/catalog-source.js';
 
 let availableForms = [];
 let allSystemFields = [];
 let allGroups = {};
+let staticOptions = {};
 let currentForm = null;
 let currentMode = 'builder'; // 'builder' | 'fill' | 'edit'
 let editModeId = null;
@@ -149,6 +154,7 @@ async function loadBaseConfig() {
   const cfg = await res.json();
   allSystemFields = cfg.fields || [];
   allGroups = cfg.groups || {};
+  staticOptions = cfg.staticOptions || {};
 }
 
 async function loadPublicForms() {
@@ -222,7 +228,7 @@ function getEffectiveFieldsForCurrentForm() {
     const placeholder = ov.placeholder !== undefined ? String(ov.placeholder) : (f.placeholder || '');
     const group = ov.group && String(ov.group).trim() ? String(ov.group).trim() : f.group;
     const type = ov.type && String(ov.type).trim() ? String(ov.type).trim() : f.type;
-    const options = Array.isArray(ov.options) ? ov.options : (f.options || []);
+    const options = resolveStudioFieldOptions(f, ov, staticOptions);
     return {
       ...f,
       label,
@@ -1191,6 +1197,7 @@ function openEditFieldModal(key) {
     optsEl.value = (f.options || []).join('\n');
     updateOptionsCounter(optsEl.value);
   }
+  setupCatalogSource(allSystemFields.find((x) => x.key === key), currentForm?.fieldsConfig?.[key], { formSlug: currentForm?.slug || '', staticOptions });
 
   const phInput = document.getElementById('editFieldPlaceholder');
   if (phInput) phInput.value = f.placeholder || '';
@@ -1242,6 +1249,7 @@ function onEditFieldTypeChange(type) {
       updateOptionsCounter(optsEl?.value || '');
     }
   }
+  onEditFieldSourceChange();
 }
 
 function onModalDeleteFieldClick() {
@@ -1261,15 +1269,17 @@ async function submitEditFieldModal(e) {
   const enabled = !!document.getElementById('editFieldEnabled')?.checked;
   const required = enabled ? !!document.getElementById('editFieldRequired')?.checked : false;
   const rawOpts = document.getElementById('editFieldOptions')?.value || '';
-  const options = type === 'select'
-    ? (rawOpts.includes('\n') ? rawOpts.split('\n') : rawOpts.split(',')).map((x) => x.trim()).filter(Boolean)
-    : [];
+  const optionsSource = type === 'select' ? getSelectedOptionsSource() : null;
+  const fromCatalog = optionsSource === 'catalog';
+  const options = type !== 'select' ? []
+    : fromCatalog ? getManualOptionsList()
+      : (rawOpts.includes('\n') ? rawOpts.split('\n') : rawOpts.split(',')).map((x) => x.trim()).filter(Boolean);
 
   if (!label) {
     showActionToast('Zadejte prosím popisek otázky', 'error');
     return;
   }
-  if (type === 'select' && options.length === 0) {
+  if (type === 'select' && options.length === 0 && !fromCatalog) {
     showActionToast('Zadejte alespoň jednu možnost výběru', 'error');
     return;
   }
@@ -1282,6 +1292,7 @@ async function submitEditFieldModal(e) {
     group,
     type,
     options,
+    ...(optionsSource ? { optionsSource, fullMode: getSelectedFullMode() } : {}),
     placeholder,
     enabled,
     required,
@@ -1886,6 +1897,7 @@ window.submitAddCustomField = submitAddCustomField;
 window.openEditFieldModal = openEditFieldModal;
 window.closeEditFieldModal = closeEditFieldModal;
 window.onEditFieldTypeChange = onEditFieldTypeChange;
+window.onEditFieldSourceChange = onEditFieldSourceChange;
 window.onModalDeleteFieldClick = onModalDeleteFieldClick;
 window.submitEditFieldModal = submitEditFieldModal;
 window.updateOptionsCounter = updateOptionsCounter;

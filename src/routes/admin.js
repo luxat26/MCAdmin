@@ -12,7 +12,7 @@ import {
   getForm,
   allEmailTemplates
 } from '../db.js';
-import { COLUMNS, COLUMN_BY_KEY } from '../fields.js';
+import { COLUMNS, COLUMN_BY_KEY, resolveFieldOptions } from '../fields.js';
 import { computePaymentColor, PAYMENT_COLOR_VALUES } from '../domain/payment-status.js';
 import { matchesColumnFilter, buildColumnFilterMetadata } from '../domain/column-filters.js';
 import { normalizeValue, validateRegistration, fold, nowLocal } from '../validate.js';
@@ -44,6 +44,7 @@ import { emailRouter } from './admin/email.routes.js';
 import { usersRouter } from './admin/users.routes.js';
 import { syncRouter } from './admin/sync.routes.js';
 import { catalogsRouter } from './admin/catalogs.routes.js';
+import { findCapacityWarnings } from '../services/catalog-options.service.js';
 
 export const adminRouter = express.Router();
 adminRouter.use('/feedback', requireFeedbackAuth, express.json({ limit: '6mb' }));
@@ -429,6 +430,7 @@ adminRouter.post('/registrations', (req, res) => {
   const form = getForm(formId) || getForm(1);
   const v = validateRegistration(input, form?.fieldsConfig);
   if (!v.ok) return res.status(400).json({ error: 'Formulář obsahuje chyby', errors: v.errors });
+  const warnings = findCapacityWarnings(form.id, v.data, null, form.fieldsConfig);
   const { id, reg, seqId } = tx(() => {
     const newId = insertRegistration(v.data, { gdpr: 'Ano', formId: form.id });
     if (typeof input.internal_note === 'string' && input.internal_note.trim()) {
@@ -446,7 +448,7 @@ adminRouter.post('/registrations', (req, res) => {
     return { id: newId, reg: createdReg, seqId: createdSeqId };
   });
   requestSync();
-  res.json({ ok: true, id, seq_id: seqId, registration: reg });
+  res.json({ ok: true, id, seq_id: seqId, registration: reg, warnings });
 });
 
 adminRouter.patch('/registrations/:id', (req, res) => {
@@ -487,13 +489,15 @@ adminRouter.patch('/registrations/:id', (req, res) => {
     const col = COLUMN_BY_KEY[key];
     if (!col || col.readonly) continue;
     const ov = fCfg[key];
-    const effectiveCol = ov && ov.required !== undefined ? { ...col, required: !!ov.required } : col;
+    const baseCol = col.optionsFromCatalog ? { ...col, options: resolveFieldOptions(col, ov) } : col;
+    const effectiveCol = ov && ov.required !== undefined ? { ...baseCol, required: !!ov.required } : baseCol;
     const n = normalizeValue(effectiveCol, val);
     if (!n.ok) errors[key] = n.error;
     else normalized[key] = n.value;
   }
 
   if (Object.keys(errors).length) return res.status(400).json({ error: 'Neplatná data', errors });
+  const warnings = findCapacityWarnings(rec.form_id || 1, normalized, rec, fCfg);
 
   let syncedFieldChanged = false;
   tx(() => {
@@ -525,7 +529,7 @@ adminRouter.patch('/registrations/:id', (req, res) => {
   const returnedValue = req.body?.field === 'internal_note'
     ? nextInternalNote
     : (req.body?.field ? normalized[req.body.field] : undefined);
-  res.json({ ok: true, registration: updated, value: returnedValue });
+  res.json({ ok: true, registration: updated, value: returnedValue, warnings });
 });
 
 adminRouter.delete('/registrations/:id', (req, res) => {

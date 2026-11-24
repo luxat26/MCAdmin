@@ -467,6 +467,30 @@
           </div>
         </div>
 
+        <fieldset class="win-fieldset" id="editFieldSourceGroup" style="margin: 0 0 8px; padding: 6px 10px 8px; display: none;">
+          <legend>Zdroj možností</legend>
+          <div style="display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px;">
+            <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+              <input type="radio" name="editFieldSource" value="catalog" onchange="onEditFieldSourceChange()"> Číselník <span id="editFieldSourceCatalogName"></span>
+            </label>
+            <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+              <input type="radio" name="editFieldSource" value="manual" onchange="onEditFieldSourceChange()"> Ruční seznam (jako dřív)
+            </label>
+          </div>
+          <div id="editFieldSourceNote" style="font-size: 10px; color: #555; margin-top: 3px;"></div>
+          <div id="editFieldFullModeRow" style="display: none; align-items: center; gap: 6px; margin-top: 6px; font-size: 11px;">
+            <label for="editFieldFullMode">Plné termíny:</label>
+            <select id="editFieldFullMode" class="win-select">
+              <option value="disable">Zobrazit zašedlé s textem PLNO</option>
+              <option value="hide">Úplně skrýt</option>
+            </select>
+          </div>
+          <div id="editFieldCatalogPreviewWrap" style="margin-top: 6px;">
+            <div style="font-size: 11px; margin-bottom: 2px;">Náhled ve formuláři:</div>
+            <div id="editFieldCatalogPreview" style="background: #fff; border: 2px inset #dfdfdf; max-height: 140px; overflow: auto; padding: 4px 6px; font-size: 11px; line-height: 1.45;"></div>
+          </div>
+        </fieldset>
+
         <div class="form-group" id="editFieldOptionsGroup" style="margin-bottom: 8px; display: none;">
           <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px;">
             <label class="form-label" for="editFieldOptions" style="margin-bottom: 0;">Možnosti:</label>
@@ -633,6 +657,6 @@
 
   <script type="module" src="/js/client-error-reporter.js?v=1"></script>
   <script type="module" src="/js/admin/core/table-sort.js?v=1"></script>
-  <script type="module" src="/js/form.js?v=32"></script>
+  <script type="module" src="/js/form.js?v=33"></script>
 </body>
 </html>

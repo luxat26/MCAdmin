@@ -11,6 +11,9 @@ import { seedParticipants } from './services/seed.service.js';
 import { closeAllSseClients } from './services/kiosk-events.service.js';
 import { startSyncScheduler, stopSyncScheduler, sheetsStatus, requestSync } from './sheets.js';
 import { scheduleDailyBackup } from './backup.js';
+import { refreshCatalogOptions } from './services/catalog-options.service.js';
+
+refreshCatalogOptions();
 
 const app = express();
 app.disable('x-powered-by');
