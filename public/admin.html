@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=39">
+  <link rel="stylesheet" href="/css/win98.css?v=40">
   <style>
     body {
       display: flex;
@@ -147,6 +147,10 @@
       <div class="desktop-icon" id="desktopIconForms" onclick="openFormsManagerModal()" title="Zobrazit historii formulářů a databází">
         <div class="icon-img">📁</div>
         <span>Databáze</span>
+      </div>
+      <div class="desktop-icon" id="desktopIconCatalogs" onclick="openCatalogsWindow()" style="display: none;" title="Číselníky: workshopy, termíny, místnosti, lektoři, strava, trička a ubytování">
+        <div class="icon-img">📚</div>
+        <span>Číselníky</span>
       </div>
       <div class="desktop-icon" id="desktopIconAdmin" onclick="openAdminWindow()" title="Spustit nebo přenést do popředí Administrativu">
         <div class="icon-img">🔐</div>
@@ -2236,6 +2240,15 @@
           </div>
         </fieldset>
 
+        <!-- Modul 6: Číselníky (epic #102) -->
+        <fieldset class="win-fieldset" style="margin-bottom: 8px;">
+          <legend class="win-legend">📚 Číselníky</legend>
+          <label class="win-checkbox-label" style="font-weight: bold;">
+            <input type="checkbox" class="win-checkbox" id="permUserCanCatalogs">
+            <span>Správa číselníků (workshopy, termíny, místnosti, ubytování…)</span>
+          </label>
+        </fieldset>
+
         <!-- Modul 5: Formulář a studio -->
         <fieldset class="win-fieldset" style="margin-bottom: 8px;">
           <legend class="win-legend">📝 Formulář a studio</legend>
@@ -2359,6 +2372,54 @@
           </table>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ================= FULLSCREEN WINDOW: ČÍSELNÍKY (epic #102) ================= -->
+  <div class="win-modal-backdrop fullscreen-modal-backdrop" id="catalogsModalBackdrop" style="display: none;">
+    <div class="win-window fullscreen-workspace-window" id="catalogsWindow">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>📚</span>
+          <span>Číselníky</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button type="button" class="win-btn-control" onclick="closeCatalogsWindow()" title="Zavřít okno">×</button>
+        </div>
+      </div>
+      <div class="admin-content-area catalogs-layout">
+        <nav class="catalogs-list border-sunken" id="catalogsList" aria-label="Číselníky"></nav>
+        <div class="catalogs-main">
+          <div class="catalogs-head"><h2 id="catalogTitle">Číselníky</h2><p id="catalogDesc"></p></div>
+          <div class="catalogs-toolbar">
+            <button type="button" class="win-btn" id="catalogNewRowBtn" onclick="openCatalogRowEditor()">➕ Nový záznam</button>
+            <button type="button" class="win-btn" id="catalogEditRowBtn" onclick="editSelectedCatalogRow()" disabled>✏️ Upravit</button>
+            <button type="button" class="win-btn" id="catalogDeleteRowBtn" onclick="deleteOrArchiveCatalogRow()" disabled>🗑️ Smazat</button>
+            <button type="button" class="win-btn" id="catalogColumnsBtn" onclick="openCatalogColumnsDialog()">🧩 Sloupce…</button>
+            <button type="button" class="win-btn" id="catalogDeleteTableBtn" onclick="deleteCurrentCatalog()" style="display: none;">❌ Smazat tabulku</button>
+            <input type="search" class="win-input" id="catalogSearchInput" placeholder="Hledat…" aria-label="Hledat v tabulce" oninput="onCatalogSearchInput(this.value)">
+            <label class="win-checkbox-label"><input type="checkbox" class="win-checkbox" onchange="onCatalogArchivedToggle(this.checked)"><span>archivované</span></label>
+          </div>
+          <div class="win-table-container catalogs-grid-wrap">
+            <table class="win-table" id="catalogsGrid" data-no-sort></table>
+          </div>
+          <div class="win-statusbar catalogs-status" id="catalogsStatus"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: DIALOG ČÍSELNÍKŮ (záznam / sloupce / tabulka) ================= -->
+  <div class="win-modal-backdrop" id="catalogDialogBackdrop" style="display: none;">
+    <div class="win-window modal-content-window catalog-dialog" role="dialog" aria-modal="true" aria-labelledby="catalogDialogTitle">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title"><span>📚</span><span id="catalogDialogTitle"></span></div>
+        <div class="win-titlebar-controls">
+          <button type="button" class="win-btn-control" onclick="closeCatalogDialog()" title="Zavřít">×</button>
+        </div>
+      </div>
+      <div class="catalog-dialog-body" id="catalogDialogBody"></div>
+      <div class="catalog-dialog-foot" id="catalogDialogFoot"></div>
     </div>
   </div>
 
@@ -2744,6 +2805,6 @@
   <script type="module" src="/js/admin/windows/backups.js?v=1"></script>
   <script type="module" src="/js/admin/windows/audit.js?v=1"></script>
   <script type="module" src="/js/admin/windows/stats.js?v=1"></script>
-  <script type="module" src="/js/admin.js?v=43"></script>
+  <script type="module" src="/js/admin.js?v=44"></script>
 </body>
 </html>

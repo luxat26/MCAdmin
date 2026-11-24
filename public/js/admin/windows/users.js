@@ -41,6 +41,7 @@ export async function loadUsers(isManual = false) {
       const canEditKiosk = isTargetSuper || (u.canEditKiosk !== undefined ? !!u.canEditKiosk : !!p.canEditKiosk);
       const canManageDb = isTargetSuper || (u.canManageDatabases !== undefined ? !!u.canManageDatabases : !!p.canManageDatabases);
       const canManageStudio = isTargetSuper || (u.canManageStudio !== undefined ? !!u.canManageStudio : !!p.canManageStudio);
+      const canCatalogs = isTargetSuper || !!u.canCatalogs;
 
       return `
         <tr style="${isPending ? 'background: #fff8e0;' : ''}">
@@ -68,7 +69,8 @@ export async function loadUsers(isManual = false) {
               ${hasKioskMod && canEditKiosk ? '<span class="badge-tag" title="Párování NFC a Check-in">🪪 Edit Kiosek</span> ' : ''}
               ${hasDbMod && canManageDb ? '<span class="badge-tag" title="Zakládání a mazání databází">📁 Správa DB</span> ' : ''}
               ${hasStudioMod && canManageStudio ? '<span class="badge-tag" title="Úprava otázek ve studiu">📝 Edit Studio</span>' : ''}
-              ${(!hasAdminMod || (!u.canCreate && !u.canEdit && !u.canDelete && !u.canExport && !u.canStats && !u.canEmail && !u.canLiveMail)) && !(hasKioskMod && canEditKiosk) && !(hasDbMod && canManageDb) && !(hasStudioMod && canManageStudio) ? '<span style="color:#888;">Pouze čtení</span>' : ''}
+              ${canCatalogs ? '<span class="badge-tag" title="Správa číselníků">📚 Číselníky</span>' : ''}
+              ${(!hasAdminMod || (!u.canCreate && !u.canEdit && !u.canDelete && !u.canExport && !u.canStats && !u.canEmail && !u.canLiveMail)) && !(hasKioskMod && canEditKiosk) && !(hasDbMod && canManageDb) && !(hasStudioMod && canManageStudio) && !canCatalogs ? '<span style="color:#888;">Pouze čtení</span>' : ''}
             `}
           </td>
           <td style="font-size: 11px;">
@@ -195,6 +197,7 @@ export async function openUserPermModal(userId, isApproving = false) {
     setChk('permUserCanEmail', isApproving ? true : !!u.canEmail);
     setChk('permUserCanLiveMail', isApproving ? true : !!u.canLiveMail);
     setChk('permUserCanService', !!u.canService);
+    setChk('permUserCanCatalogs', !!u.canCatalogs);
 
     setChk('permAccessKiosk', accessKiosk);
     setChk('permCanEditKiosk', isApproving ? true : (u.canEditKiosk !== undefined ? !!u.canEditKiosk : (p.canEditKiosk !== undefined ? !!p.canEditKiosk : !!u.canEdit)));
@@ -278,6 +281,7 @@ export async function saveUserPermChanges() {
     canManageDatabases: accessDatabases && !!document.getElementById('permCanManageDatabases')?.checked,
     accessStudio,
     canManageStudio: accessStudio && !!document.getElementById('permCanManageStudio')?.checked,
+    canCatalogs: !!document.getElementById('permUserCanCatalogs')?.checked,
     columns: cols,
   };
 

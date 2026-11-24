@@ -2602,6 +2602,74 @@ input, select, textarea, button {
   font-size: 9px;
 }
 
+/* Číselníky (epic #102) – okno s tabulkami vlevo a záznamy vpravo */
+.admin-content-area.catalogs-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px;
+  flex: 1;
+  min-height: 0;
+}
+.catalogs-list {
+  background: #fff;
+  padding: 4px;
+  overflow-y: auto;
+}
+.catalogs-group {
+  font-weight: bold;
+  color: #808080;
+  padding: 6px 4px 2px;
+  font-size: 10px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+.catalogs-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px dotted transparent;
+  background: none;
+  text-align: left;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.catalogs-item:hover { background: #f0f4ff; }
+.catalogs-item.active { background: var(--w98-navy); color: #fff; border-color: #ffff84; }
+.catalogs-item small { opacity: 0.75; }
+.catalogs-new { margin: 8px 4px 2px; font-size: 11px; }
+.catalogs-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
+.catalogs-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.catalogs-head h2 { font-size: 14px; margin: 0; }
+.catalogs-head p { margin: 0; color: #333; font-size: 11px; }
+.catalogs-toolbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.catalogs-toolbar .win-input { width: 160px; }
+.catalogs-grid-wrap { min-height: 0; }
+.catalogs-grid-wrap tr[data-row-id] { cursor: default; }
+.catalog-row-archived td { color: #808080; font-style: italic; }
+.catalog-num { text-align: right; font-variant-numeric: tabular-nums; }
+.catalog-chip { display: inline-block; background: #ffffe1; border: 1px solid #a0a0a0; padding: 0 4px; margin-right: 3px; }
+.win-table tr.selected .catalog-chip { background: #1c3aa8; border-color: #8fa6ff; }
+.catalog-lock { color: #808080; font-weight: normal; margin-left: 3px; }
+.catalog-muted { color: #999; }
+.catalog-empty { color: #666; padding: 12px !important; }
+.catalog-dialog { width: 600px; max-width: 95vw; max-height: 92vh; }
+.catalog-dialog-body { padding: 12px; background: var(--w98-gray); overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.catalog-dialog-foot { padding: 8px 10px; background: var(--w98-gray); border-top: 1px solid #808080; display: flex; justify-content: flex-end; gap: 6px; }
+.catalog-dialog-text { margin: 0; line-height: 1.45; }
+.catalog-form-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; align-items: center; }
+.catalog-form-row > label { text-align: right; }
+.catalog-multi { background: #fff; padding: 4px 6px; max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.catalog-warn { background: #fff7d6; border: 1px solid #b38f00; padding: 6px 8px; line-height: 1.4; }
+.catalog-info { background: #ffffe1; border: 1px solid #a0a0a0; padding: 6px 8px; line-height: 1.4; }
+.catalog-col-table { max-height: 260px; }
+.catalog-col-actions { white-space: nowrap; }
+.catalog-col-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.catalog-col-add .win-input { min-width: 0; flex: 1 1 160px; }
+
 /* Mobile Layout (Issue #82) – pouze <= 900px, desktop zůstává 1:1 */
 /* Pozn.: #email-subtab-compose (L1453) si díky ID specificitě drží vlastní
    overflow-y; height: auto níže zajistí, že se jeho scroll neaktivuje. */
@@ -2643,6 +2711,39 @@ input, select, textarea, button {
     flex: none;
     max-height: 60vh;
     max-height: 60dvh;
+  }
+  /* Číselníky: seznam tabulek jako vodorovný pruh nad mřížkou. */
+  .admin-content-area.catalogs-layout {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .catalogs-list {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .catalogs-group {
+    display: none;
+  }
+  .catalogs-item,
+  .catalogs-new {
+    width: auto;
+    white-space: nowrap;
+    margin: 0;
+  }
+  .catalogs-grid-wrap {
+    flex: none;
+    max-height: 60vh;
+    max-height: 60dvh;
+  }
+  .catalog-form-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+  .catalog-form-row > label {
+    text-align: left;
   }
 }
 

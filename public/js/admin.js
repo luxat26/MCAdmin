@@ -49,6 +49,7 @@ import {
   getNavStackKeys
 } from './admin/core/index.js';
 import './admin/windows/nfc-kiosk.js';
+import './admin/windows/catalogs.js';
 import { loadServiceLogs } from './admin/windows/service-logs.js';
 import { openUserPermModal, deleteUser } from './admin/windows/users.js';
 import { loadStats, initStatsSubTabs } from './admin/windows/stats.js';
@@ -194,7 +195,8 @@ function getUserPermissionsFlags(user = adminState.currentUser) {
     canExport: isSuper || !!perms.canExport,
     canStats: isSuper || !!perms.canStats,
     canEmail: isSuper || !!perms.canEmail,
-    canLiveMail: isSuper || !!perms.canLiveMail
+    canLiveMail: isSuper || !!perms.canLiveMail,
+    canCatalogs: isSuper || !!perms.canCatalogs
   };
 }
 
@@ -367,6 +369,7 @@ async function checkAuth() {
     setVisibleFlex('startMenuKioskItem', flags.accessKiosk);
     setVisibleFlex('desktopIconService', flags.canService);
     setVisibleFlex('startMenuServiceItem', flags.canService);
+    setVisibleFlex('desktopIconCatalogs', flags.canCatalogs);
 
     // Controls inside Administrativa window
     const exportGroup = document.getElementById('exportBtnGroup');
