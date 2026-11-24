@@ -183,6 +183,7 @@ function openSelectPopover(selectEl, triggerBtn) {
       if (idx === highlightedIndex) btn.classList.add('is-highlighted');
       btn.setAttribute('role', 'option');
       btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      if (opt.disabled) btn.disabled = true;
 
       const label = document.createElement('span');
       label.className = 'lg-select-option-label';

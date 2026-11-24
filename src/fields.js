@@ -259,11 +259,11 @@ export const BASE_FIELDS = [
 
   // --- Tričko ---
   { key: 'tshirt_wanted', label: 'Máš zájem o tričko?', type: 'select', required: false, group: 'merch', options: ['Ano', 'Ne'] },
-  { key: 'tshirt_size', label: 'Velikost trička', type: 'select', required: false, group: 'merch', options: ['XS', 'S', 'M', 'L', 'XL', 'XXL'] },
-  { key: 'tshirt_color', label: 'Barva trička', type: 'select', required: false, group: 'merch', options: ['Zelené', 'Bílé'] },
+  { key: 'tshirt_size', label: 'Velikost trička', type: 'select', required: false, group: 'merch', options: ['XS', 'S', 'M', 'L', 'XL', 'XXL'], catalogSource: { catalog: 'tshirts', column: 'size' } },
+  { key: 'tshirt_color', label: 'Barva trička', type: 'select', required: false, group: 'merch', options: ['Zelené', 'Bílé'], catalogSource: { catalog: 'tshirts', column: 'color' } },
 
   // --- Strava a jídelníček ---
-  { key: 'diet', label: 'Strava', type: 'select', required: false, group: 'catering', options: ['Vegetariánská/Veganská', 'Bez omezení', 'Bezlepková'] },
+  { key: 'diet', label: 'Strava', type: 'select', required: false, group: 'catering', options: ['Vegetariánská/Veganská', 'Bez omezení', 'Bezlepková'], catalogSource: { catalog: 'diets' } },
   { key: 'meals', label: 'Objednaná jídla', type: 'text', required: false, group: 'catering' },
   { key: 'lunch_friday', label: 'Oběd pátek', type: 'select', required: false, group: 'catering', options: ['Mac and cheese', 'Švédské kuličky, bramborová kaše, hrášek'] },
   { key: 'lunch_sunday', label: 'Oběd Neděle', type: 'select', required: false, group: 'catering', options: ['Irský stew (bramborový guláš)', 'Lasagne s boloňskou omáčkou, salát'] },
@@ -271,7 +271,7 @@ export const BASE_FIELDS = [
 
   // --- Ubytování ---
   { key: 'accommodation', label: 'Ubytování', type: 'bool', group: 'accommodation', formLabel: 'Mám zájem o ubytování' },
-  { key: 'accommodation_house', label: 'Ubytovací objekt', type: 'select', required: false, group: 'accommodation', options: HOUSES },
+  { key: 'accommodation_house', label: 'Ubytovací objekt', type: 'select', required: false, group: 'accommodation', options: HOUSES, catalogSource: { catalog: 'houses' } },
   { key: 'accommodation_bed', label: 'Vybraný pokoj / postel', type: 'text', required: false, group: 'accommodation', max: 80 },
   { key: 'stay_dates', label: 'Termín rezervace (příjezd a odjezd)', type: 'text', required: false, group: 'accommodation', max: 50 },
 
@@ -282,15 +282,15 @@ export const BASE_FIELDS = [
   // --- Workshopy ---
   { key: 'workshop_group', label: 'Skupina workshopů', type: 'select', required: false, group: 'workshops', options: ['Skupina 1', 'Skupina 2', 'Jsem organizátor (CORE team)'] },
   { key: 'stay_afternoon_saturday', label: 'Zůstává na sobotní odpoledne?', type: 'select', required: false, group: 'workshops', options: ['Ano', 'Ne'] },
-  { key: 'ws_block1', label: 'Pátek dopoledne 1. část (BLOK1)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block1 },
-  { key: 'ws_block2', label: 'Pátek dopoledne 2. část (BLOK2)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block2 },
-  { key: 'ws_block3', label: 'Pátek odpoledne 1. část (BLOK3)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block3 },
-  { key: 'ws_block4', label: 'Pátek odpoledne 2. část (BLOK4)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block4 },
-  { key: 'ws_block5', label: 'Sobota odpoledne (BLOK5)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block5 },
-  { key: 'ws_block6', label: 'Neděle dopoledne 1. část (BLOK6)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block6 },
-  { key: 'ws_block7', label: 'Neděle dopoledne 2. část (BLOK7)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block7 },
-  { key: 'ws_block8', label: 'Neděle odpoledne 1. část (BLOK8)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block8 },
-  { key: 'ws_block9', label: 'Neděle odpoledne 2. část (BLOK9)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block9 },
+  { key: 'ws_block1', label: 'Pátek dopoledne 1. část (BLOK1)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block1, catalogSource: { catalog: 'workshop_terms', filter: { block: 'BLOK1' } } },
+  { key: 'ws_block2', label: 'Pátek dopoledne 2. část (BLOK2)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block2, catalogSource: { catalog: 'workshop_terms', filter: { block: 'BLOK2' } } },
+  { key: 'ws_block3', label: 'Pátek odpoledne 1. část (BLOK3)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block3, catalogSource: { catalog: 'workshop_terms', filter: { block: 'BLOK3' } } },
+  { key: 'ws_block4', label: 'Pátek odpoledne 2. část (BLOK4)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block4, catalogSource: { catalog: 'workshop_terms', filter: { block: 'BLOK4' } } },
+  { key: 'ws_block5', label: 'Sobota odpoledne (BLOK5)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block5, catalogSource: { catalog: 'workshop_terms', filter: { block: 'BLOK5' } } },
+  { key: 'ws_block6', label: 'Neděle dopoledne 1. část (BLOK6)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block6, catalogSource: { catalog: 'workshop_terms', filter: { block: 'BLOK6' } } },
+  { key: 'ws_block7', label: 'Neděle dopoledne 2. část (BLOK7)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block7, catalogSource: { catalog: 'workshop_terms', filter: { block: 'BLOK7' } } },
+  { key: 'ws_block8', label: 'Neděle odpoledne 1. část (BLOK8)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block8, catalogSource: { catalog: 'workshop_terms', filter: { block: 'BLOK8' } } },
+  { key: 'ws_block9', label: 'Neděle odpoledne 2. část (BLOK9)', type: 'select', required: false, group: 'workshops', options: WORKSHOPS.ws_block9, catalogSource: { catalog: 'workshop_terms', filter: { block: 'BLOK9' } } },
 
   // --- Dobrovolnictví a podpora ---
   { key: 'volunteer_areas', label: 'Oblast pomoci', type: 'text', required: false, group: 'volunteer' },
@@ -324,6 +324,27 @@ export const BASE_FIELDS = [
 ];
 
 export const FIELDS = [...BASE_FIELDS];
+
+/**
+ * Původní ruční seznamy polí napojených na číselník (catalogSource). Resolver
+ * číselníků přepisuje živé `options`, tady zůstává výchozí stav z kódu.
+ */
+export const STATIC_OPTIONS = Object.freeze(Object.fromEntries(
+  BASE_FIELDS.filter((f) => f.catalogSource).map((f) => [f.key, Object.freeze([...f.options])]),
+));
+
+/**
+ * Možnosti pole pro konkrétní formulář. Když resolver napojil pole na číselník
+ * (`optionsFromCatalog`), platí číselník, pokud formulář nepřepnul zdroj na ruční seznam.
+ * @param {{ key: string, options?: string[], optionsFromCatalog?: boolean }} field
+ * @param {{ options?: string[], optionsSource?: string } | null} [override] položka fieldsConfig
+ */
+export function resolveFieldOptions(field, override = null) {
+  const manual = override?.optionsSource === 'manual';
+  if (field.optionsFromCatalog && !manual) return field.options || [];
+  if (Array.isArray(override?.options)) return override.options;
+  return field.optionsFromCatalog ? [...(STATIC_OPTIONS[field.key] || [])] : (field.options || []);
+}
 
 /** Systémové sloupce (nejsou ve formuláři jako běžná pole). */
 export const SYSTEM_COLUMNS = {

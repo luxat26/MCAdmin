@@ -38,15 +38,16 @@ export function showActionToast(text = 'Uloženo!', type = 'success') {
 
   // Phase 2: Rapid switch to green checkmark (or red X on error)
   const isError = type === 'error';
+  const isWarning = type === 'warning';
   toastTimeout = setTimeout(() => {
     toast.innerHTML = `
-      <div class="action-toast-icon" style="color: ${isError ? '#b00000' : '#008000'};">${isError ? '❌' : '✔'}</div>
+      <div class="action-toast-icon" style="color: ${isError ? '#b00000' : isWarning ? '#806000' : '#008000'};">${isError ? '❌' : isWarning ? '⚠️' : '✔'}</div>
       <div class="action-toast-text">${escapeHtml(text)}</div>
     `;
-    // Phase 3: Fast smooth fade out
+    // Phase 3: Fast smooth fade out (varování necháme déle, ať se dá přečíst)
     toastTimeout = setTimeout(() => {
       toast.classList.remove('show');
-    }, isError ? 1100 : 450);
+    }, isWarning ? 3500 : isError ? 1100 : 450);
   }, 180);
 
   return toast;

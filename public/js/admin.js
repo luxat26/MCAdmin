@@ -1652,7 +1652,8 @@ function startInlineEdit(id, field, tdElement) {
       tdElement.dataset.rawVal = data.value;
       const stEl = document.getElementById('adminStatusText');
       if (stEl) stEl.textContent = `💾 Uloženo ID #${id}: ${field} = „${data.value}“ (odesláno do Google Sheets)`;
-      showActionToast(`Buňka uložena: ${data.value}`);
+      if (data.warnings?.length) showActionToast(`Uloženo. ${data.warnings.join(' ')}`, 'warning');
+      else showActionToast(`Buňka uložena: ${data.value}`);
     } catch (err) {
       showActionToast('Chyba při ukládání: ' + err.message, 'error');
       tdElement.innerHTML = formatCellValue(field, currentVal);

@@ -2651,6 +2651,12 @@ input, select, textarea, button {
 .catalogs-grid-wrap tr[data-row-id] { cursor: default; }
 .catalog-row-archived td { color: #808080; font-style: italic; }
 .catalog-num { text-align: right; font-variant-numeric: tabular-nums; }
+.catalog-meter { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.catalog-meter i { position: relative; display: inline-block; width: 60px; height: 9px; background: #fff; box-shadow: inset 1px 1px #808080, inset -1px -1px #fff; }
+.catalog-meter i b { position: absolute; left: 2px; top: 2px; bottom: 2px; max-width: calc(100% - 4px); background: #000080; }
+.catalog-meter.full i b { background: #b71c1c; }
+.catalog-full { color: #b71c1c; font-weight: bold; }
+tr.selected .catalog-full { color: #fff; }
 .catalog-chip { display: inline-block; background: #ffffe1; border: 1px solid #a0a0a0; padding: 0 4px; margin-right: 3px; }
 .win-table tr.selected .catalog-chip { background: #1c3aa8; border-color: #8fa6ff; }
 .catalog-lock { color: #808080; font-weight: normal; margin-left: 3px; }

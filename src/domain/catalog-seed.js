@@ -5,7 +5,7 @@
 //  které migrace převede na ID řádků.
 // =============================================================================
 
-import { BASE_FIELDS, WORKSHOPS, ACCOMMODATION_CONFIG } from '../fields.js';
+import { BASE_FIELDS, STATIC_OPTIONS, WORKSHOPS, ACCOMMODATION_CONFIG } from '../fields.js';
 
 /** Překlepy ve zdrojových datech: stejný workshop zapsaný ve dvou blocích jinak. */
 export const WORKSHOP_TITLE_ALIASES = {
@@ -57,7 +57,7 @@ export function parseBlockLabel(label) {
 }
 
 function fieldOptions(key) {
-  return BASE_FIELDS.find((f) => f.key === key)?.options || [];
+  return STATIC_OPTIONS[key] ? [...STATIC_OPTIONS[key]] : [];
 }
 
 const col = (key, label, type, extra = {}) => ({

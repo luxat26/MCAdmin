@@ -118,6 +118,12 @@ export function closeFormModal() {
   closeModal('formModalBackdrop');
 }
 
+/** Potvrzení uložení; varování serveru (např. termín nad kapacitu) zobrazí déle. */
+function showSavedToast(text, warnings) {
+  if (warnings?.length) showActionToast(`${text}. ${warnings.join(' ')}`, 'warning');
+  else showActionToast(text);
+}
+
 export async function saveRecordForm(e) {
   if (e) e.preventDefault();
   const recordId = document.getElementById('editRecordId').value;
@@ -151,7 +157,7 @@ export async function saveRecordForm(e) {
         if (result.errors) throw new Error(Object.values(result.errors).join('\n'));
         throw new Error(result.error || 'Chyba při vytváření');
       }
-      showActionToast(`Registrace #${result.seq_id || result.id} vytvořena`);
+      showSavedToast(`Registrace #${result.seq_id || result.id} vytvořena`, result.warnings);
     } else {
       const res = await apiFetch(`/api/admin/registrations/${recordId}`, {
         method: 'PATCH',
@@ -162,7 +168,7 @@ export async function saveRecordForm(e) {
         if (result.errors) throw new Error(Object.values(result.errors).join('\n'));
         throw new Error(result.error || 'Chyba při ukládání');
       }
-      showActionToast(`Registrace #${result.registration?.seq_id || recordId} uložena`);
+      showSavedToast(`Registrace #${result.registration?.seq_id || recordId} uložena`, result.warnings);
     }
 
     closeFormModal();

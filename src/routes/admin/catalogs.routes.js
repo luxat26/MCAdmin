@@ -6,7 +6,7 @@
 
 import express from 'express';
 import { actorOf } from '../../auth.js';
-import { requirePermission } from './middleware.js';
+import { requirePermission, requireSuperadmin } from './middleware.js';
 import { CatalogError } from '../../domain/catalog-values.js';
 import {
   listCatalogs, getCatalogDetail, createCatalog, updateCatalog, deleteCatalog,
@@ -15,6 +15,9 @@ import {
 import {
   createRow, updateRow, setRowArchived, deleteRow, getRowUsage,
 } from '../../db/repos/catalog-rows.repo.js';
+import {
+  isCatalogsLive, setCatalogsLive, refreshCatalogOptions, getCatalogOccupancy,
+} from '../../services/catalog-options.service.js';
 
 export const catalogsRouter = express.Router();
 
@@ -30,37 +33,58 @@ function respond(res, action) {
   }
 }
 
+/** Zápis do číselníku: po úspěchu přepočítá možnosti formuláře (resolver). */
+function respondWrite(res, action) {
+  return respond(res, () => {
+    const result = action();
+    refreshCatalogOptions();
+    return result;
+  });
+}
+
 catalogsRouter.get('/', (req, res) => respond(res, () => listCatalogs()));
+
+catalogsRouter.get('/live', (req, res) => res.json({ enabled: isCatalogsLive() }));
+
+catalogsRouter.put('/live', requireSuperadmin, (req, res) => {
+  res.json({ enabled: setCatalogsLive(req.body?.enabled === true, actorOf(req.user)).live });
+});
 
 catalogsRouter.get('/:catalogId', (req, res) => respond(res, () => getCatalogDetail(req.params.catalogId)));
 
-catalogsRouter.post('/', canWrite, (req, res) => respond(res, () => createCatalog(req.body, actorOf(req.user))));
+catalogsRouter.get('/:catalogId/occupancy', (req, res) => respond(res, () => {
+  const catalog = getCatalogDetail(req.params.catalogId);
+  const formId = Number(req.query.formId) || 1;
+  return { formId, counts: getCatalogOccupancy(catalog.slug, formId) };
+}));
 
-catalogsRouter.patch('/:catalogId', canWrite, (req, res) => respond(res, () => updateCatalog(req.params.catalogId, req.body, actorOf(req.user))));
+catalogsRouter.post('/', canWrite, (req, res) => respondWrite(res, () => createCatalog(req.body, actorOf(req.user))));
 
-catalogsRouter.delete('/:catalogId', canWrite, (req, res) => respond(res, () => deleteCatalog(req.params.catalogId, actorOf(req.user))));
+catalogsRouter.patch('/:catalogId', canWrite, (req, res) => respondWrite(res, () => updateCatalog(req.params.catalogId, req.body, actorOf(req.user))));
 
-catalogsRouter.post('/:catalogId/columns', canWrite, (req, res) => respond(res, () => createColumn(req.params.catalogId, req.body, actorOf(req.user))));
+catalogsRouter.delete('/:catalogId', canWrite, (req, res) => respondWrite(res, () => deleteCatalog(req.params.catalogId, actorOf(req.user))));
 
-catalogsRouter.patch('/:catalogId/columns/:columnId', canWrite, (req, res) => respond(res, () => (
+catalogsRouter.post('/:catalogId/columns', canWrite, (req, res) => respondWrite(res, () => createColumn(req.params.catalogId, req.body, actorOf(req.user))));
+
+catalogsRouter.patch('/:catalogId/columns/:columnId', canWrite, (req, res) => respondWrite(res, () => (
   updateColumn(req.params.catalogId, req.params.columnId, req.body, actorOf(req.user))
 )));
 
-catalogsRouter.delete('/:catalogId/columns/:columnId', canWrite, (req, res) => respond(res, () => (
+catalogsRouter.delete('/:catalogId/columns/:columnId', canWrite, (req, res) => respondWrite(res, () => (
   deleteColumn(req.params.catalogId, req.params.columnId, actorOf(req.user))
 )));
 
-catalogsRouter.post('/:catalogId/rows', canWrite, (req, res) => respond(res, () => createRow(req.params.catalogId, req.body?.data ?? req.body, actorOf(req.user))));
+catalogsRouter.post('/:catalogId/rows', canWrite, (req, res) => respondWrite(res, () => createRow(req.params.catalogId, req.body?.data ?? req.body, actorOf(req.user))));
 
-catalogsRouter.patch('/:catalogId/rows/:rowId', canWrite, (req, res) => respond(res, () => (
+catalogsRouter.patch('/:catalogId/rows/:rowId', canWrite, (req, res) => respondWrite(res, () => (
   updateRow(req.params.catalogId, req.params.rowId, req.body?.data ?? req.body, actorOf(req.user))
 )));
 
-catalogsRouter.post('/:catalogId/rows/:rowId/archive', canWrite, (req, res) => respond(res, () => (
+catalogsRouter.post('/:catalogId/rows/:rowId/archive', canWrite, (req, res) => respondWrite(res, () => (
   setRowArchived(req.params.catalogId, req.params.rowId, req.body?.archived !== false, actorOf(req.user))
 )));
 
-catalogsRouter.delete('/:catalogId/rows/:rowId', canWrite, (req, res) => respond(res, () => (
+catalogsRouter.delete('/:catalogId/rows/:rowId', canWrite, (req, res) => respondWrite(res, () => (
   deleteRow(req.params.catalogId, req.params.rowId, actorOf(req.user))
 )));
 

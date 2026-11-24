@@ -1,4 +1,4 @@
-import { FIELDS, SYSTEM_COLUMNS, COLUMN_BY_KEY } from './fields.js';
+import { FIELDS, SYSTEM_COLUMNS, COLUMN_BY_KEY, resolveFieldOptions } from './fields.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const TRUE_SET = new Set(['ano', 'a', 'yes', 'y', 'true', '1', 'x', '✓', '✔', 'pravda']);
@@ -175,7 +175,7 @@ export function validateRegistration(input, fieldsConfig = null) {
       ...f,
       required: fc && fc.required !== undefined ? !!fc.required : !!f.required,
       type: fc && fc.type ? fc.type : f.type,
-      options: fc && Array.isArray(fc.options) ? fc.options : f.options,
+      options: resolveFieldOptions(f, fc),
     };
     const r = normalizeValue(effectiveCol, input?.[f.key]);
     if (r.ok) data[f.key] = r.value;
