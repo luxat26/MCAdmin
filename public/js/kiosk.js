@@ -141,9 +141,22 @@ export function renderParticipantCardHtml(card = {}) {
          <thead><tr><th>Časový blok</th><th>Zvolený workshop</th></tr></thead>
          <tbody>${activeWorkshops.map(({ key, label }) => {
            const val = String(card[key] || '').trim();
+           const detail = card.workshop_details?.[key] || null;
+           const displayTitle = detail ? (detail.label || detail.title || val) : val;
+           const timeText = detail?.time ? String(detail.time).trim() : '';
+           const roomText = detail?.room ? String(detail.room).trim() : '';
+           const locText = detail?.location ? String(detail.location).trim() : '';
+           const placeText = roomText
+             ? `${escapeHtml(roomText)}${locText ? ` (${escapeHtml(locText)})` : ''}`
+             : (locText ? escapeHtml(locText) : '');
+           const metaItems = [
+             timeText ? `<span class="lg-ws-meta-item">🕐 ${escapeHtml(timeText)}</span>` : '',
+             placeText ? `<span class="lg-ws-meta-item">📍 ${placeText}</span>` : ''
+           ].filter(Boolean);
+           const metaHtml = metaItems.length ? `<div class="lg-ws-meta">${metaItems.join('')}</div>` : '';
            return `<tr class="lg-ws-row-active">
              <th>${escapeHtml(label)}</th>
-             <td class="lg-ws-active">${escapeHtml(val)}</td>
+             <td class="lg-ws-active">${escapeHtml(displayTitle)}${metaHtml}</td>
            </tr>`;
          }).join('')}</tbody>
        </table>`

@@ -73,7 +73,7 @@
 | `public/js/admin/core/multi-range-slider.js` | 498 | `SEGMENT_COLORS`, `dateToDayIndex`, `dayIndexToDate`, `formatDateCz`, `formatDateShortCz`, `normalizeNumericRanges`, `computeNextSegmentGap`, `mountMultiRangeSlider` |
 | `public/js/admin/core/state.js` | 86 | `adminState`, `updateAdminState`, `resetViewSelectionState` |
 | `public/js/admin/core/table-sort.js` | 106 | `parseSortableNumber`, `sortIndexes`, `installTableSorting` |
-| `public/js/admin/core/template-var-picker.js` | 156 | `initVariableFieldFocusTracking`, `insertVariableIntoField`, `insertEmailVariableSmart`, `insertLiveMailVariable`, `populateTableVariableSelects`, `onEmailTableVarSelect`, `onLiveMailTableVarSelect` |
+| `public/js/admin/core/template-var-picker.js` | 170 | `initVariableFieldFocusTracking`, `insertVariableIntoField`, `insertEmailVariableSmart`, `insertLiveMailVariable`, `populateTableVariableSelects`, `onEmailTableVarSelect`, `onLiveMailTableVarSelect` |
 | `public/js/admin/core/toast.js` | 225 | `showActionToast`, `showToast`, `clearActionToast`, `buildNoteHoverTooltipHtml`, `buildEmailHoverTooltipHtml`, `buildLiveMailHoverTooltipHtml`, `showWinHoverTooltip`, `moveWinHoverTooltip` (+1) |
 | `public/js/admin/core/window-manager.js` | 345 | `isAdminMinimized`, `isAdminMaximized`, `isServiceMinimized`, `setIsAdminMinimized`, `setIsAdminMaximized`, `getAdminWindowState`, `getServiceWindowState`, `updateTrayClock` (+22) |
 | `public/js/admin/windows/audit.js` | 151 | `loadAuditLog`, `revertAuditEntry`, `rollbackToAuditEntry`, `deleteAuditEntry`, `clearAllAuditLog` |
@@ -103,7 +103,7 @@
 | `public/js/form/catalog-source.js` | 137 | `resolveStudioFieldOptions`, `getSelectedOptionsSource`, `getManualOptionsList`, `getSelectedFullMode`, `setupCatalogSource`, `onEditFieldSourceChange` |
 | `public/js/kiosk-live-mail.js` | 197 | `renderKioskLiveMessagesHtml`, `disconnectKioskCardLiveEvents`, `connectKioskCardLiveEvents`, `markKioskLiveMessagesReadIfVisible`, `refreshKioskCardSilently` |
 | `public/js/kiosk-staff.js` | 232 | `STAFF_MODE_STORAGE_KEY`, `getSavedStaffMode`, `setSavedStaffMode`, `renderStaffScanResult`, `runKioskStaffScan`, `selectKioskStaffMode`, `disableKioskStaffMode`, `dismissStaffScanResult` (+3) |
-| `public/js/kiosk.js` | 540 | `KIOSK_AUTO_RESET_SECONDS`, `WORKSHOP_BLOCK_LABELS`, `kioskState`, `escapeHtml`, `extractUidFromRawInput`, `applyKioskTheme`, `toggleKioskTheme`, `renderParticipantCardHtml` (+8) |
+| `public/js/kiosk.js` | 553 | `KIOSK_AUTO_RESET_SECONDS`, `WORKSHOP_BLOCK_LABELS`, `kioskState`, `escapeHtml`, `extractUidFromRawInput`, `applyKioskTheme`, `toggleKioskTheme`, `renderParticipantCardHtml` (+8) |
 | `public/js/participant.js` | 599 | `escapeHtml`, `applyParticipantTheme`, `toggleParticipantTheme`, `initParticipantForm`, `isStepComplete`, `changeWizardStep`, `jumpToWizardStep`, `getWizardState` (+3) |
 | `public/js/participant/accommodation-picker.js` | 340 | `participantAccState`, `loadAccommodationData`, `selectHouse`, `selectBed`, `clearSelectedBed`, `renderAccommodationPicker`, `updateLivePriceTally` |
 | `public/js/participant/catalog-options.js` | 37 | `FEW_PLACES_LEFT`, `catalogOptionText`, `selectOptionsHtml` |
@@ -112,7 +112,7 @@
 | `public/index.html` | 663 | Form Studio UI (builder formulářů, ubytování) |
 | `public/kiosk.html` | 122 | Veřejný NFC kiosek & osobní karta (/kiosk) |
 | `public/participant.html` | 104 | Veřejný registrační formulář (/f/:slug) |
-| `public/css/kiosk.css` | 667 | Liquid Glass styly pro NFC kiosek |
+| `public/css/kiosk.css` | 685 | Liquid Glass styly pro NFC kiosek |
 | `public/css/participant.css` | 881 | Liquid Glass styly pro veřejný formulář |
 | `public/css/win98.css` | 2783 | Win98 admin styly, modaly, kiosek, filtry |
 
@@ -127,5 +127,5 @@
 
 ## 4. Test Suites (`test/`)
 
-Celkem **44** sad: `accommodation.test.js`, `admin-notes-payment-colors.test.js`, `admin-state-migration.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `catalogs-accommodation.test.js`, `catalogs-api.test.js`, `catalogs-form-ui.test.js`, `catalogs-form.test.js`, `catalogs-kiosk-email-stats.test.js`, `catalogs-migration.test.js`, `catalogs-repo.test.js`, `catalogs-seed.test.js`, `catalogs-ui.test.js`, `db.test.js`, `email-history.test.js`, `email.test.js`, `feedback-tickets-api.test.js`, `feedback-tickets.test.js`, `form_studio.test.js`, `kiosk.test.js`, `kiosk_modes.test.js`, `kiosk_ui.test.js`, `live-mail-read-receipts.test.js`, `live-mail-targets.test.js`, `live-mail.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `mobile-nav.test.js`, `mobile-ui.test.js`, `participant_ui.test.js`, `root-owner-superadmin.test.js`, `service-logs.test.js`, `smart-filters-toolbar.test.js`, `stats.test.js`, `sync-issues-api.test.js`, `sync.test.js`, `table-sort.test.js`, `v27-workspaces.test.js`, `validate.test.js`, `views-repo.test.js`, `workflow-guardrails.test.js`.
+Celkem **45** sad: `accommodation.test.js`, `admin-notes-payment-colors.test.js`, `admin-state-migration.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `catalogs-accommodation.test.js`, `catalogs-api.test.js`, `catalogs-form-ui.test.js`, `catalogs-form.test.js`, `catalogs-kiosk-email-stats.test.js`, `catalogs-migration.test.js`, `catalogs-pr6-ui.test.js`, `catalogs-repo.test.js`, `catalogs-seed.test.js`, `catalogs-ui.test.js`, `db.test.js`, `email-history.test.js`, `email.test.js`, `feedback-tickets-api.test.js`, `feedback-tickets.test.js`, `form_studio.test.js`, `kiosk.test.js`, `kiosk_modes.test.js`, `kiosk_ui.test.js`, `live-mail-read-receipts.test.js`, `live-mail-targets.test.js`, `live-mail.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `mobile-nav.test.js`, `mobile-ui.test.js`, `participant_ui.test.js`, `root-owner-superadmin.test.js`, `service-logs.test.js`, `smart-filters-toolbar.test.js`, `stats.test.js`, `sync-issues-api.test.js`, `sync.test.js`, `table-sort.test.js`, `v27-workspaces.test.js`, `validate.test.js`, `views-repo.test.js`, `workflow-guardrails.test.js`.
 Cílený běh: `npm.cmd test -- test/<soubor>.test.js` · Plná kontrola: `npm.cmd run check && npm.cmd test`
