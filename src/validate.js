@@ -145,7 +145,9 @@ export function normalizeValue(col, raw) {
     case 'select': {
       const opts = Array.isArray(col.options) ? col.options : [];
       if (!opts.length) return { ok: true, value: v };
-      const hit = opts.find((o) => o.toLowerCase() === v.toLowerCase());
+      // Starý název položky číselníku (alias, epic #102 PR4) se přeloží na aktuální.
+      const wanted = col.optionAliases?.[v.toLowerCase()] ?? v;
+      const hit = opts.find((o) => o.toLowerCase() === v.toLowerCase()) || opts.find((o) => o.toLowerCase() === wanted.toLowerCase());
       if (!hit) return { ok: false, error: `Povolené hodnoty: ${opts.join(', ')}.` };
       return { ok: true, value: hit };
     }

@@ -11,7 +11,7 @@ import { FIELDS, STATIC_OPTIONS } from '../fields.js';
 import { findCatalog, listColumns, listRows } from '../db/repos/catalogs.repo.js';
 import { countFieldValues, countShirtOrders } from '../db/repos/catalog-usage.repo.js';
 import {
-  buildFieldOptionSets, requiredCatalogSlugs, findOptionItem, withOccupancy, findShirtVariant, shirtKey,
+  buildFieldOptionSets, requiredCatalogSlugs, findOptionItem, withOccupancy, findShirtVariant, shirtKey, buildAliasMap,
 } from '../domain/catalog-options.js';
 
 const CATALOGS_LIVE_KEY = 'catalogs_live';
@@ -43,6 +43,7 @@ export function refreshCatalogOptions() {
     const items = live ? optionSets[f.key] : null;
     f.options = items ? items.map((i) => i.value) : [...(STATIC_OPTIONS[f.key] || [])];
     f.optionsFromCatalog = !!items;
+    f.optionAliases = items ? buildAliasMap(items) : null;
   }
   return { live };
 }
@@ -69,6 +70,15 @@ export function setCatalogsLive(enabled, actor) {
     }
   });
   return refreshCatalogOptions();
+}
+
+/**
+ * Položky číselníku pro pole (aktivní i archivované, s aliasy), i při vypnutém přepínači.
+ * @param {string} fieldKey
+ * @returns {Array<{ value: string, archived: boolean, aliases: string[], aliasTargets: Array<{ rowId: number, column: string }> }> | null}
+ */
+export function getOptionItems(fieldKey) {
+  return optionSets[fieldKey] || null;
 }
 
 /** Používá pole pro tento formulář číselník (a ne ruční seznam)? */

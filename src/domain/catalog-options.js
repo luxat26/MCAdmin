@@ -45,6 +45,12 @@ export function requiredCatalogSlugs(fields) {
   return [...slugs];
 }
 
+/** Staré názvy řádku pro daný sloupec (přejmenování, migrace hodnot). */
+function aliasesOf(row, key) {
+  const list = row?.aliases?.[key];
+  return Array.isArray(list) ? list.map((a) => String(a)) : [];
+}
+
 function termItems(source, catalogs) {
   const blocks = rowsById(catalogs.blocks);
   const workshops = rowsById(catalogs.workshops);
@@ -64,6 +70,8 @@ function termItems(source, catalogs) {
       archived: term.archived || workshop.archived || block.archived,
       capacity: toCapacity(term.data?.capacity),
       rowId: term.id,
+      aliases: aliasesOf(workshop, 'name'),
+      aliasTargets: [{ rowId: workshop.id, column: 'name' }],
     });
   }
   return items;
@@ -77,8 +85,16 @@ function columnItems(source, catalogs) {
     if (!value) continue;
     const prev = byValue.get(lower(value));
     // Hodnota sdílená více řádky (velikost trička) je archivovaná, až když jsou archivované všechny.
-    if (prev) prev.archived = prev.archived && row.archived;
-    else byValue.set(lower(value), { value, label: value, archived: row.archived, capacity: null, rowId: row.id });
+    if (prev) {
+      prev.archived = prev.archived && row.archived;
+      prev.aliases = [...new Set([...prev.aliases, ...aliasesOf(row, key)])];
+      prev.aliasTargets.push({ rowId: row.id, column: key });
+    } else {
+      byValue.set(lower(value), {
+        value, label: value, archived: row.archived, capacity: null, rowId: row.id,
+        aliases: aliasesOf(row, key), aliasTargets: [{ rowId: row.id, column: key }],
+      });
+    }
   }
   return [...byValue.values()];
 }
@@ -88,7 +104,7 @@ function columnItems(source, catalogs) {
  * Pole, jehož číselník neexistuje, ve výsledku chybí (zůstane ruční seznam).
  * @param {Array<{ key: string, catalogSource?: { catalog: string, column?: string, filter?: { block?: string } } }>} fields
  * @param {Record<string, { rows: Array<{ id: number, data: object, archived: boolean }> }>} catalogs
- * @returns {Record<string, Array<{ value: string, label: string, archived: boolean, capacity: number|null, rowId: number }>>}
+ * @returns {Record<string, Array<{ value: string, label: string, archived: boolean, capacity: number|null, rowId: number, aliases: string[], aliasTargets: Array<{ rowId: number, column: string }> }>>}
  */
 export function buildFieldOptionSets(fields, catalogs) {
   const sets = {};
@@ -111,6 +127,24 @@ export function findOptionItem(items, value) {
   const key = lower(value);
   if (!key) return null;
   return (items || []).find((i) => lower(i.value) === key) || null;
+}
+
+/**
+ * Mapa starých názvů na aktuální hodnotu (klíč malými písmeny). Alias, který je
+ * zároveň aktuální hodnotou jiné položky, se ignoruje: platná hodnota má přednost.
+ * @param {Array<{ value: string, aliases?: string[] }>} items
+ * @returns {Record<string, string>}
+ */
+export function buildAliasMap(items) {
+  const current = new Set((items || []).map((i) => lower(i.value)));
+  const map = {};
+  for (const item of items || []) {
+    for (const alias of item.aliases || []) {
+      const key = lower(alias);
+      if (key && !current.has(key) && !(key in map)) map[key] = item.value;
+    }
+  }
+  return map;
 }
 
 /**

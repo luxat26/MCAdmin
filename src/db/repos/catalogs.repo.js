@@ -49,6 +49,7 @@ export function mapRow(r) {
     id: r.id,
     catalogId: r.catalog_id,
     data: parseJson(r.data, {}),
+    aliases: parseJson(r.aliases, {}),
     sortOrder: r.sort_order,
     archived: Boolean(r.archived_at),
     archivedAt: r.archived_at || '',

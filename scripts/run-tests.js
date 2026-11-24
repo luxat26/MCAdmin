@@ -7,11 +7,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = process.env.TEST_PORT || '3456';
 const TEST_BASE_URL = `http://127.0.0.1:${PORT}`;
 const DB_PATH = path.join(ROOT, 'data', 'test-runner.db');
+const BACKUP_DIR = path.join(ROOT, 'data', 'test-backups');
 
 const testEnv = {
   ...process.env,
   PORT,
   DB_PATH,
+  BACKUP_DIR,
   DISABLE_SHEETS_SYNC: '1',
   ALLOW_DEV_LOGIN: '1',
   TICKETS_API_TOKEN: 'test-tickets-api-token-0123456789abcdef',
@@ -21,6 +23,7 @@ const testEnv = {
 
 process.env.PORT = PORT;
 process.env.DB_PATH = DB_PATH;
+process.env.BACKUP_DIR = BACKUP_DIR;
 process.env.DISABLE_SHEETS_SYNC = '1';
 process.env.ALLOW_DEV_LOGIN = '1';
 process.env.TICKETS_API_TOKEN = 'test-tickets-api-token-0123456789abcdef';
@@ -185,6 +188,7 @@ async function main() {
     stopProcess(serverProc);
     await new Promise((resolve) => setTimeout(resolve, 300));
     await cleanupDbFiles(DB_PATH);
+    fs.rmSync(BACKUP_DIR, { recursive: true, force: true });
   }
 
   process.exit(exitCode);
