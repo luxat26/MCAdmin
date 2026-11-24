@@ -1,0 +1,282 @@
+// =============================================================================
+//  Layer 1 Data Repository: Číselníky – tabulky a sloupce (epic #102).
+//  Řádky řeší catalog-rows.repo.js. Každý zápis běží v tx() a jde do auditu
+//  jako akce `catalog_change` (Time-Travel ji nevrací, ADR-002).
+// =============================================================================
+
+import { db, tx, audit } from '../../db.js';
+import { nowLocal } from '../../validate.js';
+import {
+  CATALOG_COLUMN_TYPES, CATALOG_TYPE_LABELS, CatalogError, makeColumnKey,
+} from '../../domain/catalog-values.js';
+
+const parseJson = (text, fallback) => {
+  try { return JSON.parse(text); } catch { return fallback; }
+};
+
+export function mapCatalog(r) {
+  return {
+    id: r.id,
+    slug: r.slug,
+    name: r.name,
+    group: r.group_name,
+    isSystem: !!r.is_system,
+    uniqueKeys: parseJson(r.unique_keys, []),
+    sortOrder: r.sort_order,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+export function mapColumn(r) {
+  return {
+    id: r.id,
+    catalogId: r.catalog_id,
+    key: r.key,
+    label: r.label,
+    type: r.type,
+    options: parseJson(r.options, []),
+    linkCatalogId: r.link_catalog_id ?? null,
+    multi: !!r.link_multi,
+    locked: !!r.is_locked,
+    required: !!r.is_required,
+    sortOrder: r.sort_order,
+  };
+}
+
+export function mapRow(r) {
+  return {
+    id: r.id,
+    catalogId: r.catalog_id,
+    data: parseJson(r.data, {}),
+    sortOrder: r.sort_order,
+    archived: Boolean(r.archived_at),
+    archivedAt: r.archived_at || '',
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+/**
+ * Zapíše změnu číselníku do audit logu (volat uvnitř tx()).
+ * @param {{ actor: string, catalog: { slug: string, name: string }, note: string, before?: unknown, after?: unknown }} entry
+ */
+export function auditCatalogChange({ actor, catalog, note, before = null, after = null }) {
+  audit({
+    actor,
+    action: 'catalog_change',
+    field: `catalog:${catalog.slug}`,
+    oldValue: before === null ? null : JSON.stringify(before),
+    newValue: after === null ? null : JSON.stringify(after),
+    note: `Číselník „${catalog.name}“: ${note}`,
+  });
+}
+
+/**
+ * @param {number|string} idOrSlug
+ * @returns {ReturnType<typeof mapCatalog> | null}
+ */
+export function findCatalog(idOrSlug) {
+  const byId = /^\d+$/.test(String(idOrSlug));
+  const r = byId
+    ? db.prepare('SELECT * FROM catalogs WHERE id = ?').get(Number(idOrSlug))
+    : db.prepare('SELECT * FROM catalogs WHERE slug = ?').get(String(idOrSlug));
+  return r ? mapCatalog(r) : null;
+}
+
+export function requireCatalog(idOrSlug) {
+  const c = findCatalog(idOrSlug);
+  if (!c) throw new CatalogError('Číselník nebyl nalezen.', 404);
+  return c;
+}
+
+export function listColumns(catalogId) {
+  return db.prepare('SELECT * FROM catalog_columns WHERE catalog_id = ? ORDER BY sort_order, id').all(catalogId).map(mapColumn);
+}
+
+export function listRows(catalogId, { includeArchived = true } = {}) {
+  const sql = includeArchived
+    ? 'SELECT * FROM catalog_rows WHERE catalog_id = ? ORDER BY sort_order, id'
+    : "SELECT * FROM catalog_rows WHERE catalog_id = ? AND archived_at = '' ORDER BY sort_order, id";
+  return db.prepare(sql).all(catalogId).map(mapRow);
+}
+
+/** Přehled všech číselníků s počty řádků. */
+export function listCatalogs() {
+  return db.prepare(`
+    SELECT c.*,
+      (SELECT COUNT(*) FROM catalog_rows r WHERE r.catalog_id = c.id AND r.archived_at = '') AS active_rows,
+      (SELECT COUNT(*) FROM catalog_rows r WHERE r.catalog_id = c.id AND r.archived_at != '') AS archived_rows,
+      (SELECT COUNT(*) FROM catalog_columns k WHERE k.catalog_id = c.id) AS column_count
+    FROM catalogs c ORDER BY c.sort_order, c.id
+  `).all().map((r) => ({
+    ...mapCatalog(r),
+    activeRows: r.active_rows,
+    archivedRows: r.archived_rows,
+    columnCount: r.column_count,
+  }));
+}
+
+/** Číselník včetně sloupců a řádků. */
+export function getCatalogDetail(idOrSlug, { includeArchived = true } = {}) {
+  const catalog = requireCatalog(idOrSlug);
+  return { ...catalog, columns: listColumns(catalog.id), rows: listRows(catalog.id, { includeArchived }) };
+}
+
+function cleanName(value, what) {
+  const name = String(value ?? '').trim().slice(0, 80);
+  if (!name) throw new CatalogError(`Zadejte název ${what}.`);
+  return name;
+}
+
+function assertNameFree(name, exceptId = 0) {
+  const dup = db.prepare('SELECT id FROM catalogs WHERE lower(name) = lower(?) AND id != ?').get(name, exceptId);
+  if (dup) throw new CatalogError(`Tabulka „${name}“ už existuje.`, 409);
+}
+
+/**
+ * Založí vlastní tabulku s jedním povinným sloupcem „Název“.
+ * @param {{ name: string, group?: string }} input
+ * @param {string} actor
+ */
+export function createCatalog(input, actor) {
+  const name = cleanName(input?.name, 'tabulky');
+  const group = String(input?.group ?? '').trim().slice(0, 40) || 'Vlastní';
+  return tx(() => {
+    assertNameFree(name);
+    const now = nowLocal();
+    const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM catalogs').get().m;
+    const slug = `custom_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const id = Number(db.prepare(`
+      INSERT INTO catalogs (slug, name, group_name, is_system, unique_keys, sort_order, created_at, updated_at)
+      VALUES (?, ?, ?, 0, '[["name"]]', ?, ?, ?)
+    `).run(slug, name, group, maxOrder + 10, now, now).lastInsertRowid);
+    db.prepare(`
+      INSERT INTO catalog_columns (catalog_id, key, label, type, is_locked, is_required, sort_order)
+      VALUES (?, 'name', 'Název', 'text', 1, 1, 10)
+    `).run(id);
+    const catalog = findCatalog(id);
+    auditCatalogChange({ actor, catalog, note: 'vytvořena tabulka', after: { name, group } });
+    return getCatalogDetail(id);
+  });
+}
+
+/** Přejmenuje tabulku nebo změní její skupinu. */
+export function updateCatalog(id, input, actor) {
+  return tx(() => {
+    const catalog = requireCatalog(id);
+    const name = input?.name !== undefined ? cleanName(input.name, 'tabulky') : catalog.name;
+    const group = input?.group !== undefined ? String(input.group).trim().slice(0, 40) : catalog.group;
+    assertNameFree(name, catalog.id);
+    db.prepare('UPDATE catalogs SET name = ?, group_name = ?, updated_at = ? WHERE id = ?').run(name, group, nowLocal(), catalog.id);
+    auditCatalogChange({ actor, catalog: { ...catalog, name }, note: 'upravena tabulka', before: { name: catalog.name, group: catalog.group }, after: { name, group } });
+    return getCatalogDetail(catalog.id);
+  });
+}
+
+/** Smaže vlastní tabulku; systémovou ani odkazovanou smazat nejde. Snapshot jde do auditu. */
+export function deleteCatalog(id, actor) {
+  return tx(() => {
+    const detail = getCatalogDetail(id);
+    if (detail.isSystem) throw new CatalogError('Systémovou tabulku nelze smazat.', 409);
+    const linked = db.prepare(`
+      SELECT c.name FROM catalog_columns k JOIN catalogs c ON c.id = k.catalog_id
+      WHERE k.link_catalog_id = ? AND k.catalog_id != ?
+    `).all(detail.id, detail.id);
+    if (linked.length) {
+      throw new CatalogError(`Na tabulku odkazuje: ${[...new Set(linked.map((l) => l.name))].join(', ')}. Nejdřív odeberte ty sloupce.`, 409);
+    }
+    db.prepare('DELETE FROM catalogs WHERE id = ?').run(detail.id);
+    auditCatalogChange({ actor, catalog: detail, note: 'smazána tabulka', before: detail });
+    return { ok: true };
+  });
+}
+
+function requireColumn(catalogId, columnId) {
+  const r = db.prepare('SELECT * FROM catalog_columns WHERE id = ? AND catalog_id = ?').get(Number(columnId), catalogId);
+  if (!r) throw new CatalogError('Sloupec nebyl nalezen.', 404);
+  return mapColumn(r);
+}
+
+function cleanOptions(options) {
+  const list = Array.isArray(options) ? options : String(options ?? '').split(',');
+  return [...new Set(list.map((o) => String(o).trim().slice(0, 80)).filter(Boolean))];
+}
+
+/**
+ * Přidá vlastní sloupec.
+ * @param {number|string} catalogId
+ * @param {{ label: string, type: string, options?: string[]|string, linkCatalogId?: number, multi?: boolean }} input
+ * @param {string} actor
+ */
+export function createColumn(catalogId, input, actor) {
+  return tx(() => {
+    const catalog = requireCatalog(catalogId);
+    const label = cleanName(input?.label, 'sloupce');
+    const type = String(input?.type ?? 'text');
+    if (!CATALOG_COLUMN_TYPES.includes(type)) throw new CatalogError('Neznámý typ sloupce.');
+    const columns = listColumns(catalog.id);
+    if (columns.some((c) => c.label.toLowerCase() === label.toLowerCase())) throw new CatalogError(`Sloupec „${label}“ už v tabulce je.`, 409);
+    const options = type === 'select' ? cleanOptions(input?.options) : [];
+    if (type === 'select' && !options.length) throw new CatalogError('Výběr potřebuje alespoň jednu možnost.');
+    let linkId = null;
+    if (type === 'link') {
+      const target = findCatalog(input?.linkCatalogId ?? '');
+      if (!target) throw new CatalogError('Vyberte tabulku, na kterou má sloupec odkazovat.');
+      linkId = target.id;
+    }
+    const key = makeColumnKey(label, columns.map((c) => c.key));
+    const order = (columns.at(-1)?.sortOrder || 0) + 10;
+    db.prepare(`
+      INSERT INTO catalog_columns (catalog_id, key, label, type, options, link_catalog_id, link_multi, is_locked, is_required, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+    `).run(catalog.id, key, label, type, JSON.stringify(options), linkId, type === 'link' && input?.multi ? 1 : 0, order);
+    db.prepare('UPDATE catalogs SET updated_at = ? WHERE id = ?').run(nowLocal(), catalog.id);
+    auditCatalogChange({ actor, catalog, note: `přidán sloupec „${label}“ (${CATALOG_TYPE_LABELS[type]})`, after: { key, label, type, options, linkCatalogId: linkId } });
+    return getCatalogDetail(catalog.id);
+  });
+}
+
+/** Přejmenuje sloupec nebo změní možnosti výběru (typ se měnit nedá). */
+export function updateColumn(catalogId, columnId, input, actor) {
+  return tx(() => {
+    const catalog = requireCatalog(catalogId);
+    const column = requireColumn(catalog.id, columnId);
+    const label = input?.label !== undefined ? cleanName(input.label, 'sloupce') : column.label;
+    if (listColumns(catalog.id).some((c) => c.id !== column.id && c.label.toLowerCase() === label.toLowerCase())) {
+      throw new CatalogError(`Sloupec „${label}“ už v tabulce je.`, 409);
+    }
+    let options = column.options;
+    if (input?.options !== undefined && column.type === 'select') {
+      options = cleanOptions(input.options);
+      if (!options.length) throw new CatalogError('Výběr potřebuje alespoň jednu možnost.');
+      const used = listRows(catalog.id).filter((r) => r.data[column.key] && !options.includes(r.data[column.key]));
+      if (used.length) throw new CatalogError(`Odebíranou možnost používá ${used.length} záznamů. Nejdřív je změňte.`, 409);
+    }
+    db.prepare('UPDATE catalog_columns SET label = ?, options = ? WHERE id = ?').run(label, JSON.stringify(options), column.id);
+    db.prepare('UPDATE catalogs SET updated_at = ? WHERE id = ?').run(nowLocal(), catalog.id);
+    auditCatalogChange({ actor, catalog, note: `upraven sloupec „${label}“`, before: { label: column.label, options: column.options }, after: { label, options } });
+    return getCatalogDetail(catalog.id);
+  });
+}
+
+/** Odebere vlastní sloupec; hodnoty z řádků se uloží do auditu. */
+export function deleteColumn(catalogId, columnId, actor) {
+  return tx(() => {
+    const catalog = requireCatalog(catalogId);
+    const column = requireColumn(catalog.id, columnId);
+    if (column.locked) throw new CatalogError('Systémový sloupec nelze odebrat.', 409);
+    const rows = listRows(catalog.id);
+    const values = rows.filter((r) => r.data[column.key] !== undefined).map((r) => ({ rowId: r.id, value: r.data[column.key] }));
+    const update = db.prepare('UPDATE catalog_rows SET data = ? WHERE id = ?');
+    for (const r of rows) {
+      if (!(column.key in r.data)) continue;
+      const { [column.key]: _removed, ...rest } = r.data;
+      update.run(JSON.stringify(rest), r.id);
+    }
+    db.prepare('DELETE FROM catalog_columns WHERE id = ?').run(column.id);
+    db.prepare('UPDATE catalogs SET updated_at = ? WHERE id = ?').run(nowLocal(), catalog.id);
+    auditCatalogChange({ actor, catalog, note: `odebrán sloupec „${column.label}“`, before: { column, values } });
+    return getCatalogDetail(catalog.id);
+  });
+}

@@ -8,6 +8,8 @@
 | Vrstva | Soubor | Řádky | Hlavní exporty |
 | :--- | :--- | ---: | :--- |
 | L0 | `src/config.js` | 96 | `ROOT`, `config`, `googleLoginConfigured`, `updateEnvFile` |
+| L0 | `src/domain/catalog-seed.js` | 225 | `WORKSHOP_TITLE_ALIASES`, `LECTURER_SPLITS`, `ROOM_AUDIENCE_OPTIONS`, `splitWorkshopLabel`, `parseBlockLabel`, `buildSystemCatalogSeed` |
+| L0 | `src/domain/catalog-values.js` | 148 | `CATALOG_COLUMN_TYPES`, `CATALOG_TYPE_LABELS`, `MAX_CATALOG_TEXT`, `CatalogError`, `normalizeCatalogValue`, `isEmptyCatalogValue`, `buildRowData`, `uniqueKeyOf`, `findUniqueViolation`, `makeColumnKey` |
 | L0 | `src/domain/column-filters.js` | 366 | `NO_CHIP_TEXT_COLUMNS`, `TEXT_FILTER_MODES`, `extractIsoDate`, `getColumnFilterKind`, `normalizeRangeEntry`, `isColumnFilterActive`, `matchesColumnFilter`, `buildColumnFilterMetadata` |
 | L0 | `src/domain/payment-status.js` | 68 | `PAYMENT_OVERDUE_DAYS`, `PAYMENT_OVERDUE_MS`, `PAYMENT_COLOR_VALUES`, `PAYMENT_COLOR_LABELS`, `parsePriceNumber`, `parseTimestampMs`, `computePaymentColor` |
 | L0 | `src/domain/template-vars.js` | 74 | `buildTemplateVars`, `interpolateTemplate` |
@@ -15,8 +17,11 @@
 | L0 | `src/stats.js` | 423 | `calculateAge`, `computeStats` |
 | L0 | `src/validate.js` | 200 | `capitalizeTitle`, `normalizePhone`, `normalizeValue`, `validateRegistration`, `nowLocal`, `fold`, `COLUMN_BY_KEY`, `SYSTEM_COLUMNS` |
 | L1 | `src/db.js` | 595 | `DB_FILE`, `db`, `tx`, `reloadCustomFields`, `getAppliedMigrations`, `runMigrations`, `audit`, `allCustomFields`, `createCustomField`, `deleteCustomField` (+25) |
-| L1 | `src/db/migrations.js` | 557 | `syncRegistrationColumns`, `MIGRATIONS`, `getAppliedMigrations`, `runMigrations` |
+| L1 | `src/db/migrations-catalogs.js` | 109 | `migrateCatalogs`, `seedSystemCatalogs` |
+| L1 | `src/db/migrations.js` | 562 | `syncRegistrationColumns`, `MIGRATIONS`, `getAppliedMigrations`, `runMigrations` |
 | L1 | `src/db/repos/audit.repo.js` | 57 | `queryAuditLogs`, `deleteAuditEntry`, `clearAllAuditLogs` |
+| L1 | `src/db/repos/catalog-rows.repo.js` | 143 | `rowLabel`, `createRow`, `updateRow`, `setRowArchived`, `getRowUsage`, `deleteRow` |
+| L1 | `src/db/repos/catalogs.repo.js` | 283 | `mapCatalog`, `mapColumn`, `mapRow`, `auditCatalogChange`, `findCatalog`, `requireCatalog`, `listColumns`, `listRows`, `listCatalogs`, `getCatalogDetail` (+6) |
 | L1 | `src/db/repos/email-history.repo.js` | 387 | `recordEmailCampaign`, `getRegistrationEmailSummaries`, `getRegistrationEmailHistory`, `listEmailCampaigns`, `getEmailCampaignDetail`, `deleteEmailCampaign`, `clearSimulatedEmailCampaigns`, `getAlreadySentRegistrationIds`, `getSentRegistrationMap`, `getEmailHistoryFilterOptions` (+1) |
 | L1 | `src/db/repos/feedback.repo.js` | 378 | `FEEDBACK_CATEGORIES`, `FEEDBACK_CATEGORY_LABELS`, `FEEDBACK_STATUSES`, `FEEDBACK_STATUS_LABELS`, `MAX_FEEDBACK_ATTACHMENTS`, `MAX_ATTACHMENT_DATA_URL_LENGTH`, `validateFeedbackAttachments`, `createFeedbackTicket`, `findFeedbackTicketById`, `listMyFeedbackTickets` (+4) |
 | L1 | `src/db/repos/kiosk-modes.repo.js` | 547 | `SYSTEM_KIOSK_MODES`, `normalizeScannedUid`, `isParticipantPaid`, `listKioskModes`, `createKioskMode`, `deleteKioskMode`, `getParticipantModeLogs`, `scanKioskMode`, `toggleParticipantMode` |
@@ -24,9 +29,9 @@
 | L1 | `src/db/repos/live-mail.repo.js` | 585 | `allLiveMailTemplates`, `getLiveMailTemplate`, `saveLiveMailTemplate`, `deleteLiveMailTemplate`, `getLiveMailRegistrationUids`, `recordLiveMailCampaign`, `upsertKioskSingleMessage`, `getPublicLiveMessagesForRegistration`, `markLiveMessagesReadByUid`, `getRegistrationLiveMailSummaries` (+9) |
 | L1 | `src/db/repos/service-log.repo.js` | 266 | `redactSensitiveText`, `insertServiceLog`, `queryServiceLogs`, `formatServiceLogsForCopy`, `clearServiceLogs` |
 | L1 | `src/db/repos/sync-issues.repo.js` | 27 | `listSyncIssues`, `resolveSyncIssue`, `resolveAllSyncIssues` |
-| L1 | `src/db/repos/users.repo.js` | 84 | `listUsers`, `getUserById`, `updateUserPermissions`, `approveUser`, `deleteUserById` |
+| L1 | `src/db/repos/users.repo.js` | 88 | `listUsers`, `getUserById`, `updateUserPermissions`, `approveUser`, `deleteUserById` |
 | L1 | `src/db/repos/views.repo.js` | 47 | `listViews`, `saveView`, `deleteView` |
-| L2 | `src/auth.js` | 578 | `ROOT_OWNER_EMAIL`, `isRootOwner`, `parseCookies`, `destroyUserSessions`, `loadUser`, `permissions`, `publicUser`, `requireActive`, `requireSuperadmin`, `requireAjax` (+5) |
+| L2 | `src/auth.js` | 582 | `ROOT_OWNER_EMAIL`, `isRootOwner`, `parseCookies`, `destroyUserSessions`, `loadUser`, `permissions`, `publicUser`, `requireActive`, `requireSuperadmin`, `requireAjax` (+5) |
 | L2 | `src/backup.js` | 122 | `createBackup`, `pruneBackups`, `listBackups`, `backupFilePath`, `createBackupWithDriveSync`, `scheduleDailyBackup` |
 | L2 | `src/email.js` | 530 | `accountToIban`, `generateSpaydString`, `generateQrCodeDataUrl`, `getPaymentAmount`, `getVariableSymbol`, `compileEmail`, `createTransporter`, `verifySmtp`, `sendEmail`, `sendAutoConfirmEmail` (+1) |
 | L2 | `src/exporters.js` | 53 | `sanitizeCsvCell`, `toCSV`, `toXLSX` |
@@ -35,7 +40,8 @@
 | L2 | `src/services/live-mail.service.js` | 177 | `compileLiveMessage`, `sendBulkLiveMessages` |
 | L2 | `src/services/seed.service.js` | 387 | `seedParticipants` |
 | L2 | `src/sheets.js` | 900 ⚠️ | `sheetsStatus`, `isTransientSheetsError`, `executeWithSheetsRetry`, `ensureCustomTab`, `requestSync`, `startSyncScheduler`, `stopSyncScheduler`, `planOneWayTabSync`, `matchesViewFilters`, `removeSyncedViewByViewId` (+4) |
-| L3 | `src/routes/admin.js` | 585 ⚠️ | `adminRouter`, `COLUMNS` |
+| L3 | `src/routes/admin.js` | 587 ⚠️ | `adminRouter`, `COLUMNS` |
+| L3 | `src/routes/admin/catalogs.routes.js` | 68 | `catalogsRouter` |
 | L3 | `src/routes/admin/email.routes.js` | 356 | `emailRouter` |
 | L3 | `src/routes/admin/feedback.routes.js` | 118 | `feedbackRouter` |
 | L3 | `src/routes/admin/forms.routes.js` | 177 | `formsRouter` |
@@ -45,7 +51,7 @@
 | L3 | `src/routes/admin/stats.routes.js` | 37 | `statsRouter` |
 | L3 | `src/routes/admin/sync.routes.js` | 46 | `syncRouter` |
 | L3 | `src/routes/admin/system.routes.js` | 242 | `systemRouter` |
-| L3 | `src/routes/admin/users.routes.js` | 137 | `usersRouter` |
+| L3 | `src/routes/admin/users.routes.js` | 139 | `usersRouter` |
 | L3 | `src/routes/public.js` | 342 | `publicRouter` |
 | L3 | `src/server.js` | 200 | Express 5 vstupní bod, port 3000, routy & scheduler |
 
@@ -104,10 +110,10 @@
 - **`public/css/win98.css`**: L39 Desktop Workspace & Icons (Shared across pages) · L102 3D Borders · L118 Windows Window Component · L183 Menubar · L201 Toolbar · L211 Standard Buttons · L259 Inputs, Textareas, Selects · L327 Fieldset · L344 Property Sheet Tabs · L384 Status Bar · L400 Data Table (Excel 97 / Access 97 look) · L467 Dialog Modal · L505 Windows 98 Taskbar · L579 Badges and notifications · L591 Responsive adjustments · L611 Edit Mode styling for data table · L625 Sync Countdown Progress Bar · L643 Unified Sync Box Typography · L654 Fast Edit Mode Active · L672 Flash refresh animation · L682 Center Quick Action Confirmation Animation · L744 Statistický modul (Win98 retro pruhy a KPI karty) · L789 Accommodation Picker (Form Studio) · L957 Označený pokoj (červené zvýraznění pro vybraný pokoj účastníka) · L1546 NFC Kiosk Live Scanner Result Card (Win98 High-Contrast Station Feedback) · L1584 NFC Kiosk Mode Bar, Filter Chips, One-Tap Pairing & Mobile-First Master-Detail · L1854 Internal note icon & cell preview · L1918 Payment status row colors (active when payment color switch is ON) · L1961 Root Owner (superadmin^2) golden frame · L1974 Email history column badge, campaign split & participant tab · L2125 Desktop Right Stack (User Info + Feedback Window) · L2142 Desktop Logged-in User Info Window · L2298 Authentic Win98 Hover Popover Tooltip · L2382 Win98 Dropdown Menu (Export menu) · L2424 Win98 Single-Axis Multi-Range Slider · L2566 Text Filter Frequency Chips · L2605 Mobile Layout (Issue #82) – pouze <= 900px, desktop zůstává 1:1 · L2649 Mobile Modals & Bulk Selection (Issue #82 / Tickety #4 + #2) – pouze <= 768px
 - **`public/js/admin.js`**: L235 Auth · L533 Tabs · L580 Form & Database Switcher · L945 Registrations Grid · L1556 Fast Cell Edit Mode · L1697 Column Selector & Content Filters Modal · L2225 Column Presets & Quick Views · L2283 Saved Views Modal · L2439 Event Listeners Wire-up · L2548 Window Global Exports · L2656 Boot Initialization
 - **`public/js/form.js`**: L55 Window Controls · L74 Property Sheet Tabs · L95 Modal Dialog Helpers · L146 Load Config & Multi-Form History · L411 Participant Link & Status Controls · L546 Mode Switcher Logic · L619 Internal Accommodation Logic · L919 Form Builder Logic · L1147 Edit Field Modal & Delete · L1337 Custom Fields Modal · L1434 Edit Record by ID Logic · L1537 History / Forms Modal · L1762 Form Submit Handling · L1839 Boot Initialization
-- **`src/routes/admin.js`**: L57 dotaz nad registracemi
+- **`src/routes/admin.js`**: L58 dotaz nad registracemi
 - **`src/sheets.js`**: L49 sheetsStatus · L64 parseServiceAccountCredentials · L76 isConfigured · L89 serviceAccountEmail · L99 client · L116 isTransientSheetsError · L148 executeWithSheetsRetry · L169 api · L191 ensureTabByName · L201 ensureCustomTab · L231 requestSync · L237 startSyncScheduler · L250 stopSyncScheduler · L263 planOneWayTabSync · L362 syncFormTab · L410 matchesViewFilters · L429 evaluateViewRows · L474 autoDiscoverExistingSavedViewTabs · L536 inspectExportedViewSheet · L568 normalizeSheetMatrix · L581 writeToExportedViewSheet · L611 removeSyncedViewByViewId · L629 runSync · L719 forcePush · L772 getExportSheetDefaults · L784 exportViewToSheet
 
 ## 4. Test Suites (`test/`)
 
-Celkem **35** sad: `accommodation.test.js`, `admin-notes-payment-colors.test.js`, `admin-state-migration.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `db.test.js`, `email-history.test.js`, `email.test.js`, `feedback-tickets-api.test.js`, `feedback-tickets.test.js`, `form_studio.test.js`, `kiosk.test.js`, `kiosk_modes.test.js`, `kiosk_ui.test.js`, `live-mail-read-receipts.test.js`, `live-mail-targets.test.js`, `live-mail.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `mobile-nav.test.js`, `mobile-ui.test.js`, `participant_ui.test.js`, `root-owner-superadmin.test.js`, `service-logs.test.js`, `smart-filters-toolbar.test.js`, `stats.test.js`, `sync-issues-api.test.js`, `sync.test.js`, `table-sort.test.js`, `v27-workspaces.test.js`, `validate.test.js`, `views-repo.test.js`, `workflow-guardrails.test.js`.
+Celkem **38** sad: `accommodation.test.js`, `admin-notes-payment-colors.test.js`, `admin-state-migration.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `catalogs-api.test.js`, `catalogs-repo.test.js`, `catalogs-seed.test.js`, `db.test.js`, `email-history.test.js`, `email.test.js`, `feedback-tickets-api.test.js`, `feedback-tickets.test.js`, `form_studio.test.js`, `kiosk.test.js`, `kiosk_modes.test.js`, `kiosk_ui.test.js`, `live-mail-read-receipts.test.js`, `live-mail-targets.test.js`, `live-mail.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `mobile-nav.test.js`, `mobile-ui.test.js`, `participant_ui.test.js`, `root-owner-superadmin.test.js`, `service-logs.test.js`, `smart-filters-toolbar.test.js`, `stats.test.js`, `sync-issues-api.test.js`, `sync.test.js`, `table-sort.test.js`, `v27-workspaces.test.js`, `validate.test.js`, `views-repo.test.js`, `workflow-guardrails.test.js`.
 Cílený běh: `npm.cmd test -- test/<soubor>.test.js` · Plná kontrola: `npm.cmd run check && npm.cmd test`

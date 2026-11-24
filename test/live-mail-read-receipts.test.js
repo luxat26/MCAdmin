@@ -71,9 +71,10 @@ test('Migrace 010_live_mail_read_receipts: upgrade z 009, výchozí read_at, ind
     "INSERT INTO live_mail_messages (campaign_id, registration_id, recipient_name, subject, body, template_key, sent_at) VALUES (?, 1, 'Test', 'S', 'B', '', '2026-06-01 10:00:00')"
   ).run(cId);
 
-  const applied010 = runMigrations(mem, memTx, MIGRATIONS);
+  const upTo010 = MIGRATIONS.slice(0, idx010 + 1);
+  const applied010 = runMigrations(mem, memTx, upTo010);
   assert.deepEqual(applied010.map((m) => m.name), ['010_live_mail_read_receipts']);
-  assert.equal(runMigrations(mem, memTx, MIGRATIONS).length, 0);
+  assert.equal(runMigrations(mem, memTx, upTo010).length, 0);
 
   const colsAfter = new Set(mem.prepare('PRAGMA table_info(live_mail_messages)').all().map((c) => c.name));
   assert.ok(colsAfter.has('read_at'));
