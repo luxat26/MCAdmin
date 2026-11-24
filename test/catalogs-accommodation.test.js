@@ -272,13 +272,26 @@ test('PR5 API: ubytování z číselníků, obsazenost, validace, kaskáda a ná
       assert.equal(rRes.status, 200);
       addedUnlimitedRoomId = (await rRes.json()).id;
 
-      const u1 = await register(slug, { email: email('u1'), accommodation_house: customHouseName, accommodation_bed: 'Louka' });
-      const u2 = await register(slug, { email: email('u2'), accommodation_house: customHouseName, accommodation_bed: 'Louka' });
+      const [u1, u2, n1, n2] = await Promise.all([
+        register(slug, { email: email('u1'), accommodation_house: customHouseName, accommodation_bed: 'Louka' }),
+        register(slug, { email: email('u2'), accommodation_house: customHouseName, accommodation_bed: 'Louka' }),
+        register(slug, { email: email('n1'), accommodation_house: 'Vlastní ubytování', accommodation_bed: 'Vlastní ubytování' }),
+        register(slug, { email: email('n2'), accommodation_house: 'Nepotřebuji ubytování', accommodation_bed: 'Bez ubytování' }),
+      ]);
       assert.equal(u1.status, 200);
       assert.equal(u2.status, 200, 'nový neomezený objekt v číselníku nezpůsobí 409');
+      assert.equal(n1.status, 200);
+      assert.equal(n2.status, 200);
+
+      // Souběžný pokus o totéž lůžko v tx(): právě jedna registrace uspěje, druhá dostane 409
+      const [c1, c2] = await Promise.all([
+        register(slug, { email: email('c1'), accommodation_house: 'Hotel Rada', accommodation_bed: 'Pokoj 01 / Lůžko 1' }),
+        register(slug, { email: email('c2'), accommodation_house: 'Hotel Rada', accommodation_bed: 'Pokoj 01 / Lůžko 1' }),
+      ]);
+      assert.deepEqual([c1.status, c2.status].sort((a, b) => a - b), [200, 409]);
     });
 
-    await t.test('occupancy pro rooms_accommodation vrací obsazenost běžného i neomezeného pokoje', async () => {
+    await t.test('occupancy pro rooms_accommodation vrací obsazenost běžného i neomezeného pokoje a /rooms maskuje jméno', async () => {
       const okReg = await register(slug, {
         email: email('occ1'),
         accommodation_house: 'Hotel Rada',
@@ -291,6 +304,12 @@ test('PR5 API: ubytování z číselníků, obsazenost, validace, kaskáda a ná
       const occ = await occRes.json();
       assert.equal(occ.counts[addedRoomId], 1);
       assert.equal(occ.counts[addedUnlimitedRoomId], 2);
+
+      const roomsLive = await (await fetch(`${BASE}/api/forms/${slug}/rooms`)).json();
+      const addedRoom = roomsLive.houses.find((h) => h.id === 'rada').rooms.find((r) => r.name === `Pokoj - 99 ${stamp}`);
+      assert.equal(addedRoom.beds[0].isOccupied, true);
+      assert.equal(addedRoom.beds[0].occupant, 'Karel N.');
+      assert.ok(!JSON.stringify(roomsLive).includes('Novotný'), '/rooms nesmí prozradit celé příjmení');
     });
 
     await t.test('kaskádové přejmenování pokoje přepíše accommodation_bed, zapíše alias a audit', async () => {
@@ -334,6 +353,20 @@ test('PR5 API: ubytování z číselníků, obsazenost, validace, kaskáda a ná
 
       const raw = JSON.stringify(preview);
       assert.ok(!raw.includes('TajnéJméno') && !raw.includes('TajnéPříjmení'), 'náhled migrace nesmí obsahovat jména (ADR-003)');
+    });
+
+    await t.test('přejmenování pokoje při catalogs_live = false uloží alias, ale nekaskáduje do registrací', async () => {
+      assert.equal((await api(admin, 'PUT', '/api/admin/catalogs/live', { enabled: false })).status, 200);
+      const regBefore = db.prepare('SELECT id, accommodation_bed FROM registrations WHERE form_id = ? AND email = ?').get(formId, email('occ1'));
+      const offlineName = `Pokoj - 299 ${stamp}`;
+      const renameRes = await api(admin, 'PATCH', `/api/admin/catalogs/rooms_accommodation/rows/${addedRoomId}`, {
+        data: { name: offlineName },
+      });
+      assert.equal(renameRes.status, 200);
+      const body = await renameRes.json();
+      assert.equal(body.cascade, undefined, 'při vypnutém catalogs_live se kaskáda nespouští');
+      assert.ok(body.aliases.name.includes(`Pokoj - 199 ${stamp}`), 'starý název se uloží do aliasů vždy');
+      assert.equal(getRegistration(regBefore.id).accommodation_bed, regBefore.accommodation_bed);
     });
   } finally {
     if (addedRoomId) await api(admin, 'DELETE', `/api/admin/catalogs/rooms_accommodation/rows/${addedRoomId}`);
