@@ -136,6 +136,15 @@ export function revertMigration(actor) {
     if (!entry) throw new CatalogError('Snapshot migrace v audit logu chybí. Použijte obnovu ze zálohy.', 409);
     const changes = JSON.parse(entry.old_value || '[]');
     const plan = JSON.parse(entry.new_value || '{}');
+    // Cíl přejmenovaný po migraci (kaskáda): nejdřív vrátit aktuální název na cíl ze snapshotu.
+    for (const [key, map] of Object.entries(plan)) {
+      const items = getOptionItems(key) || [];
+      for (const to of new Set(Object.values(map))) {
+        if (items.some((i) => i.value === to)) continue;
+        const renamed = items.find((i) => (i.aliases || []).some((a) => lower(a) === lower(to)));
+        if (renamed) rewriteFieldValue(key, renamed.value, to);
+      }
+    }
     let restored = restoreFieldValues(changes);
     for (const [key, map] of Object.entries(plan)) {
       const staticOptions = STATIC_OPTIONS[key] || [];
@@ -213,18 +222,23 @@ export function updateRowWithCascade(catalogId, rowId, input, actor) {
 
 /**
  * Přeloží staré názvy (aliasy) v registracích na aktuální hodnoty. Volá se po
- * Time-Travel, aby vrácená hodnota nezůstala sirotkem. Běží jen s catalogs_live.
+ * Time-Travel, aby vrácená hodnota nezůstala sirotkem. Běží jen s catalogs_live
+ * a jen pro registrace, kterých se vrácení týkalo.
+ * @param {string} actor
+ * @param {string} reason
+ * @param {number[]} registrationIds
  * @returns {number} počet přepsaných hodnot
  */
-export function canonicalizeAliasedValues(actor, reason) {
-  if (!isCatalogsLive()) return 0;
+export function canonicalizeAliasedValues(actor, reason, registrationIds) {
+  const only = [...new Set((registrationIds || []).map(Number).filter(Boolean))];
+  if (!isCatalogsLive() || !only.length) return 0;
   const cascade = [];
   for (const f of FIELDS) {
     if (!f.optionsFromCatalog || !f.optionAliases) continue;
     for (const { value } of distinctFieldValues(f.key)) {
       const target = f.optionAliases[lower(value)];
       if (!target || f.options.some((o) => lower(o) === lower(value))) continue;
-      const ids = rewriteFieldValue(f.key, value, target);
+      const ids = rewriteFieldValue(f.key, value, target, only);
       if (ids.length) cascade.push({ field: f.key, from: value, to: target, count: ids.length, ids });
     }
   }
@@ -244,7 +258,7 @@ export function canonicalizeAliasedValues(actor, reason) {
 export function revertAuditWithCatalogs(auditId, actor) {
   return tx(() => {
     const result = revertAuditAction(auditId, actor);
-    canonicalizeAliasedValues(actor, `Vrácení auditu #${auditId}`);
+    canonicalizeAliasedValues(actor, `Vrácení auditu #${auditId}`, [result?.id]);
     return result;
   });
 }
@@ -253,7 +267,7 @@ export function revertAuditWithCatalogs(auditId, actor) {
 export function rollbackAuditWithCatalogs(targetAuditId, actor) {
   return tx(() => {
     const result = rollbackAuditTo(targetAuditId, actor);
-    canonicalizeAliasedValues(actor, `Návrat v čase k auditu #${targetAuditId}`);
+    canonicalizeAliasedValues(actor, `Návrat v čase k auditu #${targetAuditId}`, result.results.map((r) => r.id));
     return result;
   });
 }

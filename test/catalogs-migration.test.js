@@ -131,6 +131,12 @@ test('PR4: migrace hodnot, aliasy, kaskáda a Time-Travel', async (t) => {
       assert.ok(!JSON.stringify(preview).includes('Stará'), 'náhled neobsahuje jména účastníků');
     });
 
+    await t.test('bez přihlášení 401', async () => {
+      for (const [method, url] of [['GET', '/migration'], ['POST', '/migration/apply'], ['POST', '/migration/revert']]) {
+        assert.equal((await api('', method, `/api/admin/catalogs${url}`, {})).status, 401, url);
+      }
+    });
+
     await t.test('provedení smí jen superadmin', async () => {
       assert.equal((await api(editor, 'POST', '/api/admin/catalogs/migration/apply', {})).status, 403);
     });
@@ -216,6 +222,10 @@ test('PR4: migrace hodnot, aliasy, kaskáda a Time-Travel', async (t) => {
       renamedActive = false;
       assert.equal(getRegistration(regA).ws_block1, titleA);
       assert.ok(!(await res.json()).aliases.name.includes(titleA), 'aktuální název není mezi aliasy');
+      // Znovu přejmenovat: vrácení migrace musí poradit i s názvem změněným po migraci.
+      assert.equal((await api(admin, 'PATCH', `/api/admin/catalogs/workshops/rows/${workshopA.id}`, { data: { name: renamed } })).status, 200);
+      renamedActive = true;
+      assert.equal(getRegistration(regA).ws_block1, renamed);
     });
 
     await t.test('vrácení migrace: obnoví hodnoty, nové registrace překlopí, vypne catalogs_live', async () => {

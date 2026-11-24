@@ -98,7 +98,12 @@ function armedButton(label, warnText, ctx, action) {
         ctx.warn(warnText);
         return false;
       }
-      await action();
+      try {
+        await action();
+      } catch (err) {
+        armed = false; // po chybě (např. 409) je potřeba znovu potvrdit
+        throw err;
+      }
       return undefined;
     }
   };

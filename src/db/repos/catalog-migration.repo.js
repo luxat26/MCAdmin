@@ -26,13 +26,17 @@ export function distinctFieldValues(fieldKey) {
 }
 
 /**
- * Přepíše přesnou hodnotu pole ve všech registracích.
+ * Přepíše přesnou hodnotu pole ve všech registracích (nebo jen v zadaných).
+ * @param {number[]} [onlyIds] omezení na tyto registrace
  * @returns {number[]} ID dotčených registrací
  */
-export function rewriteFieldValue(fieldKey, from, to) {
+export function rewriteFieldValue(fieldKey, from, to, onlyIds = null) {
   const c = columnOf(fieldKey);
-  const ids = db.prepare(`SELECT id FROM registrations WHERE ${c} = ?`).all(from).map((r) => Number(r.id));
-  if (ids.length) db.prepare(`UPDATE registrations SET ${c} = ?, updated_at = ? WHERE ${c} = ?`).run(to, nowLocal(), from);
+  let ids = db.prepare(`SELECT id FROM registrations WHERE ${c} = ?`).all(from).map((r) => Number(r.id));
+  if (onlyIds) ids = ids.filter((id) => onlyIds.includes(id));
+  const update = db.prepare(`UPDATE registrations SET ${c} = ?, updated_at = ? WHERE id = ?`);
+  const now = nowLocal();
+  for (const id of ids) update.run(to, now, id);
   return ids;
 }
 
