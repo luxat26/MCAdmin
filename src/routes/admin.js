@@ -12,7 +12,7 @@ import {
   getForm,
   allEmailTemplates
 } from '../db.js';
-import { COLUMNS, COLUMN_BY_KEY } from '../fields.js';
+import { COLUMNS, COLUMN_BY_KEY, resolveFieldOptions } from '../fields.js';
 import { computePaymentColor, PAYMENT_COLOR_VALUES } from '../domain/payment-status.js';
 import { matchesColumnFilter, buildColumnFilterMetadata } from '../domain/column-filters.js';
 import { normalizeValue, validateRegistration, fold, nowLocal } from '../validate.js';
@@ -430,7 +430,7 @@ adminRouter.post('/registrations', (req, res) => {
   const form = getForm(formId) || getForm(1);
   const v = validateRegistration(input, form?.fieldsConfig);
   if (!v.ok) return res.status(400).json({ error: 'Formulář obsahuje chyby', errors: v.errors });
-  const warnings = findCapacityWarnings(form.id, v.data);
+  const warnings = findCapacityWarnings(form.id, v.data, null, form.fieldsConfig);
   const { id, reg, seqId } = tx(() => {
     const newId = insertRegistration(v.data, { gdpr: 'Ano', formId: form.id });
     if (typeof input.internal_note === 'string' && input.internal_note.trim()) {
@@ -489,14 +489,15 @@ adminRouter.patch('/registrations/:id', (req, res) => {
     const col = COLUMN_BY_KEY[key];
     if (!col || col.readonly) continue;
     const ov = fCfg[key];
-    const effectiveCol = ov && ov.required !== undefined ? { ...col, required: !!ov.required } : col;
+    const baseCol = col.optionsFromCatalog ? { ...col, options: resolveFieldOptions(col, ov) } : col;
+    const effectiveCol = ov && ov.required !== undefined ? { ...baseCol, required: !!ov.required } : baseCol;
     const n = normalizeValue(effectiveCol, val);
     if (!n.ok) errors[key] = n.error;
     else normalized[key] = n.value;
   }
 
   if (Object.keys(errors).length) return res.status(400).json({ error: 'Neplatná data', errors });
-  const warnings = findCapacityWarnings(rec.form_id || 1, normalized, rec);
+  const warnings = findCapacityWarnings(rec.form_id || 1, normalized, rec, fCfg);
 
   let syncedFieldChanged = false;
   tx(() => {

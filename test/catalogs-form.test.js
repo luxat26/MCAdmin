@@ -136,7 +136,6 @@ test('PR3: formulář čte číselníky jen se zapnutým catalogs_live', async (
       const reg = db.prepare('SELECT id FROM registrations WHERE form_id = ? AND email = ?').get(formId, email('a1'));
       const edit = await api(admin, 'PATCH', `/api/admin/registrations/${reg.id}`, { field: 'ws_block1', value: nameOf(termC) });
       assert.equal(edit.status, 200);
-      await api(admin, 'POST', `/api/admin/catalogs/workshop_terms/rows/${termC.id}/archive`, { archived: false });
     });
 
     await t.test('vyprodané tričko (velikost + barva) vrátí 409', async () => {
@@ -154,8 +153,14 @@ test('PR3: formulář čte číselníky jen se zapnutým catalogs_live', async (
       assert.deepEqual(field.options, WORKSHOPS.ws_block1);
       assert.equal(field.optionsMeta, undefined);
       assert.equal((await register(slug, { email: email('manual'), ws_block1: WORKSHOPS.ws_block1[1] })).status, 200);
+
+      const reg = db.prepare('SELECT id FROM registrations WHERE form_id = ? AND email = ?').get(formId, email('manual'));
+      const edit = await api(admin, 'PATCH', `/api/admin/registrations/${reg.id}`, { field: 'ws_block1', value: WORKSHOPS.ws_block1[2] });
+      assert.equal(edit.status, 200, 'úprava v adminu respektuje ruční seznam formuláře');
+      assert.deepEqual((await edit.json()).warnings, []);
     });
   } finally {
+    await api(admin, 'POST', `/api/admin/catalogs/workshop_terms/rows/${block1Terms[2].id}/archive`, { archived: false });
     await api(admin, 'PATCH', `/api/admin/catalogs/workshop_terms/rows/${termA.id}`, { data: { capacity: '' } });
     await api(admin, 'PATCH', `/api/admin/catalogs/workshop_terms/rows/${termB.id}`, { data: { capacity: '' } });
     await api(admin, 'PATCH', `/api/admin/catalogs/tshirts/rows/${shirtS.id}`, { data: { stock: '' } });

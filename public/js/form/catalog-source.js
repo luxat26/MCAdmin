@@ -17,7 +17,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** Pole právě otevřené v editoru a jeho ruční seznam (pro přepnutí zpět). */
-const sourceState = { field: null, manualList: [], formSlug: '' };
+const sourceState = { field: null, manualList: [], formSlug: '', lastSource: null };
 
 /**
  * Možnosti pole pro formulář – stejné pravidlo jako resolveFieldOptions() na serveru.
@@ -40,6 +40,12 @@ export function getSelectedOptionsSource() {
 
 /** Ruční seznam, který se uloží i při zdroji „číselník“ (pro pozdější přepnutí zpět). */
 export function getManualOptionsList() {
+  const optsEl = $('editFieldOptions');
+  // Bez zapnutých číselníků je ruční seznam vidět a platí – bere se z pole.
+  if (!sourceState.field?.optionsFromCatalog && optsEl) {
+    const raw = optsEl.value;
+    return (raw.includes('\n') ? raw.split('\n') : raw.split(',')).map((x) => x.trim()).filter(Boolean);
+  }
   return sourceState.manualList;
 }
 
@@ -57,6 +63,7 @@ export function setupCatalogSource(field, override, { formSlug = '', staticOptio
   const group = $('editFieldSourceGroup');
   sourceState.field = field || null;
   sourceState.formSlug = formSlug;
+  sourceState.lastSource = null;
   sourceState.manualList = Array.isArray(override?.options)
     ? override.options
     : (field?.optionsFromCatalog ? [...(staticOptions[field.key] || [])] : (field?.options || []));
@@ -86,14 +93,22 @@ export function onEditFieldSourceChange() {
   const hasCatalog = !!sourceState.field?.catalogSource;
   if (group) group.style.display = hasCatalog && isSelect ? 'block' : 'none';
   if (!hasCatalog || !isSelect) return;
-  const fromCatalog = getSelectedOptionsSource() === 'catalog';
-  if (optionsGroup) optionsGroup.style.display = fromCatalog ? 'none' : 'block';
-  $('editFieldCatalogPreviewWrap').style.display = fromCatalog ? 'block' : 'none';
+  const source = getSelectedOptionsSource();
+  const fromCatalog = source === 'catalog';
   const optsEl = $('editFieldOptions');
-  if (!fromCatalog && optsEl) {
+  // Odchod z ručního seznamu: zapamatovat rozepsané úpravy, ať se při přepnutí zpět neztratí.
+  if (fromCatalog && sourceState.lastSource === 'manual' && optsEl) {
+    sourceState.manualList = optsEl.value.split('\n').map((x) => x.trim()).filter(Boolean);
+  }
+  if (!fromCatalog && sourceState.lastSource !== 'manual' && optsEl) {
     optsEl.value = sourceState.manualList.join('\n');
     window.updateOptionsCounter?.(optsEl.value);
   }
+  sourceState.lastSource = source;
+  // Dokud číselníky nejsou zapnuté, ruční seznam pořád platí, takže zůstává k úpravě.
+  const live = !!sourceState.field.optionsFromCatalog;
+  if (optionsGroup) optionsGroup.style.display = fromCatalog && live ? 'none' : 'block';
+  $('editFieldCatalogPreviewWrap').style.display = fromCatalog && live ? 'block' : 'none';
 }
 
 /** Náhled možností z číselníku tak, jak je uvidí účastník (PLNO, zbývající místa). */

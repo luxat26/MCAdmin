@@ -37,13 +37,13 @@
 | L2 | `src/backup.js` | 122 | `createBackup`, `pruneBackups`, `listBackups`, `backupFilePath`, `createBackupWithDriveSync`, `scheduleDailyBackup` |
 | L2 | `src/email.js` | 530 | `accountToIban`, `generateSpaydString`, `generateQrCodeDataUrl`, `getPaymentAmount`, `getVariableSymbol`, `compileEmail`, `createTransporter`, `verifySmtp`, `sendEmail`, `sendAutoConfirmEmail` (+1) |
 | L2 | `src/exporters.js` | 53 | `sanitizeCsvCell`, `toCSV`, `toXLSX` |
-| L2 | `src/services/catalog-options.service.js` | 185 | `isCatalogsLive`, `refreshCatalogOptions`, `setCatalogsLive`, `getFieldOptionsMeta`, `checkRegistrationLimits`, `findCapacityWarnings`, `getCatalogOccupancy` |
+| L2 | `src/services/catalog-options.service.js` | 186 | `isCatalogsLive`, `refreshCatalogOptions`, `setCatalogsLive`, `getFieldOptionsMeta`, `checkRegistrationLimits`, `findCapacityWarnings`, `getCatalogOccupancy` |
 | L2 | `src/services/drive-backup.service.js` | 346 | `parseDriveFolderId`, `getDriveBackupPublicStatus`, `saveDriveBackupTokens`, `updateDriveBackupSettings`, `disconnectDriveBackup`, `uploadBackupToDrive` |
 | L2 | `src/services/kiosk-events.service.js` | 218 | `registerKioskSseClient`, `broadcastKioskChange`, `getKioskSseClientCount`, `registerLiveMailSseClient`, `broadcastLiveMailChange`, `getLiveMailSseClientCount`, `registerPublicCardSseClient`, `broadcastPublicCardUpdate`, `getPublicCardSseClientCount`, `closeAllSseClients` |
 | L2 | `src/services/live-mail.service.js` | 177 | `compileLiveMessage`, `sendBulkLiveMessages` |
 | L2 | `src/services/seed.service.js` | 387 | `seedParticipants` |
 | L2 | `src/sheets.js` | 900 ⚠️ | `sheetsStatus`, `isTransientSheetsError`, `executeWithSheetsRetry`, `ensureCustomTab`, `requestSync`, `startSyncScheduler`, `stopSyncScheduler`, `planOneWayTabSync`, `matchesViewFilters`, `removeSyncedViewByViewId` (+4) |
-| L3 | `src/routes/admin.js` | 590 ⚠️ | `adminRouter`, `COLUMNS` |
+| L3 | `src/routes/admin.js` | 591 ⚠️ | `adminRouter`, `COLUMNS` |
 | L3 | `src/routes/admin/catalogs.routes.js` | 92 | `catalogsRouter` |
 | L3 | `src/routes/admin/email.routes.js` | 356 | `emailRouter` |
 | L3 | `src/routes/admin/feedback.routes.js` | 118 | `feedbackRouter` |
@@ -96,7 +96,7 @@
 | `public/js/admin/windows/users.js` | 329 | `loadUsers`, `onModulePermToggle`, `openUserPermModal`, `closeUserPermModal`, `setUserColsPreset`, `saveUserPermChanges`, `deleteUser` |
 | `public/js/client-error-reporter.js` | 55 | `sendClientError` |
 | `public/js/form.js` | 1926 ⚠️ | Legacy Form Studio UI vstupní bod |
-| `public/js/form/catalog-source.js` | 122 | `resolveStudioFieldOptions`, `getSelectedOptionsSource`, `getManualOptionsList`, `getSelectedFullMode`, `setupCatalogSource`, `onEditFieldSourceChange` |
+| `public/js/form/catalog-source.js` | 137 | `resolveStudioFieldOptions`, `getSelectedOptionsSource`, `getManualOptionsList`, `getSelectedFullMode`, `setupCatalogSource`, `onEditFieldSourceChange` |
 | `public/js/kiosk-live-mail.js` | 197 | `renderKioskLiveMessagesHtml`, `disconnectKioskCardLiveEvents`, `connectKioskCardLiveEvents`, `markKioskLiveMessagesReadIfVisible`, `refreshKioskCardSilently` |
 | `public/js/kiosk-staff.js` | 232 | `STAFF_MODE_STORAGE_KEY`, `getSavedStaffMode`, `setSavedStaffMode`, `renderStaffScanResult`, `runKioskStaffScan`, `selectKioskStaffMode`, `disableKioskStaffMode`, `dismissStaffScanResult`, `forceKioskStaffScan`, `openPublicCardFromStaff` (+1) |
 | `public/js/kiosk.js` | 540 | `KIOSK_AUTO_RESET_SECONDS`, `WORKSHOP_BLOCK_LABELS`, `kioskState`, `escapeHtml`, `extractUidFromRawInput`, `applyKioskTheme`, `toggleKioskTheme`, `renderParticipantCardHtml`, `stopKioskCountdown`, `startKioskCountdown` (+6) |

@@ -144,13 +144,14 @@ export function checkRegistrationLimits(formId, data, fieldsConfig = {}) {
  * @param {number} formId
  * @param {Record<string, string>} changes normalizované nové hodnoty
  * @param {Record<string, string>|null} previous
+ * @param {Record<string, object>} [fieldsConfig]
  * @returns {string[]}
  */
-export function findCapacityWarnings(formId, changes, previous = null) {
+export function findCapacityWarnings(formId, changes, previous = null, fieldsConfig = {}) {
   const warnings = [];
   for (const [key, value] of Object.entries(changes || {})) {
     const field = FIELDS.find((f) => f.key === key);
-    if (!value || !usesCatalog(field, null)) continue;
+    if (!value || !usesCatalog(field, fieldsConfig?.[key] || null)) continue;
     if (previous && String(previous[key] ?? '').toLowerCase() === String(value).toLowerCase()) continue;
     const item = findOptionItem(optionSets[key], value);
     if (!item || item.capacity === null) continue;
