@@ -13,8 +13,12 @@ import {
   createColumn, updateColumn, deleteColumn,
 } from '../../db/repos/catalogs.repo.js';
 import {
-  createRow, updateRow, setRowArchived, deleteRow, getRowUsage,
+  createRow, setRowArchived, deleteRow, getRowUsage,
 } from '../../db/repos/catalog-rows.repo.js';
+import {
+  previewMigration, applyMigration, revertMigration, updateRowWithCascade,
+} from '../../services/catalog-migration.service.js';
+import { requestSync } from '../../sheets.js';
 import {
   isCatalogsLive, setCatalogsLive, refreshCatalogOptions, getCatalogOccupancy,
 } from '../../services/catalog-options.service.js';
@@ -50,6 +54,22 @@ catalogsRouter.put('/live', requireSuperadmin, (req, res) => {
   res.json({ enabled: setCatalogsLive(req.body?.enabled === true, actorOf(req.user)).live });
 });
 
+// Migrace hodnot (PR4): náhled smí canCatalogs, provedení a vrácení jen superadmin,
+// protože zapínají / vypínají catalogs_live. Musí být před /:catalogId.
+catalogsRouter.get('/migration', canWrite, (req, res) => respond(res, () => previewMigration()));
+
+catalogsRouter.post('/migration/apply', requireSuperadmin, (req, res) => respondWrite(res, () => {
+  const result = applyMigration(req.body?.choices || {}, actorOf(req.user));
+  requestSync();
+  return result;
+}));
+
+catalogsRouter.post('/migration/revert', requireSuperadmin, (req, res) => respondWrite(res, () => {
+  const result = revertMigration(actorOf(req.user));
+  requestSync();
+  return result;
+}));
+
 catalogsRouter.get('/:catalogId', (req, res) => respond(res, () => getCatalogDetail(req.params.catalogId)));
 
 catalogsRouter.get('/:catalogId/occupancy', (req, res) => respond(res, () => {
@@ -76,9 +96,11 @@ catalogsRouter.delete('/:catalogId/columns/:columnId', canWrite, (req, res) => r
 
 catalogsRouter.post('/:catalogId/rows', canWrite, (req, res) => respondWrite(res, () => createRow(req.params.catalogId, req.body?.data ?? req.body, actorOf(req.user))));
 
-catalogsRouter.patch('/:catalogId/rows/:rowId', canWrite, (req, res) => respondWrite(res, () => (
-  updateRow(req.params.catalogId, req.params.rowId, req.body?.data ?? req.body, actorOf(req.user))
-)));
+catalogsRouter.patch('/:catalogId/rows/:rowId', canWrite, (req, res) => respondWrite(res, () => {
+  const row = updateRowWithCascade(req.params.catalogId, req.params.rowId, req.body?.data ?? req.body, actorOf(req.user));
+  if (row.cascade) requestSync();
+  return row;
+}));
 
 catalogsRouter.post('/:catalogId/rows/:rowId/archive', canWrite, (req, res) => respondWrite(res, () => (
   setRowArchived(req.params.catalogId, req.params.rowId, req.body?.archived !== false, actorOf(req.user))

@@ -1,6 +1,6 @@
 import { FIELDS, syncCustomFields } from '../fields.js';
 import { nowLocal } from '../validate.js';
-import { migrateCatalogs } from './migrations-catalogs.js';
+import { migrateCatalogs, migrateCatalogAliases } from './migrations-catalogs.js';
 
 /**
  * Synchronizuje vlastní pole z tabulky custom_fields do paměti (FIELDS)
@@ -508,6 +508,10 @@ export const MIGRATIONS = [
   {
     name: '011_catalogs',
     up: migrateCatalogs
+  },
+  {
+    name: '012_catalog_aliases',
+    up: migrateCatalogAliases
   }
 ];
 

@@ -76,8 +76,8 @@ function extractExports(content) {
     if (reExports.length > 0) return `re-export ${reExports.join(', ')}`;
     return '';
   }
-  const head = names.slice(0, 10).map((n) => `\`${n}\``).join(', ');
-  return names.length > 10 ? `${head} (+${names.length - 10})` : head;
+  const head = names.slice(0, 8).map((n) => `\`${n}\``).join(', ');
+  return names.length > 8 ? `${head} (+${names.length - 8})` : head;
 }
 
 function formatLineLabel(rel, lineCount) {

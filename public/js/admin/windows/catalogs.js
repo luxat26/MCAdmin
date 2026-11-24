@@ -14,6 +14,7 @@ import {
 } from '../core/index.js';
 import { showCatalogColumnsDialog } from './catalog-columns.js';
 import { occupancyConfig, formatOccupancyCell } from './catalog-occupancy.js';
+import { showCatalogMigrationDialog } from './catalog-migration.js';
 
 export const CATALOG_TYPE_LABELS = { text: 'Text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
 
@@ -284,6 +285,7 @@ function renderCatalogsWindow() {
   btn('catalogDeleteRowBtn', canWrite, !selected);
   btn('catalogColumnsBtn', canWrite, !detail);
   btn('catalogDeleteTableBtn', canWrite && detail && !detail.isSystem);
+  btn('catalogMigrationBtn', canWrite);
   const del = document.getElementById('catalogDeleteRowBtn');
   if (del) del.textContent = selected?.archived ? '↩️ Obnovit' : '🗑️ Smazat';
   renderCatalogGrid();
@@ -423,7 +425,8 @@ async function saveCatalogRow(detail, row) {
     body: JSON.stringify({ data })
   });
   catalogsState.selectedRowId = saved.id;
-  showActionToast(row ? 'Záznam uložen' : 'Záznam přidán');
+  const cascaded = (saved.cascade || []).reduce((n, c) => n + c.count, 0);
+  showActionToast(row ? (cascaded ? `Záznam uložen, název přepsán u ${cascaded} registrací` : 'Záznam uložen') : 'Záznam přidán');
   await refreshCatalogs();
 }
 
@@ -475,6 +478,20 @@ export async function openCatalogColumnsDialog() {
     detail, list: catalogsState.list, describe: (c) => describeCatalogColumn(c, lookupDetail), typeLabels: CATALOG_TYPE_LABELS,
     api: API, openDialog: openCatalogDialog, warn: showCatalogDialogWarn, request: requestJson, refresh: refreshCatalogs, reopen: openCatalogColumnsDialog
   });
+}
+
+// ------------------------------------------------ Migrace hodnot (PR4) ----
+
+export async function openCatalogMigrationDialog() {
+  if (!canWriteCatalogs()) return;
+  try {
+    await showCatalogMigrationDialog({
+      api: API, isSuperadmin: !!adminState.currentUser?.permissions?.superadmin,
+      openDialog: openCatalogDialog, warn: showCatalogDialogWarn, request: requestJson, refresh: refreshCatalogs
+    });
+  } catch (err) {
+    showActionToast('Náhled migrace se nepodařilo načíst: ' + err.message, 'error');
+  }
 }
 
 // ------------------------------------------------ Tables ----
@@ -531,6 +548,7 @@ if (typeof window !== 'undefined') {
   window.openCatalogColumnsDialog = openCatalogColumnsDialog;
   window.openNewCatalogDialog = openNewCatalogDialog;
   window.deleteCurrentCatalog = deleteCurrentCatalog;
+  window.openCatalogMigrationDialog = openCatalogMigrationDialog;
   window.closeCatalogDialog = closeCatalogDialog;
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initCatalogsWindow);

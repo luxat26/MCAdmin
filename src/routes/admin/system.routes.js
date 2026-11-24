@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { config, ROOT } from '../../config.js';
-import { revertAuditAction, rollbackAuditTo } from '../../db.js';
+import { revertAuditWithCatalogs, rollbackAuditWithCatalogs } from '../../services/catalog-migration.service.js';
 import { queryAuditLogs, deleteAuditEntry, clearAllAuditLogs } from '../../db/repos/audit.repo.js';
 import {
   queryServiceLogs,
@@ -145,7 +145,7 @@ systemRouter.post(
   (req, res) => {
     const id = Number(req.params.id);
     try {
-      const result = revertAuditAction(id, actorOf(req.user));
+      const result = revertAuditWithCatalogs(id, actorOf(req.user));
       requestSync();
       res.json({ ok: true, result });
     } catch (err) {
@@ -161,7 +161,7 @@ systemRouter.post(
   (req, res) => {
     const id = Number(req.params.id);
     try {
-      const result = rollbackAuditTo(id, actorOf(req.user));
+      const result = rollbackAuditWithCatalogs(id, actorOf(req.user));
       requestSync();
       res.json({ ok: true, result });
     } catch (err) {

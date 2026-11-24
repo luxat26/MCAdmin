@@ -60,6 +60,16 @@ export function migrateCatalogs(db) {
 }
 
 /**
+ * Migrace 012: staré názvy položek (aliasy) pro přejmenování a migraci hodnot (PR4).
+ * Tvar: JSON `{ [columnKey]: string[] }`.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function migrateCatalogAliases(db) {
+  const rowCols = new Set(db.prepare('PRAGMA table_info(catalog_rows)').all().map((c) => c.name));
+  if (!rowCols.has('aliases')) db.exec("ALTER TABLE catalog_rows ADD COLUMN aliases TEXT NOT NULL DEFAULT '{}'");
+}
+
+/**
  * Naplní systémové číselníky jen do prázdné DB (všechny najednou).
  * Když už některý systémový číselník existuje, nic nevloží: odkazy (`ref`)
  * se dají převést na ID jen mezi řádky vloženými v jednom běhu.
