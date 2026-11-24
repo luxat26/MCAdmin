@@ -1,0 +1,147 @@
+// =============================================================================
+//  Layer 0 Domain: pravidla hodnot v číselnících (typy sloupců, povinnost,
+//  unikátnost, klíče sloupců). Čistá logika bez DB.
+// =============================================================================
+
+import { fold } from '../validate.js';
+
+export const CATALOG_COLUMN_TYPES = ['text', 'number', 'bool', 'select', 'link'];
+export const CATALOG_TYPE_LABELS = { text: 'Text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
+export const MAX_CATALOG_TEXT = 500;
+
+/** Chyba s HTTP stavem, kterou router přeloží na odpověď `{ error }`. */
+export class CatalogError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.name = 'CatalogError';
+    this.status = status;
+  }
+}
+
+const toId = (v) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+
+/**
+ * Převede vstupní hodnotu buňky na uložitelný tvar podle typu sloupce.
+ * Odkazy kontroluje jen tvarově; existenci cílového řádku ověřuje repo.
+ * @param {{ type: string, label: string, options?: string[], multi?: boolean }} column
+ * @param {unknown} raw
+ * @returns {{ ok: true, value: unknown } | { ok: false, error: string }}
+ */
+export function normalizeCatalogValue(column, raw) {
+  const empty = raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '');
+  switch (column.type) {
+    case 'number': {
+      if (empty) return { ok: true, value: null };
+      const n = Number(String(raw).replace(',', '.').trim());
+      return Number.isFinite(n) ? { ok: true, value: n } : { ok: false, error: `„${column.label}“ musí být číslo.` };
+    }
+    case 'bool':
+      return { ok: true, value: raw === true || raw === 1 || ['1', 'true', 'ano'].includes(fold(raw)) };
+    case 'select': {
+      if (empty) return { ok: true, value: '' };
+      const hit = (column.options || []).find((o) => fold(o) === fold(raw));
+      return hit !== undefined ? { ok: true, value: hit } : { ok: false, error: `„${column.label}“: povolené hodnoty jsou ${(column.options || []).join(', ')}.` };
+    }
+    case 'link': {
+      if (column.multi) {
+        const list = Array.isArray(raw) ? raw : (empty ? [] : [raw]);
+        const ids = [...new Set(list.map(toId))];
+        if (ids.includes(null)) return { ok: false, error: `„${column.label}“ obsahuje neplatný odkaz.` };
+        return { ok: true, value: ids };
+      }
+      if (empty) return { ok: true, value: null };
+      const id = toId(raw);
+      return id ? { ok: true, value: id } : { ok: false, error: `„${column.label}“ obsahuje neplatný odkaz.` };
+    }
+    default: {
+      const text = empty ? '' : String(raw).trim();
+      if (text.length > MAX_CATALOG_TEXT) return { ok: false, error: `„${column.label}“ může mít nejvýš ${MAX_CATALOG_TEXT} znaků.` };
+      return { ok: true, value: text };
+    }
+  }
+}
+
+/** Je hodnota buňky prázdná (pro povinné sloupce)? */
+export function isEmptyCatalogValue(value) {
+  return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+}
+
+/**
+ * Sestaví data řádku z vstupu. Při `partial` se nevyplněné sloupce převezmou z `previous`.
+ * @param {object[]} columns
+ * @param {Record<string, unknown>} input
+ * @param {Record<string, unknown>} [previous]
+ * @returns {{ data: Record<string, unknown>, errors: string[] }}
+ */
+export function buildRowData(columns, input, previous = null) {
+  const data = {};
+  const errors = [];
+  for (const column of columns) {
+    const has = input && Object.prototype.hasOwnProperty.call(input, column.key);
+    if (!has && previous && Object.prototype.hasOwnProperty.call(previous, column.key)) {
+      data[column.key] = previous[column.key];
+      continue;
+    }
+    const r = normalizeCatalogValue(column, has ? input[column.key] : undefined);
+    if (!r.ok) errors.push(r.error);
+    else data[column.key] = r.value;
+  }
+  for (const column of columns) {
+    if (column.required && isEmptyCatalogValue(data[column.key])) errors.push(`Vyplňte „${column.label}“.`);
+  }
+  return { data, errors };
+}
+
+/**
+ * Klíč pro kontrolu unikátnosti (bez ohledu na velikost písmen a diakritiku).
+ * Vrací null, když je některá z hodnot prázdná – prázdné hodnoty se neporovnávají.
+ * @param {Record<string, unknown>} data
+ * @param {string[]} keys
+ */
+export function uniqueKeyOf(data, keys) {
+  const parts = [];
+  for (const k of keys) {
+    const v = data?.[k];
+    if (isEmptyCatalogValue(v)) return null;
+    parts.push(Array.isArray(v) ? [...v].sort().join(',') : fold(v));
+  }
+  return parts.join('\u0001');
+}
+
+/**
+ * Najde první porušení unikátnosti vůči ostatním řádkům tabulky.
+ * @param {string[][]} uniqueKeys
+ * @param {Record<string, unknown>} data
+ * @param {Array<{ id: number, data: object }>} otherRows
+ * @returns {string[] | null} Klíče porušeného pravidla, nebo null
+ */
+export function findUniqueViolation(uniqueKeys, data, otherRows) {
+  for (const keys of uniqueKeys || []) {
+    const key = uniqueKeyOf(data, keys);
+    if (key === null) continue;
+    if (otherRows.some((r) => uniqueKeyOf(r.data, keys) === key)) return keys;
+  }
+  return null;
+}
+
+/**
+ * Vytvoří technický klíč sloupce z popisku (snake_case, ASCII), unikátní v tabulce.
+ * @param {string} label
+ * @param {Iterable<string>} existingKeys
+ */
+export function makeColumnKey(label, existingKeys) {
+  const base = String(label ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40) || 'column';
+  const taken = new Set(existingKeys);
+  let key = /^[a-z]/.test(base) ? base : `c_${base}`;
+  for (let i = 2; taken.has(key); i++) key = `${base}_${i}`;
+  return key;
+}

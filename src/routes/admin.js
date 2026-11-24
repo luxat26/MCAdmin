@@ -43,6 +43,7 @@ import { statsRouter } from './admin/stats.routes.js';
 import { emailRouter } from './admin/email.routes.js';
 import { usersRouter } from './admin/users.routes.js';
 import { syncRouter } from './admin/sync.routes.js';
+import { catalogsRouter } from './admin/catalogs.routes.js';
 
 export const adminRouter = express.Router();
 adminRouter.use('/feedback', requireFeedbackAuth, express.json({ limit: '6mb' }));
@@ -572,6 +573,7 @@ adminRouter.post('/registrations/batch-delete', (req, res) => {
 adminRouter.use('/', formsRouter);
 
 adminRouter.use('/users', usersRouter);
+adminRouter.use('/catalogs', catalogsRouter);
 adminRouter.use('/', syncRouter);
 
 // Backups & Audit routes (sub-router)

@@ -1,5 +1,6 @@
 import { FIELDS, syncCustomFields } from '../fields.js';
 import { nowLocal } from '../validate.js';
+import { migrateCatalogs } from './migrations-catalogs.js';
 
 /**
  * Synchronizuje vlastní pole z tabulky custom_fields do paměti (FIELDS)
@@ -503,6 +504,10 @@ export const MIGRATIONS = [
       }
       db.exec('CREATE INDEX IF NOT EXISTS idx_live_mail_messages_reg_read ON live_mail_messages(registration_id, read_at)');
     }
+  },
+  {
+    name: '011_catalogs',
+    up: migrateCatalogs
   }
 ];
 

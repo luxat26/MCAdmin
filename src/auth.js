@@ -116,6 +116,7 @@ export function permissions(user) {
       canStats: false,
       canEmail: false,
       canLiveMail: false,
+      canCatalogs: false,
       superadmin: false,
       isRootOwner: false
     };
@@ -143,6 +144,7 @@ export function permissions(user) {
       canStats: true,
       canEmail: true,
       canLiveMail: true,
+      canCatalogs: true,
       superadmin: true,
       isRootOwner: rootOwner
     };
@@ -177,6 +179,7 @@ export function permissions(user) {
     canStats: !!user.can_stats,
     canEmail: !!user.can_email,
     canLiveMail: !!user.can_live_mail,
+    canCatalogs: !!user.can_catalogs,
     superadmin: false,
     isRootOwner: false,
   };
@@ -226,6 +229,7 @@ export function publicUser(u) {
     canStats: !!u.can_stats,
     canEmail: !!u.can_email,
     canLiveMail: !!u.can_live_mail,
+    canCatalogs: !!u.can_catalogs,
     canService: !!u.can_service,
   };
 }
