@@ -8,8 +8,8 @@
 | Vrstva | Soubor | Řádky | Hlavní exporty |
 | :--- | :--- | ---: | :--- |
 | L0 | `src/config.js` | 96 | `ROOT`, `config`, `googleLoginConfigured`, `updateEnvFile` |
-| L0 | `src/domain/catalog-migration.js` | 118 | `MIGRATION_STATUSES`, `editDistance`, `proposeValueMapping`, `withAliases`, `buildReverseMapping` |
-| L0 | `src/domain/catalog-options.js` | 176 | `requiredCatalogSlugs`, `buildFieldOptionSets`, `findOptionItem`, `buildAliasMap`, `withOccupancy`, `shirtKey`, `findShirtVariant` |
+| L0 | `src/domain/catalog-migration.js` | 146 | `MIGRATION_STATUSES`, `editDistance`, `proposeValueMapping`, `withAliases`, `buildReverseMapping`, `inspectAccommodationBeds` |
+| L0 | `src/domain/catalog-options.js` | 365 | `requiredCatalogSlugs`, `buildFieldOptionSets`, `findOptionItem`, `buildAliasMap`, `withOccupancy`, `shirtKey`, `findShirtVariant`, `cleanRoomName` (+4) |
 | L0 | `src/domain/catalog-seed.js` | 225 | `WORKSHOP_TITLE_ALIASES`, `LECTURER_SPLITS`, `ROOM_AUDIENCE_OPTIONS`, `splitWorkshopLabel`, `parseBlockLabel`, `buildSystemCatalogSeed` |
 | L0 | `src/domain/catalog-values.js` | 148 | `CATALOG_COLUMN_TYPES`, `CATALOG_TYPE_LABELS`, `MAX_CATALOG_TEXT`, `CatalogError`, `normalizeCatalogValue`, `isEmptyCatalogValue`, `buildRowData`, `uniqueKeyOf` (+2) |
 | L0 | `src/domain/column-filters.js` | 366 | `NO_CHIP_TEXT_COLUMNS`, `TEXT_FILTER_MODES`, `extractIsoDate`, `getColumnFilterKind`, `normalizeRangeEntry`, `isColumnFilterActive`, `matchesColumnFilter`, `buildColumnFilterMetadata` |
@@ -22,9 +22,9 @@
 | L1 | `src/db/migrations-catalogs.js` | 119 | `migrateCatalogs`, `migrateCatalogAliases`, `seedSystemCatalogs` |
 | L1 | `src/db/migrations.js` | 566 | `syncRegistrationColumns`, `MIGRATIONS`, `getAppliedMigrations`, `runMigrations` |
 | L1 | `src/db/repos/audit.repo.js` | 57 | `queryAuditLogs`, `deleteAuditEntry`, `clearAllAuditLogs` |
-| L1 | `src/db/repos/catalog-migration.repo.js` | 97 | `distinctFieldValues`, `rewriteFieldValue`, `restoreFieldValues`, `appendRowAliases`, `latestAuditId`, `getAuditEntry`, `markAuditReverted`, `findTemplatesUsingWorkshops` |
+| L1 | `src/db/repos/catalog-migration.repo.js` | 160 | `distinctFieldValues`, `rewriteFieldValue`, `restoreFieldValues`, `appendRowAliases`, `latestAuditId`, `getAuditEntry`, `markAuditReverted`, `findTemplatesUsingWorkshops` (+2) |
 | L1 | `src/db/repos/catalog-rows.repo.js` | 143 | `rowLabel`, `createRow`, `updateRow`, `setRowArchived`, `getRowUsage`, `deleteRow` |
-| L1 | `src/db/repos/catalog-usage.repo.js` | 46 | `countFieldValues`, `countShirtOrders` |
+| L1 | `src/db/repos/catalog-usage.repo.js` | 60 | `countFieldValues`, `countShirtOrders`, `listOccupiedBeds` |
 | L1 | `src/db/repos/catalogs.repo.js` | 284 | `mapCatalog`, `mapColumn`, `mapRow`, `auditCatalogChange`, `findCatalog`, `requireCatalog`, `listColumns`, `listRows` (+8) |
 | L1 | `src/db/repos/email-history.repo.js` | 387 | `recordEmailCampaign`, `getRegistrationEmailSummaries`, `getRegistrationEmailHistory`, `listEmailCampaigns`, `getEmailCampaignDetail`, `deleteEmailCampaign`, `clearSimulatedEmailCampaigns`, `getAlreadySentRegistrationIds` (+3) |
 | L1 | `src/db/repos/feedback.repo.js` | 378 | `FEEDBACK_CATEGORIES`, `FEEDBACK_CATEGORY_LABELS`, `FEEDBACK_STATUSES`, `FEEDBACK_STATUS_LABELS`, `MAX_FEEDBACK_ATTACHMENTS`, `MAX_ATTACHMENT_DATA_URL_LENGTH`, `validateFeedbackAttachments`, `createFeedbackTicket` (+6) |
@@ -39,8 +39,8 @@
 | L2 | `src/backup.js` | 122 | `createBackup`, `pruneBackups`, `listBackups`, `backupFilePath`, `createBackupWithDriveSync`, `scheduleDailyBackup` |
 | L2 | `src/email.js` | 530 | `accountToIban`, `generateSpaydString`, `generateQrCodeDataUrl`, `getPaymentAmount`, `getVariableSymbol`, `compileEmail`, `createTransporter`, `verifySmtp` (+3) |
 | L2 | `src/exporters.js` | 53 | `sanitizeCsvCell`, `toCSV`, `toXLSX` |
-| L2 | `src/services/catalog-migration.service.js` | 274 | `getMigrationState`, `previewMigration`, `applyMigration`, `revertMigration`, `updateRowWithCascade`, `canonicalizeAliasedValues`, `revertAuditWithCatalogs`, `rollbackAuditWithCatalogs` |
-| L2 | `src/services/catalog-options.service.js` | 196 | `isCatalogsLive`, `refreshCatalogOptions`, `setCatalogsLive`, `getOptionItems`, `getFieldOptionsMeta`, `checkRegistrationLimits`, `findCapacityWarnings`, `getCatalogOccupancy` |
+| L2 | `src/services/catalog-migration.service.js` | 301 | `getMigrationState`, `previewMigration`, `applyMigration`, `revertMigration`, `updateRowWithCascade`, `canonicalizeAliasedValues`, `revertAuditWithCatalogs`, `rollbackAuditWithCatalogs` |
+| L2 | `src/services/catalog-options.service.js` | 242 | `isCatalogsLive`, `refreshCatalogOptions`, `setCatalogsLive`, `getOptionItems`, `getFieldOptionsMeta`, `checkRegistrationLimits`, `findCapacityWarnings`, `getCatalogOccupancy` (+4) |
 | L2 | `src/services/drive-backup.service.js` | 346 | `parseDriveFolderId`, `getDriveBackupPublicStatus`, `saveDriveBackupTokens`, `updateDriveBackupSettings`, `disconnectDriveBackup`, `uploadBackupToDrive` |
 | L2 | `src/services/kiosk-events.service.js` | 218 | `registerKioskSseClient`, `broadcastKioskChange`, `getKioskSseClientCount`, `registerLiveMailSseClient`, `broadcastLiveMailChange`, `getLiveMailSseClientCount`, `registerPublicCardSseClient`, `broadcastPublicCardUpdate` (+2) |
 | L2 | `src/services/live-mail.service.js` | 177 | `compileLiveMessage`, `sendBulkLiveMessages` |
@@ -58,7 +58,7 @@
 | L3 | `src/routes/admin/sync.routes.js` | 46 | `syncRouter` |
 | L3 | `src/routes/admin/system.routes.js` | 242 | `systemRouter` |
 | L3 | `src/routes/admin/users.routes.js` | 139 | `usersRouter` |
-| L3 | `src/routes/public.js` | 354 | `publicRouter` |
+| L3 | `src/routes/public.js` | 280 | `publicRouter` |
 | L3 | `src/server.js` | 203 | Express 5 vstupní bod, port 3000, routy & scheduler |
 
 ## 2. Frontend (`public/` – ADR-005)
@@ -79,8 +79,8 @@
 | `public/js/admin/windows/audit.js` | 151 | `loadAuditLog`, `revertAuditEntry`, `rollbackToAuditEntry`, `deleteAuditEntry`, `clearAllAuditLog` |
 | `public/js/admin/windows/backups.js` | 77 | `renderBackupsTable`, `loadBackups`, `createBackupNow` |
 | `public/js/admin/windows/catalog-columns.js` | 106 | `showCatalogColumnsDialog` |
-| `public/js/admin/windows/catalog-migration.js` | 139 | `MIGRATION_STATUS_LABELS`, `migrationRowsToShow`, `describeMigrationState`, `migrationDialogBody`, `readMigrationChoices`, `showCatalogMigrationDialog` |
-| `public/js/admin/windows/catalog-occupancy.js` | 34 | `OCCUPANCY_COLUMNS`, `occupancyConfig`, `formatOccupancyCell` |
+| `public/js/admin/windows/catalog-migration.js` | 143 | `MIGRATION_STATUS_LABELS`, `migrationRowsToShow`, `describeMigrationState`, `migrationDialogBody`, `readMigrationChoices`, `showCatalogMigrationDialog` |
+| `public/js/admin/windows/catalog-occupancy.js` | 35 | `OCCUPANCY_COLUMNS`, `occupancyConfig`, `formatOccupancyCell` |
 | `public/js/admin/windows/catalogs.js` | 558 | `CATALOG_TYPE_LABELS`, `catalogsState`, `groupCatalogs`, `catalogRowLabel`, `catalogLinkLabels`, `formatCatalogCell`, `catalogRowSearchText`, `filterCatalogRows` (+16) |
 | `public/js/admin/windows/email-history.js` | 377 | `emailHistoryState`, `loadEmailHistoryCampaigns`, `renderEmailHistoryCampaignsList`, `selectEmailHistoryCampaign`, `renderEmailHistoryDetailPane`, `filterEmailHistoryRecipients`, `deleteEmailHistoryCampaign`, `clearSimulatedEmailHistory` (+3) |
 | `public/js/admin/windows/email-settings.js` | 245 | `emailSettingsState`, `updateEmailSimulationBadge`, `loadEmailSettingsForm`, `toggleSmtpPasswordVisibility`, `copySmtpPassword`, `saveEmailSettingsForm`, `setSmtpPreset`, `testSmtpConnection` |
@@ -127,5 +127,5 @@
 
 ## 4. Test Suites (`test/`)
 
-Celkem **42** sad: `accommodation.test.js`, `admin-notes-payment-colors.test.js`, `admin-state-migration.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `catalogs-api.test.js`, `catalogs-form-ui.test.js`, `catalogs-form.test.js`, `catalogs-migration.test.js`, `catalogs-repo.test.js`, `catalogs-seed.test.js`, `catalogs-ui.test.js`, `db.test.js`, `email-history.test.js`, `email.test.js`, `feedback-tickets-api.test.js`, `feedback-tickets.test.js`, `form_studio.test.js`, `kiosk.test.js`, `kiosk_modes.test.js`, `kiosk_ui.test.js`, `live-mail-read-receipts.test.js`, `live-mail-targets.test.js`, `live-mail.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `mobile-nav.test.js`, `mobile-ui.test.js`, `participant_ui.test.js`, `root-owner-superadmin.test.js`, `service-logs.test.js`, `smart-filters-toolbar.test.js`, `stats.test.js`, `sync-issues-api.test.js`, `sync.test.js`, `table-sort.test.js`, `v27-workspaces.test.js`, `validate.test.js`, `views-repo.test.js`, `workflow-guardrails.test.js`.
+Celkem **43** sad: `accommodation.test.js`, `admin-notes-payment-colors.test.js`, `admin-state-migration.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `catalogs-accommodation.test.js`, `catalogs-api.test.js`, `catalogs-form-ui.test.js`, `catalogs-form.test.js`, `catalogs-migration.test.js`, `catalogs-repo.test.js`, `catalogs-seed.test.js`, `catalogs-ui.test.js`, `db.test.js`, `email-history.test.js`, `email.test.js`, `feedback-tickets-api.test.js`, `feedback-tickets.test.js`, `form_studio.test.js`, `kiosk.test.js`, `kiosk_modes.test.js`, `kiosk_ui.test.js`, `live-mail-read-receipts.test.js`, `live-mail-targets.test.js`, `live-mail.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `mobile-nav.test.js`, `mobile-ui.test.js`, `participant_ui.test.js`, `root-owner-superadmin.test.js`, `service-logs.test.js`, `smart-filters-toolbar.test.js`, `stats.test.js`, `sync-issues-api.test.js`, `sync.test.js`, `table-sort.test.js`, `v27-workspaces.test.js`, `validate.test.js`, `views-repo.test.js`, `workflow-guardrails.test.js`.
 Cílený běh: `npm.cmd test -- test/<soubor>.test.js` · Plná kontrola: `npm.cmd run check && npm.cmd test`

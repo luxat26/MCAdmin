@@ -67,11 +67,15 @@ export function migrationDialogBody(preview, { isSuperadmin = false } = {}) {
   const templates = preview.templates?.length
     ? `<div class="catalog-warn">Šablony s proměnnou <code>{{ws_block…}}</code>: ${preview.templates.map((t) => `${escapeHtml(t.kind)} „${escapeHtml(t.name)}“`).join(', ')}. Po migraci v nich nebude jméno lektora.</div>`
     : '';
+  const bedsWarn = preview.beds?.issues?.length
+    ? `<div class="catalog-warn">Ubytování – neplatná nebo obsazená lůžka (${Number(preview.beds.orphanCount) || 0}×): ${preview.beds.issues.map((b) => `${escapeHtml(b.house)} · ${escapeHtml(b.bed)} (${Number(b.count) || 0}×)`).join(', ')}.</div>`
+    : '';
   return `
     <p class="catalog-dialog-text"><b>${escapeHtml(describeMigrationState(preview.state, preview.live))}</b></p>
     <p class="catalog-dialog-text">Hodnoty v registracích: ${s.ok || 0} beze změny · ${s.auto || 0} automaticky · ${s.suggest || 0} návrhů · ${s.orphan || 0} sirotků.
       Návrhy zkontrolujte, sirotkům vyberte cíl nebo je nechte beze změny. Staré názvy se uloží jako aliasy, takže je formulář dál přijme.</p>
     ${templates}
+    ${bedsWarn}
     ${sections || '<p class="catalog-dialog-text">Všechny hodnoty odpovídají číselníkům.</p>'}
     ${isSuperadmin ? '' : '<div class="catalog-info">Migraci může provést nebo vrátit jen superadmin.</div>'}`;
 }

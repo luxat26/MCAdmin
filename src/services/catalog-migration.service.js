@@ -12,14 +12,17 @@ import { FIELDS, STATIC_OPTIONS } from '../fields.js';
 import { nowLocal } from '../validate.js';
 import { createBackup } from '../backup.js';
 import { CatalogError } from '../domain/catalog-values.js';
-import { proposeValueMapping, buildReverseMapping, MIGRATION_STATUSES } from '../domain/catalog-migration.js';
-import { requireCatalog, listRows } from '../db/repos/catalogs.repo.js';
+import { proposeValueMapping, buildReverseMapping, MIGRATION_STATUSES, inspectAccommodationBeds } from '../domain/catalog-migration.js';
+import { findCatalog, requireCatalog, listRows } from '../db/repos/catalogs.repo.js';
 import { updateRow } from '../db/repos/catalog-rows.repo.js';
 import {
   distinctFieldValues, rewriteFieldValue, restoreFieldValues, appendRowAliases,
   latestAuditId, getAuditEntry, markAuditReverted, findTemplatesUsingWorkshops,
+  distinctAccommodationBeds, rewriteRoomBedValues,
 } from '../db/repos/catalog-migration.repo.js';
-import { isCatalogsLive, setCatalogsLive, refreshCatalogOptions, getOptionItems } from './catalog-options.service.js';
+import {
+  isCatalogsLive, setCatalogsLive, refreshCatalogOptions, getOptionItems, getCatalogAccommodationHouses,
+} from './catalog-options.service.js';
 
 const STATE_KEY = 'catalog_migration';
 const lower = (v) => String(v ?? '').trim().toLowerCase();
@@ -51,7 +54,14 @@ export function previewMigration() {
   });
   const summary = Object.fromEntries(MIGRATION_STATUSES.map((s) => [s, 0]));
   for (const f of fields) for (const v of f.values) summary[v.status] += v.count;
-  return { state: getMigrationState(), live: isCatalogsLive(), fields, summary, templates: findTemplatesUsingWorkshops() };
+  return {
+    state: getMigrationState(),
+    live: isCatalogsLive(),
+    fields,
+    summary,
+    beds: inspectAccommodationBeds(distinctAccommodationBeds(), getCatalogAccommodationHouses()),
+    templates: findTemplatesUsingWorkshops(),
+  };
 }
 
 /**
@@ -202,6 +212,23 @@ export function updateRowWithCascade(catalogId, rowId, input, actor) {
       for (const f of fields) {
         const ids = rewriteFieldValue(f.key, from, to);
         if (ids.length) cascade.push({ field: f.key, from, to, count: ids.length, ids });
+      }
+    }
+    if (catalog.slug === 'rooms_accommodation') {
+      const from = String(before?.data?.name ?? '').trim();
+      const to = String(row?.data?.name ?? '').trim();
+      if (from && to && from !== to) {
+        appendRowAliases(row.id, 'name', [from]);
+        if (live) {
+          const houseId = Number(before?.data?.house ?? row?.data?.house);
+          const housesCatalog = findCatalog('houses');
+          const houseRow = housesCatalog ? listRows(housesCatalog.id).find((h) => h.id === houseId) : null;
+          const houseName = String(houseRow?.data?.name ?? '').trim();
+          if (houseName) {
+            const ids = rewriteRoomBedValues(houseName, from, to);
+            if (ids.length) cascade.push({ field: 'accommodation_bed', from, to, count: ids.length, ids });
+          }
+        }
       }
     }
     if (cascade.length) {

@@ -6,6 +6,7 @@
 
 import { fold } from '../validate.js';
 import { splitWorkshopLabel } from './catalog-seed.js';
+import { checkAccommodationBedChoice } from './catalog-options.js';
 
 const lower = (v) => String(v ?? '').trim().toLowerCase();
 
@@ -114,4 +115,31 @@ export function buildReverseMapping(mapping, staticOptions = []) {
     if (!(key in reverse) || (preferred.has(lower(from)) && !preferred.has(lower(reverse[key])))) reverse[key] = from;
   }
   return reverse;
+}
+
+/**
+ * Zkontroluje obsazená lůžka z registrací proti konfiguraci objektů a pokojů z číselníků.
+ * Vrací jen souhrnné počty (bez jmen účastníků, ADR-003).
+ * @param {Array<{ house: string, bed: string, count: number }>} bedRows
+ * @param {Array<object>} houseConfigs
+ * @returns {{ okCount: number, orphanCount: number, issues: Array<{ house: string, bed: string, count: number, reason: string }> }}
+ */
+export function inspectAccommodationBeds(bedRows, houseConfigs) {
+  let okCount = 0;
+  let orphanCount = 0;
+  const issues = [];
+  for (const row of bedRows || []) {
+    const house = String(row.house ?? '').trim();
+    const bed = String(row.bed ?? '').trim();
+    const count = Number(row.count || 0);
+    if (!house || !bed || count <= 0) continue;
+    const check = checkAccommodationBedChoice(houseConfigs, house, bed);
+    if (check.ok) {
+      okCount += count;
+    } else {
+      orphanCount += count;
+      issues.push({ house, bed, count, reason: check.error });
+    }
+  }
+  return { okCount, orphanCount, issues };
 }

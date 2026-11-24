@@ -6,6 +6,8 @@
 
 /** Termíny workshopů potřebují k popisku i bloky, workshopy a lektory. */
 const TERM_CATALOGS = ['workshop_terms', 'blocks', 'workshops', 'lecturers'];
+/** Ubytovací objekty potřebují k živé nabídce pokojů i číselník Pokoje. */
+const HOUSE_CATALOGS = ['houses', 'rooms_accommodation'];
 
 const lower = (v) => String(v ?? '').trim().toLowerCase();
 const rowsById = (detail) => new Map((detail?.rows || []).map((r) => [r.id, r]));
@@ -40,6 +42,7 @@ export function requiredCatalogSlugs(fields) {
     const slug = f.catalogSource?.catalog;
     if (!slug) continue;
     if (slug === 'workshop_terms') TERM_CATALOGS.forEach((s) => slugs.add(s));
+    else if (slug === 'houses') HOUSE_CATALOGS.forEach((s) => slugs.add(s));
     else slugs.add(slug);
   }
   return [...slugs];
@@ -172,4 +175,190 @@ export function findShirtVariant(detail, size, color) {
   const key = shirtKey(size, color);
   const row = (detail?.rows || []).find((r) => shirtKey(r.data?.size, r.data?.color) === key);
   return row ? { rowId: row.id, stock: toCapacity(row.data?.stock), archived: row.archived } : null;
+}
+
+/** Sestaví normalizovaný název pokoje pro popisek lůžka („Pokoj - 01“ → „Pokoj 01“). */
+export function cleanRoomName(name) {
+  return String(name ?? '').trim().replace(/^Pokoj\s*-\s*/i, 'Pokoj ');
+}
+
+/** Popisek lůžka pro zobrazení i uložení do `accommodation_bed`. */
+export function formatRoomBedLabel(roomName, bedIndex, unlimited = false) {
+  return unlimited ? String(roomName ?? '').trim() : `${cleanRoomName(roomName)} / Lůžko ${bedIndex}`;
+}
+
+function numOr(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * Sestaví konfiguraci ubytovacích objektů a pokojů z aktivních řádků číselníků
+ * (`houses` + `rooms_accommodation`). `0` je platná cena; dědí se z objektu jen při prázdné hodnotě.
+ * @param {{ rows?: Array<object> } | null} housesCatalog
+ * @param {{ rows?: Array<object> } | null} roomsCatalog
+ * @param {Array<{ id: string, name: string }>} [staticConfig]
+ */
+export function buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, staticConfig = []) {
+  const activeHouses = (housesCatalog?.rows || []).filter((r) => !r.archived);
+  const activeRooms = (roomsCatalog?.rows || []).filter((r) => !r.archived);
+  const houses = [];
+
+  for (const houseRow of activeHouses) {
+    const name = String(houseRow.data?.name ?? '').trim();
+    if (!name) continue;
+    const housePriceCzk = numOr(houseRow.data?.price_czk, 0);
+    const housePriceEur = numOr(houseRow.data?.price_eur, 0);
+    const rooms = activeRooms
+      .filter((r) => Number(r.data?.house) === houseRow.id)
+      .map((r) => ({
+        rowId: r.id,
+        name: String(r.data?.name ?? '').trim(),
+        bedsCount: Math.max(1, Math.floor(Number(r.data?.beds) || 1)),
+        priceCzk: numOr(r.data?.price_czk, housePriceCzk),
+        priceEur: numOr(r.data?.price_eur, housePriceEur),
+        badge: r.data?.badge || null,
+        badgeColor: r.data?.badge_color || null,
+        audience: r.data?.audience || 'Kdokoli',
+      }));
+
+    const houseAliases = new Set(aliasesOf(houseRow, 'name').map(lower));
+    const matched = (staticConfig || []).find((h) => lower(h.name) === lower(name) || houseAliases.has(lower(h.name)));
+    houses.push({
+      id: matched?.id || `house_${houseRow.id}`,
+      rowId: houseRow.id,
+      name,
+      shortName: String(houseRow.data?.short_name || name).trim(),
+      subtitle: String(houseRow.data?.subtitle ?? ''),
+      priceCzk: housePriceCzk,
+      priceEur: housePriceEur,
+      unlimited: !!houseRow.data?.unlimited,
+      rooms,
+    });
+  }
+  return houses;
+}
+
+/**
+ * Sestaví živou obsazenost objektů, pokojů a lůžek pro veřejné API (`/rooms`)
+ * a zároveň spočítá obsazenost řádků číselníku `rooms_accommodation` (`roomCounts`).
+ * @param {Array<object>} houseConfigs
+ * @param {Array<{ id: number, first_name?: string, last_name?: string, gender?: string, accommodation_house?: string, accommodation_bed?: string }>} occupiedRows
+ * @returns {{ houses: Array<object>, roomCounts: Record<number, number> }}
+ */
+export function buildLiveAccommodationHouses(houseConfigs, occupiedRows) {
+  const bedLookup = new Map();
+  const pairCounts = new Map();
+  for (const r of occupiedRows || []) {
+    const h = lower(r.accommodation_house);
+    const b = lower(r.accommodation_bed);
+    if (!h || !b) continue;
+    const key = `${h}:::${b}`;
+    pairCounts.set(key, (pairCounts.get(key) || 0) + 1);
+    const lastInitial = r.last_name ? ` ${String(r.last_name).trim().charAt(0)}.` : '';
+    const occupant = `${r.first_name || ''}${lastInitial}`.trim() || 'Účastník';
+    bedLookup.set(key, {
+      occupant,
+      gender: r.gender || null,
+      registrationId: r.id,
+    });
+  }
+
+  const roomCounts = {};
+  const houses = (houseConfigs || []).map((houseCfg) => {
+    const houseNameLower = lower(houseCfg.name);
+    const unlimited = !!houseCfg.unlimited;
+    const rooms = (houseCfg.rooms || []).map((room) => {
+      const beds = [];
+      const bedsCount = room.bedsCount || 1;
+      const roomNameTrim = String(room.name ?? '').trim();
+      const roomNameLower = roomNameTrim.toLowerCase();
+
+      for (let i = 1; i <= bedsCount; i++) {
+        const bedLabel = formatRoomBedLabel(roomNameTrim, i, unlimited);
+        const bedKey1 = `${houseNameLower}:::${bedLabel.toLowerCase()}`;
+        const bedKey2 = `${houseNameLower}:::${roomNameLower} / lůžko ${i}`;
+        const bedKey3 = `${houseNameLower}:::${roomNameLower}`;
+
+        const occ = bedLookup.get(bedKey1) || bedLookup.get(bedKey2) || (!unlimited && bedLookup.get(bedKey3));
+        beds.push({
+          bedIndex: i,
+          bedLabel,
+          isOccupied: !unlimited && !!occ,
+          occupant: occ?.occupant || null,
+          gender: occ?.gender || null,
+        });
+      }
+
+      const occupiedCount = beds.filter((b) => b.isOccupied).length;
+      if (room.rowId) {
+        roomCounts[room.rowId] = unlimited
+          ? (pairCounts.get(`${houseNameLower}:::${roomNameLower}`) || 0)
+          : occupiedCount;
+      }
+
+      return {
+        name: room.name,
+        badge: room.badge || null,
+        badgeColor: room.badgeColor || null,
+        bedsCount,
+        occupiedCount,
+        freeCount: Math.max(0, bedsCount - occupiedCount),
+        priceCzk: room.priceCzk !== undefined ? room.priceCzk : houseCfg.priceCzk,
+        priceEur: room.priceEur !== undefined ? room.priceEur : houseCfg.priceEur,
+        beds,
+      };
+    });
+
+    const totalBeds = rooms.reduce((sum, r) => sum + r.bedsCount, 0);
+    const totalOccupied = rooms.reduce((sum, r) => sum + r.occupiedCount, 0);
+
+    return {
+      id: houseCfg.id,
+      name: houseCfg.name,
+      shortName: houseCfg.shortName || houseCfg.name,
+      subtitle: houseCfg.subtitle || '',
+      priceCzk: houseCfg.priceCzk,
+      priceEur: houseCfg.priceEur,
+      unlimited,
+      totalBeds: unlimited ? 999 : totalBeds,
+      occupiedBeds: totalOccupied,
+      freeBeds: unlimited ? 999 : Math.max(0, totalBeds - totalOccupied),
+      rooms,
+    };
+  });
+
+  return { houses, roomCounts };
+}
+
+/**
+ * Ověří, že vybraný objekt a lůžko existují v aktivní nabídce ubytování.
+ * @param {Array<object>} houseConfigs
+ * @param {string} houseName
+ * @param {string} bedLabel
+ * @returns {{ ok: boolean, unlimited?: boolean, error?: string }}
+ */
+export function checkAccommodationBedChoice(houseConfigs, houseName, bedLabel) {
+  const house = (houseConfigs || []).find((h) => lower(h.name) === lower(houseName));
+  if (!house) return { ok: false, error: 'Vybraný ubytovací objekt už není v nabídce.' };
+  if (house.unlimited) return { ok: true, unlimited: true };
+
+  const target = lower(bedLabel);
+  for (const room of house.rooms || []) {
+    const bedsCount = Math.max(1, Math.floor(Number(room.bedsCount) || 1));
+    const roomName = String(room.name ?? '').trim();
+    for (let i = 1; i <= bedsCount; i++) {
+      if (
+        target === lower(formatRoomBedLabel(roomName, i, false))
+        || target === lower(`${roomName} / Lůžko ${i}`)
+      ) {
+        return { ok: true, unlimited: false };
+      }
+    }
+  }
+  return {
+    ok: false,
+    error: `Lůžko „${bedLabel}“ v objektu „${houseName}“ už v nabídce neexistuje. Vyberte si prosím jiné volné lůžko.`,
+  };
 }

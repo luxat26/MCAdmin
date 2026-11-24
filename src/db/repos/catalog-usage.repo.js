@@ -43,3 +43,17 @@ export function countShirtOrders(formId) {
   for (const r of rows) addCount(counts, shirtKey(r.s, r.c), r.n);
   return counts;
 }
+
+/**
+ * Obsazená lůžka formuláře (jen jméno + iniciála příjmení pro veřejné `/rooms`, bez PII navíc).
+ * @param {number} formId
+ */
+export function listOccupiedBeds(formId) {
+  return db.prepare(`
+    SELECT id, first_name, last_name, gender, accommodation_house, accommodation_bed
+    FROM registrations
+    WHERE form_id = ?
+      AND accommodation_house IS NOT NULL AND accommodation_house != ''
+      AND accommodation_bed IS NOT NULL AND accommodation_bed != ''
+  `).all(Number(formId));
+}

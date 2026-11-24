@@ -4,9 +4,11 @@ import { findParticipantCardByUid } from '../db/repos/kiosk.repo.js';
 import { markLiveMessagesReadByUid } from '../db/repos/live-mail.repo.js';
 import { registerPublicCardSseClient, broadcastLiveMailChange } from '../services/kiosk-events.service.js';
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
-import { FIELDS, GROUPS, COLUMNS, ACCOMMODATION_CONFIG, STATIC_OPTIONS, resolveFieldOptions } from '../fields.js';
+import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, resolveFieldOptions } from '../fields.js';
 import { validateRegistration } from '../validate.js';
-import { getFieldOptionsMeta, checkRegistrationLimits } from '../services/catalog-options.service.js';
+import {
+  getFieldOptionsMeta, checkRegistrationLimits, getAccommodationHouses, isUnlimitedAccommodationHouse,
+} from '../services/catalog-options.service.js';
 import { requestSync } from '../sheets.js';
 import { sendAutoConfirmEmail } from '../email.js';
 import { config } from '../config.js';
@@ -156,83 +158,7 @@ publicRouter.get('/api/forms/:slug/rooms', (req, res) => {
   const f = getFormBySlug(req.params.slug);
   if (!f) return res.status(404).json({ error: 'Formulář nenalezen.' });
 
-  // Načteme obsazená lůžka pro daný formulář
-  const occupiedRows = db.prepare(`
-    SELECT id, first_name, last_name, gender, accommodation_house, accommodation_bed
-    FROM registrations
-    WHERE form_id = ? AND accommodation_house IS NOT NULL AND accommodation_bed IS NOT NULL
-  `).all(f.id);
-
-  const bedLookup = new Map();
-  for (const r of occupiedRows) {
-    const h = String(r.accommodation_house || '').trim().toLowerCase();
-    const b = String(r.accommodation_bed || '').trim().toLowerCase();
-    if (h && b) {
-      const lastInitial = r.last_name ? ` ${r.last_name.trim().charAt(0)}.` : '';
-      const occupant = `${r.first_name || ''}${lastInitial}`.trim() || 'Účastník';
-      bedLookup.set(`${h}:::${b}`, {
-        occupant,
-        gender: r.gender || null,
-        registrationId: r.id,
-      });
-    }
-  }
-
-  const liveHouses = ACCOMMODATION_CONFIG.map((houseCfg) => {
-    const houseNameLower = houseCfg.name.toLowerCase();
-    const rooms = (houseCfg.rooms || []).map((room) => {
-      const beds = [];
-      const bedsCount = room.bedsCount || 1;
-
-      for (let i = 1; i <= bedsCount; i++) {
-        const cleanRoomName = room.name.replace(/^Pokoj\s*-\s*/i, 'Pokoj ');
-        const bedLabel = houseCfg.unlimited ? room.name : `${cleanRoomName} / Lůžko ${i}`;
-        const bedKey1 = `${houseNameLower}:::${bedLabel.toLowerCase()}`;
-        const bedKey2 = `${houseNameLower}:::${room.name.toLowerCase()} / lůžko ${i}`;
-        const bedKey3 = `${houseNameLower}:::${room.name.toLowerCase()}`;
-
-        const occ = bedLookup.get(bedKey1) || bedLookup.get(bedKey2) || (!houseCfg.unlimited && bedLookup.get(bedKey3));
-        beds.push({
-          bedIndex: i,
-          bedLabel,
-          isOccupied: !houseCfg.unlimited && !!occ,
-          occupant: occ?.occupant || null,
-          gender: occ?.gender || null,
-        });
-      }
-
-      const occupiedCount = beds.filter((b) => b.isOccupied).length;
-      return {
-        name: room.name,
-        badge: room.badge || null,
-        badgeColor: room.badgeColor || null,
-        bedsCount,
-        occupiedCount,
-        freeCount: Math.max(0, bedsCount - occupiedCount),
-        priceCzk: room.priceCzk !== undefined ? room.priceCzk : houseCfg.priceCzk,
-        priceEur: room.priceEur !== undefined ? room.priceEur : houseCfg.priceEur,
-        beds,
-      };
-    });
-
-    const totalBeds = rooms.reduce((sum, r) => sum + r.bedsCount, 0);
-    const totalOccupied = rooms.reduce((sum, r) => sum + r.occupiedCount, 0);
-
-    return {
-      id: houseCfg.id,
-      name: houseCfg.name,
-      shortName: houseCfg.shortName || houseCfg.name,
-      subtitle: houseCfg.subtitle || '',
-      priceCzk: houseCfg.priceCzk,
-      priceEur: houseCfg.priceEur,
-      unlimited: !!houseCfg.unlimited,
-      totalBeds: houseCfg.unlimited ? 999 : totalBeds,
-      occupiedBeds: totalOccupied,
-      freeBeds: houseCfg.unlimited ? 999 : Math.max(0, totalBeds - totalOccupied),
-      rooms,
-    };
-  });
-
+  const liveHouses = getAccommodationHouses(f.id, f.fieldsConfig);
   res.json({ ok: true, formId: f.id, houses: liveHouses });
 });
 
@@ -272,7 +198,7 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
     if (v.data.accommodation_house && v.data.accommodation_bed) {
       const h = String(v.data.accommodation_house).trim();
       const b = String(v.data.accommodation_bed).trim();
-      if (h !== 'Vlastní ubytování' && h !== 'Nepotřebuji ubytování' && b !== 'Bez ubytování' && b !== 'Vlastní ubytování') {
+      if (!isUnlimitedAccommodationHouse(h, form.fieldsConfig) && b !== 'Bez ubytování' && b !== 'Vlastní ubytování') {
         const conflict = db.prepare(`
           SELECT id, first_name, last_name FROM registrations
           WHERE form_id = ? AND LOWER(accommodation_house) = LOWER(?) AND LOWER(accommodation_bed) = LOWER(?)
