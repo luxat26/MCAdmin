@@ -9,6 +9,7 @@ import {
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { recordEmailCampaign, getAlreadySentRegistrationIds } from './db/repos/email-history.repo.js';
 import { interpolateTemplate } from './domain/template-vars.js';
+import { getWorkshopTemplateVars } from './services/catalog-options.service.js';
 import { nowLocal } from './validate.js';
 
 /**
@@ -129,6 +130,7 @@ export async function compileEmail({ template, registration, config = null, allo
     event_name: 'MC 2026',
     qr_code: qrDataUrl ? `<img src="${qrDataUrl}" alt="Platební QR kód" style="max-width: 200px; height: auto; border: 1px solid #ccc; display: block; margin: 12px 0;" />` : '',
     ...(canSeeTicket ? { ticket_type: reg.ticket_type || 'Standard' } : {}),
+    ...getWorkshopTemplateVars(reg, allowedColumns),
   };
 
   const replaceTags = (text) => interpolateTemplate(text, reg, { allowedColumns, extraVars });

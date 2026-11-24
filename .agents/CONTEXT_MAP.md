@@ -37,7 +37,7 @@
 | L1 | `src/db/repos/views.repo.js` | 47 | `listViews`, `saveView`, `deleteView` |
 | L2 | `src/auth.js` | 582 | `ROOT_OWNER_EMAIL`, `isRootOwner`, `parseCookies`, `destroyUserSessions`, `loadUser`, `permissions`, `publicUser`, `requireActive` (+7) |
 | L2 | `src/backup.js` | 122 | `createBackup`, `pruneBackups`, `listBackups`, `backupFilePath`, `createBackupWithDriveSync`, `scheduleDailyBackup` |
-| L2 | `src/email.js` | 530 | `accountToIban`, `generateSpaydString`, `generateQrCodeDataUrl`, `getPaymentAmount`, `getVariableSymbol`, `compileEmail`, `createTransporter`, `verifySmtp` (+3) |
+| L2 | `src/email.js` | 532 | `accountToIban`, `generateSpaydString`, `generateQrCodeDataUrl`, `getPaymentAmount`, `getVariableSymbol`, `compileEmail`, `createTransporter`, `verifySmtp` (+3) |
 | L2 | `src/exporters.js` | 53 | `sanitizeCsvCell`, `toCSV`, `toXLSX` |
 | L2 | `src/services/catalog-migration.service.js` | 301 | `getMigrationState`, `previewMigration`, `applyMigration`, `revertMigration`, `updateRowWithCascade`, `canonicalizeAliasedValues`, `revertAuditWithCatalogs`, `rollbackAuditWithCatalogs` |
 | L2 | `src/services/catalog-options.service.js` | 284 | `isCatalogsLive`, `refreshCatalogOptions`, `setCatalogsLive`, `getOptionItems`, `getFieldOptionsMeta`, `checkRegistrationLimits`, `findCapacityWarnings`, `getCatalogOccupancy` (+7) |

@@ -17,6 +17,7 @@ import {
   buildCatalogStatsMeta,
 } from '../src/domain/catalog-options.js';
 import { KIOSK_PUBLIC_FIELDS } from '../src/db/repos/kiosk.repo.js';
+import { compileEmail } from '../src/email.js';
 import { compileLiveMessage } from '../src/services/live-mail.service.js';
 import { refreshCatalogOptions } from '../src/services/catalog-options.service.js';
 import { computeStats } from '../src/stats.js';
@@ -450,6 +451,59 @@ test('PR6 API: /api/kiosk/lookup a /api/admin/stats s číselníky (catalogs_liv
       assert.equal(wsRow.room, `Sál PR6 ${stamp}`);
       assert.equal(wsRow.time, '10:00–11:15');
       assert.equal(wsRow.capacity, 25);
+    });
+
+    await t.test('POST /api/admin/email/preview a compileEmail() dosadí ws_block1_* (live, ADR-003 i fallback)', async () => {
+      const lecturersCat = await (await api(admin, 'GET', '/api/admin/catalogs/lecturers')).json();
+      const lektor = (workshop1.data.lecturers || [])
+        .map((id) => lecturersCat.rows.find((r) => r.id === id)?.data?.name)
+        .filter(Boolean)
+        .join(', ');
+      assert.ok(lektor);
+
+      const tpl = {
+        subject: '{{ws_block1_popisek}}',
+        body: 'L={{ws_block1_lektor}}|M={{ws_block1_mistnost}}|K={{ws_block1_kde}}|C={{ws_block1_cas}}|P={{ws_block1_popisek}}|W={{ws_block1}}',
+      };
+      const prevRes = await api(admin, 'POST', '/api/admin/email/preview', {
+        registrationId: regId,
+        customSubject: tpl.subject,
+        customBody: tpl.body,
+      });
+      assert.equal(prevRes.status, 200);
+      const { preview } = await prevRes.json();
+      assert.equal(preview.subject, `${workshop1.data.name} – ${lektor}`);
+      assert.ok(preview.text.includes(`L=${lektor}|M=Sál PR6 ${stamp}|K=Přízemí vpravo|C=10:00–11:15|P=${workshop1.data.name} – ${lektor}`));
+
+      const prevInProc = kvGet('catalogs_live', false);
+      try {
+        kvSet('catalogs_live', true);
+        refreshCatalogOptions();
+        const reg = { id: regId, seq_id: regId, first_name: 'Lukáš', ws_block1: workshop1.data.name };
+        const liveMail = await compileEmail({ template: tpl, registration: reg, allowedColumns: ['first_name', 'ws_block1'] });
+        assert.equal(liveMail.subject, `${workshop1.data.name} – ${lektor}`);
+        assert.ok(liveMail.text.includes(`L=${lektor}|M=Sál PR6 ${stamp}|K=Přízemí vpravo|C=10:00–11:15`));
+
+        const hiddenMail = await compileEmail({ template: tpl, registration: reg, allowedColumns: ['first_name'] });
+        assert.equal(hiddenMail.subject, '{{ws_block1_popisek}}');
+        for (const secret of [lektor, `Sál PR6 ${stamp}`, 'Přízemí vpravo', '10:00–11:15', workshop1.data.name]) {
+          assert.equal(hiddenMail.text.includes(secret), false);
+        }
+
+        kvSet('catalogs_live', false);
+        refreshCatalogOptions();
+        const offMail = await compileEmail({
+          template: tpl,
+          registration: { id: regId, seq_id: regId, ws_block1: `${workshop1.data.name} - Fallback Lektor` },
+          allowedColumns: ['ws_block1'],
+        });
+        assert.ok(offMail.text.includes(`L=Fallback Lektor|M=|K=|C=|P=${workshop1.data.name} – Fallback Lektor`));
+        assert.equal(offMail.text.includes(`Sál PR6 ${stamp}`), false);
+        assert.equal(offMail.text.includes('10:00–11:15'), false);
+      } finally {
+        kvSet('catalogs_live', prevInProc);
+        refreshCatalogOptions();
+      }
     });
   } finally {
     if (regId) {
