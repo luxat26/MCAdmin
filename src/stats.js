@@ -39,11 +39,12 @@ export function calculateAge(birthDateStr, now = new Date()) {
 /**
  * Pomocná funkce pro agregaci hodnot do seřazeného seznamu s počty a procenty.
  */
-function aggregateField(records, fieldKey, total, customSortOrder = null) {
+function aggregateField(records, fieldKey, total, customSortOrder = null, aliasToLabel = null) {
   const counts = new Map();
   for (const r of records) {
     const raw = String(r[fieldKey] ?? '').trim();
-    const val = raw || 'Neuvedeno';
+    const mapped = raw && aliasToLabel ? (aliasToLabel[raw.toLowerCase()] || raw) : raw;
+    const val = mapped || 'Neuvedeno';
     counts.set(val, (counts.get(val) || 0) + 1);
   }
 
@@ -72,9 +73,12 @@ function aggregateField(records, fieldKey, total, customSortOrder = null) {
  * Hlavní výpočetní engine statistik.
  * Plně respektuje seznam allowedColumns – nepovolená pole se vůbec nepočítají ani nevrací.
  */
-export function computeStats({ records = [], allowedColumns = [], customQuery = {}, now = new Date() }) {
+export function computeStats({ records = [], allowedColumns = [], customQuery = {}, catalogMeta = null, now = new Date() }) {
   const total = records.length;
   const allowed = new Set(allowedColumns);
+  const dietOrder = catalogMeta?.dietsOrder?.length ? catalogMeta.dietsOrder : null;
+  const tshirtSizesOrder = catalogMeta?.tshirtSizesOrder?.length ? catalogMeta.tshirtSizesOrder : ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+  const tshirtColorsOrder = catalogMeta?.tshirtColorsOrder?.length ? catalogMeta.tshirtColorsOrder : ['Zelené', 'Bílé'];
 
   const res = {
     totalCount: total,
@@ -196,12 +200,12 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
 
   // 4. Trička (kompatibilita + rozšíření)
   if (allowed.has('tshirt_size')) {
-    res.tshirt = aggregateField(records, 'tshirt_size', total, ['XS', 'S', 'M', 'L', 'XL', 'XXL']);
+    res.tshirt = aggregateField(records, 'tshirt_size', total, tshirtSizesOrder);
   }
 
   // 5. Strava (kompatibilita)
   if (allowed.has('diet')) {
-    res.diet = aggregateField(records, 'diet', total, ['Vegetariánská/Veganská', 'Bez omezení', 'Bezlepková']);
+    res.diet = aggregateField(records, 'diet', total, dietOrder || ['Vegetariánská/Veganská', 'Bez omezení', 'Bezlepková']);
   }
 
   // 6. Typ vstupenky / Skupina
@@ -291,7 +295,7 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
     }
 
     res.mc_catering = {
-      diet: allowed.has('diet') ? aggregateField(records, 'diet', total) : null,
+      diet: allowed.has('diet') ? aggregateField(records, 'diet', total, dietOrder) : null,
       lunchFriday: allowed.has('lunch_friday') ? aggregateField(records, 'lunch_friday', friLunchCount).filter((i) => i.label !== 'Neuvedeno') : null,
       lunchSunday: allowed.has('lunch_sunday') ? aggregateField(records, 'lunch_sunday', sunLunchCount).filter((i) => i.label !== 'Neuvedeno') : null,
       sobotarMeals: allowed.has('sobotar_meals') ? aggregateField(records, 'sobotar_meals', total).filter((i) => i.label !== 'Neuvedeno') : null,
@@ -303,15 +307,18 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
 
   // D. Ubytování & Kapacity (mc_accommodation)
   if (allowed.has('accommodation_house') || allowed.has('accommodation_bed')) {
+    const housesOrder = catalogMeta?.housesOrder?.length
+      ? catalogMeta.housesOrder
+      : [
+          'Domov mládeže – SŠ prof. Zdeňka Matějčka',
+          'Hotel Rada',
+          'Sbory - ženy',
+          'Sbory',
+          'Vlastní ubytování',
+          'Nepotřebuji ubytování',
+        ];
     res.mc_accommodation = {
-      houses: aggregateField(records, 'accommodation_house', total, [
-        'Domov mládeže – SŠ prof. Zdeňka Matějčka',
-        'Hotel Rada',
-        'Sbory - ženy',
-        'Sbory',
-        'Vlastní ubytování',
-        'Nepotřebuji ubytování',
-      ]),
+      houses: aggregateField(records, 'accommodation_house', total, housesOrder),
       bedCounts: allowed.has('accommodation_bed') ? aggregateField(records, 'accommodation_bed', total).slice(0, 30) : null,
     };
   }
@@ -322,7 +329,22 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
     for (let i = 1; i <= 9; i++) {
       const key = `ws_block${i}`;
       if (allowed.has(key)) {
-        blocksData[`blok${i}`] = aggregateField(records, key, total);
+        const wsMeta = catalogMeta?.workshops?.[key];
+        const items = aggregateField(
+          records,
+          key,
+          total,
+          wsMeta?.order || null,
+          wsMeta?.aliasToLabel || null,
+        );
+        blocksData[`blok${i}`] = wsMeta?.metaByLabel
+          ? items.map((item) => {
+              const meta = wsMeta.metaByLabel[item.label];
+              return meta
+                ? { ...item, capacity: meta.capacity, room: meta.room, lecturers: meta.lecturers, time: meta.time }
+                : item;
+            })
+          : items;
       }
     }
 
@@ -336,32 +358,37 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
   // F. Trička & Merch (mc_merch)
   if (allowed.has('tshirt_wanted') || allowed.has('tshirt_size') || allowed.has('tshirt_color')) {
     let wantedCount = 0;
-    const matrix = {}; // size -> { Zelené: X, Bílé: Y }
+    const matrix = {}; // size -> { green, white, total, byColor }
 
     for (const r of records) {
       if (r.tshirt_wanted === 'Ano') {
         wantedCount++;
         const s = (r.tshirt_size || 'M').trim();
         const c = (r.tshirt_color || 'Zelené').trim();
-        if (!matrix[s]) matrix[s] = { size: s, green: 0, white: 0, total: 0 };
+        if (!matrix[s]) {
+          const byColor = {};
+          for (const col of tshirtColorsOrder) byColor[col] = 0;
+          matrix[s] = { size: s, green: 0, white: 0, total: 0, byColor };
+        }
         if (c.toLowerCase().includes('zelen')) matrix[s].green++;
-        else matrix[s].white++;
+        else if (c.toLowerCase().includes('bíl') || c.toLowerCase().includes('bil') || !catalogMeta) matrix[s].white++;
+        const colorKey = tshirtColorsOrder.find((col) => col.toLowerCase() === c.toLowerCase()) || c;
+        matrix[s].byColor[colorKey] = (matrix[s].byColor[colorKey] || 0) + 1;
         matrix[s].total++;
       }
     }
 
-    const sizeOrder = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
     const matrixRows = Object.values(matrix).sort((a, b) => {
-      const ia = sizeOrder.indexOf(a.size);
-      const ib = sizeOrder.indexOf(b.size);
+      const ia = tshirtSizesOrder.indexOf(a.size);
+      const ib = tshirtSizesOrder.indexOf(b.size);
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
 
     res.mc_merch = {
       wanted: allowed.has('tshirt_wanted') ? aggregateField(records, 'tshirt_wanted', total) : null,
       wantedCount,
-      sizes: allowed.has('tshirt_size') ? aggregateField(records, 'tshirt_size', wantedCount, sizeOrder) : null,
-      colors: allowed.has('tshirt_color') ? aggregateField(records, 'tshirt_color', wantedCount, ['Zelené', 'Bílé']) : null,
+      sizes: allowed.has('tshirt_size') ? aggregateField(records, 'tshirt_size', wantedCount, tshirtSizesOrder) : null,
+      colors: allowed.has('tshirt_color') ? aggregateField(records, 'tshirt_color', wantedCount, tshirtColorsOrder) : null,
       matrix: matrixRows,
     };
   }
@@ -409,12 +436,13 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
       return true;
     });
 
+    const customWsMeta = catalogMeta?.workshops?.[groupBy];
     res.custom = {
       groupBy,
       groupByLabel: COLUMN_BY_KEY[groupBy]?.label || groupBy,
       totalFiltered: filtered.length,
       totalMatching: filtered.length,
-      items: aggregateField(filtered, groupBy, filtered.length),
+      items: aggregateField(filtered, groupBy, filtered.length, null, customWsMeta?.aliasToLabel || null),
     };
   }
 

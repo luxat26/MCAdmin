@@ -97,10 +97,23 @@ export function populateTableVariableSelects() {
 
   const customCols = [];
   const standardCols = [];
+  const workshopCatalogCols = [];
   for (const key of allowed) {
     const meta = metaMap.get(key) || { key, label: key, isCustom: false };
     if (meta.isCustom) customCols.push(meta);
     else standardCols.push(meta);
+
+    const wsMatch = /^ws_block(\d+)$/.exec(key);
+    if (wsMatch) {
+      const n = wsMatch[1];
+      workshopCatalogCols.push(
+        { key: `${key}_lektor`, label: `Blok ${n} – lektor` },
+        { key: `${key}_mistnost`, label: `Blok ${n} – místnost` },
+        { key: `${key}_cas`, label: `Blok ${n} – čas` },
+        { key: `${key}_kde`, label: `Blok ${n} – kde ji najdu` },
+        { key: `${key}_popisek`, label: `Blok ${n} – název a lektor` }
+      );
+    }
   }
 
   const renderOpts = (items) =>
@@ -110,6 +123,7 @@ export function populateTableVariableSelects() {
     '<option value="">➕ Z tabulky…</option>',
     customCols.length ? `<optgroup label="✨ Vlastní pole">${renderOpts(customCols)}</optgroup>` : '',
     standardCols.length ? `<optgroup label="📊 Sloupce tabulky">${renderOpts(standardCols)}</optgroup>` : '',
+    workshopCatalogCols.length ? `<optgroup label="📚 Workshopy – číselníky">${renderOpts(workshopCatalogCols)}</optgroup>` : '',
   ].join('');
 
   selects.forEach((sel) => {

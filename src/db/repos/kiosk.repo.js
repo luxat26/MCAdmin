@@ -4,7 +4,10 @@
 
 import crypto from 'node:crypto';
 import { fold, nowLocal } from '../../validate.js';
-import { db, tx, audit, insertRegistration } from '../../db.js';
+import { db, tx, audit, insertRegistration, kvGet } from '../../db.js';
+import { FIELDS } from '../../fields.js';
+import { buildFieldOptionSets, resolveWorkshopBlockDetails } from '../../domain/catalog-options.js';
+import { loadProgramCatalogs } from './catalog-usage.repo.js';
 import {
   getPublicLiveMessagesForRegistration,
   getRegistrationLiveMailSummaries,
@@ -139,6 +142,10 @@ export function findParticipantCardByUid(uid) {
   card.live_messages = liveMessages;
   if (!String(card.kiosk_message || '').trim() && liveMessages.length > 0) {
     card.kiosk_message = liveMessages[0].body || liveMessages[0].subject || '';
+  }
+  if (kvGet('catalogs_live', false) === true) {
+    const optionSets = buildFieldOptionSets(FIELDS, loadProgramCatalogs());
+    card.workshop_details = resolveWorkshopBlockDetails(card, optionSets, { live: true }).kioskBlocks;
   }
   return card;
 }

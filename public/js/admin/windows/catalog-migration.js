@@ -65,7 +65,7 @@ export function migrationDialogBody(preview, { isSuperadmin = false } = {}) {
   const s = preview.summary || {};
   const sections = preview.fields.map((f) => fieldSectionHtml(f, applied || !isSuperadmin)).join('');
   const templates = preview.templates?.length
-    ? `<div class="catalog-warn">Šablony s proměnnou <code>{{ws_block…}}</code>: ${preview.templates.map((t) => `${escapeHtml(t.kind)} „${escapeHtml(t.name)}“`).join(', ')}. Po migraci v nich nebude jméno lektora.</div>`
+    ? `<div class="catalog-warn">Šablony s proměnnou <code>{{ws_block…}}</code>: ${preview.templates.map((t) => `${escapeHtml(t.kind)} „${escapeHtml(t.name)}“`).join(', ')}. Po migraci v nich nebude jméno lektora – použijte <code>{{ws_block1_lektor}}</code>, <code>{{ws_block1_mistnost}}</code>, <code>{{ws_block1_cas}}</code>.</div>`
     : '';
   const bedsWarn = preview.beds?.issues?.length
     ? `<div class="catalog-warn">Ubytování – neplatná nebo obsazená lůžka (${Number(preview.beds.orphanCount) || 0}×): ${preview.beds.issues.map((b) => `${escapeHtml(b.house)} · ${escapeHtml(b.bed)} (${Number(b.count) || 0}×)`).join(', ')}.</div>`

@@ -13,6 +13,7 @@ import { countFieldValues, countShirtOrders, listOccupiedBeds } from '../db/repo
 import {
   buildFieldOptionSets, requiredCatalogSlugs, findOptionItem, withOccupancy, findShirtVariant, shirtKey, buildAliasMap,
   buildCatalogAccommodationConfig, buildLiveAccommodationHouses, checkAccommodationBedChoice,
+  resolveWorkshopBlockDetails, buildCatalogStatsMeta,
 } from '../domain/catalog-options.js';
 
 const CATALOGS_LIVE_KEY = 'catalogs_live';
@@ -27,6 +28,12 @@ let roomsCatalog = null;
 
 export function isCatalogsLive() {
   return kvGet(CATALOGS_LIVE_KEY, false) === true;
+}
+
+function ensureOptionSetsLoaded() {
+  if (Object.keys(optionSets).length === 0) {
+    refreshCatalogOptions();
+  }
 }
 
 /**
@@ -238,4 +245,39 @@ export function isUnlimitedAccommodationHouse(houseName, fieldsConfig = {}) {
   const house = getAccommodationConfigs(fieldsConfig).find((h) => h.name.toLowerCase() === name);
   if (house) return !!house.unlimited;
   return name === 'vlastní ubytování' || name === 'nepotřebuji ubytování';
+}
+
+/**
+ * Proměnné workshopů (`ws_blockN_lektor`, `_mistnost`, `_kde`, `_cas`, `_popisek` + EN aliasy)
+ * pro šablony e-mailů a Live Mailu při respektování `allowedColumns` (ADR-003).
+ * @param {Record<string, unknown>} registration
+ * @param {string[]|null} [allowedColumns=null]
+ */
+export function getWorkshopTemplateVars(registration, allowedColumns = null) {
+  ensureOptionSetsLoaded();
+  return resolveWorkshopBlockDetails(registration, optionSets, {
+    live: isCatalogsLive(),
+    allowedColumns,
+  }).templateVars;
+}
+
+/**
+ * Strukturované detaily workshopů pro kartu účastníka na kiosku.
+ * @param {Record<string, unknown>} registration
+ */
+export function getKioskWorkshopDetails(registration) {
+  ensureOptionSetsLoaded();
+  return resolveWorkshopBlockDetails(registration, optionSets, {
+    live: isCatalogsLive(),
+    allowedColumns: null,
+  }).kioskBlocks;
+}
+
+/**
+ * Metadata číselníků pro statistiky (null při vypnutém `catalogs_live`).
+ */
+export function getCatalogStatsMeta() {
+  if (!isCatalogsLive()) return null;
+  ensureOptionSetsLoaded();
+  return buildCatalogStatsMeta(optionSets, { houses: housesCatalog, tshirts: tshirtCatalog });
 }

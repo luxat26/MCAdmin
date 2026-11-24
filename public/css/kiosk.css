@@ -564,6 +564,24 @@ html, body {
 .lg-detail-table td { color: var(--lg-text-main); font-weight: 500; }
 .lg-ws-row-active th { color: var(--lg-text-secondary); }
 .lg-ws-active { color: var(--lg-accent); font-weight: 700; }
+.lg-ws-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-weight: 500;
+}
+.lg-ws-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--lg-radius-pill);
+  background: var(--lg-accent-soft);
+  color: var(--lg-text-secondary);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
 .lg-ws-row-empty td, .lg-ws-empty { color: var(--lg-text-muted); font-weight: 400; }
 .lg-empty-note { margin: 4px 0 0; font-size: 13.5px; color: var(--lg-text-muted); }
 

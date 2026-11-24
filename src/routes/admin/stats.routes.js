@@ -1,6 +1,7 @@
 import express from 'express';
 import { allRegistrations, allForms } from '../../db.js';
 import { computeStats } from '../../stats.js';
+import { getCatalogStatsMeta } from '../../services/catalog-options.service.js';
 import { requirePermission } from './middleware.js';
 
 export const statsRouter = express.Router();
@@ -16,6 +17,7 @@ statsRouter.get('/stats', requirePermission('canStats', 'Nemáte oprávnění k 
   const stats = computeStats({
     records,
     allowedColumns: req.perms.columns,
+    catalogMeta: getCatalogStatsMeta(),
     customQuery: {
       groupBy: req.query.groupBy,
       ageMin: req.query.ageMin,

@@ -4,8 +4,10 @@
 //  popisky „Název – Lektor“, kapacity a obsazenost.
 // =============================================================================
 
-/** Termíny workshopů potřebují k popisku i bloky, workshopy a lektory. */
-const TERM_CATALOGS = ['workshop_terms', 'blocks', 'workshops', 'lecturers'];
+import { splitWorkshopLabel } from './catalog-seed.js';
+
+/** Termíny workshopů potřebují k popisku i bloky, workshopy, lektory a místnosti. */
+const TERM_CATALOGS = ['workshop_terms', 'blocks', 'workshops', 'lecturers', 'rooms'];
 /** Ubytovací objekty potřebují k živé nabídce pokojů i číselník Pokoje. */
 const HOUSE_CATALOGS = ['houses', 'rooms_accommodation'];
 
@@ -58,6 +60,7 @@ function termItems(source, catalogs) {
   const blocks = rowsById(catalogs.blocks);
   const workshops = rowsById(catalogs.workshops);
   const lecturers = rowsById(catalogs.lecturers);
+  const rooms = rowsById(catalogs.rooms);
   const wantedBlock = lower(source.filter?.block);
   const items = [];
   for (const term of catalogs.workshop_terms?.rows || []) {
@@ -67,6 +70,7 @@ function termItems(source, catalogs) {
     const name = String(workshop?.data?.name ?? '').trim();
     if (!name) continue;
     const names = (workshop.data.lecturers || []).map((id) => lecturers.get(id)?.data?.name).filter(Boolean);
+    const roomRow = rooms.get(term.data?.room);
     items.push({
       value: name,
       label: formatTermLabel(name, names),
@@ -75,6 +79,15 @@ function termItems(source, catalogs) {
       rowId: term.id,
       aliases: aliasesOf(workshop, 'name'),
       aliasTargets: [{ rowId: workshop.id, column: 'name' }],
+      lecturers: names,
+      lecturersLabel: names.join(', '),
+      room: String(roomRow?.data?.name || roomRow?.data?.code || '').trim(),
+      roomCode: String(roomRow?.data?.code || '').trim(),
+      roomLocation: String(roomRow?.data?.location || '').trim(),
+      time: String(block?.data?.time || '').trim(),
+      blockCode: String(block?.data?.code || '').trim(),
+      blockDay: String(block?.data?.day || '').trim(),
+      blockPart: String(block?.data?.part || '').trim(),
     });
   }
   return items;
@@ -361,4 +374,174 @@ export function checkAccommodationBedChoice(houseConfigs, houseName, bedLabel) {
     ok: false,
     error: `Lůžko „${bedLabel}“ v objektu „${houseName}“ už v nabídce neexistuje. Vyberte si prosím jiné volné lůžko.`,
   };
+}
+
+function findWorkshopItem(items, raw) {
+  const rawKey = lower(raw);
+  if (!rawKey) return null;
+  const list = items || [];
+  const byValue = list.find((i) => lower(i.value) === rawKey);
+  if (byValue) return byValue;
+  const byAlias = list.find((i) => (i.aliases || []).some((a) => lower(a) === rawKey));
+  if (byAlias) return byAlias;
+  const byLabel = list.find((i) => lower(i.label) === rawKey);
+  if (byLabel) return byLabel;
+  const splitTitle = lower(splitWorkshopLabel(raw).title);
+  if (!splitTitle) return null;
+  return list.find(
+    (i) => lower(i.value) === splitTitle || (i.aliases || []).some((a) => lower(a) === splitTitle),
+  ) || null;
+}
+
+/**
+ * Rozbalí vybrané workshopy (ws_block1..ws_block9) na e-mailové proměnné
+ * (`ws_blockN_lektor`, `_mistnost`, `_kde`, `_cas`, `_popisek` + EN aliasy)
+ * a strukturovaná data pro kartu účastníka na kiosku. Respektuje ADR-003.
+ * @param {Record<string, unknown>} registration
+ * @param {Record<string, Array<object>>} optionSets
+ * @param {{ live?: boolean, allowedColumns?: string[]|null }} [options]
+ * @returns {{ templateVars: Record<string, string>, kioskBlocks: Record<string, object> }}
+ */
+export function resolveWorkshopBlockDetails(registration, optionSets, { live = false, allowedColumns = null } = {}) {
+  const templateVars = {};
+  const kioskBlocks = {};
+  const hasAllowedList = Array.isArray(allowedColumns);
+
+  for (let i = 1; i <= 9; i++) {
+    const key = `ws_block${i}`;
+    if (hasAllowedList && !allowedColumns.includes(key)) continue;
+
+    const raw = String(registration?.[key] ?? '').trim();
+    if (!raw) {
+      templateVars[`${key}_lektor`] = '';
+      templateVars[`${key}_lecturer`] = '';
+      templateVars[`${key}_mistnost`] = '';
+      templateVars[`${key}_room`] = '';
+      templateVars[`${key}_kde`] = '';
+      templateVars[`${key}_location`] = '';
+      templateVars[`${key}_cas`] = '';
+      templateVars[`${key}_time`] = '';
+      templateVars[`${key}_popisek`] = '';
+      templateVars[`${key}_label`] = '';
+      continue;
+    }
+
+    const item = live ? findWorkshopItem(optionSets?.[key], raw) : null;
+    let title;
+    let lecturer;
+    let room;
+    let location;
+    let time;
+    let label;
+
+    if (item) {
+      title = item.value || raw;
+      lecturer = item.lecturersLabel || '';
+      room = item.room || '';
+      location = item.roomLocation || '';
+      time = item.time || '';
+      label = item.label || raw;
+    } else {
+      const split = splitWorkshopLabel(raw);
+      title = split.title || raw;
+      lecturer = split.lecturers.join(', ');
+      room = '';
+      location = '';
+      time = '';
+      label = lecturer ? `${title} – ${lecturer}` : raw;
+    }
+
+    templateVars[`${key}_lektor`] = lecturer;
+    templateVars[`${key}_lecturer`] = lecturer;
+    templateVars[`${key}_mistnost`] = room;
+    templateVars[`${key}_room`] = room;
+    templateVars[`${key}_kde`] = location;
+    templateVars[`${key}_location`] = location;
+    templateVars[`${key}_cas`] = time;
+    templateVars[`${key}_time`] = time;
+    templateVars[`${key}_popisek`] = label;
+    templateVars[`${key}_label`] = label;
+
+    kioskBlocks[key] = { title, label, lecturer, room, location, time };
+  }
+
+  return { templateVars, kioskBlocks };
+}
+
+function uniqueValues(list) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of list || []) {
+    const val = String(raw ?? '').trim();
+    const key = lower(val);
+    if (!val || seen.has(key)) continue;
+    seen.add(key);
+    out.push(val);
+  }
+  return out;
+}
+
+/**
+ * Sestaví metadata číselníků pro výpočet statistik (pořadí, aliasy a kapacity workshopů).
+ * @param {Record<string, Array<object>>} optionSets
+ * @param {{ houses?: { rows?: Array<object> }|null, tshirts?: { rows?: Array<object> }|null }} [catalogs]
+ */
+export function buildCatalogStatsMeta(optionSets, catalogs = {}) {
+  const houseRows = catalogs?.houses?.rows;
+  const housesOrder = uniqueValues(
+    houseRows?.length
+      ? houseRows.map((r) => r.data?.name)
+      : (optionSets?.accommodation_house || []).map((i) => i.value),
+  );
+  const dietsOrder = uniqueValues((optionSets?.diet || []).map((i) => i.value));
+  const tshirtSizesOrder = uniqueValues((optionSets?.tshirt_size || []).map((i) => i.value));
+  const tshirtColorsOrder = uniqueValues((optionSets?.tshirt_color || []).map((i) => i.value));
+
+  const workshops = {};
+  for (let i = 1; i <= 9; i++) {
+    const key = `ws_block${i}`;
+    const items = optionSets?.[key];
+    if (!Array.isArray(items)) continue;
+    const order = [];
+    const aliasToLabel = {};
+    const metaByLabel = {};
+
+    for (const item of items) {
+      const label = String(item.label || item.value || '').trim();
+      if (!label) continue;
+      order.push(label);
+      metaByLabel[label] = {
+        value: item.value,
+        label,
+        capacity: item.capacity ?? null,
+        room: item.room || '',
+        lecturers: Array.isArray(item.lecturers) ? item.lecturers : [],
+        time: item.time || '',
+      };
+      for (const candidate of [label, item.value]) {
+        const k = lower(candidate);
+        if (k) aliasToLabel[k] = label;
+      }
+    }
+
+    for (const item of items) {
+      const label = String(item.label || item.value || '').trim();
+      if (!label) continue;
+      const lecturersStr = Array.isArray(item.lecturers) && item.lecturers.length ? item.lecturers.join(', ') : '';
+      const legacyVariants = [];
+      if (lecturersStr && item.value) legacyVariants.push(`${item.value} - ${lecturersStr}`);
+      for (const alias of item.aliases || []) {
+        legacyVariants.push(alias);
+        if (lecturersStr) legacyVariants.push(`${alias} - ${lecturersStr}`);
+      }
+      for (const v of legacyVariants) {
+        const k = lower(v);
+        if (k && !(k in aliasToLabel)) aliasToLabel[k] = label;
+      }
+    }
+
+    workshops[key] = { order, aliasToLabel, metaByLabel };
+  }
+
+  return { housesOrder, dietsOrder, tshirtSizesOrder, tshirtColorsOrder, workshops };
 }
