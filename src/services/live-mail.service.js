@@ -8,6 +8,7 @@ import {
   getAlreadySentLiveRegistrationIds
 } from '../db/repos/live-mail.repo.js';
 import { interpolateTemplate } from '../domain/template-vars.js';
+import { getWorkshopTemplateVars } from './catalog-options.service.js';
 import { broadcastKioskChange, broadcastPublicCardUpdate, broadcastLiveMailChange } from './kiosk-events.service.js';
 
 /**
@@ -31,6 +32,7 @@ export function compileLiveMessage({ template = {}, registration = {}, allowedCo
     id: String(reg.id || ''),
     seq_id: String(reg.seq_id || reg.id || ''),
     event_name: 'MC 2026',
+    ...getWorkshopTemplateVars(reg, allowedColumns),
   };
 
   const subject = interpolateTemplate(template.subject ?? '', reg, { allowedColumns, extraVars })

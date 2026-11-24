@@ -6,6 +6,7 @@
 import { db } from '../../db.js';
 import { COLUMN_KEYS } from '../../fields.js';
 import { shirtKey } from '../../domain/catalog-options.js';
+import { findCatalog, listRows } from './catalogs.repo.js';
 
 function addCount(map, key, n) {
   map.set(key, (map.get(key) || 0) + Number(n || 0));
@@ -56,4 +57,17 @@ export function listOccupiedBeds(formId) {
       AND accommodation_house IS NOT NULL AND accommodation_house != ''
       AND accommodation_bed IS NOT NULL AND accommodation_bed != ''
   `).all(Number(formId));
+}
+
+/**
+ * Načte programové číselníky pro rozbalení workshopů na veřejné kartě účastníka.
+ * @returns {Record<string, { rows: Array<object> }>}
+ */
+export function loadProgramCatalogs() {
+  const catalogs = {};
+  for (const slug of ['blocks', 'workshops', 'lecturers', 'rooms', 'workshop_terms']) {
+    const cat = findCatalog(slug);
+    if (cat) catalogs[slug] = { ...cat, rows: listRows(cat.id) };
+  }
+  return catalogs;
 }

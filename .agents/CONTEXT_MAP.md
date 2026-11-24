@@ -9,14 +9,14 @@
 | :--- | :--- | ---: | :--- |
 | L0 | `src/config.js` | 96 | `ROOT`, `config`, `googleLoginConfigured`, `updateEnvFile` |
 | L0 | `src/domain/catalog-migration.js` | 146 | `MIGRATION_STATUSES`, `editDistance`, `proposeValueMapping`, `withAliases`, `buildReverseMapping`, `inspectAccommodationBeds` |
-| L0 | `src/domain/catalog-options.js` | 365 | `requiredCatalogSlugs`, `buildFieldOptionSets`, `findOptionItem`, `buildAliasMap`, `withOccupancy`, `shirtKey`, `findShirtVariant`, `cleanRoomName` (+4) |
+| L0 | `src/domain/catalog-options.js` | 548 | `requiredCatalogSlugs`, `buildFieldOptionSets`, `findOptionItem`, `buildAliasMap`, `withOccupancy`, `shirtKey`, `findShirtVariant`, `cleanRoomName` (+6) |
 | L0 | `src/domain/catalog-seed.js` | 225 | `WORKSHOP_TITLE_ALIASES`, `LECTURER_SPLITS`, `ROOM_AUDIENCE_OPTIONS`, `splitWorkshopLabel`, `parseBlockLabel`, `buildSystemCatalogSeed` |
 | L0 | `src/domain/catalog-values.js` | 148 | `CATALOG_COLUMN_TYPES`, `CATALOG_TYPE_LABELS`, `MAX_CATALOG_TEXT`, `CatalogError`, `normalizeCatalogValue`, `isEmptyCatalogValue`, `buildRowData`, `uniqueKeyOf` (+2) |
 | L0 | `src/domain/column-filters.js` | 366 | `NO_CHIP_TEXT_COLUMNS`, `TEXT_FILTER_MODES`, `extractIsoDate`, `getColumnFilterKind`, `normalizeRangeEntry`, `isColumnFilterActive`, `matchesColumnFilter`, `buildColumnFilterMetadata` |
 | L0 | `src/domain/payment-status.js` | 68 | `PAYMENT_OVERDUE_DAYS`, `PAYMENT_OVERDUE_MS`, `PAYMENT_COLOR_VALUES`, `PAYMENT_COLOR_LABELS`, `parsePriceNumber`, `parseTimestampMs`, `computePaymentColor` |
 | L0 | `src/domain/template-vars.js` | 74 | `buildTemplateVars`, `interpolateTemplate` |
 | L0 | `src/fields.js` | 396 | `GROUPS`, `WORKSHOPS`, `HOUSES`, `ACCOMMODATION_CONFIG`, `BASE_FIELDS`, `FIELDS`, `STATIC_OPTIONS`, `resolveFieldOptions` (+5) |
-| L0 | `src/stats.js` | 423 | `calculateAge`, `computeStats` |
+| L0 | `src/stats.js` | 451 | `calculateAge`, `computeStats` |
 | L0 | `src/validate.js` | 202 | `capitalizeTitle`, `normalizePhone`, `normalizeValue`, `validateRegistration`, `nowLocal`, `fold`, `COLUMN_BY_KEY`, `SYSTEM_COLUMNS` |
 | L1 | `src/db.js` | 595 | `DB_FILE`, `db`, `tx`, `reloadCustomFields`, `getAppliedMigrations`, `runMigrations`, `audit`, `allCustomFields` (+27) |
 | L1 | `src/db/migrations-catalogs.js` | 119 | `migrateCatalogs`, `migrateCatalogAliases`, `seedSystemCatalogs` |
@@ -24,12 +24,12 @@
 | L1 | `src/db/repos/audit.repo.js` | 57 | `queryAuditLogs`, `deleteAuditEntry`, `clearAllAuditLogs` |
 | L1 | `src/db/repos/catalog-migration.repo.js` | 160 | `distinctFieldValues`, `rewriteFieldValue`, `restoreFieldValues`, `appendRowAliases`, `latestAuditId`, `getAuditEntry`, `markAuditReverted`, `findTemplatesUsingWorkshops` (+2) |
 | L1 | `src/db/repos/catalog-rows.repo.js` | 143 | `rowLabel`, `createRow`, `updateRow`, `setRowArchived`, `getRowUsage`, `deleteRow` |
-| L1 | `src/db/repos/catalog-usage.repo.js` | 60 | `countFieldValues`, `countShirtOrders`, `listOccupiedBeds` |
+| L1 | `src/db/repos/catalog-usage.repo.js` | 74 | `countFieldValues`, `countShirtOrders`, `listOccupiedBeds`, `loadProgramCatalogs` |
 | L1 | `src/db/repos/catalogs.repo.js` | 284 | `mapCatalog`, `mapColumn`, `mapRow`, `auditCatalogChange`, `findCatalog`, `requireCatalog`, `listColumns`, `listRows` (+8) |
 | L1 | `src/db/repos/email-history.repo.js` | 387 | `recordEmailCampaign`, `getRegistrationEmailSummaries`, `getRegistrationEmailHistory`, `listEmailCampaigns`, `getEmailCampaignDetail`, `deleteEmailCampaign`, `clearSimulatedEmailCampaigns`, `getAlreadySentRegistrationIds` (+3) |
 | L1 | `src/db/repos/feedback.repo.js` | 378 | `FEEDBACK_CATEGORIES`, `FEEDBACK_CATEGORY_LABELS`, `FEEDBACK_STATUSES`, `FEEDBACK_STATUS_LABELS`, `MAX_FEEDBACK_ATTACHMENTS`, `MAX_ATTACHMENT_DATA_URL_LENGTH`, `validateFeedbackAttachments`, `createFeedbackTicket` (+6) |
 | L1 | `src/db/repos/kiosk-modes.repo.js` | 547 | `SYSTEM_KIOSK_MODES`, `normalizeScannedUid`, `isParticipantPaid`, `listKioskModes`, `createKioskMode`, `deleteKioskMode`, `getParticipantModeLogs`, `scanKioskMode` (+1) |
-| L1 | `src/db/repos/kiosk.repo.js` | 499 | `KIOSK_PUBLIC_FIELDS`, `KIOSK_ADMIN_OPTIONAL_FIELDS`, `filterKioskParticipantRow`, `findParticipantCardByUid`, `listKioskParticipants`, `generateUniqueNfcUid`, `updateKioskData`, `scanAndCheckInByUid` (+1) |
+| L1 | `src/db/repos/kiosk.repo.js` | 506 | `KIOSK_PUBLIC_FIELDS`, `KIOSK_ADMIN_OPTIONAL_FIELDS`, `filterKioskParticipantRow`, `findParticipantCardByUid`, `listKioskParticipants`, `generateUniqueNfcUid`, `updateKioskData`, `scanAndCheckInByUid` (+1) |
 | L1 | `src/db/repos/live-mail.repo.js` | 585 | `allLiveMailTemplates`, `getLiveMailTemplate`, `saveLiveMailTemplate`, `deleteLiveMailTemplate`, `getLiveMailRegistrationUids`, `recordLiveMailCampaign`, `upsertKioskSingleMessage`, `getPublicLiveMessagesForRegistration` (+11) |
 | L1 | `src/db/repos/service-log.repo.js` | 266 | `redactSensitiveText`, `insertServiceLog`, `queryServiceLogs`, `formatServiceLogsForCopy`, `clearServiceLogs` |
 | L1 | `src/db/repos/sync-issues.repo.js` | 27 | `listSyncIssues`, `resolveSyncIssue`, `resolveAllSyncIssues` |
@@ -40,10 +40,10 @@
 | L2 | `src/email.js` | 530 | `accountToIban`, `generateSpaydString`, `generateQrCodeDataUrl`, `getPaymentAmount`, `getVariableSymbol`, `compileEmail`, `createTransporter`, `verifySmtp` (+3) |
 | L2 | `src/exporters.js` | 53 | `sanitizeCsvCell`, `toCSV`, `toXLSX` |
 | L2 | `src/services/catalog-migration.service.js` | 301 | `getMigrationState`, `previewMigration`, `applyMigration`, `revertMigration`, `updateRowWithCascade`, `canonicalizeAliasedValues`, `revertAuditWithCatalogs`, `rollbackAuditWithCatalogs` |
-| L2 | `src/services/catalog-options.service.js` | 242 | `isCatalogsLive`, `refreshCatalogOptions`, `setCatalogsLive`, `getOptionItems`, `getFieldOptionsMeta`, `checkRegistrationLimits`, `findCapacityWarnings`, `getCatalogOccupancy` (+4) |
+| L2 | `src/services/catalog-options.service.js` | 284 | `isCatalogsLive`, `refreshCatalogOptions`, `setCatalogsLive`, `getOptionItems`, `getFieldOptionsMeta`, `checkRegistrationLimits`, `findCapacityWarnings`, `getCatalogOccupancy` (+7) |
 | L2 | `src/services/drive-backup.service.js` | 346 | `parseDriveFolderId`, `getDriveBackupPublicStatus`, `saveDriveBackupTokens`, `updateDriveBackupSettings`, `disconnectDriveBackup`, `uploadBackupToDrive` |
 | L2 | `src/services/kiosk-events.service.js` | 218 | `registerKioskSseClient`, `broadcastKioskChange`, `getKioskSseClientCount`, `registerLiveMailSseClient`, `broadcastLiveMailChange`, `getLiveMailSseClientCount`, `registerPublicCardSseClient`, `broadcastPublicCardUpdate` (+2) |
-| L2 | `src/services/live-mail.service.js` | 177 | `compileLiveMessage`, `sendBulkLiveMessages` |
+| L2 | `src/services/live-mail.service.js` | 179 | `compileLiveMessage`, `sendBulkLiveMessages` |
 | L2 | `src/services/seed.service.js` | 387 | `seedParticipants` |
 | L2 | `src/sheets.js` | 900 ⚠️ | `sheetsStatus`, `isTransientSheetsError`, `executeWithSheetsRetry`, `ensureCustomTab`, `requestSync`, `startSyncScheduler`, `stopSyncScheduler`, `planOneWayTabSync` (+6) |
 | L3 | `src/routes/admin.js` | 591 ⚠️ | `adminRouter`, `COLUMNS` |
@@ -54,7 +54,7 @@
 | L3 | `src/routes/admin/kiosk.routes.js` | 200 | `kioskRouter` |
 | L3 | `src/routes/admin/live-mail.routes.js` | 196 | `liveMailRouter` |
 | L3 | `src/routes/admin/middleware.js` | 96 | `verifyTicketsBearerToken`, `requireFeedbackAuth`, `requireAuth`, `requirePermission`, `requireSuperadmin`, `requireActive`, `requireAjax` |
-| L3 | `src/routes/admin/stats.routes.js` | 37 | `statsRouter` |
+| L3 | `src/routes/admin/stats.routes.js` | 39 | `statsRouter` |
 | L3 | `src/routes/admin/sync.routes.js` | 46 | `syncRouter` |
 | L3 | `src/routes/admin/system.routes.js` | 242 | `systemRouter` |
 | L3 | `src/routes/admin/users.routes.js` | 139 | `usersRouter` |
@@ -127,5 +127,5 @@
 
 ## 4. Test Suites (`test/`)
 
-Celkem **43** sad: `accommodation.test.js`, `admin-notes-payment-colors.test.js`, `admin-state-migration.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `catalogs-accommodation.test.js`, `catalogs-api.test.js`, `catalogs-form-ui.test.js`, `catalogs-form.test.js`, `catalogs-migration.test.js`, `catalogs-repo.test.js`, `catalogs-seed.test.js`, `catalogs-ui.test.js`, `db.test.js`, `email-history.test.js`, `email.test.js`, `feedback-tickets-api.test.js`, `feedback-tickets.test.js`, `form_studio.test.js`, `kiosk.test.js`, `kiosk_modes.test.js`, `kiosk_ui.test.js`, `live-mail-read-receipts.test.js`, `live-mail-targets.test.js`, `live-mail.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `mobile-nav.test.js`, `mobile-ui.test.js`, `participant_ui.test.js`, `root-owner-superadmin.test.js`, `service-logs.test.js`, `smart-filters-toolbar.test.js`, `stats.test.js`, `sync-issues-api.test.js`, `sync.test.js`, `table-sort.test.js`, `v27-workspaces.test.js`, `validate.test.js`, `views-repo.test.js`, `workflow-guardrails.test.js`.
+Celkem **44** sad: `accommodation.test.js`, `admin-notes-payment-colors.test.js`, `admin-state-migration.test.js`, `admin_core.test.js`, `api.test.js`, `audit-rollback.test.js`, `auth.test.js`, `catalogs-accommodation.test.js`, `catalogs-api.test.js`, `catalogs-form-ui.test.js`, `catalogs-form.test.js`, `catalogs-kiosk-email-stats.test.js`, `catalogs-migration.test.js`, `catalogs-repo.test.js`, `catalogs-seed.test.js`, `catalogs-ui.test.js`, `db.test.js`, `email-history.test.js`, `email.test.js`, `feedback-tickets-api.test.js`, `feedback-tickets.test.js`, `form_studio.test.js`, `kiosk.test.js`, `kiosk_modes.test.js`, `kiosk_ui.test.js`, `live-mail-read-receipts.test.js`, `live-mail-targets.test.js`, `live-mail.test.js`, `manual-selection.test.js`, `mc_schema.test.js`, `mobile-nav.test.js`, `mobile-ui.test.js`, `participant_ui.test.js`, `root-owner-superadmin.test.js`, `service-logs.test.js`, `smart-filters-toolbar.test.js`, `stats.test.js`, `sync-issues-api.test.js`, `sync.test.js`, `table-sort.test.js`, `v27-workspaces.test.js`, `validate.test.js`, `views-repo.test.js`, `workflow-guardrails.test.js`.
 Cílený běh: `npm.cmd test -- test/<soubor>.test.js` · Plná kontrola: `npm.cmd run check && npm.cmd test`
