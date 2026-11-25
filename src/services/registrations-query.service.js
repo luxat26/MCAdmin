@@ -1,0 +1,191 @@
+// =============================================================================
+//  Layer 2 Service: Registration grid query (filters, search, sort, projection)
+// =============================================================================
+
+import { allRegistrations } from '../db.js';
+import { COLUMN_BY_KEY } from '../fields.js';
+import { computePaymentColor } from '../domain/payment-status.js';
+import { matchesColumnFilter } from '../domain/column-filters.js';
+import { fold } from '../validate.js';
+import { getRegistrationEmailSummaries, filterRowsByEmailHistory } from '../db/repos/email-history.repo.js';
+import { getRegistrationLiveMailSummaries, filterRowsByLiveMailHistory } from '../db/repos/live-mail.repo.js';
+
+/**
+ * Vrátí registrace omezené na sloupce, které uživatel smí vidět.
+ * Filtry/hledání/řazení nad nepovolenými sloupci se tiše ignorují.
+ * Vyhledávání je inteligentně váhováno, aby shody ve jméně a e-mailu měly přednost.
+ */
+export function queryRegistrations(perms, params) {
+  const allowed = new Set(perms.columns);
+  let cols = String(params.columns ?? '')
+    .split(',')
+    .filter((k) => allowed.has(k));
+  if (!cols.length) cols = [...perms.columns];
+
+  let filters = {};
+  try {
+    filters = typeof params.filters === 'string' ? JSON.parse(params.filters || '{}') : params.filters ?? {};
+  } catch {}
+
+  const formId = params.formId || params.form_id;
+  let rows = allRegistrations(formId);
+
+  if (params.ids) {
+    const idList = String(params.ids).split(',').map((id) => Number(id.trim())).filter((n) => Number.isFinite(n) && n > 0);
+    if (idList.length > 0) {
+      const idSet = new Set(idList);
+      rows = rows.filter((r) => idSet.has(Number(r.id)));
+    }
+  }
+
+  for (const [key, f] of Object.entries(filters)) {
+    if (!f) continue;
+    if (key === '_payment_color') {
+      if (!allowed.has('payment_status')) continue;
+      const vals = Array.isArray(f) ? f : (Array.isArray(f.values) ? f.values : []);
+      if (vals.length) {
+        const colorSet = new Set(vals.map((v) => String(v ?? '').trim().toLowerCase()));
+        rows = rows.filter((r) => colorSet.has(computePaymentColor(r)));
+      }
+      continue;
+    }
+    if (key === '_email_history') {
+      if (!perms?.canEmail && !perms?.superadmin) continue;
+      const mode = f.mode === 'sent' ? 'sent' : 'not_sent';
+      const vals = Array.isArray(f) ? f : (Array.isArray(f.values) ? f.values : []);
+      if (vals.length) {
+        rows = filterRowsByEmailHistory(rows, { mode, values: vals });
+      }
+      continue;
+    }
+    if (key === '_live_mail_history') {
+      if (!perms?.canLiveMail && !perms?.superadmin) continue;
+      const mode = f.mode === 'sent' ? 'sent' : 'not_sent';
+      const vals = Array.isArray(f) ? f : (Array.isArray(f.values) ? f.values : []);
+      if (vals.length) {
+        rows = filterRowsByLiveMailHistory(rows, { mode, values: vals });
+      }
+      continue;
+    }
+    if (!allowed.has(key)) continue;
+    rows = rows.filter((r) => matchesColumnFilter(r, key, f));
+  }
+
+  const qtext = String(params.q ?? '').trim();
+  if (qtext) {
+    const needle = fold(qtext);
+    const scored = [];
+
+    for (const r of rows) {
+      let score = 0;
+      if (String(r.seq_id || r.id) === qtext || String(r.id) === qtext) {
+        score = 1000;
+      } else {
+        const fn = fold(r.first_name || '');
+        const ln = fold(r.last_name || '');
+        const em = fold(r.email || '');
+        const ph = fold(r.phone || '');
+        const ci = fold(r.city || '');
+
+        // Priorita 1: Jméno a příjmení
+        if (fn === needle || ln === needle) score = Math.max(score, 600);
+        else if (fn.startsWith(needle) || ln.startsWith(needle)) score = Math.max(score, 450);
+        else if (`${fn} ${ln}`.includes(needle)) score = Math.max(score, 300);
+        // Priorita 2: E-mail
+        else if (em.startsWith(needle)) score = Math.max(score, 250);
+        else if (em.includes(needle)) score = Math.max(score, 180);
+        // Priorita 3: Město a telefon
+        else if (ci.startsWith(needle)) score = Math.max(score, 120);
+        else if (ci.includes(needle) || ph.includes(needle)) score = Math.max(score, 70);
+        else {
+          // Ostatní povolené sloupce (pouze nižší skóre)
+          for (const k of perms.columns) {
+            if (['first_name', 'last_name', 'email', 'phone', 'city'].includes(k)) continue;
+            if (fold(r[k] || '').includes(needle)) {
+              score = Math.max(score, 15);
+              break;
+            }
+          }
+          if (score === 0 && fold(r.internal_note || '').includes(needle)) {
+            score = 15;
+          }
+        }
+      }
+      if (score > 0) scored.push({ r, score });
+    }
+
+    if (!params.sort || params.sort === 'id') {
+      // Při vyhledávání bez explicitního řazení řadíme podle relevance (skóre sestupně)
+      scored.sort((a, b) => b.score - a.score || (a.r.seq_id || a.r.id) - (b.r.seq_id || b.r.id));
+      rows = scored.map((s) => s.r);
+    } else {
+      rows = scored.map((s) => s.r);
+    }
+  }
+
+  const sort = params.sort === 'id' || allowed.has(params.sort) ? params.sort : (qtext ? '' : 'id');
+  if (sort) {
+    const dir = params.dir === 'desc' ? -1 : 1;
+    const colMeta = COLUMN_BY_KEY[sort];
+    const coll = new Intl.Collator('cs', { numeric: true, sensitivity: 'base' });
+
+    rows.sort((a, b) => {
+      const aSeq = a.seq_id || a.id;
+      const bSeq = b.seq_id || b.id;
+      if (sort === 'id') return (aSeq - bSeq) * dir;
+      const va = a[sort] ?? '';
+      const vb = b[sort] ?? '';
+
+      // Datum chronologicky
+      if (colMeta?.type === 'date' || colMeta?.type === 'datetime') {
+        if (!va && !vb) return 0;
+        if (!va) return 1;
+        if (!vb) return -1;
+        return va.localeCompare(vb) * dir;
+      }
+
+      // PSČ číselně
+      if (colMeta?.type === 'zip') {
+        const na = parseInt(String(va).replace(/\s/g, ''), 10) || 0;
+        const nb = parseInt(String(vb).replace(/\s/g, ''), 10) || 0;
+        return (na - nb || aSeq - bSeq) * dir;
+      }
+
+      // Standardní textové info abecedně dle české lokalizace
+      const c = coll.compare(String(va), String(vb));
+      return (c || aSeq - bSeq) * dir;
+    });
+  }
+
+  return { cols, rows };
+}
+
+/** Projekce řádků jen na povolené sloupce (ADR-003) + odvozené příznaky dle práv. */
+export const projectRegistrations = (rows, cols, perms) => {
+  const canSeePaymentColor = Boolean(perms?.columns?.includes('payment_status'));
+  const canSeeEmailHistory = Boolean(perms?.canEmail || perms?.superadmin);
+  const canSeeLiveMail = Boolean(perms?.canLiveMail || perms?.superadmin);
+  const emailSummaries = canSeeEmailHistory ? getRegistrationEmailSummaries() : null;
+  const liveMailSummaries = canSeeLiveMail ? getRegistrationLiveMailSummaries() : null;
+  return rows.map((r) => {
+    const emailInfo = emailSummaries ? emailSummaries.get(Number(r.id)) : null;
+    const liveMailInfo = liveMailSummaries ? liveMailSummaries.get(Number(r.id)) : null;
+    return Object.fromEntries([
+      ['id', r.id],
+      ['seq_id', r.seq_id || r.id],
+      ['form_id', r.form_id || 1],
+      ['internal_note', r.internal_note ?? ''],
+      ...(canSeePaymentColor ? [['payment_color', computePaymentColor(r)]] : []),
+      ...(canSeeEmailHistory ? [
+        ['email_count', emailInfo?.count || 0],
+        ['email_preview', emailInfo?.preview || []],
+      ] : []),
+      ...(canSeeLiveMail ? [
+        ['live_mail_count', liveMailInfo?.count || 0],
+        ['live_mail_preview', liveMailInfo?.preview || []],
+        ['has_nfc', Boolean(String(r.nfc_uid || '').trim())],
+      ] : []),
+      ...cols.map((k) => [k, r[k]]),
+    ]);
+  });
+};
