@@ -1,0 +1,184 @@
+// =============================================================================
+//  Layer 0 Domain: podmíněná logika formuláře (issue #121 / produkční ticket #9)
+//  Čistý modul bez závislostí – stejný soubor běží na serveru i v prohlížeči
+//  (servíruje ho /js/shared/form-rules.js), aby se logika nikde nekopírovala.
+// =============================================================================
+
+/** Sekce veřejného formuláře (SSOT pro server i participant.js). */
+export const FORM_SECTIONS = [
+  { id: 'sec-personal', title: 'Osobní údaje', groups: ['personal', 'address', 'casd', 'event'] },
+  { id: 'sec-accommodation', title: 'Ubytování', groups: ['accommodation'] },
+  { id: 'sec-catering', title: 'Strava', groups: ['catering'] },
+  { id: 'sec-workshops', title: 'Workshopy', groups: ['workshops', 'groups'] },
+  { id: 'sec-finance', title: 'Platba & tričko', groups: ['merch', 'discounts', 'volunteer', 'finance', 'emergency', 'other'] },
+];
+
+export const RULE_OPS = ['eq', 'neq', 'in', 'contains', 'empty', 'not_empty'];
+export const RULE_ACTIONS = ['hide', 'hide_section', 'set'];
+const VALUELESS_OPS = new Set(['empty', 'not_empty']);
+const MAX_RULES = 100;
+const MAX_ACTIONS = 20;
+const MAX_DEPTH = 3;
+const MAX_TEXT = 200;
+const MAX_PASSES = 5;
+
+export class RuleError extends Error {}
+
+const str = (v) => {
+  if (v === true) return 'Ano';
+  if (v === false) return 'Ne';
+  return String(v ?? '').trim();
+};
+const low = (v) => str(v).toLowerCase();
+
+function cleanText(value, what) {
+  const text = str(value);
+  if (text.length > MAX_TEXT) throw new RuleError(`${what}: hodnota je delší než ${MAX_TEXT} znaků.`);
+  return text;
+}
+
+function requireField(key, fieldKeys, what) {
+  const k = str(key);
+  if (!fieldKeys.has(k)) throw new RuleError(`${what}: otázka „${k || '?'}“ ve formuláři neexistuje.`);
+  return k;
+}
+
+function normalizeCondition(cond, fieldKeys, label, depth = 0) {
+  if (!cond || typeof cond !== 'object') throw new RuleError(`${label}: chybí podmínka.`);
+  for (const join of ['all', 'any']) {
+    if (cond[join] === undefined) continue;
+    if (depth >= MAX_DEPTH) throw new RuleError(`${label}: podmínky jsou zanořené příliš hluboko.`);
+    if (!Array.isArray(cond[join]) || cond[join].length === 0) throw new RuleError(`${label}: skupina podmínek je prázdná.`);
+    return { [join]: cond[join].map((c) => normalizeCondition(c, fieldKeys, label, depth + 1)) };
+  }
+  const field = requireField(cond.field, fieldKeys, label);
+  const op = str(cond.op);
+  if (!RULE_OPS.includes(op)) throw new RuleError(`${label}: neznámé porovnání „${op}“.`);
+  if (VALUELESS_OPS.has(op)) return { field, op };
+  if (op === 'in') {
+    if (!Array.isArray(cond.value) || cond.value.length === 0) throw new RuleError(`${label}: „je jedna z“ potřebuje seznam hodnot.`);
+    return { field, op, value: cond.value.slice(0, 50).map((v) => cleanText(v, label)) };
+  }
+  return { field, op, value: cleanText(cond.value, label) };
+}
+
+function normalizeAction(action, fieldKeys, label) {
+  const type = str(action?.action);
+  if (type === 'hide') {
+    const fields = Array.isArray(action.fields) ? action.fields : [];
+    if (!fields.length) throw new RuleError(`${label}: vyberte otázky ke skrytí.`);
+    return { action: 'hide', fields: [...new Set(fields.map((f) => requireField(f, fieldKeys, label)))] };
+  }
+  if (type === 'hide_section') {
+    const section = str(action.section);
+    if (!FORM_SECTIONS.some((s) => s.id === section)) throw new RuleError(`${label}: neznámá sekce „${section}“.`);
+    return { action: 'hide_section', section };
+  }
+  if (type === 'set') {
+    return {
+      action: 'set',
+      field: requireField(action.field, fieldKeys, label),
+      value: cleanText(action.value, label),
+      lock: action.lock === true,
+    };
+  }
+  throw new RuleError(`${label}: neznámá akce „${type}“.`);
+}
+
+/**
+ * Ověří a znormalizuje pravidla formuláře. Chyby hlásí česky (RuleError).
+ * @param {unknown} raw
+ * @param {{ fieldKeys: Iterable<string> }} ctx
+ * @returns {Array<{ id: string, enabled: boolean, when: object, then: object[] }>}
+ */
+export function normalizeRules(raw, { fieldKeys }) {
+  if (!Array.isArray(raw)) throw new RuleError('Pravidla musí být seznam.');
+  if (raw.length > MAX_RULES) throw new RuleError(`Formulář může mít nejvýš ${MAX_RULES} pravidel.`);
+  const keys = new Set(fieldKeys);
+  const seenIds = new Set();
+  return raw.map((rule, i) => {
+    const label = `Pravidlo ${i + 1}`;
+    if (!rule || typeof rule !== 'object') throw new RuleError(`${label}: neplatný zápis.`);
+    let id = str(rule.id).slice(0, 40) || `r${i + 1}`;
+    while (seenIds.has(id)) id = `${id}_${i + 1}`;
+    seenIds.add(id);
+    const actions = Array.isArray(rule.then) ? rule.then : [];
+    if (!actions.length) throw new RuleError(`${label}: přidejte alespoň jednu akci.`);
+    if (actions.length > MAX_ACTIONS) throw new RuleError(`${label}: nejvýš ${MAX_ACTIONS} akcí.`);
+    return {
+      id,
+      enabled: rule.enabled !== false,
+      when: normalizeCondition(rule.when, keys, label),
+      then: actions.map((a) => normalizeAction(a, keys, label)),
+    };
+  });
+}
+
+/**
+ * Vyhodnotí podmínku (list nebo skupinu all/any) nad hodnotami formuláře.
+ * @param {object} cond
+ * @param {Record<string, unknown>} values
+ */
+export function evaluateCondition(cond, values) {
+  if (Array.isArray(cond?.all)) return cond.all.every((c) => evaluateCondition(c, values));
+  if (Array.isArray(cond?.any)) return cond.any.some((c) => evaluateCondition(c, values));
+  const actual = low(values?.[cond?.field]);
+  switch (cond?.op) {
+    case 'eq': return actual === low(cond.value);
+    case 'neq': return actual !== low(cond.value);
+    case 'in': return (cond.value || []).some((v) => low(v) === actual);
+    case 'contains': return actual.includes(low(cond.value));
+    case 'empty': return actual === '';
+    case 'not_empty': return actual !== '';
+    default: return false;
+  }
+}
+
+/** Mapa klíč pole → skupina (s ohledem na přesun pole ve fieldsConfig). */
+export function buildFieldGroups(fields, fieldsConfig = {}) {
+  const out = {};
+  for (const f of fields || []) out[f.key] = str(fieldsConfig?.[f.key]?.group) || f.group || 'other';
+  return out;
+}
+
+function applyOnce(rules, values, fieldGroups) {
+  const hiddenFields = new Set();
+  const sets = {};
+  for (const rule of rules) {
+    if (rule.enabled === false || !evaluateCondition(rule.when, values)) continue;
+    for (const a of rule.then) {
+      if (a.action === 'hide') a.fields.forEach((k) => hiddenFields.add(k));
+      else if (a.action === 'hide_section') {
+        const groups = FORM_SECTIONS.find((s) => s.id === a.section)?.groups || [];
+        for (const [key, group] of Object.entries(fieldGroups)) if (groups.includes(group)) hiddenFields.add(key);
+      } else if (a.action === 'set') sets[a.field] = { value: a.value, lock: !!a.lock };
+    }
+  }
+  return { hiddenFields, sets };
+}
+
+/**
+ * Vyhodnotí pravidla až do ustálení (skryté pole se vyprázdní, zamčené „vyplň“ se propíše,
+ * což může zapnout/vypnout další pravidla). Skrytí má přednost před vyplněním.
+ * @param {Array<object>} rules znormalizovaná pravidla
+ * @param {Record<string, unknown>} input odeslané hodnoty
+ * @param {Record<string, string>} fieldGroups z buildFieldGroups()
+ * @returns {{ hiddenFields: Set<string>, sets: Record<string, { value: string, lock: boolean }>, values: Record<string, unknown> }}
+ */
+export function resolveRules(rules, input, fieldGroups = {}) {
+  let values = { ...(input || {}) };
+  let state = { hiddenFields: new Set(), sets: {} };
+  let prevKey = '';
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    state = applyOnce(rules || [], values, fieldGroups);
+    const next = { ...(input || {}) };
+    for (const [k, s] of Object.entries(state.sets)) if (s.lock) next[k] = s.value;
+    for (const k of state.hiddenFields) next[k] = '';
+    values = next;
+    const key = JSON.stringify([[...state.hiddenFields].sort(), state.sets]);
+    if (key === prevKey) break;
+    prevKey = key;
+  }
+  for (const k of state.hiddenFields) delete state.sets[k];
+  return { ...state, values };
+}

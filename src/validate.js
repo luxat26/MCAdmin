@@ -161,15 +161,16 @@ export function normalizeValue(col, raw) {
 /**
  * Validuje celý záznam (všechna pole formuláře).
  * Pokud je předán fieldsConfig daného formuláře, zohlední vypnutá pole a změněnou povinnost.
+ * `hiddenKeys` (pole skrytá podmíněnou logikou, issue #121) se berou jako vypnutá: nejsou povinná a ukládají se prázdná.
  */
-export function validateRegistration(input, fieldsConfig = null) {
+export function validateRegistration(input, fieldsConfig = null, { hiddenKeys = null } = {}) {
   const data = {};
   const errors = {};
   for (const f of FIELDS) {
     const fc = fieldsConfig && typeof fieldsConfig === 'object' ? fieldsConfig[f.key] : null;
     const isDeleted = fc && !!fc.deleted;
     const isEnabled = isDeleted ? false : (fc && fc.enabled !== undefined ? !!fc.enabled : true);
-    if (!isEnabled) {
+    if (!isEnabled || hiddenKeys?.has(f.key)) {
       data[f.key] = f.type === 'bool' ? 'Ne' : '';
       continue;
     }

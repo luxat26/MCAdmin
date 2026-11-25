@@ -1,5 +1,6 @@
 import express from 'express';
 import {
+  tx,
   audit,
   allForms,
   getForm,
@@ -16,6 +17,8 @@ import { FIELDS, COLUMNS } from '../../fields.js';
 import { actorOf } from '../../auth.js';
 import { requestSync, ensureCustomTab, removeSyncedViewByViewId } from '../../sheets.js';
 import { listViews, saveView, deleteView } from '../../db/repos/views.repo.js';
+import { getFormRules, saveFormRules } from '../../db/repos/form-rules.repo.js';
+import { normalizeRules, RuleError } from '../../domain/form-rules.js';
 
 export const formsRouter = express.Router();
 
@@ -87,6 +90,35 @@ formsRouter.patch('/forms/:id', async (req, res) => {
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
+});
+
+// Podmíněná logika formuláře (issue #121). Platí jen pro veřejný formulář; úpravy v adminu ji obcházejí.
+formsRouter.put('/forms/:id/rules', (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+    return res.status(403).json({ error: 'Nemáte oprávnění upravovat podmínky formulářů.' });
+  }
+  const id = Number(req.params.id);
+  const form = getForm(id);
+  if (!form) return res.status(404).json({ error: 'Formulář nenalezen.' });
+  let rules;
+  try {
+    rules = normalizeRules(req.body?.rules, { fieldKeys: FIELDS.map((f) => f.key) });
+  } catch (e) {
+    if (e instanceof RuleError) return res.status(400).json({ error: e.message });
+    throw e;
+  }
+  const previous = getFormRules(id);
+  tx(() => {
+    saveFormRules(id, rules);
+    audit({
+      actor: actorOf(req.user),
+      action: 'form_rules_update',
+      oldValue: JSON.stringify(previous),
+      newValue: JSON.stringify(rules),
+      note: `Podmínky formuláře #${id}: ${form.title} (${rules.length} pravidel)`,
+    });
+  });
+  res.json({ ok: true, rules });
 });
 
 formsRouter.delete('/forms/:id', (req, res) => {

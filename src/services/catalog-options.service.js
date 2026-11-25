@@ -15,6 +15,7 @@ import {
   buildCatalogAccommodationConfig, buildLiveAccommodationHouses, checkAccommodationBedChoice,
   resolveWorkshopBlockDetails, buildCatalogStatsMeta,
 } from '../domain/catalog-options.js';
+import { checkRoomAudience } from '../domain/room-audience.js';
 
 const CATALOGS_LIVE_KEY = 'catalogs_live';
 
@@ -167,6 +168,11 @@ export function checkRegistrationLimits(formId, data, fieldsConfig = {}) {
       data.accommodation_bed,
     );
     if (!check.ok) errors.accommodation_bed = check.error;
+  }
+  // Pokoj „Jen ženy“ / „Jen muži“ (issue #121) – jen veřejný formulář, admin smí výjimku.
+  if (data.accommodation_house && data.accommodation_bed && !errors.accommodation_bed) {
+    const audience = checkRoomAudience(getAccommodationConfigs(cfg), data.accommodation_house, data.accommodation_bed, data.gender);
+    if (!audience.ok) errors.accommodation_bed = audience.error;
   }
   return errors;
 }

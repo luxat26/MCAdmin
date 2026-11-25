@@ -125,6 +125,8 @@ app.get(['/', '/index', '/index.html'], (req, res) => {
 
 app.get('/admin', (_req, res) => res.sendFile(path.join(pub, 'admin.html')));
 app.get('/kiosk', (_req, res) => res.sendFile(path.join(pub, 'kiosk.html')));
+// Jádro podmíněné logiky (L0, bez závislostí) sdílené s prohlížečem – jeden zdroj pravdy (issue #121).
+app.get('/js/shared/form-rules.js', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'src', 'domain', 'form-rules.js')));
 app.use(express.static(pub, { index: false, extensions: ['html'] }));
 
 app.use((err, req, res, _next) => {
