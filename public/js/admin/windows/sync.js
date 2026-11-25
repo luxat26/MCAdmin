@@ -133,7 +133,7 @@ export async function loadSyncIssues() {
     }
 
     tbody.innerHTML = issues.map((iss) => `
-      <tr>
+      <tr data-reg-id="${iss.registration_id ?? ''}">
         <td>${iss.ts}</td>
         <td><span class="badge-tag badge-yellow">${escapeHtml(iss.kind)}</span></td>
         <td>${iss.sheet_row ?? '—'}</td>

@@ -832,7 +832,7 @@ function renderFormsManagerTable() {
   tbody.innerHTML = adminState.adminForms.map((f) => {
     const cnt = f.registration_count ?? f.reg_count ?? 0;
     return `
-      <tr style="${f.id === adminState.currentFormId ? 'background: #ffffcc; font-weight: bold;' : ''}">
+      <tr data-form-id="${f.id}" style="${f.id === adminState.currentFormId ? 'background: #ffffcc; font-weight: bold;' : ''}">
         <td style="text-align: center;">${f.id}</td>
         <td><b>${escapeHtml(f.title)}</b></td>
         <td><code>/f/${escapeHtml(f.slug)}</code></td>
@@ -1632,13 +1632,13 @@ function startInlineEdit(id, field, tdElement) {
 
   let saved = false;
   const save = async () => {
-    if (saved) return;
+    if (saved) return true;
     saved = true;
     const newVal = input.value.trim();
     if (newVal === currentVal) {
       tdElement.innerHTML = formatCellValue(field, currentVal);
       tdElement.dataset.rawVal = currentVal;
-      return;
+      return true;
     }
     try {
       const res = await apiFetch(`/api/admin/registrations/${id}`, {
@@ -1654,22 +1654,40 @@ function startInlineEdit(id, field, tdElement) {
       if (stEl) stEl.textContent = `💾 Uloženo ID #${id}: ${field} = „${data.value}“ (odesláno do Google Sheets)`;
       if (data.warnings?.length) showActionToast(`Uloženo. ${data.warnings.join(' ')}`, 'warning');
       else showActionToast(`Buňka uložena: ${data.value}`);
+      return true;
     } catch (err) {
       showActionToast('Chyba při ukládání: ' + err.message, 'error');
       tdElement.innerHTML = formatCellValue(field, currentVal);
       tdElement.dataset.rawVal = currentVal;
+      return false;
     }
   };
 
   input.addEventListener('blur', save);
-  input.addEventListener('keydown', (e) => {
+  input.addEventListener('keydown', async (e) => {
     if (e.key === 'Enter') {
       input.blur();
-    }
-    if (e.key === 'Escape') {
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      const ok = await save();
+      if (!ok) return;
+      const tr = tdElement.closest('tr');
+      const table = tr?.closest('table');
+      if (!table) return;
+      const allCells = [...table.querySelectorAll('tbody tr[data-id] td.cell-editable')];
+      const idx = allCells.indexOf(tdElement);
+      const nextCell = idx >= 0 ? allCells[e.shiftKey ? idx - 1 : idx + 1] : null;
+      const nextId = Number(nextCell?.closest('tr')?.dataset.id);
+      if (nextCell && nextId && nextCell.dataset.field) {
+        startInlineEdit(nextId, nextCell.dataset.field, nextCell);
+      }
+    } else if (e.key === 'Escape') {
+      e.stopPropagation();
       saved = true;
       tdElement.innerHTML = formatCellValue(field, currentVal);
       tdElement.dataset.rawVal = currentVal;
+      const tr = tdElement.closest('tr');
+      if (tr) { tr.tabIndex = 0; tr.focus?.(); }
     }
   });
 

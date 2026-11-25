@@ -71,6 +71,7 @@ export function renderEmailHistoryCampaignsList() {
       : '';
     return `
       <div class="email-history-card ${isActive ? 'active' : ''}"
+           tabindex="0"
            data-campaign-id="${c.id}"
            onclick="selectEmailHistoryCampaign(${c.id})">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 4px;">
@@ -220,7 +221,7 @@ function renderEmailHistoryRecipientsTbody() {
       : escapeHtml(r.recipient_name || '—');
 
     return `
-      <tr>
+      <tr data-reg-id="${r.registration_id ? Number(r.registration_id) : ''}">
         <td style="text-align: center; font-weight: bold;">${escapeHtml(String(seqDisplay))}</td>
         <td>${clickableName}</td>
         <td>${escapeHtml(r.recipient_email || '—')}</td>

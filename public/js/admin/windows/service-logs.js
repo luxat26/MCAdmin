@@ -149,7 +149,7 @@ export function renderServiceLogsTable() {
       const endpoint = [r.method, r.path].filter(Boolean).join(' ') || '—';
       const statusBadge = r.status_code ? ` <span style="color:#555;">(${escapeHtml(r.status_code)})</span>` : '';
 
-      return `<tr class="${isSelected ? 'selected' : ''}" onclick="selectServiceLog(${Number(r.id)})" style="cursor: pointer;">
+      return `<tr data-log-id="${Number(r.id)}" class="${isSelected ? 'selected' : ''}" onclick="selectServiceLog(${Number(r.id)})" style="cursor: pointer;">
         <td style="white-space: nowrap; font-family: var(--w98-font-mono); font-size: 10px;">${escapeHtml(r.ts)}</td>
         <td style="white-space: nowrap;">${lvlBadge}</td>
         <td style="white-space: nowrap;">${escapeHtml(srcLabel)}</td>
@@ -219,8 +219,15 @@ export async function loadServiceLogs(showToastOnSuccess = false) {
  * @param {number} id
  */
 export function selectServiceLog(id) {
-  updateAdminState({ serviceLogsSelectedId: Number(id) });
-  renderServiceLogsTable();
+  const numId = Number(id);
+  updateAdminState({ serviceLogsSelectedId: numId });
+  const tbody = typeof document !== 'undefined' ? document.getElementById('srvLogsTableBody') : null;
+  const rows = tbody?.querySelectorAll?.('tr[data-log-id]');
+  if (rows?.length) {
+    rows.forEach((tr) => tr.classList?.toggle?.('selected', Number(tr.dataset?.logId) === numId));
+  } else {
+    renderServiceLogsTable();
+  }
   renderServiceLogDetail();
 }
 
