@@ -57,6 +57,19 @@ describe('Issue #121 PR3: editor podmínek ve Form Studiu (rules-editor.js)', ()
     assert.doesNotMatch(root.innerHTML, /Neuložené změny/);
   });
 
+  it('neúspěšné načtení zablokuje úpravy (uložení by jinak smazalo existující pravidla)', async () => {
+    globalThis.fetch = async (url, opts = {}) => {
+      calls.push({ url: String(url), opts });
+      return new Response('chyba', { status: 500 });
+    };
+    await renderRulesEditor({ form: { id: 904, slug: 'test-editor-4' }, fields: FIELDS, canEdit: true });
+    assert.match(root.innerHTML, /nepodařilo načíst/);
+    assert.doesNotMatch(root.innerHTML, /data-act="save"/);
+    fire('click', 'add-rule');
+    await fire('click', 'save');
+    assert.equal(calls.filter((c) => c.opts.method === 'PUT').length, 0);
+  });
+
   it('bez práva správy jsou ovládací prvky zakázané a nic neuloží', async () => {
     await renderRulesEditor({ form: { id: 903, slug: 'test-editor-3' }, fields: FIELDS, canEdit: false });
     assert.doesNotMatch(root.innerHTML, /data-act="save"/);

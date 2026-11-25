@@ -98,7 +98,7 @@ function draw() {
       <button type="button" class="win-btn" data-act="add-rule">➕ Nová podmínka</button>
       <button type="button" class="win-btn btn-default" data-act="save">💾 Uložit podmínky</button>
       ${state.dirty ? '<span style="font-size: 11px; color: #a05a00;">Neuložené změny</span>' : ''}
-    </div>` : '<div style="font-size: 11px; color: #777;">Podmínky může upravovat jen správce formulářů.</div>'}`;
+    </div>` : (state.loadedFor === state.formId ? '<div style="font-size: 11px; color: #777;">Podmínky může upravovat jen správce formulářů.</div>' : '')}`;
 }
 
 function defaultAction(type, fieldKey) {
@@ -195,15 +195,27 @@ export async function renderRulesEditor({ form, fields, canEdit }) {
     root.addEventListener('click', onEvent);
     root.addEventListener('change', onEvent);
   }
+  const syncEditable = () => { state.canEdit = !!canEdit && state.loadedFor === state.formId; };
   if (state.loadedFor !== form.id) {
-    Object.assign(state, { formId: form.id, slug: form.slug, loadedFor: form.id, rules: [], dirty: false, error: '' });
+    // Editace je povolená až po úspěšném načtení – jinak by uložení přepsalo pravidla prázdným seznamem.
+    Object.assign(state, { formId: form.id, slug: form.slug, loadedFor: null, rules: [], dirty: false, error: '' });
+    syncEditable();
+    draw();
     try {
       const res = await fetch(`/api/forms/${encodeURIComponent(form.slug)}?_t=${Date.now()}`);
-      const data = await res.json();
-      state.rules = Array.isArray(data.rules) ? data.rules : [];
+      const data = res.ok ? await res.json() : null;
+      if (!Array.isArray(data?.rules)) throw new Error('bad response');
+      if (state.formId !== form.id) return; // mezitím přepnuto na jiný formulář
+      state.rules = data.rules;
+      state.loadedFor = form.id;
     } catch {
-      state.error = 'Podmínky se nepodařilo načíst.';
+      if (state.formId !== form.id) return;
+      state.error = 'Podmínky se nepodařilo načíst – úpravy jsou zablokované, obnovte prosím stránku.';
     }
+  } else if (root.contains?.(document.activeElement)) {
+    syncEditable();
+    return; // nepřekreslovat pod rukama rozepsané hodnoty
   }
+  syncEditable();
   draw();
 }

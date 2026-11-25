@@ -106,7 +106,7 @@
 | `public/js/client-error-reporter.js` | 55 | sendClientError |
 | `public/js/form.js` | 1928 ⚠️ | Legacy Form Studio UI vstupní bod |
 | `public/js/form/catalog-source.js` | 137 | resolveStudioFieldOptions, getSelectedOptionsSource, getManualOptionsList, getSelectedFullMode, setupCatalogSource, onEditFieldSourceChange |
-| `public/js/form/rules-editor.js` | 210 | renderRulesEditor |
+| `public/js/form/rules-editor.js` | 222 | renderRulesEditor |
 | `public/js/kiosk-live-mail.js` | 197 | renderKioskLiveMessagesHtml, disconnectKioskCardLiveEvents, connectKioskCardLiveEvents, markKioskLiveMessagesReadIfVisible, refreshKioskCardSilently |
 | `public/js/kiosk-staff.js` | 232 | STAFF_MODE_STORAGE_KEY, getSavedStaffMode, setSavedStaffMode, renderStaffScanResult, runKioskStaffScan, selectKioskStaffMode (+5) |
 | `public/js/kiosk.js` | 553 | KIOSK_AUTO_RESET_SECONDS, WORKSHOP_BLOCK_LABELS, kioskState, escapeHtml, extractUidFromRawInput, applyKioskTheme (+10) |
