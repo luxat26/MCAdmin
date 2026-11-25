@@ -254,6 +254,9 @@ export function closeAboutDialog() {
   dropNavStep('modal:aboutModalBackdrop');
 }
 
+const modalReturnFocus = new Map();
+const MODAL_FOCUS_SELECTOR = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)';
+
 /**
  * Generic helper to show a modal window backdrop by DOM ID.
  * @param {string} modalId
@@ -261,8 +264,24 @@ export function closeAboutDialog() {
 export function openModal(modalId) {
   if (typeof document === 'undefined') return;
   const modal = document.getElementById(modalId);
+  const prev = document?.activeElement;
+  if (prev && !(typeof modal?.contains === 'function' && modal.contains(prev))) {
+    modalReturnFocus.set(modalId, prev);
+  }
   if (modal) modal.style.display = 'flex';
   pushNavStep(`modal:${modalId}`, () => closeModal(modalId));
+  if (modal && !modal?.classList?.contains?.('fullscreen-modal-backdrop') && typeof modal?.querySelector === 'function') {
+    queueMicrotask(() => {
+      if (modal?.style?.display === 'none') return;
+      const active = document?.activeElement;
+      if (active && typeof modal?.contains === 'function' && modal.contains(active)) return;
+      const list = modal?.querySelectorAll
+        ? [...modal.querySelectorAll(MODAL_FOCUS_SELECTOR), ...modal.querySelectorAll('.btn-default:not(:disabled)')]
+        : [modal?.querySelector?.(MODAL_FOCUS_SELECTOR) || modal?.querySelector?.('.btn-default:not(:disabled)')].filter(Boolean);
+      const target = list.find((el) => el && el?.style?.display !== 'none' && !el?.closest?.('[style*="display: none"],[style*="display:none"],[hidden]'));
+      target?.focus?.();
+    });
+  }
 }
 
 /**
@@ -274,6 +293,11 @@ export function closeModal(modalId) {
   const modal = document.getElementById(modalId);
   if (modal) modal.style.display = 'none';
   dropNavStep(`modal:${modalId}`);
+  const prev = modalReturnFocus.get(modalId);
+  modalReturnFocus.delete(modalId);
+  if (prev && prev?.isConnected !== false && typeof prev?.focus === 'function') {
+    prev.focus();
+  }
 }
 
 let topZIndex = 100;

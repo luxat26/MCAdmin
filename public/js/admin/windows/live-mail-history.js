@@ -77,6 +77,7 @@ export function renderLiveMailHistoryCampaignsList() {
     const allRead = totalCount > 0 && readCount === totalCount;
     return `
       <div class="email-history-card ${isActive ? 'active' : ''}"
+           tabindex="0"
            data-live-campaign-id="${c.id}"
            onclick="selectLiveMailHistoryCampaign(${c.id})">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 4px;">
@@ -285,7 +286,7 @@ function renderLiveMailHistoryRecipientsTbody() {
       : escapeHtml(r.recipient_name || '—');
 
     return `
-      <tr>
+      <tr data-reg-id="${r.registration_id ? Number(r.registration_id) : ''}">
         <td style="text-align: center; font-weight: bold;">${escapeHtml(String(seqDisplay))}</td>
         <td>${clickableName}</td>
         <td style="text-align: center;">${nfcBadge}</td>

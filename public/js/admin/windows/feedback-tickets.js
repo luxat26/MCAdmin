@@ -333,7 +333,7 @@ export function renderServiceFeedbackTable() {
   tbody.innerHTML = rows.map((t) => {
     const author = t.author_name ? `${t.author_name} (${t.author_email})` : t.author_email;
     const attCount = Number(t.attachmentCount ?? t.attachments?.length ?? 0);
-    return `<tr class="${Number(t.id) === selectedId ? 'selected' : ''}" onclick="selectServiceFeedbackTicket(${Number(t.id)})" style="cursor:pointer;">
+    return `<tr data-ticket-id="${Number(t.id)}" class="${Number(t.id) === selectedId ? 'selected' : ''}" onclick="selectServiceFeedbackTicket(${Number(t.id)})" style="cursor:pointer;">
       <td style="white-space:nowrap;font-weight:bold;">#${Number(t.id)}</td>
       <td style="white-space:nowrap;font-family:var(--w98-font-mono);font-size:10px;">${escapeHtml(fmtDate(t.created_at, { includeTime: true }))}</td>
       <td style="white-space:nowrap;">${escapeHtml(CATEGORY_LABELS[t.category] || t.category)}</td>
@@ -407,7 +407,13 @@ export function clearServiceFeedbackSearch() {
 export async function selectServiceFeedbackTicket(id) {
   const numId = Number(id);
   updateAdminState({ serviceFeedbackSelectedId: numId });
-  renderServiceFeedbackTable();
+  const tbody = typeof document !== 'undefined' ? document.getElementById('srvFbTableBody') : null;
+  const rows = tbody?.querySelectorAll?.('tr[data-ticket-id]');
+  if (rows?.length) {
+    rows.forEach((tr) => tr.classList?.toggle?.('selected', Number(tr.dataset?.ticketId) === numId));
+  } else {
+    renderServiceFeedbackTable();
+  }
   try {
     const res = await apiFetch(`/api/admin/feedback/${numId}`);
     const data = await res.json();

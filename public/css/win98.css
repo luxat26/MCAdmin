@@ -2686,6 +2686,24 @@ tr.selected .catalog-full { color: #fff; }
 .catalog-mig-suggest td { background: #fff7d6; }
 .catalog-mig-orphan td { background: #ffe4e4; }
 
+/* Keyboard Navigation Focus & Active Row (Issue #124) */
+.win-table tbody tr.kb-row-active {
+  outline: 1px dotted #000;
+  outline-offset: -2px;
+}
+.win-table tbody tr.kb-row-active:not(.selected):not(.row-selected) > td {
+  background: #eef3ff;
+}
+.win-table tbody tr.selected.kb-row-active,
+.win-table tbody tr.row-selected.kb-row-active {
+  outline-color: #ffff80;
+}
+.catalogs-item:focus-visible,
+.email-history-card:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -2px;
+}
+
 /* Mobile Layout (Issue #82) – pouze <= 900px, desktop zůstává 1:1 */
 /* Pozn.: #email-subtab-compose (L1453) si díky ID specificitě drží vlastní
    overflow-y; height: auto níže zajistí, že se jeho scroll neaktivuje. */

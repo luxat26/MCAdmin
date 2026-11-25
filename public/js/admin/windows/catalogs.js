@@ -206,8 +206,30 @@ export async function selectCatalog(id) {
   renderCatalogsWindow();
 }
 
+function syncCatalogRowActions(detail = lookupDetail(catalogsState.currentId)) {
+  if (typeof document === 'undefined') return;
+  const canWrite = canWriteCatalogs();
+  const selected = detail?.rows?.find((r) => r.id === catalogsState.selectedRowId) || null;
+  for (const id of ['catalogEditRowBtn', 'catalogDeleteRowBtn']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.style.display = canWrite ? '' : 'none';
+    el.disabled = !selected;
+  }
+  const del = document.getElementById('catalogDeleteRowBtn');
+  if (del) del.textContent = selected?.archived ? '↩️ Obnovit' : '🗑️ Smazat';
+}
+
 export function selectCatalogRow(rowId) {
   catalogsState.selectedRowId = Number(rowId);
+  syncCatalogRowActions();
+  if (typeof document === 'undefined') return;
+  const table = document.getElementById('catalogsGrid');
+  const rows = table?.querySelectorAll?.('tbody tr[data-row-id]');
+  if (rows?.length) {
+    rows.forEach((tr) => tr.classList?.toggle?.('selected', Number(tr.dataset?.rowId) === catalogsState.selectedRowId));
+    return;
+  }
   renderCatalogsWindow();
 }
 
@@ -281,13 +303,10 @@ function renderCatalogsWindow() {
     el.disabled = disabled;
   };
   btn('catalogNewRowBtn', canWrite, !detail);
-  btn('catalogEditRowBtn', canWrite, !selected);
-  btn('catalogDeleteRowBtn', canWrite, !selected);
   btn('catalogColumnsBtn', canWrite, !detail);
   btn('catalogDeleteTableBtn', canWrite && detail && !detail.isSystem);
   btn('catalogMigrationBtn', canWrite);
-  const del = document.getElementById('catalogDeleteRowBtn');
-  if (del) del.textContent = selected?.archived ? '↩️ Obnovit' : '🗑️ Smazat';
+  syncCatalogRowActions(detail);
   renderCatalogGrid();
 }
 

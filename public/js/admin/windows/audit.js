@@ -42,7 +42,7 @@ export async function loadAuditLog(isManual = false) {
       const isReverted = !!a.reverted_at;
 
       return `
-        <tr style="${isReverted ? 'opacity: 0.65; background: #f9f9f9;' : ''}">
+        <tr data-reg-id="${a.registration_id ?? ''}" style="${isReverted ? 'opacity: 0.65; background: #f9f9f9;' : ''}">
           <td style="white-space: nowrap;">${a.ts}</td>
           <td><b>${escapeHtml(a.actor)}</b></td>
           <td>
