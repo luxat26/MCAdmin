@@ -465,4 +465,14 @@ test('HTML & UI struktura v2.7.0+: 5 modulových ikon, #adminTabs, #serviceWindo
   assert.ok(win98Css.includes('.fullscreen-workspace-window'));
   assert.ok(win98Css.includes('.drive-config-row'));
   assert.equal(win98Css.includes('calc(100vh - 30px)'), false, 'win98.css nesmí obsahovat mezeru pro spodní lištu');
+
+  // Úklid mrtvého kódu (#131): žádný inline <style> ani issuesTable v admin.html, žádný taskbar/dead kiosk CSS, sdílené helpery ve form.js
+  assert.equal(adminHtml.includes('<style>'), false, 'public/admin.html nesmí obsahovat inline <style>');
+  assert.equal(adminHtml.includes('issuesTable'), false, 'public/admin.html nesmí obsahovat mrtvou tabulku issuesTable');
+  assert.equal(win98Css.includes('.win-taskbar'), false, 'public/css/win98.css nesmí obsahovat mrtvý .win-taskbar');
+  assert.equal(win98Css.includes('.kiosk-hero-box'), false, 'public/css/win98.css nesmí obsahovat mrtvé /kiosk styly (.kiosk-hero-box)');
+  assert.ok(win98Css.includes('.kiosk-participant-row.selected'), 'public/css/win98.css musí zachovat .kiosk-participant-row.selected');
+  const formJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'form.js'), 'utf8');
+  assert.equal(formJs.includes('function escapeHtml'), false, 'public/js/form.js nesmí duplikovat function escapeHtml');
+  assert.equal(formJs.includes('function showActionToast'), false, 'public/js/form.js nesmí duplikovat function showActionToast');
 });

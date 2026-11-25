@@ -405,7 +405,8 @@ test('Static HTML/CSS/JS verification for AC5 toolbar & ?v=35 cache-busters', ()
   assert.ok(adminJsVerMatch && Number(adminJsVerMatch[1]) >= 36);
 
   const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
-  assert.ok(indexHtml.includes('/css/win98.css?v=35'));
+  const indexCssMatch = indexHtml.match(/\/css\/win98\.css\?v=(\d+)/);
+  assert.ok(indexCssMatch && Number(indexCssMatch[1]) >= 35);
 
   const win98Css = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'win98.css'), 'utf8');
   for (const cls of ['.win-dropdown-wrap', '.win-dropdown-menu', '.win-multi-range', '.win-range-track', '.win-range-segment', '.win-range-thumb', '.win-filter-chip', '.win-checkbox-label--truncate', '.win-checkbox-text', '.win-checkbox-count']) {

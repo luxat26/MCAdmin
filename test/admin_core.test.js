@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { escapeHtml, apiFetch, api, fmtDate } from '../public/js/admin/core/api.js';
 import { showActionToast, showToast, clearActionToast } from '../public/js/admin/core/toast.js';
 import {
-  getAdminWindowState, setIsAdminMinimized, setIsAdminMaximized, updateTrayClock,
+  getAdminWindowState, setIsAdminMinimized, setIsAdminMaximized,
   minimizeAdminWindow, restoreAdminWindow, toggleAdminMinimize, toggleMaximizeAdminWindow,
-  closeAdminWindow, openAdminWindow, dismissClosedDialog, toggleStartMenu,
+  closeAdminWindow, openAdminWindow,
   showAboutDialog, closeAboutDialog, openModal, closeModal,
   bringToFront, openWin, closeWin, minimizeWin, maximizeWin
 } from '../public/js/admin/core/window-manager.js';
@@ -202,7 +202,7 @@ describe('Win98 Core: window-manager.js', () => {
       domElements.set(id, el);
       return el;
     };
-    ['adminWindow', 'taskbarAdminBtn', 'trayClock', 'appClosedDialog', 'startMenu', 'startBtn', 'aboutModalBackdrop', 'customModal'].forEach(createFakeEl);
+    ['adminWindow', 'aboutModalBackdrop', 'customModal'].forEach(createFakeEl);
     globalThis.document = { getElementById: (id) => domElements.get(id) || null };
   });
 
@@ -217,12 +217,10 @@ describe('Win98 Core: window-manager.js', () => {
     minimizeAdminWindow();
     assert.equal(getAdminWindowState().isAdminMinimized, true);
     assert.equal(domElements.get('adminWindow').style.display, 'none');
-    assert.ok(!domElements.get('taskbarAdminBtn').classList.contains('active'));
 
     restoreAdminWindow();
     assert.equal(getAdminWindowState().isAdminMinimized, false);
     assert.equal(domElements.get('adminWindow').style.display, 'flex');
-    assert.ok(domElements.get('taskbarAdminBtn').classList.contains('active'));
 
     toggleAdminMinimize();
     assert.equal(getAdminWindowState().isAdminMinimized, true);
@@ -239,20 +237,6 @@ describe('Win98 Core: window-manager.js', () => {
     assert.equal(domElements.get('adminWindow').style.display, 'flex');
   });
 
-  it('toggles start menu and updates start button active class', () => {
-    const menu = domElements.get('startMenu');
-    const btn = domElements.get('startBtn');
-
-    menu.style.display = 'none';
-    toggleStartMenu();
-    assert.equal(menu.style.display, 'flex');
-    assert.ok(btn.classList.contains('active'));
-
-    toggleStartMenu();
-    assert.equal(menu.style.display, 'none');
-    assert.ok(!btn.classList.contains('active'));
-  });
-
   it('controls modal dialogs and About dialog', () => {
     showAboutDialog();
     assert.equal(domElements.get('aboutModalBackdrop').style.display, 'flex');
@@ -263,15 +247,6 @@ describe('Win98 Core: window-manager.js', () => {
     assert.equal(domElements.get('customModal').style.display, 'flex');
     closeModal('customModal');
     assert.equal(domElements.get('customModal').style.display, 'none');
-
-    dismissClosedDialog();
-    assert.equal(domElements.get('appClosedDialog').style.display, 'none');
-  });
-
-  it('updates taskbar clock with HH:MM format', () => {
-    updateTrayClock();
-    const text = domElements.get('trayClock').textContent;
-    assert.match(text, /^\d{2}:\d{2}$/);
   });
 
   it('supports bringToFront, openWin, closeWin, minimizeWin, maximizeWin', () => {
@@ -295,8 +270,8 @@ describe('Win98 Core: index.js (barrel & MCAdminCore namespace)', () => {
   it('exports MCAdminCore with all API, toast, and window management utilities', () => {
     assert.ok(MCAdminCore);
     for (const key of [
-      'escapeHtml', 'apiFetch', 'api', 'fmtDate', 'showActionToast', 'showToast', 'updateTrayClock',
-      'minimizeAdminWindow', 'restoreAdminWindow', 'toggleAdminMinimize', 'toggleStartMenu',
+      'escapeHtml', 'apiFetch', 'api', 'fmtDate', 'showActionToast', 'showToast',
+      'minimizeAdminWindow', 'restoreAdminWindow', 'toggleAdminMinimize',
       'showAboutDialog', 'closeAboutDialog', 'openModal', 'closeModal'
     ]) {
       assert.equal(typeof MCAdminCore[key], 'function');

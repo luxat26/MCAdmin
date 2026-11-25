@@ -12,7 +12,7 @@ let staffAuthorized = false;
 let lastStaffIneligibleUid = '';
 let lastStaffScannedUid = '';
 
-export function getSavedStaffMode() {
+function getSavedStaffMode() {
   try {
     return typeof localStorage !== 'undefined' ? (localStorage.getItem(STAFF_MODE_STORAGE_KEY) || '').trim() : '';
   } catch {
@@ -20,7 +20,7 @@ export function getSavedStaffMode() {
   }
 }
 
-export function setSavedStaffMode(slug) {
+function setSavedStaffMode(slug) {
   const clean = String(slug || '').trim();
   staffActiveSlug = clean;
   try {
@@ -80,7 +80,7 @@ function renderStaffBar() {
   }
 }
 
-export function renderStaffScanResult(data) {
+function renderStaffScanResult(data) {
   if (typeof document === 'undefined') return;
   const view = document.getElementById('kioskStaffResultView');
   const card = document.getElementById('kioskStaffResultCard');
@@ -121,7 +121,7 @@ export function renderStaffScanResult(data) {
   }
 }
 
-export async function runKioskStaffScan(uid, force = false) {
+async function runKioskStaffScan(uid, force = false) {
   const cleanUid = String(uid || '').trim();
   const slug = staffActiveSlug || getSavedStaffMode();
   if (!cleanUid || !slug) return false;

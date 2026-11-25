@@ -15,7 +15,7 @@ export const KIOSK_AUTO_RESET_SECONDS = 25;
 const HID_BUFFER_TIMEOUT_MS = 2500;
 const THEME_STORAGE_KEY = 'mc_public_theme';
 
-export const WORKSHOP_BLOCK_LABELS = [
+const WORKSHOP_BLOCK_LABELS = [
   { key: 'ws_block1', label: 'Pátek dopoledne 1. část (Blok 1)' },
   { key: 'ws_block2', label: 'Pátek dopoledne 2. část (Blok 2)' },
   { key: 'ws_block3', label: 'Pátek odpoledne 1. část (Blok 3)' },
@@ -299,7 +299,7 @@ export function stopKioskCountdown() {
  * Starts the 25-second auto-reset countdown for the displayed participant card.
  * @param {number} [seconds=KIOSK_AUTO_RESET_SECONDS]
  */
-export function startKioskCountdown(seconds = KIOSK_AUTO_RESET_SECONDS) {
+function startKioskCountdown(seconds = KIOSK_AUTO_RESET_SECONDS) {
   stopKioskCountdown();
   kioskState.countdownRemaining = seconds;
   kioskState.isCountdownPaused = false;
@@ -389,7 +389,7 @@ export function resetKioskToWelcome() {
  * Displays an error box on the kiosk terminal when a UID lookup fails.
  * @param {string} message
  */
-export function showKioskError(message) {
+function showKioskError(message) {
   stopKioskCountdown();
   disconnectKioskCardLiveEvents();
   if (typeof document === 'undefined') return;

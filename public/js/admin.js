@@ -19,15 +19,12 @@ import {
   showWinHoverTooltip,
   moveWinHoverTooltip,
   hideWinHoverTooltip,
-  updateTrayClock,
   minimizeAdminWindow,
   restoreAdminWindow,
   toggleAdminMinimize,
   toggleMaximizeAdminWindow,
   closeAdminWindow,
   openAdminWindow,
-  dismissClosedDialog,
-  toggleStartMenu,
   showAboutDialog,
   closeAboutDialog,
   openModal,
@@ -232,7 +229,7 @@ async function reloadAdminDataIfLoaded() {
   }
 }
 
-// Win98 core utilities (updateTrayClock, showActionToast, apiFetch) imported from ./admin/core/index.js
+// Win98 core utilities (showActionToast, apiFetch) imported from ./admin/core/index.js
 
 // ------------------------------------------------------------- Auth ----
 function syncDesktopUserWindow(user) {
@@ -256,8 +253,6 @@ async function checkAuth() {
     renderModalCustomFields();
 
     const deskIcons = document.getElementById('desktopIcons');
-    const taskbar = document.getElementById('winTaskbar');
-    const startMenu = document.getElementById('startMenu');
     const devLoginAvailable = Boolean(data.devLogin);
     const devLoginBox = document.getElementById('devLoginBox');
     if (devLoginBox) devLoginBox.style.display = devLoginAvailable ? 'block' : 'none';
@@ -288,8 +283,6 @@ async function checkAuth() {
     if (!data.user) {
       // Not logged in -> show login screen, hide desktop icons & user window
       if (deskIcons) deskIcons.style.display = 'none';
-      if (taskbar) taskbar.style.display = 'none';
-      if (startMenu) startMenu.style.display = 'none';
       syncDesktopUserWindow(null);
       closeAdminWindow();
       closeServiceWindow();
@@ -309,8 +302,6 @@ async function checkAuth() {
     // Pending approval state
     if (adminState.currentUser.status === 'pending') {
       if (deskIcons) deskIcons.style.display = 'none';
-      if (taskbar) taskbar.style.display = 'none';
-      if (startMenu) startMenu.style.display = 'none';
       syncDesktopUserWindow(null);
       closeAdminWindow();
       closeServiceWindow();
@@ -329,7 +320,6 @@ async function checkAuth() {
 
     // Authenticated active session
     if (deskIcons) deskIcons.style.display = 'flex';
-    if (taskbar) taskbar.style.display = 'flex';
     document.getElementById('loginScreen').style.display = 'none';
     closeAdminWindow();
     closeServiceWindow();
@@ -354,21 +344,16 @@ async function checkAuth() {
 
     const flags = getUserPermissionsFlags(adminState.currentUser);
 
-    // 5 Desktop icons & Start menu visibility
+    // Desktop icons visibility
     const setVisibleFlex = (id, visible) => {
       const el = document.getElementById(id);
       if (el) el.style.display = visible ? 'flex' : 'none';
     };
     setVisibleFlex('desktopIconReg', flags.accessStudio);
-    setVisibleFlex('startMenuStudioItem', flags.accessStudio);
     setVisibleFlex('desktopIconForms', flags.accessDatabases);
-    setVisibleFlex('startMenuDatabasesItem', flags.accessDatabases);
     setVisibleFlex('desktopIconAdmin', flags.accessAdmin);
-    setVisibleFlex('startMenuAdminItem', flags.accessAdmin);
     setVisibleFlex('kioskDesktopIcon', flags.accessKiosk);
-    setVisibleFlex('startMenuKioskItem', flags.accessKiosk);
     setVisibleFlex('desktopIconService', flags.canService);
-    setVisibleFlex('startMenuServiceItem', flags.canService);
     setVisibleFlex('desktopIconCatalogs', flags.canCatalogs);
 
     // Controls inside Administrativa window
@@ -497,10 +482,6 @@ async function logout() {
   syncDesktopUserWindow(null);
   const deskIcons = document.getElementById('desktopIcons');
   if (deskIcons) deskIcons.style.display = 'none';
-  const taskbar = document.getElementById('winTaskbar');
-  if (taskbar) taskbar.style.display = 'none';
-  const startMenu = document.getElementById('startMenu');
-  if (startMenu) startMenu.style.display = 'none';
   const loginScr = document.getElementById('loginScreen');
   if (loginScr) loginScr.style.display = 'flex';
   const pendAlert = document.getElementById('pendingAlert');
@@ -2545,16 +2526,8 @@ function initEventListeners() {
     });
   }
 
-  // Close start menu & export dropdown when clicking elsewhere
+  // Close export dropdown when clicking elsewhere
   document.addEventListener('click', (e) => {
-    const menu = document.getElementById('startMenu');
-    const startB = document.getElementById('startBtn');
-    if (menu && menu.style.display === 'flex') {
-      if (!e.target.closest('#startMenu') && !e.target.closest('#startBtn')) {
-        menu.style.display = 'none';
-        if (startB) startB.classList.remove('active');
-      }
-    }
     if (!e.target.closest('#exportBtnGroup')) {
       closeExportMenu();
     }
@@ -2614,8 +2587,6 @@ window.closeAdminWindow = closeAdminWindow;
 window.openAdminWindow = openAdminWorkspace;
 window.showDesktop = showDesktop;
 window.reloadAdminDataIfLoaded = reloadAdminDataIfLoaded;
-window.dismissClosedDialog = dismissClosedDialog;
-window.toggleStartMenu = toggleStartMenu;
 window.switchToTab = switchToTab;
 window.showAboutDialog = showAboutDialog;
 window.closeAboutDialog = closeAboutDialog;

@@ -85,7 +85,8 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
     assert.ok(adminHtml.includes('<span id="kioskAdminWindowTitle">NFC Kiosek</span>'), 'admin.html musí mít čistý titulek NFC Kiosek');
 
     // 5. Form Studio načítá form.js jako ES modul a zobrazuje okno uživatele + odhlášení na ploše
-    assert.ok(indexHtml.includes('<script type="module" src="/js/form.js?v=33"></script>'), 'index.html musí načítat form.js jako type="module"');
+    const formVerMatch = indexHtml.match(/<script type="module" src="\/js\/form\.js\?v=(\d+)"><\/script>/);
+    assert.ok(formVerMatch && Number(formVerMatch[1]) >= 33, 'index.html musí načítat form.js jako type="module" s ?v >= 33');
     assert.ok(indexHtml.includes('id="studioDesktopUserWindow"'), 'index.html musí mít #studioDesktopUserWindow');
     assert.ok(indexHtml.includes('id="studioDesktopUserBadge"'), 'index.html musí mít #studioDesktopUserBadge');
     assert.ok(indexHtml.includes('id="studioDesktopUserRole"'), 'index.html musí mít #studioDesktopUserRole');

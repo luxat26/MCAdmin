@@ -4,134 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=41">
-  <style>
-    body {
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
-      overflow: hidden;
-    }
-    .desktop-area {
-      flex: 1;
-      padding: 8px;
-      display: flex;
-      flex-direction: column;
-      position: relative;
-      overflow-y: auto;
-      overflow-x: hidden;
-    }
-    .main-admin-window {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100vw !important;
-      height: 100vh !important;
-      margin: 0 !important;
-      display: flex;
-      flex-direction: column;
-      z-index: 60;
-    }
-    .admin-content-area {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      background: var(--w98-gray);
-      padding: 4px;
-    }
-    .filter-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 6px;
-      background: var(--w98-gray);
-      border-bottom: 1px solid #808080;
-    }
-    .login-dialog-wrap {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      height: 100%;
-      pointer-events: none;
-    }
-    .login-dialog {
-      width: 460px;
-      max-width: 95vw;
-      pointer-events: auto;
-    }
-    .dev-login-box {
-      margin-top: 14px;
-      padding: 10px;
-      background: #ffffdc;
-      border: 1px dashed #808080;
-    }
-    .perm-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-      gap: 6px;
-      max-height: 220px;
-      overflow-y: auto;
-      background: #fff;
-      padding: 8px;
-    }
-    .sync-status-card {
-      background: #fff;
-      padding: 12px;
-      border: 1px solid #808080;
-      margin-bottom: 12px;
-    }
-    .inline-edit-input {
-      width: 100%;
-      height: 100%;
-      border: none;
-      outline: 2px solid var(--w98-navy);
-      font-family: inherit;
-      font-size: inherit;
-      padding: 2px;
-      background: #ffffcc;
-    }
-    .template-item-row:hover {
-      background: #f0f0f0;
-    }
-    .template-item-row.active {
-      background: var(--w98-navy) !important;
-      color: #fff !important;
-    }
-    .template-item-row.active div {
-      color: #fff !important;
-    }
-    /* Modal windows */
-    .win-modal-backdrop {
-      position: fixed;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(0, 0, 0, 0.45);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 1000;
-    }
-    .modal-content-window {
-      background: var(--w98-gray);
-      box-shadow: 4px 4px 14px rgba(0,0,0,0.5);
-      max-width: 90vw;
-      max-height: 90vh;
-      display: flex;
-      flex-direction: column;
-    }
-    /* Role switcher bar in admin header */
-    .role-switcher-bar {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      background: #ffffcc;
-      border: 1px solid #998020;
-      padding: 1px 6px;
-      font-size: 11px;
-      margin-right: 8px;
-    }
-  </style>
+  <link rel="stylesheet" href="/css/win98.css?v=42">
 </head>
 <body>
 
@@ -1479,30 +1352,6 @@
                 </div>
               </div>
             </div>
-
-            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin: 14px 0 6px 0;">
-              <h4 style="margin: 0;">⚠️ Chyby synchronizace</h4>
-              <button type="button" class="win-btn" onclick="resolveAllIssues()">Vyřešit vše</button>
-            </div>
-            <div class="win-table-container" style="max-height: 240px;">
-              <table class="win-table" id="issuesTable">
-                <thead>
-                  <tr>
-                    <th>Čas</th>
-                    <th>Druh problému</th>
-                    <th>Řádek v Sheets</th>
-                    <th>ID registrace</th>
-                    <th>Sloupec</th>
-                    <th>Hodnota</th>
-                    <th>Důvod zamítnutí</th>
-                    <th>Akce</th>
-                  </tr>
-                </thead>
-                <tbody id="issuesTableBody">
-                  <tr><td colspan="8" style="text-align: center; color: #666;">Žádné chyby synchronizace.</td></tr>
-                </tbody>
-              </table>
-            </div>
           </div>
         </div>
 
@@ -2791,7 +2640,7 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=39"></script>
+  <script type="module" src="/js/admin/core/index.js?v=40"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=31"></script>
   <script type="module" src="/js/admin/windows/nfc-scanner.js?v=29"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=29"></script>
@@ -2802,10 +2651,10 @@
   <script type="module" src="/js/admin/windows/live-mail-history.js?v=2"></script>
   <script type="module" src="/js/admin/windows/live-mail.js?v=2"></script>
   <script type="module" src="/js/admin/windows/users.js?v=1"></script>
-  <script type="module" src="/js/admin/windows/sync.js?v=1"></script>
+  <script type="module" src="/js/admin/windows/sync.js?v=2"></script>
   <script type="module" src="/js/admin/windows/backups.js?v=1"></script>
   <script type="module" src="/js/admin/windows/audit.js?v=1"></script>
   <script type="module" src="/js/admin/windows/stats.js?v=1"></script>
-  <script type="module" src="/js/admin.js?v=45"></script>
+  <script type="module" src="/js/admin.js?v=46"></script>
 </body>
 </html>

@@ -72,7 +72,7 @@ export function showKioskAdminError(message = '') {
 /**
  * Renders the KPI summary counters and active filter buttons in the NFC Kiosk admin window.
  */
-export function renderKioskSummaryAndFilters() {
+function renderKioskSummaryAndFilters() {
   if (typeof document === 'undefined') return;
   const s = adminState.kioskSummary || { total: 0, paired: 0, unpaired: 0, checkedIn: 0, withMessage: 0 };
   const setTxt = (id, val) => {
@@ -322,7 +322,7 @@ export function onKioskDetailUidInput(rawVal) {
  * @param {string} [successToastText='Změny uloženy!']
  * @returns {Promise<object|null>}
  */
-export async function saveSelectedKioskParticipant(patch = {}, successToastText = 'Změny uloženy!') {
+async function saveSelectedKioskParticipant(patch = {}, successToastText = 'Změny uloženy!') {
   const selected = getSelectedKioskParticipant();
   const targetId = selected ? selected.id : adminState.kioskSelectedId;
   if (!targetId) {

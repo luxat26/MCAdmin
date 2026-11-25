@@ -30,16 +30,12 @@ import {
   setIsAdminMinimized,
   setIsAdminMaximized,
   getAdminWindowState,
-  updateTrayClock,
-  startTrayClock,
   minimizeAdminWindow,
   restoreAdminWindow,
   toggleAdminMinimize,
   toggleMaximizeAdminWindow,
   closeAdminWindow,
   openAdminWindow,
-  dismissClosedDialog,
-  toggleStartMenu,
   showAboutDialog,
   closeAboutDialog,
   openModal,
@@ -85,16 +81,12 @@ export const MCAdminCore = {
   setIsAdminMinimized,
   setIsAdminMaximized,
   getAdminWindowState,
-  updateTrayClock,
-  startTrayClock,
   minimizeAdminWindow,
   restoreAdminWindow,
   toggleAdminMinimize,
   toggleMaximizeAdminWindow,
   closeAdminWindow,
   openAdminWindow,
-  dismissClosedDialog,
-  toggleStartMenu,
   showAboutDialog,
   closeAboutDialog,
   openModal,
@@ -129,16 +121,12 @@ if (typeof window !== 'undefined') {
   window.showWinHoverTooltip = showWinHoverTooltip;
   window.moveWinHoverTooltip = moveWinHoverTooltip;
   window.hideWinHoverTooltip = hideWinHoverTooltip;
-  window.updateTrayClock = updateTrayClock;
-  window.startTrayClock = startTrayClock;
   window.minimizeAdminWindow = minimizeAdminWindow;
   window.restoreAdminWindow = restoreAdminWindow;
   window.toggleAdminMinimize = toggleAdminMinimize;
   window.toggleMaximizeAdminWindow = toggleMaximizeAdminWindow;
   window.closeAdminWindow = closeAdminWindow;
   window.openAdminWindow = openAdminWindow;
-  window.dismissClosedDialog = dismissClosedDialog;
-  window.toggleStartMenu = toggleStartMenu;
   window.showAboutDialog = showAboutDialog;
   window.closeAboutDialog = closeAboutDialog;
   window.openModal = openModal;

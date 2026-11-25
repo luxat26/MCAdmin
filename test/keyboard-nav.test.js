@@ -285,17 +285,14 @@ test('window-manager openModal/closeModal automaticky fokusne vstup a vrátí fo
 
 test('Vrstvený Escape zavírá vždy nejvyšší vrstvu a neshodí podkladové fullscreen okno', async () => {
   await withFakeDom(async ({ root, win }) => {
-    let startClosed = 0;
     let exportClosed = 0;
     let renameClosed = 0;
     let dialogClosed = 0;
     let fullClosed = 0;
 
-    win.toggleStartMenu = () => { startClosed += 1; startMenu.style.display = 'none'; };
     win.closeExportMenu = () => { exportClosed += 1; expMenu.style.display = 'none'; };
     win.closeRenameFormBox = () => { renameClosed += 1; renameBox.style.display = 'none'; };
 
-    const startMenu = makeEl('div', { id: 'startMenu', style: { display: 'flex' } });
     const expMenu = makeEl('div', { id: 'exportMenuDropdown', classes: ['open'], style: { display: 'block' } });
     const renameBox = makeEl('div', { id: 'renameFormBox', style: { display: 'block' } });
     const full = makeEl('div', { id: 'catalogsModalBackdrop', classes: ['win-modal-backdrop', 'fullscreen-modal-backdrop'], style: { display: 'flex' } });
@@ -308,11 +305,7 @@ test('Vrstvený Escape zavírá vždy nejvyšší vrstvu a neshodí podkladové 
     dlgControls.append(makeEl('button', { classes: ['win-btn-control'], onClick: () => { dialogClosed += 1; dialog.style.display = 'none'; } }));
     dialog.append(dlgControls);
 
-    root.append(startMenu, expMenu, renameBox, full, dialog);
-
-    handleGlobalKeydown(keyEv('Escape', root));
-    assert.equal(startClosed, 1);
-    assert.equal(exportClosed, 0);
+    root.append(expMenu, renameBox, full, dialog);
 
     handleGlobalKeydown(keyEv('Escape', root));
     assert.equal(exportClosed, 1);
@@ -539,7 +532,7 @@ test('Nedochází k duplicitě dblclick, fungují F2/PageUp/PageDown/Ctrl+PageDo
     const logRow = makeEl('tr', { dataset: { logId: '25' } });
     const srvDetailPre = makeEl('pre', { id: 'srvDetailPre' });
     const liveMailRow = makeEl('tr', { dataset: { regId: '61' } });
-    const issuesRow = makeEl('tr', { dataset: { regId: '71' } });
+    const auditRow = makeEl('tr', { dataset: { regId: '71' } });
     const pubRow = makeEl('tr');
     pubRow.append(makeEl('button', { attrs: { onclick: 'openPubRenameFormBox(5)' }, onClick: () => calls.push(['pubRename', 5]) }));
 
@@ -551,7 +544,7 @@ test('Nedochází k duplicitě dblclick, fungují F2/PageUp/PageDown/Ctrl+PageDo
       dataTable, mkTable('catalogsGrid', [catRow]), mkTable('kioskParticipantsTable', [kioskRow]), kioskUid,
       mkTable('builderFieldsTable', [bldRow]), mkTable('', [fbRow], 'srvFbTableBody'),
       mkTable('', [logRow], 'srvLogsTableBody'), srvDetailPre,
-      mkTable('', [liveMailRow], 'liveMailHistoryRecipientsTbody'), mkTable('', [issuesRow], 'issuesTableBody'),
+      mkTable('', [liveMailRow], 'liveMailHistoryRecipientsTbody'), mkTable('', [auditRow], 'auditTableBody'),
       mkTable('publicFormsTable', [pubRow]), copyAiBtn, srvNote, saveFbBtn
     );
     installKeyboardNav();
@@ -578,7 +571,7 @@ test('Nedochází k duplicitě dblclick, fungují F2/PageUp/PageDown/Ctrl+PageDo
     handleGlobalKeydown(keyEv('Enter', logRow));
     assert.equal(doc.activeElement, srvDetailPre);
     doc.dispatch('dblclick', { target: liveMailRow.cells[0] });
-    doc.dispatch('dblclick', { target: issuesRow.cells[0] });
+    doc.dispatch('dblclick', { target: auditRow.cells[0] });
     handleGlobalKeydown(keyEv('Enter', pubRow));
     handleGlobalKeydown(keyEv('Enter', srvNote, { ctrlKey: true }));
 

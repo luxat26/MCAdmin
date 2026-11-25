@@ -67,7 +67,7 @@ export async function loadKioskModes() {
 }
 
 /** Renders the top mode switcher bar (Seznam & Párování + Dorazil + Výdej trička + custom modes). */
-export function renderKioskModeTabs() {
+function renderKioskModeTabs() {
   if (typeof document === 'undefined') return;
   const bar = document.getElementById('kioskModeTabsBar');
   if (!bar) return;
@@ -98,7 +98,7 @@ export function renderKioskModeTabs() {
 }
 
 /** Updates the active scanner mode header (title, rules badges, delete button for custom modes). */
-export function renderKioskScannerHeader() {
+function renderKioskScannerHeader() {
   if (typeof document === 'undefined') return;
   const activeView = adminState.kioskActiveView || 'list';
   if (activeView === 'list') return;
@@ -295,7 +295,7 @@ export async function forceLastKioskModeScan() {
   return executeKioskModeScan(lastIneligibleScan.nfcUid, true);
 }
 
-export function renderKioskScanResultCard(data) {
+function renderKioskScanResultCard(data) {
   if (typeof document === 'undefined') return;
   const card = document.getElementById('kioskScanResultCard');
   if (!card) return;

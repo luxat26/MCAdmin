@@ -143,7 +143,7 @@ function runRowAction(tr, isDblclick) {
       w?.openRecordEditModal?.(Number(tr.dataset.regId), 'modal-sec-notes-mail');
       return true;
     }
-    if ((key === 'auditTableBody' || key === 'issuesTableBody') && Number(tr.dataset?.regId) > 0) {
+    if (key === 'auditTableBody' && Number(tr.dataset?.regId) > 0) {
       w?.openRecordEditModal?.(Number(tr.dataset.regId));
       return true;
     }
@@ -164,8 +164,6 @@ function closeTopModal(selector) {
 
 function handleEscape(e) {
   const w = getWin();
-  const startMenu = document?.getElementById?.('startMenu');
-  if (startMenu?.style?.display === 'flex') { e.preventDefault?.(); w?.toggleStartMenu?.(); return true; }
   const exp = document?.getElementById?.('exportMenuDropdown') || document?.getElementById?.('exportDropdownMenu');
   if (isExportOpen(exp)) { e.preventDefault?.(); w?.closeExportMenu?.(); return true; }
   if (isShown(document?.getElementById?.('renameFormBox'))) { e.preventDefault?.(); w?.closeRenameFormBox?.(); return true; }
@@ -251,11 +249,6 @@ function cycleFocus(items, dir, wrap = true, curEl = document?.activeElement) {
 
 function handleMenuOrNavArrows(e, target) {
   const dirDown = e.key === 'ArrowDown' ? 1 : (e.key === 'ArrowUp' ? -1 : 0);
-  const startMenu = document?.getElementById?.('startMenu');
-  if (startMenu?.style?.display === 'flex' && dirDown) {
-    const items = qAll(startMenu, '.start-menu-item, [role="menuitem"], button, a').filter(isShown);
-    if (items.length) { e.preventDefault?.(); cycleFocus(items, dirDown, true); return true; }
-  }
   const exp = document?.getElementById?.('exportMenuDropdown') || document?.getElementById?.('exportDropdownMenu');
   if (isExportOpen(exp) && dirDown) {
     const items = qAll(exp, '.win-dropdown-item, [role="menuitem"], button').filter(isShown);

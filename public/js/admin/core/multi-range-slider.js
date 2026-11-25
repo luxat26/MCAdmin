@@ -1,6 +1,6 @@
 import { escapeHtml } from './api.js';
 
-export const SEGMENT_COLORS = ['#000080', '#008080', '#800080', '#006600', '#b85c00', '#800000'];
+const SEGMENT_COLORS = ['#000080', '#008080', '#800080', '#006600', '#b85c00', '#800000'];
 
 const MS_PER_DAY = 86400000;
 

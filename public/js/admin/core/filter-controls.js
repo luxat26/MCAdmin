@@ -1,7 +1,7 @@
 import { escapeHtml } from './api.js';
 import { formatDateCz, mountMultiRangeSlider } from './multi-range-slider.js';
 
-export const TEXT_MODE_LABELS = {
+const TEXT_MODE_LABELS = {
   contains: 'Obsahuje',
   not_contains: 'Neobsahuje',
   starts_with: 'Začíná na',

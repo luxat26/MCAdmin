@@ -96,7 +96,7 @@ function onHeaderClick(event) {
 }
 
 /** Installs the global delegated header click listener (idempotent). */
-export function installTableSorting() {
+function installTableSorting() {
   if (typeof document === 'undefined' || document.documentElement.dataset.tableSortInstalled) return;
   document.documentElement.dataset.tableSortInstalled = '1';
   document.addEventListener('click', onHeaderClick);
