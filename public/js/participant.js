@@ -3,7 +3,8 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally } from './participant/accommodation-picker.js';
+import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally, revalidateSelectedBedForGender } from './participant/accommodation-picker.js';
+import { updateConditionalFields } from './participant/form-rules-ui.js';
 import { enhanceLiquidControls, syncLiquidControls, syncLiquidControlError, closeAllLiquidPopovers } from './participant/liquid-controls.js';
 import { selectOptionsHtml } from './participant/catalog-options.js';
 
@@ -170,16 +171,6 @@ function renderFieldControl(f) {
   return `<div class="field-item ${isFullWidth ? 'full-width' : ''}" data-field-key="${k}"><label class="field-label" for="f_${k}">${escapeHtml(f.label)}${reqStar}</label>${controlHtml}<div class="field-error-msg" id="err-${k}"></div></div>`;
 }
 
-function updateConditionalFields() {
-  const form = document.getElementById('participantForm');
-  if (!form) return;
-  const showShirt = form.elements.tshirt_wanted?.value === 'Ano';
-  const isSobot = String(form.elements.participant_group?.value || '').toLowerCase().includes('sobot');
-  const toggle = (k, show) => form.querySelector(`[data-field-key="${k}"]`)?.classList.toggle('lg-field-hidden', !show);
-  ['tshirt_size', 'tshirt_color'].forEach((k) => toggle(k, showShirt));
-  ['sobotar_meals', 'stay_afternoon_saturday'].forEach((k) => toggle(k, isSobot));
-}
-
 function renderFormFields(fields) {
   const container = document.getElementById('sectionsContainer');
   const extraConsents = document.getElementById('extraConsentsContainer');
@@ -249,11 +240,12 @@ function renderFormFields(fields) {
   });
   form.addEventListener('change', (e) => {
     const name = e.target?.name;
+    if (name) updateConditionalFields(formMeta);
+    if (name === 'gender') revalidateSelectedBedForGender();
     if (name && priceFields.includes(name)) updateLivePriceTally();
-    if (name === 'tshirt_wanted' || name === 'participant_group') updateConditionalFields();
   });
   enhanceLiquidControls(form);
-  updateConditionalFields();
+  updateConditionalFields(formMeta);
 }
 
 function setupLayoutMode(mode) {
@@ -287,13 +279,14 @@ export function isStepComplete(stepIndex) {
   if (!step || typeof document === 'undefined') return false;
   const form = document.getElementById('participantForm');
   if (!form) return false;
-  if (step.isAccommodation && !document.getElementById('f_accommodation_bed')?.value) return false;
+  const accSkipped = !!document.getElementById('accommodationPickerRoot')?.closest?.('.lg-rule-hidden');
+  if (step.isAccommodation && !accSkipped && !document.getElementById('f_accommodation_bed')?.value) return false;
 
   let hasReq = !!step.isAccommodation;
   let hasAny = false;
   for (const f of step.fields || []) {
     const el = form.elements?.[f.key];
-    if (!el) continue;
+    if (!el || el.closest?.('.lg-field-hidden, .lg-rule-hidden')) continue;
     const filled = f.type === 'bool' ? !!el.checked : !!String(el.value || '').trim();
     if (filled) hasAny = true;
     if (f.required) {
@@ -347,7 +340,7 @@ function validateStepFields(stepIndex) {
   let valid = true;
   const form = document.getElementById('participantForm');
 
-  if (step.isAccommodation) {
+  if (step.isAccommodation && !document.getElementById('accommodationPickerRoot')?.closest?.('.lg-rule-hidden')) {
     const bedVal = document.getElementById('f_accommodation_bed')?.value;
     if (!bedVal) {
       setFieldError('accommodation_bed', 'Vyberte si prosím konkrétní lůžko nebo zvolte možnost Vlastní / Bez ubytování.');
@@ -358,7 +351,7 @@ function validateStepFields(stepIndex) {
   for (const f of step.fields) {
     if (!f.required) continue;
     const el = form.elements[f.key];
-    if (!el || el.closest?.('.lg-field-hidden')) continue;
+    if (!el || el.closest?.('.lg-field-hidden, .lg-rule-hidden')) continue;
     if (f.type === 'bool') {
       if (!el.checked) {
         setFieldError(f.key, 'Toto potvrzení je povinné.');

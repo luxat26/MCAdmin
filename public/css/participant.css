@@ -280,6 +280,15 @@ html, body {
 .field-item { display: flex; flex-direction: column; }
 .field-item.full-width { grid-column: 1 / -1; }
 .lg-field-hidden { display: none !important; }
+/* Podmíněná logika formuláře (issue #121): skryto pravidlem / vyplněno a zamčeno pravidlem */
+.lg-rule-hidden { display: none !important; }
+.lg-rule-locked .field-input,
+.lg-rule-locked .field-textarea,
+.lg-rule-locked .lg-select-wrap,
+.lg-rule-locked .checkbox-card { opacity: 0.7; pointer-events: none; }
+.lg-rule-locked .field-label { pointer-events: none; }
+.lg-rule-locked .field-label::after { content: " 🔒"; font-size: 12px; }
+.lg-rule-section-note { margin: 0 0 8px 0; font-size: 14px; color: var(--text-secondary); }
 .field-label { font-size: 13.5px; font-weight: 600; color: var(--text-main); margin-bottom: 6px; }
 
 .field-input,
@@ -791,6 +800,15 @@ html, body {
   opacity: 0.85;
 }
 .acc-bed-arch.occupied::after { content: "👤"; font-size: 11px; opacity: 0.85; }
+/* Pokoj „Jen ženy / Jen muži“ pro jiné (nebo nevyplněné) pohlaví – issue #121 */
+.acc-bed-arch.restricted {
+  background: rgba(148, 163, 184, 0.25);
+  border-color: rgba(100, 116, 139, 0.4);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+.acc-bed-arch.restricted::after { content: "🚫"; font-size: 11px; opacity: 0.7; }
+.acc-bed-item.is-restricted { cursor: not-allowed; }
 
 .acc-bed-label {
   font-size: 10px;

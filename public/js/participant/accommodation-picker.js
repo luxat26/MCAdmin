@@ -88,6 +88,31 @@ export function selectBed(houseName, bedLabel, priceCzk, priceEur, roomName) {
 
   renderAccommodationPicker();
   updateLivePriceTally();
+  houseInput?.dispatchEvent?.(new Event('change', { bubbles: true }));
+}
+
+const AUDIENCE_GENDER = { 'Jen ženy': 'Žena', 'Jen muži': 'Muž' };
+
+/**
+ * Text omezení pokoje pro aktuálně zvolené pohlaví (issue #121), nebo '' když je pokoj volně přístupný.
+ * Stejná pravidla vynucuje server (src/domain/room-audience.js).
+ * @param {{ audience?: string }} room
+ */
+export function roomRestrictionFor(room) {
+  const required = AUDIENCE_GENDER[room?.audience];
+  if (!required) return '';
+  const gender = document.getElementById('participantForm')?.elements?.gender?.value || '';
+  if (gender === required) return '';
+  return required === 'Žena' ? 'Jen pro ženy' : 'Jen pro muže';
+}
+
+/** Po změně pohlaví uvolní vybrané lůžko, které už neodpovídá, a překreslí mapu. */
+export function revalidateSelectedBedForGender() {
+  const sel = participantAccState.selectedBed;
+  const house = sel && participantAccState.houses.find((h) => h.name === sel.houseName);
+  const room = house?.rooms?.find((r) => (r.beds || []).some((b) => b.bedLabel === sel.bedLabel));
+  if (room && roomRestrictionFor(room)) clearSelectedBed();
+  else renderAccommodationPicker();
 }
 
 /**
@@ -105,6 +130,7 @@ export function clearSelectedBed() {
 
   renderAccommodationPicker();
   updateLivePriceTally();
+  houseInput?.dispatchEvent?.(new Event('change', { bubbles: true }));
 }
 
 function renderRoomCard(room, houseName, curSelectedBed) {
@@ -112,6 +138,7 @@ function renderRoomCard(room, houseName, curSelectedBed) {
   if (room.badgeColor === '#e53935') cardClass += ' card-female';
   else if (room.badgeColor === '#039be5') cardClass += ' card-male';
   else if (room.badgeColor === '#5e35b1') cardClass += ' card-family';
+  const restriction = roomRestrictionFor(room);
 
   const bedsHtml = (room.beds || []).map((bed) => {
     if (bed.isOccupied) {
@@ -135,6 +162,15 @@ function renderRoomCard(room, houseName, curSelectedBed) {
             <span class="acc-bed-check">✓</span>
           </div>
           <span class="acc-bed-label acc-bed-label-selected">Lůžko ${escapeHtml(bed.bedIndex)}</span>
+        </div>
+      `;
+    }
+
+    if (restriction) {
+      return `
+        <div class="acc-bed-item is-restricted" title="${escapeHtml(restriction)}">
+          <div class="acc-bed-arch restricted"></div>
+          <span class="acc-bed-label">${escapeHtml(restriction)}</span>
         </div>
       `;
     }

@@ -109,16 +109,18 @@
 | `public/js/kiosk-live-mail.js` | 197 | renderKioskLiveMessagesHtml, disconnectKioskCardLiveEvents, connectKioskCardLiveEvents, markKioskLiveMessagesReadIfVisible, refreshKioskCardSilently |
 | `public/js/kiosk-staff.js` | 232 | STAFF_MODE_STORAGE_KEY, getSavedStaffMode, setSavedStaffMode, renderStaffScanResult, runKioskStaffScan, selectKioskStaffMode (+5) |
 | `public/js/kiosk.js` | 553 | KIOSK_AUTO_RESET_SECONDS, WORKSHOP_BLOCK_LABELS, kioskState, escapeHtml, extractUidFromRawInput, applyKioskTheme (+10) |
-| `public/js/participant.js` | 599 | escapeHtml, applyParticipantTheme, toggleParticipantTheme, initParticipantForm, isStepComplete, changeWizardStep (+5) |
-| `public/js/participant/accommodation-picker.js` | 340 | participantAccState, loadAccommodationData, selectHouse, selectBed, clearSelectedBed, renderAccommodationPicker (+1) |
+| `public/js/participant.js` | 592 | escapeHtml, applyParticipantTheme, toggleParticipantTheme, initParticipantForm, isStepComplete, changeWizardStep (+5) |
+| `public/js/participant/accommodation-picker.js` | 376 | participantAccState, loadAccommodationData, selectHouse, selectBed, roomRestrictionFor, revalidateSelectedBedForGender (+3) |
 | `public/js/participant/catalog-options.js` | 37 | FEW_PLACES_LEFT, catalogOptionText, selectOptionsHtml |
+| `public/js/participant/form-rules-ui.js` | 99 | readFormValues, updateConditionalFields |
 | `public/js/participant/liquid-controls.js` | 568 | formatIsoToCzechDate, parseFlexibleDateToIso, closeAllLiquidPopovers, enhanceLiquidControls, syncLiquidControls, syncLiquidControlError |
+| `public/js/shared/form-rules.js` | 5 | re-export ../../../src/domain/form-rules.js |
 | `public/admin.html` | 2812 | Win98 Admin UI (registrace, statistiky, pošta, servis, NFC kiosek) |
 | `public/index.html` | 664 | Form Studio UI (builder formulářů, ubytování) |
 | `public/kiosk.html` | 122 | Veřejný NFC kiosek & osobní karta (/kiosk) |
 | `public/participant.html` | 104 | Veřejný registrační formulář (/f/:slug) |
 | `public/css/kiosk.css` | 685 | Liquid Glass styly pro NFC kiosek |
-| `public/css/participant.css` | 881 | Liquid Glass styly pro veřejný formulář |
+| `public/css/participant.css` | 899 | Liquid Glass styly pro veřejný formulář |
 | `public/css/win98.css` | 2801 | Win98 admin styly, modaly, kiosek, filtry |
 
 ## 3. Monolith Landmarks (`file:line`)
@@ -130,5 +132,5 @@
 
 ## 4. Test Suites (`test/`)
 
-Celkem **49** sad v `test/*.test.js` (název sady = oblast, např. `catalogs-*.test.js`).
+Celkem **50** sad v `test/*.test.js` (název sady = oblast, např. `catalogs-*.test.js`).
 Cílený běh: `npm.cmd test -- test/<soubor>.test.js` · Plná kontrola: `npm.cmd run check && npm.cmd test`
