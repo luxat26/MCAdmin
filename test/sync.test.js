@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveDisableSheetsSync } from '../src/config.js';
+import { resolveDisableSheetsSync, config } from '../src/config.js';
 import {
   db,
   kvGet,
@@ -17,6 +17,9 @@ import {
   matchesViewFilters,
   isTransientSheetsError,
   executeWithSheetsRetry,
+  requestSync,
+  runSync,
+  sheetsStatus,
   stopSyncScheduler,
   planOneWayTabSync,
 } from '../src/sheets.js';
@@ -320,9 +323,15 @@ test('Jednosměrná synchronizace (MCAdmin -> Sheets): planOneWayTabSync() & sta
     assert.equal(secondaryPlan.toAppend.length, 0);
   });
 
-  await t.test('7. Statická ochrana: src/sheets.js nikdy nevolá mutace registrací do DB', () => {
+  await t.test('7. Statická ochrana: src/sheets.js nikdy nevolá mutace registrací do DB ani nepoužívá sync_snapshot/sync_issues', () => {
     const sheetsSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'sheets.js'), 'utf8');
-    for (const forbidden of ['insertRegistration(', 'updateRegistrationField(', 'deleteRegistration(']) {
+    for (const forbidden of [
+      'insertRegistration(',
+      'updateRegistrationField(',
+      'deleteRegistration(',
+      'sync_snapshot',
+      'sync_issues',
+    ]) {
       assert.equal(sheetsSrc.includes(forbidden), false, `src/sheets.js nesmí obsahovat ${forbidden}`);
     }
   });
@@ -389,6 +398,49 @@ test('DB revize synchronizace: getSheetsSyncRevision(), bumpSheetsSyncRevision()
       db.prepare("DELETE FROM kv WHERE key = 'sheets_sync_rev'").run();
     } else {
       kvSet('sheets_sync_rev', prevRev);
+    }
+  }
+});
+
+test('Sheets sync dirty revize: requestSync() navýší revizi a runSync({ force: false }) přeskočí beze změn bez síťového volání', async () => {
+  const prevDisable = config.disableSheetsSync;
+  const prevSheetId = config.sheetId;
+  const prevSaJson = config.serviceAccountJson;
+  const prevRev = kvGet('sheets_sync_rev', null);
+  const prevSyncStatus = kvGet('sync_status', null);
+
+  try {
+    config.disableSheetsSync = false;
+    config.sheetId = 'test-sheet-id';
+    config.serviceAccountJson = JSON.stringify({ client_email: 'test@example.com', private_key: 'test-key' });
+
+    const revBefore = getSheetsSyncRevision();
+    requestSync(60_000);
+    const revAfter = getSheetsSyncRevision();
+    assert.equal(revAfter, revBefore + 1);
+    assert.equal(sheetsStatus().dirty, true);
+
+    const syncedStatus = { lastSyncedRev: revAfter, lastResult: 'ok' };
+    kvSet('sync_status', syncedStatus);
+    assert.equal(sheetsStatus().dirty, false);
+
+    const skippedRes = await runSync({ force: false });
+    assert.deepEqual(skippedRes, { skipped: true, reason: 'Žádné změny od poslední synchronizace' });
+    assert.deepEqual(kvGet('sync_status', null), syncedStatus);
+  } finally {
+    stopSyncScheduler();
+    config.disableSheetsSync = prevDisable;
+    config.sheetId = prevSheetId;
+    config.serviceAccountJson = prevSaJson;
+    if (prevRev === null) {
+      db.prepare("DELETE FROM kv WHERE key = 'sheets_sync_rev'").run();
+    } else {
+      kvSet('sheets_sync_rev', prevRev);
+    }
+    if (prevSyncStatus === null) {
+      db.prepare("DELETE FROM kv WHERE key = 'sync_status'").run();
+    } else {
+      kvSet('sync_status', prevSyncStatus);
     }
   }
 });
