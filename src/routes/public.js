@@ -6,6 +6,8 @@ import { registerPublicCardSseClient, broadcastLiveMailChange } from '../service
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
 import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, resolveFieldOptions } from '../fields.js';
 import { validateRegistration } from '../validate.js';
+import { resolveRules, buildFieldGroups } from '../domain/form-rules.js';
+import { getFormRules } from '../db/repos/form-rules.repo.js';
 import {
   getFieldOptionsMeta, checkRegistrationLimits, getAccommodationHouses, isUnlimitedAccommodationHouse,
 } from '../services/catalog-options.service.js';
@@ -134,6 +136,8 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
   });
 
   // Veřejný endpoint pro účastníky nevrací interní detaily (jako sheet_tab nebo sensitive příznaky)
+  const isOrganizer = req.user?.status === 'active';
+  const rules = getFormRules(f.id);
   res.json({
     id: f.id,
     slug: f.slug,
@@ -145,8 +149,10 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
     registration_count: f.registration_count,
     groups: GROUPS,
     fields: resolvedFields.filter((x) => x.enabled),
-    allFields: req.user?.status === 'active' ? resolvedFields : undefined,
-    fieldsConfig: req.user?.status === 'active' ? cfg : undefined,
+    allFields: isOrganizer ? resolvedFields : undefined,
+    fieldsConfig: isOrganizer ? cfg : undefined,
+    // Podmíněná logika (issue #121): účastník dostane jen zapnutá pravidla, Form Studio všechna.
+    rules: isOrganizer ? rules : rules.filter((r) => r.enabled !== false),
   });
 });
 
@@ -181,7 +187,9 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
     return res.status(403).json({ error: 'Registrace na tuto akci jsou v tuto chvíli uzavřeny.' });
   }
 
-  const v = validateRegistration(body, form.fieldsConfig);
+  // Podmíněná logika (issue #121): skrytá pole se vyprázdní a nejsou povinná, zamčené „vyplň“ vynutí server.
+  const ruled = resolveRules(getFormRules(form.id), body, buildFieldGroups(FIELDS, form.fieldsConfig));
+  const v = validateRegistration(ruled.values, form.fieldsConfig, { hiddenKeys: ruled.hiddenFields });
   const errors = { ...v.errors };
   if (body.gdpr_consent !== true && body.gdpr_consent !== 'Ano') {
     errors.gdpr_consent = 'Bez souhlasu se zpracováním osobních údajů se nelze registrovat.';

@@ -512,6 +512,16 @@ export const MIGRATIONS = [
   {
     name: '012_catalog_aliases',
     up: migrateCatalogAliases
+  },
+  {
+    // Podmíněná logika formuláře (issue #121): JSON pole pravidel, viz src/domain/form-rules.js
+    name: '013_form_rules',
+    up(db) {
+      const formCols = new Set(db.prepare('PRAGMA table_info(forms)').all().map((c) => c.name));
+      if (!formCols.has('rules')) {
+        db.exec("ALTER TABLE forms ADD COLUMN rules TEXT NOT NULL DEFAULT '[]'");
+      }
+    }
   }
 ];
 

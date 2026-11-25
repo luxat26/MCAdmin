@@ -21,7 +21,7 @@ export const LECTURER_SPLITS = {
 
 export const ROOM_AUDIENCE_OPTIONS = ['Kdokoli', 'Jen ženy', 'Jen muži', 'Rodiny'];
 
-const BADGE_AUDIENCE = {
+export const BADGE_AUDIENCE = {
   'POUZE ŽENY': 'Jen ženy',
   'POUZE MUŽI': 'Jen muži',
   'VYHRAZENO PRO RODINY': 'Rodiny',

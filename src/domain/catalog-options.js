@@ -5,6 +5,7 @@
 // =============================================================================
 
 import { splitWorkshopLabel } from './catalog-seed.js';
+import { roomAudience } from './room-audience.js';
 
 /** Termíny workshopů potřebují k popisku i bloky, workshopy, lektory a místnosti. */
 const TERM_CATALOGS = ['workshop_terms', 'blocks', 'workshops', 'lecturers', 'rooms'];
@@ -315,6 +316,7 @@ export function buildLiveAccommodationHouses(houseConfigs, occupiedRows) {
         name: room.name,
         badge: room.badge || null,
         badgeColor: room.badgeColor || null,
+        audience: roomAudience(room),
         bedsCount,
         occupiedCount,
         freeCount: Math.max(0, bedsCount - occupiedCount),
