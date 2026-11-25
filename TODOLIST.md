@@ -13,7 +13,7 @@
 
 ## ⏳ Aktivní fronta & Backlog
 1. **Ticket #10 → epic [#102](https://github.com/luxat26/MCAdmin/issues/102)** (`P1`, Tier 2, termín leden 2027) — relační číselníky. Plán: [bojový plán](https://claude.ai/artifact/DLLjijQtSdQ2x3XQSygDjA), prototyp: [Číselníky MCAdmin](https://claude.ai/artifact/28Mxzh1bFvDxP9u6ctiNvT). **✅ Epic uzavřen 2026-11-24:** PR1–PR6 + generálka na kopii produkce (18/18 kontrol) + **ostré zapnutí na produkci** (4437 hodnot u 493 registrací, audit `#18337`, záloha `2026-11-24_135018-catalogs`, `catalogs_live = true`, Sheets sync OK).
-   * ⚠️ Vrácení jen přes **Číselníky → Migrace hodnot → Vrátit** (vypne `catalogs_live`); `catalogs_live` nepřepínat ručně. Otevřené: 327 lůžek z akce 2026 mimo konfiguraci ubytování (`Sál A/B/C` ve Sborech, DM Matějčka pokoje 27, 28, 34) — doplnit do číselníku, nebo nechat jako historii.
+   * ⚠️ Vrácení jen přes **Číselníky → Migrace hodnot → Vrátit** (vypne `catalogs_live`); `catalogs_live` nepřepínat ručně. Uzavřeno: 327 „osiřelých“ lůžek (`Sál A/B/C`, DM Matějčka 27/28/34) jsou demo data ze seedu, ne skutečné rezervace — na produkci ponechána jako historie; seed nově bere lůžka z `ACCOMMODATION_CONFIG` (`test/seed-accommodation.test.js`).
    * Rozhodnutí: kapacita za formulář, prázdná = bez omezení, admin smí přeplnit (s varováním), plné termíny zašedlé, popisek „Název – Lektor“, místnosti/časy/kapacity zatím nevyplňovat.
    * Limity: `.agents/CONTEXT_MAP.md` 23 759 B (strop 24 KB; generátor už vypisuje jen 8 exportů); `src/routes/admin.js` 591 ř., `windows/catalogs.js` 557 ř.
 2. **Ticket #9** (`P2`, epic, Tier 2) — Podmíněná logika formuláře (skrýt otázky/sekci, předvyplnit, sleva, omezení výběru pokoje dle pohlaví). Závisí na #10 (číselník pokojů).

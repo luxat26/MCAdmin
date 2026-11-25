@@ -3,7 +3,8 @@
 // =============================================================================
 
 import { db, tx, audit, insertRegistration } from '../db.js';
-import { WORKSHOPS } from '../fields.js';
+import { WORKSHOPS, ACCOMMODATION_CONFIG } from '../fields.js';
+import { formatRoomBedLabel } from '../domain/catalog-options.js';
 import { validateRegistration, nowLocal } from '../validate.js';
 
 const MALE = ['Jan', 'Petr', 'Jakub', 'Tomáš', 'Martin', 'Lukáš', 'Ondřej', 'David', 'Michal', 'Filip', 'Vojtěch', 'Adam', 'Matěj', 'Jiří', 'Pavel', 'Josef', 'František', 'Marek', 'Daniel', 'Šimon', 'Štěpán', 'Radek', 'Vít', 'Roman', 'Karel', 'Dominik', 'Patrik', 'Zdeněk', 'Václav', 'Antonín', 'Kryštof', 'Miroslav', 'Samuel', 'Matej', 'Juraj', 'Matúš'];
@@ -73,12 +74,20 @@ function buildPersonGenerator(rng) {
   const { pick, int, chance, weighted } = rng;
   const phone = (prefix = '+420') => `${prefix} ${pick(['602', '603', '721', '724', '731', '737', '774', '777', '792'])} ${int(100, 999)} ${int(100, 999)}`;
   const EVENT_START = new Date(2026, 5, 2);
-  const roomsMatejcek = Array.from({ length: 34 }, (_, i) => `Pokoj ${pad(i + 1, 2)}`);
-  const roomsRada = Array.from({ length: 19 }, (_, i) => `Pokoj ${pad(i + 1, 2)}`);
-  let matejcekIdx = 0;
-  let matejcekBed = 1;
-  let radaIdx = 0;
-  let radaBed = 1;
+  // Lůžka jen z ACCOMMODATION_CONFIG, každé omezené lůžko nejvýš jednou (jinak vznikají sirotci v číselníku).
+  const houseById = (id) => ACCOMMODATION_CONFIG.find((h) => h.id === id);
+  const bedQueue = (id) => {
+    const house = houseById(id);
+    return house.rooms.flatMap((room) => Array.from({ length: room.bedsCount }, (_, i) => ({
+      house: house.name,
+      bed: formatRoomBedLabel(room.name, i + 1),
+    })));
+  };
+  const bedsMatejcek = bedQueue('matejcka');
+  const bedsRada = bedQueue('rada');
+  const bedsSboryZeny = bedQueue('sbory_zeny');
+  const bedsSbory = bedQueue('sbory');
+  const ownHouse = houseById('vlastni');
 
   return function makePerson(usedEmails, index) {
     const female = chance(0.5);
@@ -141,21 +150,14 @@ function buildPersonGenerator(rng) {
     if (isSobotar) {
       house = 'Nepotřebuji ubytování';
       bed = 'Bez ubytování';
-    } else if (chance(0.65) && matejcekIdx < roomsMatejcek.length) {
-      house = 'Domov mládeže – SŠ prof. Zdeňka Matějčka';
-      bed = `${roomsMatejcek[matejcekIdx]} / Lůžko ${matejcekBed}`;
-      matejcekBed++;
-      if (matejcekBed > 3) { matejcekBed = 1; matejcekIdx++; }
-      stayDates = '3. 6. 2026 – 6. 6. 2026';
-    } else if (chance(0.5) && radaIdx < roomsRada.length) {
-      house = 'Hotel Rada';
-      bed = `${roomsRada[radaIdx]} / Lůžko ${radaBed}`;
-      radaBed++;
-      if (radaBed > 2) { radaBed = 1; radaIdx++; }
-      stayDates = '3. 6. 2026 – 6. 6. 2026';
     } else {
-      house = female ? 'Sbory - ženy' : 'Sbory';
-      bed = `Sál ${pick(['A', 'B', 'C'])}`;
+      const sboryPool = female ? bedsSboryZeny : bedsSbory;
+      const slot = (chance(0.65) && bedsMatejcek.shift())
+        || (chance(0.5) && bedsRada.shift())
+        || sboryPool.shift()
+        || { house: ownHouse.name, bed: ownHouse.rooms[0].name };
+      house = slot.house;
+      bed = slot.bed;
       stayDates = '3. 6. 2026 – 6. 6. 2026';
     }
 
@@ -252,7 +254,7 @@ function buildPersonGenerator(rng) {
       lunch_friday: lunchFri,
       lunch_sunday: lunchSun,
       sobotar_meals: sobotarMeals,
-      accommodation: house !== 'Nepotřebuji ubytování' ? 'Ano' : 'Ne',
+      accommodation: house !== 'Nepotřebuji ubytování' && house !== ownHouse.name ? 'Ano' : 'Ne',
       accommodation_house: house,
       accommodation_bed: bed,
       stay_dates: stayDates,
@@ -308,8 +310,7 @@ function buildPersonGenerator(rng) {
  * @param {{ count?: number, mode?: 'replace'|'append', actor?: string, includeTestUsers?: boolean }} [options={}]
  * @returns {{ ok: boolean, count: number, mode: string, ids: number[], testUsers: string[] }}
  */
-export function seedParticipants({ count = 500, mode = 'replace', actor = 'Systém', includeTestUsers = false } = {}) {
-  const safeCount = Math.max(1, Math.min(5000, Math.floor(Number(count) || 500)));
+function buildSeedData(safeCount) {
   const rng = createRng(20261020);
   const makePerson = buildPersonGenerator(rng);
 
@@ -324,6 +325,17 @@ export function seedParticipants({ count = 500, mode = 'replace', actor = 'Syst�
     if (!v.ok) throw new Error(`Vygenerovaný záznam #${i} je neplatný: ${JSON.stringify(v.errors)}`);
     people[i] = v.data;
   }
+  return { times, people };
+}
+
+/** Vygeneruje validované seed registrace bez zápisu do DB (pro testy). */
+export function generateSeedPeople(count = 500) {
+  return buildSeedData(Math.max(1, Math.min(5000, Math.floor(Number(count) || 500)))).people;
+}
+
+export function seedParticipants({ count = 500, mode = 'replace', actor = 'Systém', includeTestUsers = false } = {}) {
+  const safeCount = Math.max(1, Math.min(5000, Math.floor(Number(count) || 500)));
+  const { times, people } = buildSeedData(safeCount);
 
   const insertedIds = tx(() => {
     if (mode === 'replace') {
