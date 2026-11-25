@@ -502,3 +502,90 @@ test('Tabulky: šipky/Home/End, Space v #dataTable, Delete v #catalogsGrid, dblc
     ]);
   });
 });
+
+test('Nedochází k duplicitě dblclick, fungují F2/PageUp/PageDown/Ctrl+PageDown/Shift+ArrowDown, zbylé tabulky i Ctrl+Enter v #srvFbAdminNoteInput', async () => {
+  await withFakeDom(async ({ root, doc, win }) => {
+    const calls = [];
+    Object.assign(win, {
+      openRecordEditModal: (id, tab) => calls.push(['record', id, tab || '']),
+      openKioskParticipantModesModal: (id) => calls.push(['kioskModes', id]),
+      selectKioskParticipant: (id) => calls.push(['kioskSelect', id]),
+      openEditFieldModal: (key) => calls.push(['field', key]),
+      toggleRowSelection: (id, checked) => calls.push(['select', id, checked]),
+      nextPage: () => calls.push(['nextPage']),
+      prevPage: () => calls.push(['prevPage']),
+      selectServiceFeedbackTicket: async (id) => calls.push(['fbSelect', id]),
+      selectServiceLog: (id) => calls.push(['logSelect', id])
+    });
+
+    const mkTable = (id, rows, tbodyId = '') => {
+      const t = makeEl('table', { id, classes: ['win-table'] });
+      const b = makeEl('tbody', { id: tbodyId });
+      for (const r of rows) { r.append(makeEl('td')); b.append(r); }
+      return t.append(b);
+    };
+    const dt1 = makeEl('tr', { dataset: { id: '1' } });
+    dt1.append(makeEl('input', { type: 'checkbox', classes: ['row-select-checkbox'], dataset: { id: '1' } }));
+    const dt2 = makeEl('tr', { dataset: { id: '2' } });
+    dt2.append(makeEl('input', { type: 'checkbox', classes: ['row-select-checkbox'], dataset: { id: '2' } }));
+    const dt3 = makeEl('tr', { dataset: { id: '3' } });
+    const dataTable = mkTable('dataTable', [dt1, dt2, dt3]);
+
+    const catRow = makeEl('tr', { dataset: { rowId: '9' } });
+    const kioskRow = makeEl('tr', { dataset: { kioskId: '88' } });
+    const kioskUid = makeEl('input', { id: 'kioskDetailUidInput', type: 'text' });
+    const bldRow = makeEl('tr', { dataset: { fieldKey: 'phone' } });
+    const fbRow = makeEl('tr', { dataset: { ticketId: '15' } });
+    const logRow = makeEl('tr', { dataset: { logId: '25' } });
+    const srvDetailPre = makeEl('pre', { id: 'srvDetailPre' });
+    const liveMailRow = makeEl('tr', { dataset: { regId: '61' } });
+    const issuesRow = makeEl('tr', { dataset: { regId: '71' } });
+    const pubRow = makeEl('tr');
+    pubRow.append(makeEl('button', { attrs: { onclick: 'openPubRenameFormBox(5)' }, onClick: () => calls.push(['pubRename', 5]) }));
+
+    const copyAiBtn = makeEl('button', { classes: ['win-btn', 'btn-default'], attrs: { onclick: 'copyServiceFeedbackTicketForAi(15)' }, onClick: () => calls.push(['copyAi', 15]) });
+    const srvNote = makeEl('textarea', { id: 'srvFbAdminNoteInput' });
+    const saveFbBtn = makeEl('button', { classes: ['win-btn', 'btn-default'], attrs: { onclick: 'saveServiceFeedbackTicket(15)' }, onClick: () => calls.push(['saveFb', 15]) });
+
+    root.append(
+      dataTable, mkTable('catalogsGrid', [catRow]), mkTable('kioskParticipantsTable', [kioskRow]), kioskUid,
+      mkTable('builderFieldsTable', [bldRow]), mkTable('', [fbRow], 'srvFbTableBody'),
+      mkTable('', [logRow], 'srvLogsTableBody'), srvDetailPre,
+      mkTable('', [liveMailRow], 'liveMailHistoryRecipientsTbody'), mkTable('', [issuesRow], 'issuesTableBody'),
+      mkTable('publicFormsTable', [pubRow]), copyAiBtn, srvNote, saveFbBtn
+    );
+    installKeyboardNav();
+
+    // dblclick na tabulkách s vlastním dblclickem nesmí spouštět akci podruhé
+    for (const r of [dt1, catRow, kioskRow, bldRow]) doc.dispatch('dblclick', { target: r.cells[0] });
+    assert.deepEqual(calls, []);
+
+    handleGlobalKeydown(keyEv('ArrowDown', dt1, { shiftKey: true }));
+    assert.equal(doc.activeElement, dt2);
+    handleGlobalKeydown(keyEv('PageDown', dt1));
+    assert.equal(doc.activeElement, dt3);
+    handleGlobalKeydown(keyEv('PageUp', dt3));
+    assert.equal(doc.activeElement, dt1);
+    handleGlobalKeydown(keyEv('PageDown', dt1, { ctrlKey: true }));
+    handleGlobalKeydown(keyEv('PageUp', dt1, { ctrlKey: true }));
+
+    handleGlobalKeydown(keyEv('F2', kioskRow));
+    assert.equal(doc.activeElement, kioskUid);
+    handleGlobalKeydown(keyEv('Enter', kioskRow));
+
+    handleGlobalKeydown(keyEv('Enter', fbRow));
+    await Promise.resolve();
+    handleGlobalKeydown(keyEv('Enter', logRow));
+    assert.equal(doc.activeElement, srvDetailPre);
+    doc.dispatch('dblclick', { target: liveMailRow.cells[0] });
+    doc.dispatch('dblclick', { target: issuesRow.cells[0] });
+    handleGlobalKeydown(keyEv('Enter', pubRow));
+    handleGlobalKeydown(keyEv('Enter', srvNote, { ctrlKey: true }));
+
+    assert.deepEqual(calls, [
+      ['select', 2, true], ['nextPage'], ['prevPage'],
+      ['kioskSelect', 88], ['kioskModes', 88], ['fbSelect', 15], ['logSelect', 25],
+      ['record', 61, 'modal-sec-notes-mail'], ['record', 71, ''], ['pubRename', 5], ['saveFb', 15]
+    ]);
+  });
+});

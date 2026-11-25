@@ -26,8 +26,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [#124](https://github.com/luxat26/MCAdmin/issues/124) / [PR #126](https://github.com/luxat26/MCAdmin/pull/126) | **Univerzální klávesnicové ovládání a dvojklik s přímou editací v tabulkách** | ✅ Merged |
 | — / [PR #120](https://github.com/luxat26/MCAdmin/pull/120) | **Seed: lůžka jen z `ACCOMMODATION_CONFIG` (konec 327 sirotků `Sál A/B/C`, Matějčka 27/28/34)** | ✅ Merged (`512/512` OK) |
 | [#117](https://github.com/luxat26/MCAdmin/issues/117) / [PR #118](https://github.com/luxat26/MCAdmin/pull/118) | **Číselníky PR6: karta účastníka (`/kiosk`), e-mailové proměnné (`{{ws_block…_lektor}}`) a statistiky z číselníků** | ✅ Merged (`510/510` OK) |
 | [#115](https://github.com/luxat26/MCAdmin/issues/115) / [PR #116](https://github.com/luxat26/MCAdmin/pull/116) | **Číselníky PR5: ubytování z číselníků (`/rooms`, lůžka v `tx()`, `Obsazeno`, kaskáda pokojů, kontrola lůžek v migraci)** | ✅ Merged (`495/495` OK) |
 | [#112](https://github.com/luxat26/MCAdmin/issues/112) / [PR #113](https://github.com/luxat26/MCAdmin/pull/113) | **Číselníky PR4: migrace hodnot (náhled/provedení/vrácení), aliasy, kaskáda přejmenování, Time-Travel** | ✅ Merged (`478/478` OK) |
-| [#109](https://github.com/luxat26/MCAdmin/issues/109) / [PR #110](https://github.com/luxat26/MCAdmin/pull/110) | **Číselníky PR3: napojení formuláře (resolver, kapacita/sklad 409, Form Studio zdroj možností, sloupec Obsazeno)** | ✅ Merged (`455/455` OK) |
