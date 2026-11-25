@@ -399,7 +399,7 @@ test('Seed service & POST /api/admin/service/seed: validní data, demo UIDs, zac
     assert.equal(seedJson.count, 15);
   } finally {
     try {
-      db.exec('DELETE FROM registrations; DELETE FROM sync_snapshot; DELETE FROM deleted_registrations; DELETE FROM sync_issues; DELETE FROM audit_log;');
+      db.exec('DELETE FROM registrations; DELETE FROM deleted_registrations; DELETE FROM audit_log;');
     } catch {}
     cleanupUsers(createdIds);
   }

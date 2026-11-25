@@ -7,7 +7,7 @@ import { fold } from '../validate.js';
 
 export const CATALOG_COLUMN_TYPES = ['text', 'number', 'bool', 'select', 'link'];
 export const CATALOG_TYPE_LABELS = { text: 'Text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
-export const MAX_CATALOG_TEXT = 500;
+const MAX_CATALOG_TEXT = 500;
 
 /** Chyba s HTTP stavem, kterou router přeloží na odpověď `{ error }`. */
 export class CatalogError extends Error {
@@ -65,7 +65,7 @@ export function normalizeCatalogValue(column, raw) {
 }
 
 /** Je hodnota buňky prázdná (pro povinné sloupce)? */
-export function isEmptyCatalogValue(value) {
+function isEmptyCatalogValue(value) {
   return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 }
 
@@ -101,7 +101,7 @@ export function buildRowData(columns, input, previous = null) {
  * @param {Record<string, unknown>} data
  * @param {string[]} keys
  */
-export function uniqueKeyOf(data, keys) {
+function uniqueKeyOf(data, keys) {
   const parts = [];
   for (const k of keys) {
     const v = data?.[k];

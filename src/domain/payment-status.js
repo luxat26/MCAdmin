@@ -3,12 +3,12 @@
  * (green = paid or 0 CZK, orange = unpaid within 7 days, red = unpaid > 7 days).
  */
 
-export const PAYMENT_OVERDUE_DAYS = 7;
+const PAYMENT_OVERDUE_DAYS = 7;
 export const PAYMENT_OVERDUE_MS = PAYMENT_OVERDUE_DAYS * 24 * 60 * 60 * 1000;
 
 export const PAYMENT_COLOR_VALUES = ['green', 'orange', 'red'];
 
-export const PAYMENT_COLOR_LABELS = {
+const PAYMENT_COLOR_LABELS = {
   green: '🟢 Zaplaceno',
   orange: '🟠 Nezaplaceno (do 7 dnů)',
   red: '🔴 Nezaplaceno (déle než 7 dnů)',

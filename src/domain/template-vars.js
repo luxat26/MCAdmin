@@ -18,7 +18,7 @@ function normalizeVarValue(val) {
  * @param {{ allowedColumns?: string[]|null, extraVars?: Record<string, unknown> }} [options={}]
  * @returns {Record<string, string>}
  */
-export function buildTemplateVars(registration, { allowedColumns = null, extraVars = {} } = {}) {
+function buildTemplateVars(registration, { allowedColumns = null, extraVars = {} } = {}) {
   const reg = registration && typeof registration === 'object' ? registration : {};
   const vars = {};
 

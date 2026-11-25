@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveDisableSheetsSync } from '../src/config.js';
+import {
+  db,
+  kvGet,
+  kvSet,
+  getSheetsSyncRevision,
+  bumpSheetsSyncRevision,
+  insertRegistration,
+  updateRegistrationField,
+  deleteRegistration,
+} from '../src/db.js';
 import {
   matchesViewFilters,
   isTransientSheetsError,
@@ -315,4 +326,134 @@ test('Jednosměrná synchronizace (MCAdmin -> Sheets): planOneWayTabSync() & sta
       assert.equal(sheetsSrc.includes(forbidden), false, `src/sheets.js nesmí obsahovat ${forbidden}`);
     }
   });
+});
+
+test('Konfigurace: resolveDisableSheetsSync() rozlišuje env a Railway doménu', () => {
+  assert.equal(resolveDisableSheetsSync('1', 'app.up.railway.app'), true);
+  assert.equal(resolveDisableSheetsSync('true', 'app.up.railway.app'), true);
+  assert.equal(resolveDisableSheetsSync(' TRUE ', ''), true);
+
+  assert.equal(resolveDisableSheetsSync('0', ''), false);
+  assert.equal(resolveDisableSheetsSync('false', ''), false);
+  assert.equal(resolveDisableSheetsSync(' FALSE ', ''), false);
+
+  assert.equal(resolveDisableSheetsSync('', ''), true);
+  assert.equal(resolveDisableSheetsSync(undefined, '   '), true);
+  assert.equal(resolveDisableSheetsSync('auto', ''), true);
+
+  assert.equal(resolveDisableSheetsSync('', 'mcadmin.up.railway.app'), false);
+  assert.equal(resolveDisableSheetsSync(undefined, 'mcadmin.up.railway.app'), false);
+});
+
+test('DB revize synchronizace: getSheetsSyncRevision(), bumpSheetsSyncRevision() a mutace registrací', () => {
+  const prevRev = kvGet('sheets_sync_rev', null);
+  const prevDeletedSeq = kvGet('deleted_seq_form_1', null);
+  let regId = null;
+
+  try {
+    const startRev = getSheetsSyncRevision();
+    assert.ok(Number.isInteger(startRev) && startRev >= 1);
+
+    const bumped = bumpSheetsSyncRevision();
+    assert.equal(bumped, startRev + 1);
+    assert.equal(getSheetsSyncRevision(), bumped);
+
+    regId = insertRegistration({
+      first_name: 'Revize',
+      last_name: 'Test',
+      email: 'revize@test.local',
+      phone: '+420 111 222 333',
+      city: 'Brno',
+    });
+    const afterInsert = getSheetsSyncRevision();
+    assert.equal(afterInsert, bumped + 1);
+
+    updateRegistrationField(regId, 'city', 'Praha');
+    const afterUpdate = getSheetsSyncRevision();
+    assert.equal(afterUpdate, afterInsert + 1);
+
+    deleteRegistration(regId);
+    const afterDelete = getSheetsSyncRevision();
+    assert.equal(afterDelete, afterUpdate + 1);
+  } finally {
+    if (regId) {
+      db.prepare('DELETE FROM registrations WHERE id = ?').run(regId);
+      db.prepare('DELETE FROM deleted_registrations WHERE id = ?').run(regId);
+    }
+    if (prevDeletedSeq === null) {
+      db.prepare("DELETE FROM kv WHERE key = 'deleted_seq_form_1'").run();
+    } else {
+      kvSet('deleted_seq_form_1', prevDeletedSeq);
+    }
+    if (prevRev === null) {
+      db.prepare("DELETE FROM kv WHERE key = 'sheets_sync_rev'").run();
+    } else {
+      kvSet('sheets_sync_rev', prevRev);
+    }
+  }
+});
+
+test('API /api/admin/sync/*: RBAC oprávnění canSync', async (t) => {
+  const baseUrl = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
+  const stamp = Date.now();
+  const deniedEmail = `sync.denied.${stamp}@test.local`;
+  const allowedEmail = `sync.allowed.${stamp}@test.local`;
+
+  const insertUser = (email, canSync) => Number(
+    db.prepare(`
+      INSERT INTO users (email, name, role, status, columns, can_sync, access_admin, is_test, created_at)
+      VALUES (?, 'Sync RBAC Test', 'admin', 'active', '["first_name"]', ?, 1, 1, datetime('now'))
+    `).run(email, canSync ? 1 : 0).lastInsertRowid
+  );
+
+  const devLogin = async (email) => {
+    const res = await fetch(`${baseUrl}/auth/dev/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
+      body: JSON.stringify({ email }),
+    });
+    assert.equal(res.status, 200, `dev-login failed for ${email}`);
+    const cookie = (res.headers.get('set-cookie') || '').split(';')[0];
+    assert.ok(cookie, 'Session cookie must exist');
+    return cookie;
+  };
+
+  const api = (cookie, method, url) => fetch(`${baseUrl}${url}`, {
+    method,
+    headers: { Cookie: cookie, 'X-Requested-With': 'fetch', 'Content-Type': 'application/json' },
+    body: method === 'GET' ? undefined : '{}',
+  });
+
+  const deniedId = insertUser(deniedEmail, false);
+  const allowedId = insertUser(allowedEmail, true);
+
+  try {
+    const deniedCookie = await devLogin(deniedEmail);
+    const allowedCookie = await devLogin(allowedEmail);
+
+    await t.test('uživatel bez canSync dostane 403 na všech /api/admin/sync/* routách', async () => {
+      for (const [method, url] of [
+        ['GET', '/api/admin/sync/status'],
+        ['POST', '/api/admin/sync/run'],
+        ['POST', '/api/admin/sync/force-push'],
+      ]) {
+        const res = await api(deniedCookie, method, url);
+        assert.equal(res.status, 403, `${method} ${url}`);
+      }
+    });
+
+    await t.test('uživatel s canSync dostane 200 na GET /status a POST /run', async () => {
+      const statusRes = await api(allowedCookie, 'GET', '/api/admin/sync/status');
+      assert.equal(statusRes.status, 200);
+      const statusJson = await statusRes.json();
+      assert.equal(typeof statusJson.running, 'boolean');
+
+      const runRes = await api(allowedCookie, 'POST', '/api/admin/sync/run');
+      assert.equal(runRes.status, 200);
+      const runJson = await runRes.json();
+      assert.equal(runJson.ok, true);
+    });
+  } finally {
+    db.prepare('DELETE FROM users WHERE id IN (?, ?)').run(deniedId, allowedId);
+  }
 });

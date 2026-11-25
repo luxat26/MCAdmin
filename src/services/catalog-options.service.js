@@ -232,7 +232,7 @@ export function getCatalogAccommodationHouses() {
 }
 
 /** Konfigurace ubytování pro daný formulář (číselník při catalogs_live, jinak ruční). */
-export function getAccommodationConfigs(fieldsConfig = {}) {
+function getAccommodationConfigs(fieldsConfig = {}) {
   const houseField = FIELDS.find((f) => f.key === 'accommodation_house');
   return usesCatalog(houseField, fieldsConfig?.accommodation_house)
     ? buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, ACCOMMODATION_CONFIG)
@@ -271,7 +271,7 @@ export function getWorkshopTemplateVars(registration, allowedColumns = null) {
  * Strukturované detaily workshopů pro kartu účastníka na kiosku.
  * @param {Record<string, unknown>} registration
  */
-export function getKioskWorkshopDetails(registration) {
+function getKioskWorkshopDetails(registration) {
   ensureOptionSetsLoaded();
   return resolveWorkshopBlockDetails(registration, optionSets, {
     live: isCatalogsLive(),

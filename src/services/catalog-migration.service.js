@@ -28,7 +28,7 @@ const STATE_KEY = 'catalog_migration';
 const lower = (v) => String(v ?? '').trim().toLowerCase();
 
 /** @returns {{ status: 'applied'|'reverted', appliedAt: string, appliedBy: string, auditId: number, backup: string, changed: number, revertedAt?: string, revertedBy?: string } | null} */
-export function getMigrationState() {
+function getMigrationState() {
   return kvGet(STATE_KEY, null);
 }
 
@@ -256,7 +256,7 @@ export function updateRowWithCascade(catalogId, rowId, input, actor) {
  * @param {number[]} registrationIds
  * @returns {number} počet přepsaných hodnot
  */
-export function canonicalizeAliasedValues(actor, reason, registrationIds) {
+function canonicalizeAliasedValues(actor, reason, registrationIds) {
   const only = [...new Set((registrationIds || []).map(Number).filter(Boolean))];
   if (!isCatalogsLive() || !only.length) return 0;
   const cascade = [];

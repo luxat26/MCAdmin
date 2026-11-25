@@ -12,7 +12,7 @@ import {
 } from './catalogs.repo.js';
 
 /** Čitelný název řádku pro hlášky (první vyplněný textový povinný sloupec). */
-export function rowLabel(columns, row) {
+function rowLabel(columns, row) {
   const col = columns.find((c) => c.required && c.type === 'text' && row.data[c.key])
     || columns.find((c) => c.type === 'text' && row.data[c.key]);
   return col ? String(row.data[col.key]) : `#${row.id}`;

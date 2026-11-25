@@ -32,7 +32,7 @@ export function tx(fn) {
   }
 }
 
-export const reloadCustomFields = (targetDb = db) => syncRegistrationColumns(targetDb);
+const reloadCustomFields = (targetDb = db) => syncRegistrationColumns(targetDb);
 export const getAppliedMigrations = (targetDb = db) => getDbAppliedMigrations(targetDb);
 export const runMigrations = (targetDb = db, txFn = tx, migrations = MIGRATIONS) => runDbMigrations(targetDb, txFn, migrations);
 
@@ -117,6 +117,7 @@ export function createCustomField({ label, key, type = 'text', required = false,
     }
   } catch {}
 
+  bumpSheetsSyncRevision();
   return finalKey;
 }
 
@@ -125,6 +126,7 @@ export function deleteCustomField(key) {
   if (!existing) throw new Error('Toto vlastní pole neexistuje (standardní pole nelze smazat, pouze vypnout ve formuláři).');
   db.prepare('DELETE FROM custom_fields WHERE key = ?').run(key);
   reloadCustomFields();
+  bumpSheetsSyncRevision();
   return true;
 }
 
@@ -205,6 +207,7 @@ export function createForm({ slug, title, description = '', sheetTab = '', layou
     INSERT INTO forms (slug, title, description, sheet_tab, is_active, layout_mode, fields_config, created_at)
     VALUES (?, ?, ?, ?, 1, ?, ?, ?)
   `).run(finalSlug, title, description, finalTab, finalLayout, finalCfg, nowLocal());
+  bumpSheetsSyncRevision();
   return Number(r.lastInsertRowid);
 }
 
@@ -250,6 +253,7 @@ export function updateForm(id, { title, description, slug, sheetTab, isActive, l
     nextCfg,
     id
   );
+  bumpSheetsSyncRevision();
   return getForm(id);
 }
 
@@ -261,13 +265,9 @@ export function deleteForm(id) {
   const f = getForm(numId);
   if (!f) throw new Error('Databáze/formulář neexistuje.');
   tx(() => {
-    const regIds = db.prepare('SELECT id FROM registrations WHERE form_id = ?').all(numId).map((r) => r.id);
-    const delSnap = db.prepare('DELETE FROM sync_snapshot WHERE registration_id = ?');
-    for (const rid of regIds) {
-      delSnap.run(rid);
-    }
     db.prepare('DELETE FROM registrations WHERE form_id = ?').run(numId);
     db.prepare('DELETE FROM forms WHERE id = ?').run(numId);
+    bumpSheetsSyncRevision();
   });
   return f;
 }
@@ -298,19 +298,20 @@ export function insertRegistration(data, { createdAt = nowLocal(), gdpr = 'Ano',
   const r = db
     .prepare(`INSERT INTO registrations (${cols}) VALUES (${qs})`)
     .run(createdAt, createdAt, gdpr, targetFormId, nextSeq, ...keys.map((k) => data[k] ?? ''));
+  bumpSheetsSyncRevision();
   return Number(r.lastInsertRowid);
 }
 
 export function updateRegistrationField(id, key, value) {
   if (!COLUMN_KEYS.includes(key) && !['nfc_uid', 'checked_in_at', 'kiosk_message', 'internal_note'].includes(key)) throw new Error('Neznámý sloupec');
   db.prepare(`UPDATE registrations SET "${key}" = ?, updated_at = ? WHERE id = ?`).run(value, nowLocal(), id);
+  bumpSheetsSyncRevision();
 }
 
 export function deleteRegistration(id) {
   return tx(() => {
     const rec = db.prepare('SELECT * FROM registrations WHERE id = ?').get(id);
     db.prepare('DELETE FROM registrations WHERE id = ?').run(id);
-    db.prepare('DELETE FROM sync_snapshot WHERE registration_id = ?').run(id);
     db.prepare('INSERT OR REPLACE INTO deleted_registrations (id, deleted_at) VALUES (?, ?)').run(id, nowLocal());
     if (rec && rec.seq_id) {
       // Uložíme i informaci o smazaném seq_id v rámci formuláře pro Google Sheets sync
@@ -321,6 +322,7 @@ export function deleteRegistration(id) {
         kvSet(key, list);
       }
     }
+    bumpSheetsSyncRevision();
     return rec;
   });
 }
@@ -351,6 +353,7 @@ export function restoreRegistration(rec) {
       const list = kvGet(key, []).filter((s) => Number(s) !== Number(rec.seq_id));
       kvSet(key, list);
     }
+    bumpSheetsSyncRevision();
     return getRegistration(rec.id);
   });
 }
@@ -476,14 +479,15 @@ export function kvGet(key, fallback = null) {
 }
 
 export function kvSet(key, value) {
-  db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(
-    key,
-    JSON.stringify(value)
-  );
+  tx(() => db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value)));
+}
+export const getSheetsSyncRevision = () => Number(kvGet('sheets_sync_rev', 1)) || 1;
+export function bumpSheetsSyncRevision() {
+  return tx(() => { const next = getSheetsSyncRevision() + 1; kvSet('sheets_sync_rev', next); return next; });
 }
 
 // -------------------------------------------------------- E-mail a šablony ----
-export const DEFAULT_EMAIL_CONFIG = {
+const DEFAULT_EMAIL_CONFIG = {
   smtpHost: 'smtp.gmail.com',
   smtpPort: 465,
   smtpSecure: true,

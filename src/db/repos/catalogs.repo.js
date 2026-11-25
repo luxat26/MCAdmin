@@ -14,7 +14,7 @@ const parseJson = (text, fallback) => {
   try { return JSON.parse(text); } catch { return fallback; }
 };
 
-export function mapCatalog(r) {
+function mapCatalog(r) {
   return {
     id: r.id,
     slug: r.slug,
@@ -28,7 +28,7 @@ export function mapCatalog(r) {
   };
 }
 
-export function mapColumn(r) {
+function mapColumn(r) {
   return {
     id: r.id,
     catalogId: r.catalog_id,

@@ -15,11 +15,11 @@ export const WORKSHOP_TITLE_ALIASES = {
 };
 
 /** Jeden zápis lektora, který ve skutečnosti znamená více lidí. */
-export const LECTURER_SPLITS = {
+const LECTURER_SPLITS = {
   'A+T Malafovi': ['Malafovi (A)', 'Malafovi (T)'],
 };
 
-export const ROOM_AUDIENCE_OPTIONS = ['Kdokoli', 'Jen ženy', 'Jen muži', 'Rodiny'];
+const ROOM_AUDIENCE_OPTIONS = ['Kdokoli', 'Jen ženy', 'Jen muži', 'Rodiny'];
 
 export const BADGE_AUDIENCE = {
   'POUZE ŽENY': 'Jen ženy',
