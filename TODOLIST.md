@@ -4,24 +4,39 @@
 
 ## 🟢 Hot State (Stav pro předání)
 * **Verze & `main`:** `v2.7.0` · `main` čistý po mergi [PR #128](https://github.com/luxat26/MCAdmin/pull/128) (podmínky formuláře PR3). Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
-* **🔀 Podmínky formuláře (#121):** jádro `src/domain/form-rules.js` sdílí server i prohlížeč (`/js/shared/form-rules.js`, routa před `express.static`; `public/js/shared/` je jen přeexport pro Node testy). Pravidla v `forms.rules` (migrace `013`), platí jen pro veřejný formulář.
-* **Prostředí:** `npm.cmd test` běží izolovaně na portu `3456` (`data/test-runner.db`, `DISABLE_SHEETS_SYNC=1`). Živý náhled na portu `3000` (`cloudflared` tunnel `task-1463` nikdy nezabíjet).
-* **Aktivní workflow:** **Lean Autopilot v3** (Tier 1 Fast Track bez Issue + `verify-agent` na `flash`; Tier 2 Full Pipeline).
-* **📱 Mobilní navigace Zpět:** zavíratelné vrstvy (modaly, okna, detail kiosku) se registrují přes `pushNavStep()`/`dropNavStep()` z `public/js/admin/core/mobile-history.js`. Nový modal MUSÍ jít přes `openModal()`/`closeModal()` z `window-manager.js`, jinak ho Zpět neobslouží. Nad 900 px je to no-op — desktop 1:1.
-* **📱 Mobilní CSS konvence:** nová responzivní pravidla patří do `@media` bloků na konci `win98.css` (`<= 900px` layout/scroll, `<= 768px` modaly a skrývání prvků). `test/mobile-ui.test.js` hlídá, že nic neunikne mimo `@media` — desktop musí zůstat 1:1.
+* **📚 Číselníky (produkce live):** `catalogs_live = true` (epic [#102](https://github.com/luxat26/MCAdmin/issues/102) uzavřen). ⚠️ Vrácení jen přes **Číselníky → Migrace hodnot → Vrátit**; `catalogs_live` nepřepínat ručně.
+* **🔀 Podmínky formuláře (#121):** L0 jádro `src/domain/form-rules.js` (`/js/shared/form-rules.js`, `public/js/shared/` pro testy), pravidla v `forms.rules` (migrace `013`), platí jen pro veřejný formulář (admin obchází).
+* **Prostředí:** `npm.cmd test` běží izolovaně na portu `3456` (`TEST_PORT` přepisuje, `data/test-runner.db`, `DISABLE_SHEETS_SYNC=1`). Živý náhled na portu `3000` (`cloudflared` tunnel `task-1463` nikdy nezabíjet).
+* **Workflow & UI invarianty:** **Lean Autopilot v3** (Tier 1 / Tier 2). Nový modal MUSÍ přes `openModal()`/`closeModal()` (mobilní Zpět); mobilní CSS jen do `@media` na konci `win98.css` (`test/mobile-ui.test.js`); stav tabulky v `adminState` (`test/admin-state-migration.test.js`).
 
 ---
 
 ## ⏳ Aktivní fronta & Backlog
-1. **Ticket #9 → epic [#121](https://github.com/luxat26/MCAdmin/issues/121)** (`P2`, Tier 2) — podmíněná logika formuláře. **✅ PR1–PR3 hotové** ([#125](https://github.com/luxat26/MCAdmin/pull/125) jádro + server + pokoje dle pohlaví, [#127](https://github.com/luxat26/MCAdmin/pull/127) veřejný formulář, [#128](https://github.com/luxat26/MCAdmin/pull/128) editor ve Form Studiu).
-   * Rozhodnutí: „vyplň“ = jednoznačná hodnota se zamkne (🔒, vynutí server), jinak jen předvyplní; jedna podmínka na pravidlo, formát už umí `all`/`any` (A+B jen doplnit v `rules-editor.js`); admin úpravy pravidla obchází; pokoj „Jen ženy/muži“ (sloupec `audience`) — bez vyplněného pohlaví nevybere.
-   * ⏳ **PR4 – akce „sleva“** čeká na #122.
-2. **Výpočet ceny na serveru → [#122](https://github.com/luxat26/MCAdmin/issues/122)** (`P2`, Tier 2, velké) — `total_price` dnes počítá jen prohlížeč (`accommodation-picker.js` `updateLivePriceTally`), server ho bez kontroly uloží. Cíl: L0 `src/domain/pricing.js`, přepočet v `POST /api/register` uvnitř `tx()`, náhled stejným modulem.
-3. **Ticket #10 → epic [#102](https://github.com/luxat26/MCAdmin/issues/102)** (✅ uzavřen 2026-11-24, `catalogs_live = true` na produkci). ⚠️ Vrácení jen přes **Číselníky → Migrace hodnot → Vrátit**; `catalogs_live` nepřepínat ručně. 327 lůžek `Sál A/B/C` / Matějčka 27/28/34 = demo data ze seedu, ponechána jako historie.
-   * Limity: `CONTEXT_MAP.md` ~19,8 KB (strop 24 KB, generátor max 6 exportů); `public/js/participant.js` 591 ř. (další změna = nejdřív vyjmout), `src/db.js` 595 ř. (nové dotazy do `src/db/repos/`).
-4. **Modularizace 4. kolo (část 2)** — `public/js/admin.js` (2667 ř.): stav tabulky už je v `adminState` (část 1, viz poznámka), takže lze vyjmout sekce `Saved Views`, `Column Presets`, `Column Selector`, `Registrations Grid` → `windows/*.js`. Čtou/zapisují `adminState.*`; pomocné funkce zůstávají v `admin.js`, dokud se nepřesunou (`setExportContext` ukazuje vzor).
-* **Poznámka:** Kola 2 a 3 jsou hotová (`src/routes/admin.js` 398 ř. po vyjmutí `registrations-query.service.js`). **Stav tabulky** (`selectedColumns`, `currentViewId`, `currentPage`, `columnFilters`… 25 proměnných) žije v `adminState` — nová kód MUSÍ psát `adminState.<name>`, ne lokální `let`; hlídá to `test/admin-state-migration.test.js` (zakazuje i holý spread `...x`).
-* **Backlog modularizace:** Dále `src/sheets.js` (900 ř.) a `public/js/form.js` (1914 ř.) (kotvy viz `.agents/CONTEXT_MAP.md`).
+
+### A. Optimalizace pro agenty, úklid kódu & modularizace (1 fáze = 1 chat / PR)
+1. **Fáze 1 – Agent DX, rychlost testů & paralelní izolace** (`P1`, Tier 2):
+   * `scripts/run-tests.js`: dynamický volný OS port (`listen(0)`) + PID-izolovaná DB `data/test-runner-<pid>.db` (konec kolizí mezi paralelními agenty/worktrees) + kompaktní tichý výstup testů (jen pády + souhrn; úspora ~12k tokenů/běh).
+   * `scripts/check-codebase.js` + `test/workflow-guardrails.test.js`: paralelní kontrola syntaxe + odstranit duplicitní podproces `check-codebase` uvnitř `npm.cmd test` (~22 s úspora); odebrat `src/routes/admin.js` (401 ř.) z `LEGACY_MONOLITHS`.
+   * `scripts/gen-context-map.js`: zeštíhlit `.agents/CONTEXT_MAP.md` (~20 KB → ~6,5 KB; bez hromadných exportů a volatilních počtů řádků proti merge konfliktům) + přidat `npm.cmd run find -- <dotaz>`.
+   * Governance & Git úklid: dát 15řádkový blocker/major checklist do `.agents/charters/verify-agent.md` (bez nutnosti číst 12 KB `CODING_STANDARDS.md`), dopsat pravidlo pro worktrees (port `3000` vlastní jen primární `MC`) a uklidit osiřelé swarm worktrees + staré lokální větve.
+2. **Fáze 2 – Oprava Google Sheets kvóty & úklid mrtvého kódu** (`P1`, Tier 2):
+   * `src/sheets.js` & `src/db.js`: přidat `dirty` revizi pro 15s scheduler (konec zbytečného vybíjení Google Sheets Write Quota naprázdno) + bezpečný lokální default; odstranit mrtvé zápisy do nikdy nečtené tabulky `sync_snapshot`.
+   * Odstranit mrtvý Win98 Taskbar/StartMenu a 1s `setInterval(updateTrayClock)` (`window-manager.js`, `admin.js`, `keyboard-nav.js`, `win98.css` ~90 ř.) + ~325 ř. mrtvého `/kiosk` CSS z `win98.css` (`L986–1329` mimo `L1305–1313`) + přesun inline `<style>` z `admin.html` (`L8–134`) do `win98.css`.
+   * Vyčistit nepoužité interní `export` (~55 symbolů) a duplicitní `showActionToast`/`escapeHtml` v `public/js/form.js` (`L23–59`). *(Před případným odstraněním mrtvého `sync_issues` UI/API se doptat uživatele.)*
+3. **Fáze 3 – Uvolnění souborů na stropu 576–600 ř. (odblokuje #122 a další migrace)** (`P1`, Tier 2):
+   * `src/db/migrations.js` (~576 ř.): vyjmout neměnné historické migrace `001`–`010` do `src/db/migrations-v1.js`.
+   * `src/db.js` (595 ř.): vyjmout `forms`, `registrations`, `custom_fields`, `email_templates` do `src/db/repos/*.repo.js` + `audit/revert/rollback` do `audit.repo.js` (ponechat zpětně kompatibilní re-exporty v `src/db.js`).
+   * `public/js/participant.js` (592 ř.): vyjmout potvrzovací obrazovku & wizard helpery do `public/js/participant/wizard-ui.js`.
+   * `public/js/admin/windows/nfc-scanner.js` (600 ř.) & `nfc-kiosk.js` (599 ř.): vyjmout modal režimů (`nfc-modes-modal.js`) a WebNFC párování (`nfc-pairing.js`).
+4. **Fáze 4 – Rozbití velkých JS monolitů (1 monolit = 1 samostatný PR)** (`P2`, Tier 2):
+   * **4a `src/sheets.js` (900 ř.)** → `src/services/sheets-client.js`, `src/services/sheets-views.js`, jádro `src/sheets.js`.
+   * **4b `public/js/admin.js` (2 690 ř.)** → `windows/auth-session.js`, `windows/forms-manager.js`, `windows/registrations-grid.js`, `windows/column-filters-modal.js`, `windows/saved-views.js` (stav už je v `adminState`).
+   * **4c `public/js/form.js` (1 928 ř.)** → `form/builder-fields.js`, `form/accommodation-studio.js`, `form/forms-history-modal.js`, `form/test-fill-mode.js`.
+   * **4d (volitelné) `public/admin.html` (`L1627–2028`, 402 ř.):** generovat `#recordEditForm` dynamicky ze SSOT `FIELDS` v `windows/form-modal.js`.
+
+### B. Produktový backlog
+5. **Výpočet ceny na serveru → [#122](https://github.com/luxat26/MCAdmin/issues/122)** (`P2`, Tier 2, velké) — L0 `src/domain/pricing.js` sdílené s prohlížečem, přepočet `total_price` v `POST /api/register` uvnitř `tx()` (dnes počítá jen klient v `accommodation-picker.js`). *Doporučeno po Fázi 3 (`participant.js` 592 ř.).*
+6. **Podmíněná logika formuláře – PR4 „sleva“ → [#121](https://github.com/luxat26/MCAdmin/issues/121)** (`P2`, Tier 2) — PR1–PR3 hotové ([#125](https://github.com/luxat26/MCAdmin/pull/125), [#127](https://github.com/luxat26/MCAdmin/pull/127), [#128](https://github.com/luxat26/MCAdmin/pull/128)); akce „sleva“ čeká na #122 (`all`/`any` A+B stačí doplnit v `rules-editor.js`).
 
 ---
 
@@ -31,5 +46,5 @@
 | [#121](https://github.com/luxat26/MCAdmin/issues/121) / [PR #128](https://github.com/luxat26/MCAdmin/pull/128) | **Podmínky PR3: editor podmínek ve Form Studiu (`form/rules-editor.js`)** | ✅ Merged (`548/548` OK) |
 | [#121](https://github.com/luxat26/MCAdmin/issues/121) / [PR #127](https://github.com/luxat26/MCAdmin/pull/127) | **Podmínky PR2: veřejný formulář (`participant/form-rules-ui.js`), lůžka dle pohlaví** | ✅ Merged (`545/545` OK) |
 | [#121](https://github.com/luxat26/MCAdmin/issues/121) / [PR #125](https://github.com/luxat26/MCAdmin/pull/125) | **Podmínky PR1: jádro `form-rules.js`, migrace `013`, vynucení v `POST /api/register`, `PUT …/rules`** | ✅ Merged (`536/536` OK) |
-| [#124](https://github.com/luxat26/MCAdmin/issues/124) / [PR #126](https://github.com/luxat26/MCAdmin/pull/126) | **Univerzální klávesnicové ovládání a dvojklik s přímou editací v tabulkách** | ✅ Merged |
+| [#124](https://github.com/luxat26/MCAdmin/issues/124) / [PR #126](https://github.com/luxat26/MCAdmin/pull/126) | **Univerzální klávesnicové ovládání a dvojklik s přímou editací v tabulkách** | ✅ Merged (`518/518` OK) |
 | — / [PR #123](https://github.com/luxat26/MCAdmin/pull/123) | **Zeštíhlení `CONTEXT_MAP` (23,8 → 19 KB) a vyjmutí dotazu registrací z `admin.js` (591 → 398 ř.)** | ✅ Merged (`512/512` OK) |
