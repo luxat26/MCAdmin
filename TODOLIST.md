@@ -3,7 +3,8 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Starší historie je v `CHANGELOG.md` (studený archiv).
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.7.0` · `main` čistý po mergi [PR #118](https://github.com/luxat26/MCAdmin/pull/118) (číselníky PR6). Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.7.0` · `main` čistý po mergi [PR #128](https://github.com/luxat26/MCAdmin/pull/128) (podmínky formuláře PR3). Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **🔀 Podmínky formuláře (#121):** jádro `src/domain/form-rules.js` sdílí server i prohlížeč (`/js/shared/form-rules.js`, routa před `express.static`; `public/js/shared/` je jen přeexport pro Node testy). Pravidla v `forms.rules` (migrace `013`), platí jen pro veřejný formulář.
 * **Prostředí:** `npm.cmd test` běží izolovaně na portu `3456` (`data/test-runner.db`, `DISABLE_SHEETS_SYNC=1`). Živý náhled na portu `3000` (`cloudflared` tunnel `task-1463` nikdy nezabíjet).
 * **Aktivní workflow:** **Lean Autopilot v3** (Tier 1 Fast Track bez Issue + `verify-agent` na `flash`; Tier 2 Full Pipeline).
 * **📱 Mobilní navigace Zpět:** zavíratelné vrstvy (modaly, okna, detail kiosku) se registrují přes `pushNavStep()`/`dropNavStep()` z `public/js/admin/core/mobile-history.js`. Nový modal MUSÍ jít přes `openModal()`/`closeModal()` z `window-manager.js`, jinak ho Zpět neobslouží. Nad 900 px je to no-op — desktop 1:1.
@@ -12,13 +13,14 @@
 ---
 
 ## ⏳ Aktivní fronta & Backlog
-1. **Ticket #10 → epic [#102](https://github.com/luxat26/MCAdmin/issues/102)** (`P1`, Tier 2, termín leden 2027) — relační číselníky. Plán: [bojový plán](https://claude.ai/artifact/DLLjijQtSdQ2x3XQSygDjA), prototyp: [Číselníky MCAdmin](https://claude.ai/artifact/28Mxzh1bFvDxP9u6ctiNvT). **✅ Epic uzavřen 2026-11-24:** PR1–PR6 + generálka na kopii produkce (18/18 kontrol) + **ostré zapnutí na produkci** (4437 hodnot u 493 registrací, audit `#18337`, záloha `2026-11-24_135018-catalogs`, `catalogs_live = true`, Sheets sync OK).
-   * ⚠️ Vrácení jen přes **Číselníky → Migrace hodnot → Vrátit** (vypne `catalogs_live`); `catalogs_live` nepřepínat ručně. Uzavřeno: 327 „osiřelých“ lůžek (`Sál A/B/C`, DM Matějčka 27/28/34) jsou demo data ze seedu, ne skutečné rezervace — na produkci ponechána jako historie; seed nově bere lůžka z `ACCOMMODATION_CONFIG` (`test/seed-accommodation.test.js`).
-   * Rozhodnutí: kapacita za formulář, prázdná = bez omezení, admin smí přeplnit (s varováním), plné termíny zašedlé, popisek „Název – Lektor“, místnosti/časy/kapacity zatím nevyplňovat.
-   * Limity: `.agents/CONTEXT_MAP.md` 23 759 B (strop 24 KB; generátor už vypisuje jen 8 exportů); `src/routes/admin.js` 591 ř., `windows/catalogs.js` 557 ř.
-2. **Ticket #9** (`P2`, epic, Tier 2) — Podmíněná logika formuláře (skrýt otázky/sekci, předvyplnit, sleva, omezení výběru pokoje dle pohlaví). Závisí na #10 (číselník pokojů).
-3. **Modularizace 4. kolo (část 2)** — `public/js/admin.js` (2667 ř.): stav tabulky už je v `adminState` (část 1, viz poznámka), takže lze vyjmout sekce `Saved Views`, `Column Presets`, `Column Selector`, `Registrations Grid` → `windows/*.js`. Čtou/zapisují `adminState.*`; pomocné funkce zůstávají v `admin.js`, dokud se nepřesunou (`setExportContext` ukazuje vzor).
-* **Poznámka:** Kola 2 a 3 jsou hotová (`src/routes/admin.js` 584 ř.). **Stav tabulky** (`selectedColumns`, `currentViewId`, `currentPage`, `columnFilters`… 25 proměnných) žije v `adminState` — nová kód MUSÍ psát `adminState.<name>`, ne lokální `let`; hlídá to `test/admin-state-migration.test.js` (zakazuje i holý spread `...x`).
+1. **Ticket #9 → epic [#121](https://github.com/luxat26/MCAdmin/issues/121)** (`P2`, Tier 2) — podmíněná logika formuláře. **✅ PR1–PR3 hotové** ([#125](https://github.com/luxat26/MCAdmin/pull/125) jádro + server + pokoje dle pohlaví, [#127](https://github.com/luxat26/MCAdmin/pull/127) veřejný formulář, [#128](https://github.com/luxat26/MCAdmin/pull/128) editor ve Form Studiu).
+   * Rozhodnutí: „vyplň“ = jednoznačná hodnota se zamkne (🔒, vynutí server), jinak jen předvyplní; jedna podmínka na pravidlo, formát už umí `all`/`any` (A+B jen doplnit v `rules-editor.js`); admin úpravy pravidla obchází; pokoj „Jen ženy/muži“ (sloupec `audience`) — bez vyplněného pohlaví nevybere.
+   * ⏳ **PR4 – akce „sleva“** čeká na #122.
+2. **Výpočet ceny na serveru → [#122](https://github.com/luxat26/MCAdmin/issues/122)** (`P2`, Tier 2, velké) — `total_price` dnes počítá jen prohlížeč (`accommodation-picker.js` `updateLivePriceTally`), server ho bez kontroly uloží. Cíl: L0 `src/domain/pricing.js`, přepočet v `POST /api/register` uvnitř `tx()`, náhled stejným modulem.
+3. **Ticket #10 → epic [#102](https://github.com/luxat26/MCAdmin/issues/102)** (✅ uzavřen 2026-11-24, `catalogs_live = true` na produkci). ⚠️ Vrácení jen přes **Číselníky → Migrace hodnot → Vrátit**; `catalogs_live` nepřepínat ručně. 327 lůžek `Sál A/B/C` / Matějčka 27/28/34 = demo data ze seedu, ponechána jako historie.
+   * Limity: `CONTEXT_MAP.md` ~19,8 KB (strop 24 KB, generátor max 6 exportů); `public/js/participant.js` 591 ř. (další změna = nejdřív vyjmout), `src/db.js` 595 ř. (nové dotazy do `src/db/repos/`).
+4. **Modularizace 4. kolo (část 2)** — `public/js/admin.js` (2667 ř.): stav tabulky už je v `adminState` (část 1, viz poznámka), takže lze vyjmout sekce `Saved Views`, `Column Presets`, `Column Selector`, `Registrations Grid` → `windows/*.js`. Čtou/zapisují `adminState.*`; pomocné funkce zůstávají v `admin.js`, dokud se nepřesunou (`setExportContext` ukazuje vzor).
+* **Poznámka:** Kola 2 a 3 jsou hotová (`src/routes/admin.js` 398 ř. po vyjmutí `registrations-query.service.js`). **Stav tabulky** (`selectedColumns`, `currentViewId`, `currentPage`, `columnFilters`… 25 proměnných) žije v `adminState` — nová kód MUSÍ psát `adminState.<name>`, ne lokální `let`; hlídá to `test/admin-state-migration.test.js` (zakazuje i holý spread `...x`).
 * **Backlog modularizace:** Dále `src/sheets.js` (900 ř.) a `public/js/form.js` (1914 ř.) (kotvy viz `.agents/CONTEXT_MAP.md`).
 
 ---
@@ -26,8 +28,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [#121](https://github.com/luxat26/MCAdmin/issues/121) / [PR #128](https://github.com/luxat26/MCAdmin/pull/128) | **Podmínky PR3: editor podmínek ve Form Studiu (`form/rules-editor.js`)** | ✅ Merged (`548/548` OK) |
+| [#121](https://github.com/luxat26/MCAdmin/issues/121) / [PR #127](https://github.com/luxat26/MCAdmin/pull/127) | **Podmínky PR2: veřejný formulář (`participant/form-rules-ui.js`), lůžka dle pohlaví** | ✅ Merged (`545/545` OK) |
+| [#121](https://github.com/luxat26/MCAdmin/issues/121) / [PR #125](https://github.com/luxat26/MCAdmin/pull/125) | **Podmínky PR1: jádro `form-rules.js`, migrace `013`, vynucení v `POST /api/register`, `PUT …/rules`** | ✅ Merged (`536/536` OK) |
 | [#124](https://github.com/luxat26/MCAdmin/issues/124) / [PR #126](https://github.com/luxat26/MCAdmin/pull/126) | **Univerzální klávesnicové ovládání a dvojklik s přímou editací v tabulkách** | ✅ Merged |
-| — / [PR #120](https://github.com/luxat26/MCAdmin/pull/120) | **Seed: lůžka jen z `ACCOMMODATION_CONFIG` (konec 327 sirotků `Sál A/B/C`, Matějčka 27/28/34)** | ✅ Merged (`512/512` OK) |
-| [#117](https://github.com/luxat26/MCAdmin/issues/117) / [PR #118](https://github.com/luxat26/MCAdmin/pull/118) | **Číselníky PR6: karta účastníka (`/kiosk`), e-mailové proměnné (`{{ws_block…_lektor}}`) a statistiky z číselníků** | ✅ Merged (`510/510` OK) |
-| [#115](https://github.com/luxat26/MCAdmin/issues/115) / [PR #116](https://github.com/luxat26/MCAdmin/pull/116) | **Číselníky PR5: ubytování z číselníků (`/rooms`, lůžka v `tx()`, `Obsazeno`, kaskáda pokojů, kontrola lůžek v migraci)** | ✅ Merged (`495/495` OK) |
-| [#112](https://github.com/luxat26/MCAdmin/issues/112) / [PR #113](https://github.com/luxat26/MCAdmin/pull/113) | **Číselníky PR4: migrace hodnot (náhled/provedení/vrácení), aliasy, kaskáda přejmenování, Time-Travel** | ✅ Merged (`478/478` OK) |
+| — / [PR #123](https://github.com/luxat26/MCAdmin/pull/123) | **Zeštíhlení `CONTEXT_MAP` (23,8 → 19 KB) a vyjmutí dotazu registrací z `admin.js` (591 → 398 ř.)** | ✅ Merged (`512/512` OK) |

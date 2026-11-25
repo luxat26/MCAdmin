@@ -7,6 +7,7 @@ import {
   resolveStudioFieldOptions, setupCatalogSource, onEditFieldSourceChange,
   getSelectedOptionsSource, getManualOptionsList, getSelectedFullMode,
 } from './form/catalog-source.js';
+import { renderRulesEditor } from './form/rules-editor.js';
 
 let availableForms = [];
 let allSystemFields = [];
@@ -1014,6 +1015,7 @@ function renderFormBuilder() {
 
   const tbody = document.getElementById('builderFieldsTableBody');
   const effectiveFields = getEffectiveFieldsForCurrentForm().filter((f) => !f.deleted);
+  renderRulesEditor({ form: currentForm, fields: effectiveFields, canEdit: hasStudioManagePerm() });
 
   tbody.innerHTML = effectiveFields.map((f) => {
     const isAlwaysOn = f.key === 'first_name' || f.key === 'last_name' || f.key === 'email';
