@@ -56,7 +56,7 @@ export const KIOSK_PUBLIC_FIELDS = [
 /**
  * Non-technical registration columns used in the Admin NFC Kiosk window, filtered by req.perms.columns (ADR-003).
  */
-export const KIOSK_ADMIN_OPTIONAL_FIELDS = [
+const KIOSK_ADMIN_OPTIONAL_FIELDS = [
   'first_name',
   'last_name',
   'participant_group',

@@ -46,7 +46,7 @@ export function createBackup(reason = 'manual') {
   return name;
 }
 
-export function pruneBackups() {
+function pruneBackups() {
   if (!fs.existsSync(config.backupDir)) return;
   const limit = Date.now() - config.backupRetentionDays * 86400_000;
   for (const name of fs.readdirSync(config.backupDir)) {

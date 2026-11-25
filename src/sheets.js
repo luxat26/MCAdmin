@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import { GoogleAuth } from 'google-auth-library';
 import { config } from './config.js';
-import { db, tx, audit, allRegistrations, allForms, kvGet, kvSet } from './db.js';
+import { db, audit, allRegistrations, allForms, kvGet, kvSet, getSheetsSyncRevision, bumpSheetsSyncRevision } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { COLUMNS, COLUMN_BY_KEY } from './fields.js';
 import { fold, nowLocal } from './validate.js';
@@ -25,6 +25,7 @@ const getHeaders = () => ['ID', ...COLUMNS.map((c) => c.label)];
 let authClient = null;
 let running = false;
 let rerun = false;
+let rerunForce = false;
 let debounceTimer = null;
 let syncStartupTimer = null;
 let syncIntervalTimer = null;
@@ -48,6 +49,7 @@ const TRANSIENT_MUTATING_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAI
 
 export function sheetsStatus() {
   const configured = isConfigured();
+  const syncStatus = kvGet('sync_status', {});
   return {
     configured: configured.ok,
     reason: configured.reason,
@@ -56,8 +58,8 @@ export function sheetsStatus() {
     intervalSeconds: config.syncIntervalSeconds,
     serviceAccountEmail: serviceAccountEmail(),
     running,
-    ...kvGet('sync_status', {}),
-    openIssues: db.prepare('SELECT COUNT(*) AS n FROM sync_issues WHERE resolved = 0').get().n,
+    ...syncStatus,
+    dirty: getSheetsSyncRevision() > (Number(syncStatus.lastSyncedRev) || 0),
   };
 }
 
@@ -74,7 +76,15 @@ function parseServiceAccountCredentials() {
 }
 
 function isConfigured() {
-  if (config.disableSheetsSync) return { ok: false, reason: 'Synchronizace vypnuta (DISABLE_SHEETS_SYNC)' };
+  if (config.disableSheetsSync) {
+    const isLocalDefault = !process.env.DISABLE_SHEETS_SYNC && !process.env.RAILWAY_PUBLIC_DOMAIN;
+    return {
+      ok: false,
+      reason: isLocalDefault
+        ? 'Synchronizace je na localhostu ve výchozím stavu vypnutá (pro zapnutí nastavte DISABLE_SHEETS_SYNC=0)'
+        : 'Synchronizace vypnuta (DISABLE_SHEETS_SYNC)',
+    };
+  }
   if (!config.sheetId) return { ok: false, reason: 'Chybí GOOGLE_SHEET_ID v souboru .env' };
   if (config.serviceAccountJson) {
     return parseServiceAccountCredentials()
@@ -229,13 +239,14 @@ const rowValues = (rec, colIdx, width) => {
 
 /** Naplánuje sync brzy po změně na webu (sloučí víc změn do jednoho běhu). */
 export function requestSync(delayMs = 3000) {
+  bumpSheetsSyncRevision();
   if (!isConfigured().ok) return;
   clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(() => runSync().catch(() => {}), delayMs);
+  debounceTimer = setTimeout(() => runSync({ force: false }).catch(() => {}), delayMs);
 }
 
 export function startSyncScheduler() {
-  const tick = () => runSync().catch(() => {});
+  const tick = () => runSync({ force: false }).catch(() => {});
   clearTimeout(syncStartupTimer);
   clearInterval(syncIntervalTimer);
   syncStartupTimer = setTimeout(tick, 2000);
@@ -293,7 +304,6 @@ export function planOneWayTabSync({
   const seenSeq = new Set();
   const rowsToDelete = [];
   const toAppend = [];
-  const newSnaps = new Map();
   let toSheets = 0;
 
   for (let i = 1; i < rows.length; i++) {
@@ -319,17 +329,14 @@ export function planOneWayTabSync({
 
     const rec = recsBySeq.get(seqId);
     seenSeq.add(seqId);
-    const snapObj = {};
     for (const c of columns) {
       const dbVal = String(rec[c.key] ?? '');
-      snapObj[c.key] = rec[c.key];
       if (colIdx[c.key] === undefined) continue;
       if (cell(c.key) !== dbVal) {
         cellWrites.push({ range: `${q(tabName)}!${colLetter(colIdx[c.key])}${rowNum}`, values: [[dbVal]] });
         toSheets++;
       }
     }
-    newSnaps.set(rec.id, snapObj);
   }
 
   for (const rec of recsBySeq.values()) {
@@ -341,7 +348,6 @@ export function planOneWayTabSync({
       if (colIdx[c.key] !== undefined) arr[colIdx[c.key]] = rec[c.key] ?? '';
     }
     toAppend.push(arr);
-    newSnaps.set(rec.id, Object.fromEntries(columns.map((c) => [c.key, rec[c.key]])));
   }
 
   return {
@@ -349,7 +355,6 @@ export function planOneWayTabSync({
     cellWrites,
     rowsToDelete,
     toAppend,
-    newSnaps,
     statsDelta: {
       toSheets,
       appended: toAppend.length,
@@ -359,7 +364,7 @@ export function planOneWayTabSync({
 }
 
 /** Jednosměrně promítne jeden formulář (databázi) do jeho dedikovaného listu v Google Sheets. */
-async function syncFormTab(form, deletedGlobalIds, newSnaps, stats) {
+async function syncFormTab(form, deletedGlobalIds, stats) {
   const tabName = (form.id === 1 ? (form.sheet_tab || config.sheetTab) : form.sheet_tab) || config.sheetTab;
   const sheetId = await ensureTabByName(tabName);
   const read = await api('GET', `${API}/${config.sheetId}/values/${enc(q(tabName))}?valueRenderOption=FORMATTED_VALUE`);
@@ -379,7 +384,6 @@ async function syncFormTab(form, deletedGlobalIds, newSnaps, stats) {
     tabName,
   });
 
-  for (const [id, snap] of plan.newSnaps) newSnaps.set(id, snap);
   stats.toSheets += plan.statsDelta.toSheets;
   stats.appended += plan.statsDelta.appended;
 
@@ -614,31 +618,40 @@ export function removeSyncedViewByViewId(viewId) {
   const list = kvGet('synced_view_sheets', []);
   const unlinked = new Set(kvGet('unlinked_view_sheet_ids', []));
   const kept = [];
+  let removed = 0;
   for (const sv of list) {
     if (Number(sv.viewId) === numId) {
       unlinked.add(sv.id);
+      removed++;
     } else {
       kept.push(sv);
     }
   }
   kvSet('synced_view_sheets', kept);
   kvSet('unlinked_view_sheet_ids', Array.from(unlinked));
+  if (removed > 0) bumpSheetsSyncRevision();
 }
 
 /** Jeden jednosměrný synchronizační běh (MCAdmin DB -> Google Sheets pro hlavní listy i pohledy). */
-export async function runSync() {
+export async function runSync({ force = true } = {}) {
   const cfg = isConfigured();
   if (!cfg.ok) return { skipped: true, reason: cfg.reason };
   if (running) {
     rerun = true;
+    rerunForce = rerunForce || force;
     return { skipped: true, reason: 'Synchronizace už běží' };
+  }
+  const revAtStart = getSheetsSyncRevision();
+  const prevStatus = kvGet('sync_status', {});
+  const lastSyncedRev = Number(prevStatus.lastSyncedRev) || 0;
+  if (!force && revAtStart <= lastSyncedRev) {
+    return { skipped: true, reason: 'Žádné změny od poslední synchronizace' };
   }
   running = true;
   const started = Date.now();
   const stats = { mode: 'one-way', fromSheets: 0, toSheets: 0, newFromSheets: 0, appended: 0, restored: 0, deletedRows: 0, conflicts: 0, issues: 0 };
   try {
     const deletedGlobalIds = new Set(db.prepare('SELECT id FROM deleted_registrations').all().map((r) => r.id));
-    const newSnaps = new Map();
 
     const forms = allForms();
 
@@ -665,7 +678,7 @@ export async function runSync() {
       const tabName = (f.id === 1 ? (f.sheet_tab || config.sheetTab) : f.sheet_tab) || config.sheetTab;
       if (syncedTabs.has(tabName)) continue;
       syncedTabs.add(tabName);
-      await syncFormTab(f, deletedGlobalIds, newSnaps, stats);
+      await syncFormTab(f, deletedGlobalIds, stats);
     }
 
     // FÁZE 3: Zápis aktuálního vyfiltrovaného stavu z DB do všech pohledových listů (DB -> View Sheets)
@@ -679,13 +692,7 @@ export async function runSync() {
     kvSet('synced_view_sheets', finalSyncedViews);
     kvSet('unlinked_view_sheet_ids', Array.from(unlinkedIds));
 
-    // Snapshot hlavních záznamů ukládáme až PO úspěšném zápisu
-    tx(() => {
-      const up = db.prepare('INSERT INTO sync_snapshot (registration_id, data) VALUES (?, ?) ON CONFLICT(registration_id) DO UPDATE SET data = excluded.data');
-      for (const [id, data] of newSnaps) up.run(id, JSON.stringify(data));
-    });
-
-    const result = { lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: 'ok', lastError: null, lastStats: stats, lastDurationMs: Date.now() - started };
+    const result = { lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: 'ok', lastError: null, lastStats: stats, lastDurationMs: Date.now() - started, lastSyncedRev: revAtStart };
     kvSet('sync_status', result);
     consecutiveTransientErrors = 0;
     return result;
@@ -709,8 +716,11 @@ export async function runSync() {
   } finally {
     running = false;
     if (rerun) {
+      const nextForce = rerunForce;
       rerun = false;
-      requestSync(500);
+      rerunForce = false;
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => runSync({ force: nextForce }).catch(() => {}), 500);
     }
   }
 }
@@ -729,7 +739,6 @@ export async function forcePush(actor) {
     const forms = allForms();
     const pushedTabs = new Set();
     let totalRows = 0;
-    const allPushedRecs = [];
 
     for (const f of forms) {
       const tabName = (f.id === 1 ? (f.sheet_tab || config.sheetTab) : f.sheet_tab) || config.sheetTab;
@@ -739,7 +748,6 @@ export async function forcePush(actor) {
       await ensureTabByName(tabName);
       const recs = allRegistrations(f.id);
       totalRows += recs.length;
-      allPushedRecs.push(...recs);
 
       const values = [HEADERS, ...recs.map((r) => rowValues(r, colIdx, HEADERS.length))];
       await api('POST', `${API}/${config.sheetId}/values/${enc(q(tabName))}:clear`, {});
@@ -755,13 +763,8 @@ export async function forcePush(actor) {
     }
     kvSet('synced_view_sheets', syncedViews);
 
-    tx(() => {
-      db.exec('DELETE FROM sync_snapshot');
-      const ins = db.prepare('INSERT INTO sync_snapshot (registration_id, data) VALUES (?, ?)');
-      for (const r of allPushedRecs) ins.run(r.id, JSON.stringify(Object.fromEntries(COLUMNS.map((c) => [c.key, r[c.key]]))));
-    });
     audit({ actor, action: 'force_push', note: `Listy v Google Sheets přepsány podle databáze (${totalRows} řádků v ${pushedTabs.size} listech)` });
-    const result = { lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: 'ok', lastError: null, lastStats: { forcePush: totalRows } };
+    const result = { lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: 'ok', lastError: null, lastStats: { forcePush: totalRows }, lastSyncedRev: getSheetsSyncRevision() };
     kvSet('sync_status', result);
     return result;
   } finally {
@@ -883,6 +886,7 @@ export async function exportViewToSheet({ sheetUrl, tabName, columns, rows, view
   if (unlinked.delete(syncId)) {
     kvSet('unlinked_view_sheet_ids', Array.from(unlinked));
   }
+  bumpSheetsSyncRevision();
 
   return {
     ok: true,

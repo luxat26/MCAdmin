@@ -7,7 +7,7 @@
 
 import { escapeHtml, showActionToast } from '../core/index.js';
 
-export const MIGRATION_STATUS_LABELS = {
+const MIGRATION_STATUS_LABELS = {
   ok: 'beze změny',
   auto: 'automaticky',
   suggest: 'návrh – zkontrolujte',
@@ -81,7 +81,7 @@ export function migrationDialogBody(preview, { isSuperadmin = false } = {}) {
 }
 
 /** Volby z výběrů v dialogu: { pole: { původní hodnota: cíl } }. */
-export function readMigrationChoices(root) {
+function readMigrationChoices(root) {
   const choices = {};
   root.querySelectorAll('select[data-mig-field]').forEach((sel) => {
     const key = sel.dataset.migField;

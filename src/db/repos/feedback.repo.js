@@ -5,7 +5,7 @@ import { nowLocal, fold } from '../../validate.js';
 export const FEEDBACK_CATEGORIES = ['idea', 'bug', 'change'];
 
 /** Human-readable Czech labels for feedback ticket categories. */
-export const FEEDBACK_CATEGORY_LABELS = {
+const FEEDBACK_CATEGORY_LABELS = {
   idea: '💡 Nápad',
   bug: '🐛 Chyba',
   change: '🔧 Úprava'
@@ -15,7 +15,7 @@ export const FEEDBACK_CATEGORY_LABELS = {
 export const FEEDBACK_STATUSES = ['new', 'in_progress', 'resolved', 'rejected'];
 
 /** Human-readable Czech labels for feedback ticket statuses. */
-export const FEEDBACK_STATUS_LABELS = {
+const FEEDBACK_STATUS_LABELS = {
   new: '🆕 Nový',
   in_progress: '⏳ V řešení',
   resolved: '✅ Vyřešeno',
@@ -23,7 +23,7 @@ export const FEEDBACK_STATUS_LABELS = {
 };
 
 /** Maximum number of image attachments allowed per feedback ticket. */
-export const MAX_FEEDBACK_ATTACHMENTS = 3;
+const MAX_FEEDBACK_ATTACHMENTS = 3;
 
 /** Maximum allowed length of a base64 image data URL (~1.5 MB binary). */
 export const MAX_ATTACHMENT_DATA_URL_LENGTH = 2_100_000;

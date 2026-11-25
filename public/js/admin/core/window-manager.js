@@ -6,7 +6,7 @@ import { pushNavStep, dropNavStep } from './mobile-history.js';
 
 export let isAdminMinimized = false;
 export let isAdminMaximized = true;
-export let isServiceMinimized = true;
+let isServiceMinimized = true;
 
 /**
  * Updates the minimized state tracker.
@@ -36,64 +36,31 @@ export function getAdminWindowState() {
  * Returns current Service window state.
  * @returns {{ isServiceMinimized: boolean }}
  */
-export function getServiceWindowState() {
+function getServiceWindowState() {
   return { isServiceMinimized };
 }
 
 /**
- * Updates the taskbar clock element (#trayClock) with current local time (HH:MM).
- */
-export function updateTrayClock() {
-  if (typeof document === 'undefined') return;
-  const now = new Date();
-  const el = document.getElementById('trayClock');
-  if (el) {
-    el.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  }
-}
-
-let clockIntervalHandle = null;
-
-/**
- * Starts automatic 1-second interval updating the taskbar clock.
- */
-export function startTrayClock() {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  if (clockIntervalHandle) clearInterval(clockIntervalHandle);
-  updateTrayClock();
-  clockIntervalHandle = setInterval(updateTrayClock, 1000);
-}
-
-/**
- * Minimizes the main Admin window into the retro taskbar.
+ * Minimizes the main Admin window.
  */
 export function minimizeAdminWindow() {
   if (typeof document === 'undefined') return;
   const win = document.getElementById('adminWindow');
-  const taskBtn = document.getElementById('taskbarAdminBtn');
   if (win) win.style.display = 'none';
-  if (taskBtn) taskBtn.classList.remove('active');
   isAdminMinimized = true;
   dropNavStep('win:adminWindow');
 }
 
 /**
- * Restores the main Admin window from taskbar.
+ * Restores and brings to front the main Admin window.
  */
 export function restoreAdminWindow() {
   if (typeof document === 'undefined') return;
   const win = document.getElementById('adminWindow');
-  const taskBtn = document.getElementById('taskbarAdminBtn');
-  const srvBtn = document.getElementById('taskbarServiceBtn');
   if (win) {
     win.style.display = 'flex';
     bringToFront(win);
   }
-  if (taskBtn) {
-    taskBtn.style.display = 'inline-flex';
-    taskBtn.classList.add('active');
-  }
-  if (srvBtn) srvBtn.classList.remove('active');
   isAdminMinimized = false;
   pushNavStep('win:adminWindow', minimizeAdminWindow);
 }
@@ -120,17 +87,12 @@ export function toggleMaximizeAdminWindow() {
 }
 
 /**
- * Closes the main Admin window (hides window and taskbar entry).
+ * Closes the main Admin window.
  */
 export function closeAdminWindow() {
   if (typeof document === 'undefined') return;
   const win = document.getElementById('adminWindow');
-  const taskBtn = document.getElementById('taskbarAdminBtn');
   if (win) win.style.display = 'none';
-  if (taskBtn) {
-    taskBtn.style.display = 'none';
-    taskBtn.classList.remove('active');
-  }
   isAdminMinimized = true;
   dropNavStep('win:adminWindow');
 }
@@ -143,51 +105,37 @@ export function openAdminWindow() {
 }
 
 /**
- * Opens or restores the standalone Service window (#serviceWindow) in the taskbar.
+ * Opens or restores the standalone Service window (#serviceWindow).
  */
 export function openServiceWindowDom() {
   if (typeof document === 'undefined') return;
   const win = document.getElementById('serviceWindow');
-  const taskBtn = document.getElementById('taskbarServiceBtn');
-  const adminBtn = document.getElementById('taskbarAdminBtn');
   if (win) {
     win.style.display = 'flex';
     bringToFront(win);
   }
-  if (taskBtn) {
-    taskBtn.style.display = 'inline-flex';
-    taskBtn.classList.add('active');
-  }
-  if (adminBtn) adminBtn.classList.remove('active');
   isServiceMinimized = false;
   pushNavStep('win:serviceWindow', minimizeServiceWindowDom);
 }
 
 /**
- * Minimizes the standalone Service window (#serviceWindow) into the taskbar.
+ * Minimizes the standalone Service window (#serviceWindow).
  */
 export function minimizeServiceWindowDom() {
   if (typeof document === 'undefined') return;
   const win = document.getElementById('serviceWindow');
-  const taskBtn = document.getElementById('taskbarServiceBtn');
   if (win) win.style.display = 'none';
-  if (taskBtn) taskBtn.classList.remove('active');
   isServiceMinimized = true;
   dropNavStep('win:serviceWindow');
 }
 
 /**
- * Closes the standalone Service window (#serviceWindow) and hides its taskbar button.
+ * Closes the standalone Service window (#serviceWindow).
  */
 export function closeServiceWindowDom() {
   if (typeof document === 'undefined') return;
   const win = document.getElementById('serviceWindow');
-  const taskBtn = document.getElementById('taskbarServiceBtn');
   if (win) win.style.display = 'none';
-  if (taskBtn) {
-    taskBtn.style.display = 'none';
-    taskBtn.classList.remove('active');
-  }
   isServiceMinimized = true;
   dropNavStep('win:serviceWindow');
 }
@@ -201,37 +149,8 @@ export function showDesktop() {
   for (const id of ['kioskAdminModalBackdrop', 'formsManagerModalBackdrop']) {
     closeModal(id);
   }
-  const startMenu = document.getElementById('startMenu');
-  if (startMenu) startMenu.style.display = 'none';
   minimizeAdminWindow();
   minimizeServiceWindowDom();
-  const startBtn = document.getElementById('startBtn');
-  if (startBtn) startBtn.classList.remove('active');
-}
-
-/**
- * Hides the retro application closed dialog (#appClosedDialog).
- */
-export function dismissClosedDialog() {
-  if (typeof document === 'undefined') return;
-  const closedDlg = document.getElementById('appClosedDialog');
-  if (closedDlg) closedDlg.style.display = 'none';
-}
-
-/**
- * Toggles the retro Windows 98 Start Menu popup.
- */
-export function toggleStartMenu() {
-  if (typeof document === 'undefined') return;
-  const menu = document.getElementById('startMenu');
-  const btn = document.getElementById('startBtn');
-  if (!menu) return;
-  const isShown = menu.style.display === 'flex';
-  menu.style.display = isShown ? 'none' : 'flex';
-  if (btn) {
-    if (isShown) btn.classList.remove('active');
-    else btn.classList.add('active');
-  }
 }
 
 /**
@@ -356,13 +275,10 @@ export function maximizeWin(winId) {
   bringToFront(winId);
 }
 
-// Auto-start clock in browser environments and register new desktop helpers on window
+// Register new desktop helpers on window
 if (typeof window !== 'undefined') {
   window.showDesktop = showDesktop;
   window.openServiceWindowDom = openServiceWindowDom;
   window.minimizeServiceWindowDom = minimizeServiceWindowDom;
   window.closeServiceWindowDom = closeServiceWindowDom;
-  if (typeof document !== 'undefined') {
-    startTrayClock();
-  }
 }

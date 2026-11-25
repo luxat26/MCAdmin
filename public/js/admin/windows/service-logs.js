@@ -50,7 +50,7 @@ async function copyTextToClipboard(text) {
  * Returns the currently selected service log entry, or null.
  * @returns {object|null}
  */
-export function getSelectedServiceLog() {
+function getSelectedServiceLog() {
   const list = Array.isArray(adminState.serviceLogs) ? adminState.serviceLogs : [];
   if (!list.length) return null;
   if (adminState.serviceLogsSelectedId !== null && adminState.serviceLogsSelectedId !== undefined) {
@@ -62,7 +62,7 @@ export function getSelectedServiceLog() {
 /**
  * Renders KPI counters for the service logs tab.
  */
-export function renderServiceLogsSummary() {
+function renderServiceLogsSummary() {
   if (typeof document === 'undefined') return;
   const s = adminState.serviceLogsSummary || { totalAll: 0, errors: 0, warnings: 0, bySource: {} };
   const setTxt = (id, val) => {
@@ -79,7 +79,7 @@ export function renderServiceLogsSummary() {
 /**
  * Renders the detail box for the currently selected service log row.
  */
-export function renderServiceLogDetail() {
+function renderServiceLogDetail() {
   if (typeof document === 'undefined') return;
   const metaEl = document.getElementById('srvDetailMeta');
   const preEl = document.getElementById('srvDetailPre');
@@ -121,7 +121,7 @@ export function renderServiceLogDetail() {
 /**
  * Renders the table of internal service error logs.
  */
-export function renderServiceLogsTable() {
+function renderServiceLogsTable() {
   if (typeof document === 'undefined') return;
   const tbody = document.getElementById('srvLogsTableBody');
   const countEl = document.getElementById('srvLogsCountText');

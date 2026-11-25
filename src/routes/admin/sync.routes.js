@@ -1,7 +1,6 @@
 import express from 'express';
 import { actorOf } from '../../auth.js';
 import { runSync, forcePush, sheetsStatus } from '../../sheets.js';
-import { listSyncIssues, resolveSyncIssue, resolveAllSyncIssues } from '../../db/repos/sync-issues.repo.js';
 import { requirePermission } from './middleware.js';
 
 // ======================================================= GOOGLE SHEETS SYNC ====
@@ -14,7 +13,7 @@ syncRouter.get('/sync/status', requirePermission('canSync', 'Nemáte oprávněn�
 
 syncRouter.post('/sync/run', requirePermission('canSync', 'Nemáte oprávnění spustit synchronizaci.'), async (_req, res) => {
   try {
-    const r = await runSync();
+    const r = await runSync({ force: true });
     res.json({ ok: true, result: r, status: sheetsStatus() });
   } catch (e) {
     res.status(500).json({ error: e.message, status: sheetsStatus() });
@@ -28,18 +27,4 @@ syncRouter.post('/sync/force-push', requirePermission('canSync', 'Nemáte opráv
   } catch (e) {
     res.status(500).json({ error: e.message, status: sheetsStatus() });
   }
-});
-
-syncRouter.get('/sync/issues', requirePermission('canSync', 'Nemáte oprávnění k chybám synchronizace.'), (req, res) => {
-  res.json(listSyncIssues(req.query.resolved === '1'));
-});
-
-syncRouter.post('/sync/issues/:id/resolve', requirePermission('canSync', 'Nemáte oprávnění.'), (req, res) => {
-  resolveSyncIssue(Number(req.params.id));
-  res.json({ ok: true });
-});
-
-syncRouter.post('/sync/issues/resolve-all', requirePermission('canSync', 'Nemáte oprávnění.'), (_req, res) => {
-  resolveAllSyncIssues();
-  res.json({ ok: true });
 });

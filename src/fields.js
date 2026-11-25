@@ -110,7 +110,7 @@ export const WORKSHOPS = {
   ],
 };
 
-export const HOUSES = [
+const HOUSES = [
   'Domov mládeže – SŠ prof. Zdeňka Matějčka',
   'Hotel Rada',
   'Sbory - ženy',

@@ -122,7 +122,7 @@ export function switchServiceTab(tabName = 'logs') {
  * Renders the Google Drive Backup fieldset inside #view-backups.
  * @param {object} [drive={}]
  */
-export function renderDriveBackupPanel(drive = {}) {
+function renderDriveBackupPanel(drive = {}) {
   if (typeof document === 'undefined') return;
   const statusEl = document.getElementById('driveStatusText');
   const connectBtn = document.getElementById('driveConnectBtn');

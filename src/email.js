@@ -81,7 +81,7 @@ export async function generateQrCodeDataUrl(spaydString) {
 /**
  * Určí částku k úhradě pro konkrétní přihlášku podle typu vstupenky a ceníku.
  */
-export function getPaymentAmount(registration, cfg = null) {
+function getPaymentAmount(registration, cfg = null) {
   const config = cfg || getEmailConfig();
   const ticket = String(registration?.ticket_type || '').trim();
   if (ticket && config.ticketPricing && config.ticketPricing[ticket] !== undefined) {
@@ -93,7 +93,7 @@ export function getPaymentAmount(registration, cfg = null) {
 /**
  * Vygeneruje variabilní symbol pro účastníka (např. 2026 + seq_id).
  */
-export function getVariableSymbol(registration) {
+function getVariableSymbol(registration) {
   const year = new Date().getFullYear();
   const seq = Number(registration?.seq_id || registration?.id || 1);
   return `${year}${String(seq).padStart(3, '0')}`;

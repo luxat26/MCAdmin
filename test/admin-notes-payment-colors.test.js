@@ -514,7 +514,8 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     assert.ok(adminJsVerMatch && Number(adminJsVerMatch[1]) >= 36, 'admin.html must bump admin.js cache-buster to at least v=36');
 
     const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
-    assert.ok(indexHtml.includes('/css/win98.css?v=35'), 'index.html must bump win98.css cache-buster to v=35');
+    const indexCssMatch = indexHtml.match(/\/css\/win98\.css\?v=(\d+)/);
+    assert.ok(indexCssMatch && Number(indexCssMatch[1]) >= 35, 'index.html must bump win98.css cache-buster to at least v=35');
     for (const label of ['Popisek pole:', 'Sekce:', 'Možnosti:', 'Placeholder:']) {
       assert.ok(indexHtml.includes(label), `index.html must contain simplified label ${label}`);
     }

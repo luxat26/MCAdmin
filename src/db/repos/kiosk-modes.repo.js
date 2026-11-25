@@ -7,7 +7,7 @@ import { FIELDS } from '../../fields.js';
 import { db, tx, audit } from '../../db.js';
 import { filterKioskParticipantRow } from './kiosk.repo.js';
 
-export const SYSTEM_KIOSK_MODES = [
+const SYSTEM_KIOSK_MODES = [
   {
     id: 'sys-checkin',
     slug: 'checkin',
@@ -37,7 +37,7 @@ const VALID_FIELD_KEYS = new Set(FIELDS.map((f) => f.key));
  * @param {unknown} rawUid
  * @returns {string}
  */
-export function normalizeScannedUid(rawUid) {
+function normalizeScannedUid(rawUid) {
   const str = String(rawUid ?? '').trim();
   if (!str) return '';
   const match = str.match(/[?&]uid=([^&#\s]+)/i);
@@ -56,7 +56,7 @@ export function normalizeScannedUid(rawUid) {
  * @param {object} row
  * @returns {boolean}
  */
-export function isParticipantPaid(row) {
+function isParticipantPaid(row) {
   const status = fold(String(row?.payment_status ?? '').trim());
   if (!status) return false;
   if (status.includes('nezaplac') || status.includes('ceka') || status.includes('castec')) return false;

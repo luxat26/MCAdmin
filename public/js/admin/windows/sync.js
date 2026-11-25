@@ -4,7 +4,6 @@
 
 import {
   apiFetch,
-  api,
   escapeHtml,
   showActionToast
 } from '../core/index.js';
@@ -52,8 +51,6 @@ export async function loadSyncStatus() {
       document.getElementById('syncNowBtn').disabled = false;
       document.getElementById('forcePushBtn').disabled = false;
     }
-
-    loadSyncIssues();
   } catch (err) {
     console.error('loadSyncStatus error:', err);
   }
@@ -120,54 +117,8 @@ export async function triggerForcePush() {
   }
 }
 
-export async function loadSyncIssues() {
-  try {
-    const res = await apiFetch('/api/admin/sync/issues');
-    const issues = await res.json();
-    const tbody = document.getElementById('issuesTableBody');
-    if (!tbody) return;
-
-    if (!issues.length) {
-      tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #666; padding: 12px;">Žádné chyby synchronizace.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = issues.map((iss) => `
-      <tr data-reg-id="${iss.registration_id ?? ''}">
-        <td>${iss.ts}</td>
-        <td><span class="badge-tag badge-yellow">${escapeHtml(iss.kind)}</span></td>
-        <td>${iss.sheet_row ?? '—'}</td>
-        <td>${iss.registration_id ?? '—'}</td>
-        <td><b>${escapeHtml(iss.field ?? '—')}</b></td>
-        <td style="font-family:monospace; max-width: 140px;">${escapeHtml(iss.value ?? '')}</td>
-        <td style="color:#a00;">${escapeHtml(iss.reason)}</td>
-        <td>
-          <button class="win-btn" onclick="resolveIssue(${iss.id})">✔ Vyřešeno</button>
-        </td>
-      </tr>
-    `).join('');
-  } catch (err) {
-    console.error('loadSyncIssues error:', err);
-  }
-}
-
-export async function resolveIssue(id) {
-  await apiFetch(`/api/admin/sync/issues/${id}/resolve`, { method: 'POST' });
-  showActionToast('Konflikt vyřešen');
-  loadSyncIssues();
-}
-
-export async function resolveAllIssues() {
-  await apiFetch('/api/admin/sync/issues/resolve-all', { method: 'POST' });
-  showActionToast('Konflikty vyřešeny');
-  loadSyncIssues();
-}
-
 if (typeof window !== 'undefined') {
   window.loadSyncStatus = loadSyncStatus;
   window.triggerSyncNow = triggerSyncNow;
   window.triggerForcePush = triggerForcePush;
-  window.loadSyncIssues = loadSyncIssues;
-  window.resolveIssue = resolveIssue;
-  window.resolveAllIssues = resolveAllIssues;
 }

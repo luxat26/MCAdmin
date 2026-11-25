@@ -92,7 +92,7 @@ export function deleteLiveMailTemplate(id) {
  * @param {number[]} registrationIds
  * @returns {string[]}
  */
-export function getLiveMailRegistrationUids(registrationIds = []) {
+function getLiveMailRegistrationUids(registrationIds = []) {
   const ids = [...new Set(registrationIds.map(Number).filter((n) => Number.isFinite(n) && n > 0))];
   if (!ids.length) return [];
   const placeholders = ids.map(() => '?').join(',');

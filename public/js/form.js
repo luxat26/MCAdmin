@@ -2,7 +2,8 @@
 //  Client logic for Internal Win98 Form Studio (Test Fill, Builder, Edit by ID)
 // ==========================================================================
 
-import { applyDesktopUserWindow } from './admin/core/api.js';
+import { applyDesktopUserWindow, escapeHtml } from './admin/core/api.js';
+import { showActionToast } from './admin/core/toast.js';
 import {
   resolveStudioFieldOptions, setupCatalogSource, onEditFieldSourceChange,
   getSelectedOptionsSource, getManualOptionsList, getSelectedFullMode,
@@ -18,45 +19,7 @@ let currentMode = 'builder'; // 'builder' | 'fill' | 'edit'
 let editModeId = null;
 let currentUser = null;
 
-// Center Quick Action Confirmation Animation
-let toastTimeout = null;
-function showActionToast(text = 'Uloženo!', type = 'success') {
-  let toast = document.getElementById('winActionToast');
-  if (!toast) {
-    toast = document.createElement('div');
-    toast.id = 'winActionToast';
-    toast.className = 'action-toast-overlay';
-    document.body.appendChild(toast);
-  }
-
-  if (toastTimeout) clearTimeout(toastTimeout);
-
-  toast.innerHTML = `
-    <div class="action-toast-spinner"></div>
-    <div class="action-toast-text">${escapeHtml(text)}</div>
-  `;
-  toast.classList.add('show');
-
-  const isError = type === 'error';
-  toastTimeout = setTimeout(() => {
-    toast.innerHTML = `
-      <div class="action-toast-icon" style="color: ${isError ? '#b00000' : '#008000'};">${isError ? '❌' : '✔'}</div>
-      <div class="action-toast-text">${escapeHtml(text)}</div>
-    `;
-    toastTimeout = setTimeout(() => {
-      toast.classList.remove('show');
-    }, isError ? 1100 : 450);
-  }, 180);
-}
 window.showActionToast = showActionToast;
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 // ------------------------------------------------------- Window Controls ----
 function focusApp() {

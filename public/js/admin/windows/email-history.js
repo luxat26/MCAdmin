@@ -51,7 +51,7 @@ export async function loadEmailHistoryCampaigns() {
 /**
  * Renders the Master list of sent email campaigns in #emailHistoryCampaignsList.
  */
-export function renderEmailHistoryCampaignsList() {
+function renderEmailHistoryCampaignsList() {
   if (typeof document === 'undefined') return;
   const listEl = document.getElementById('emailHistoryCampaignsList');
   const countEl = document.getElementById('emailHistoryTotalCount');
@@ -114,7 +114,7 @@ export async function selectEmailHistoryCampaign(campaignId) {
 /**
  * Renders the Detail pane (campaign metadata, message text, and searchable recipients table).
  */
-export function renderEmailHistoryDetailPane() {
+function renderEmailHistoryDetailPane() {
   if (typeof document === 'undefined') return;
   const pane = document.getElementById('emailHistoryDetailPane');
   if (!pane) return;

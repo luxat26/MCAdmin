@@ -53,7 +53,7 @@ adminRouter.use(
 
 adminRouter.get('/registrations', async (req, res) => {
   if (req.query.sync === '1') {
-    await runSync().catch(() => {});
+    await runSync({ force: false }).catch(() => {});
   }
   const { cols, rows } = queryRegistrations(req.perms, req.query);
   const rawPageSize = String(req.query.pageSize || '').trim().toLowerCase();

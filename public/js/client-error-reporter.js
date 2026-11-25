@@ -9,7 +9,7 @@ const seenErrors = new Set();
  * Sends a single deduplicated client error to POST /api/client-error.
  * @param {{ message?: string, stack?: string, context?: string, level?: 'error'|'warn' }} payload
  */
-export function sendClientError(payload = {}) {
+function sendClientError(payload = {}) {
   try {
     if (typeof window === 'undefined' || typeof fetch !== 'function') return;
     const message = String(payload.message || '').trim();

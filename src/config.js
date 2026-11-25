@@ -13,6 +13,16 @@ const portStr = env('PORT', '3000');
 const railwayDomain = env('RAILWAY_PUBLIC_DOMAIN');
 const defaultBaseUrl = railwayDomain ? `https://${railwayDomain}` : `http://localhost:${portStr}`;
 
+/**
+ * Určí, zda má být synchronizace s Google Sheets vypnuta (explicitní env nebo localhost bez Railway domény).
+ */
+export function resolveDisableSheetsSync(rawDisable = '', railwayDomainStr = '') {
+  const normalized = String(rawDisable ?? '').trim().toLowerCase();
+  if (normalized === '1' || normalized === 'true') return true;
+  if (normalized === '0' || normalized === 'false') return false;
+  return !String(railwayDomainStr ?? '').trim();
+}
+
 export const config = {
   port: Number(portStr),
   baseUrl: env('BASE_URL', defaultBaseUrl).replace(/\/$/, ''),
@@ -23,7 +33,7 @@ export const config = {
   backupHour: Number(env('BACKUP_HOUR', '3')),
   backupRetentionDays: Number(env('BACKUP_RETENTION_DAYS', '30')),
   dbPath: env('DB_PATH') ? (env('DB_PATH') === ':memory:' ? ':memory:' : resolvePath(env('DB_PATH'))) : resolvePath(path.join(env('DATA_DIR', 'data'), 'app.db')),
-  disableSheetsSync: env('DISABLE_SHEETS_SYNC') === '1' || env('DISABLE_SHEETS_SYNC').toLowerCase() === 'true',
+  disableSheetsSync: resolveDisableSheetsSync(process.env.DISABLE_SHEETS_SYNC, railwayDomain),
   seedDemoIfEmpty: env('SEED_DEMO_IF_EMPTY') === '1' && env('NODE_ENV') !== 'test',
   autoSeedMinCount: env('NODE_ENV') === 'test' ? 0 : (Number(env('AUTO_SEED_MIN_COUNT', '0')) || 0),
 
@@ -41,7 +51,7 @@ export const config = {
   serviceAccountJson: env('GOOGLE_SERVICE_ACCOUNT_JSON'),
   sheetId: env('GOOGLE_SHEET_ID'),
   sheetTab: env('GOOGLE_SHEET_TAB', 'Registrace'),
-  syncIntervalSeconds: Math.max(10, Number(env('SYNC_INTERVAL_SECONDS', '15'))),
+  syncIntervalSeconds: Math.max(10, Number(env('SYNC_INTERVAL_SECONDS', '60'))),
   ticketsApiToken: env('TICKETS_API_TOKEN'),
 };
 

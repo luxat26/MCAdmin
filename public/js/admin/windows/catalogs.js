@@ -18,7 +18,7 @@ import { showCatalogMigrationDialog } from './catalog-migration.js';
 
 export const CATALOG_TYPE_LABELS = { text: 'Text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
 
-export const catalogsState = {
+const catalogsState = {
   list: [],
   details: new Map(),
   currentId: null,
@@ -102,7 +102,7 @@ export function formatCatalogCell(column, value, lookup = () => null) {
 }
 
 /** Text řádku pro hledání (malá písmena, bez diakritiky, odkazy jako popisky). */
-export function catalogRowSearchText(detail, row, lookup = () => null) {
+function catalogRowSearchText(detail, row, lookup = () => null) {
   return (detail.columns || []).map((c) => {
     const v = row.data?.[c.key];
     if (c.type === 'link') return catalogLinkLabels(c, v, lookup).join(' ');
@@ -551,7 +551,7 @@ export function deleteCurrentCatalog() {
   ]);
 }
 
-export function initCatalogsWindow() {
+function initCatalogsWindow() {
   initCatalogGridEvents();
 }
 

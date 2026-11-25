@@ -39,7 +39,7 @@ export function escapeHtml(str) {
  * Applies the selected Liquid Glass theme ('light' or 'dark') and persists it.
  * @param {'light'|'dark'} theme
  */
-export function applyParticipantTheme(theme) {
+function applyParticipantTheme(theme) {
   if (typeof document === 'undefined') return;
   const isDark = theme === 'dark';
   if (isDark) {

@@ -341,11 +341,9 @@ export function seedParticipants({ count = 500, mode = 'replace', actor = 'Syst√
     if (mode === 'replace') {
       db.exec(`
         DELETE FROM registrations;
-        DELETE FROM sync_snapshot;
         DELETE FROM deleted_registrations;
-        DELETE FROM sync_issues;
         DELETE FROM audit_log;
-        DELETE FROM sqlite_sequence WHERE name IN ('registrations', 'audit_log', 'sync_issues');
+        DELETE FROM sqlite_sequence WHERE name IN ('registrations', 'audit_log');
       `);
     }
 

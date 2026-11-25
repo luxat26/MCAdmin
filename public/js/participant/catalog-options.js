@@ -5,7 +5,7 @@
 // ==========================================================================
 
 /** Kolik volných míst už zobrazujeme jako upozornění. */
-export const FEW_PLACES_LEFT = 5;
+const FEW_PLACES_LEFT = 5;
 
 /**
  * Text možnosti: plný termín „– PLNO“, při posledních místech jejich počet.
