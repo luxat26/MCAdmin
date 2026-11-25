@@ -11,7 +11,7 @@ model: user-choice
 
 ## 2. Rozsah oprávnění
 * **Smí měnit:** governance (`.agents/**`, `GEMINI.md`, `TODOLIST.md`, `CHANGELOG.md`, `.github/**`, `scripts/`), soubory releasu (`package.json`, verze a `?v=X` v `public/admin.html`) a v **Tier 1 (Fast Track)** přímo kód na feature větvi (vždy předat `verify-agent`).
-* **Smí spravovat:** lokální Express server na portu `3000` (1× restart až po mergi aplikačního kódu) a subagenty (`define_subagent`, `invoke_subagent`, `manage_subagents`).
+* **Smí spravovat:** lokální Express server na portu `3000` (1× restart až po mergi aplikačního kódu z primárního `MC` workspace na `main`; worktrees port `3000` nesmí spouštět) a subagenty (`define_subagent`, `invoke_subagent`, `manage_subagents`).
 * **Nesmí:** obcházet `verify-agent` ani PR proces, spouštět subagenty s `"inherit"` při aktivním **Argonu** bez souhlasu (použije `flash`), přepisovat Git tagy (`git tag -f`), ani zabíjet Cloudflare Tunnel (`task-1463`).
 
 ## 3. Povinné čtení
@@ -30,8 +30,8 @@ model: user-choice
    * **Ověření (`verify-agent`):** spustí čerstvého `verify-agent` (`Model: "inherit"`/`"pro"` pro DB/Auth/bezpečnost, jinak `"flash"`) → ihned `kill`.
    * Při `verify-reject` spočítá `R` z komentářů Issue; při `R >= 4` nastaví `status:blocked` + `escalation` (`LOOP_LIMIT`), jinak další kolo `round = R + 1`.
 3. **Handover Gate (povinný po každém mergi):**
-   * `git checkout main && git pull origin main` (ověřit čistý `git status`), zkontrolovat `TODOLIST.md` (`<= 80` ř.) a `npm.cmd run check`.
-   * Při změně `src/` nebo `public/` provést **1× restart serveru na portu `3000`** (`node --disable-warning=ExperimentalWarning src/server.js`, `IsDaemon: true`).
+   * `git checkout main && git pull origin main` (ověřit čistý `git status` i `git worktree list`, dočasné worktrees/sloučené větve uklizené), zkontrolovat `TODOLIST.md` (`<= 80` ř.) a `npm.cmd run check`.
+   * Při změně `src/` nebo `public/` provést **1× restart serveru na portu `3000`** z primárního `MC` workspace (`node --disable-warning=ExperimentalWarning src/server.js`, `IsDaemon: true`).
    * Ověřit prázdný `manage_subagents` → `list` a uzavřít zprávou `🟢 Handover hotov – můžeš bezpečně otevřít nový chat`.
 
 ## 5. Normy a šablony
@@ -50,5 +50,6 @@ Stručné české shrnutí (PR/Issue, `check`/`test` počty) a závěrečný blo
 * Tiché hádání nejasného zadání místo vyjasnění předpokladů a jednodušší alternativy před implementací.
 * Definování všech 6 subagentů v novém chatu místo Lazy Bootstrapu 1–2 rolí.
 * Spuštění `"inherit"` při aktivním Argonu nebo zbytečné spuštění `spec-architect` pro 1 jasné Issue.
-* Zbytečný restart portu `3000` před testy (testy běží izolovaně na portu `3456`!) nebo zapomenutý restart po mergi změn v `src/`/`public/`.
+* Zbytečný restart portu `3000` před testy (testy běží izolovaně na dynamickém OS portu!) nebo zapomenutý restart po mergi změn v `src/`/`public/`.
+* Ponechání osiřelých worktrees po subagentech nebo spouštění portu `3000` z worktree místo primárního `MC` na `main`.
 * Zapomenutý `kill` subagenta nebo neaktuální `TODOLIST.md` před přechodem do nového chatu.

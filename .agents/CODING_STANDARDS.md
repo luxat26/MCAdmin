@@ -149,13 +149,15 @@ Projekt používá disciplínu **„Merge → Nový chat“** (`ADR-009`), aby k
    * Přečti **`TODOLIST.md`** (`<= 80` ř.) $\rightarrow$ okamžitý `Hot State` (`main`, verze, aktivní fronta, posledních 5 PR).
    * Přečti **`.agents/CONTEXT_MAP.md`** $\rightarrow$ strojově generovaná mapa exportů a `L<řádek>` kotev pro přímé `read_file`.
    * *`DECISIONS.md`, `CODING_STANDARDS.md`, `src/AGENTS.md` a `public/AGENTS.md` čti Just-in-Time až u konkrétní úpravy. `CHANGELOG.md` při běžném startu nečti.*
-2. **Spuštění kontrol a izolovaných testů (`PORT=3456`, `data/test-runner.db`):**
+2. **Spuštění kontrol, vyhledávání a izolovaných testů (dynamický OS port / `TEST_PORT`, `data/test-runner-<pid>.db`):**
    ```powershell
    npm.cmd run map                                # Přegeneruje .agents/CONTEXT_MAP.md po změně modulů/řádků
-   npm.cmd run check                              # Syntaxe, UTF-8, vrstvy, čerstvost mapy, limity řádků
-   npm.cmd test -- test/<soubor>.test.js         # Cílený rychlý běh při vývoji
-   npm.cmd test                                   # Plná sada před mergem
+   npm.cmd run find -- <dotaz>                    # Rychlé vyhledání definic [DEF] a referencí [REF] (--dir, --exports)
+   npm.cmd run check                              # Paralelní syntaxe, UTF-8, vrstvy, čerstvost mapy, limity řádků
+   npm.cmd test -- test/<soubor>.test.js         # Cílený rychlý běh při vývoji (--verbose pro plný výpis)
+   npm.cmd test                                   # Plná sada před mergem (kompaktní výstup, PID-izolovaná DB)
    ```
+   * **Worktree pravidlo:** Port `3000` vlastní výhradně primární `MC` workspace na `main` (worktrees/subagenti jej nesmí spouštět ani restartovat).
 3. **Směrování úkolu (Lean Autopilot v3):**
    * **Tier 1 (Fast Track):** 1–3 soubory, UI/CSS tweak, texty nebo jasný bugfix bez DB/Auth rizika $\rightarrow$ hlavní chat na větvi (bez GitHub Issue) $\rightarrow$ PR $\rightarrow$ 1 čerstvý `verify-agent` (`Model: "flash"`).
    * **Tier 2 (Full Pipeline):** nové funkce, DB migrace, Auth/RBAC, multi-file změny $\rightarrow$ GitHub Issue (`spec-architect` jen u více-issue epiků) $\rightarrow$ Dev subagent (`flash` / `inherit`) $\rightarrow$ 1 čerstvý `verify-agent` (`inherit`/`pro` u DB/Auth, jinak `flash`).
