@@ -9,6 +9,7 @@
     "test": "node --disable-warning=ExperimentalWarning scripts/run-tests.js",
     "check": "node scripts/check-codebase.js",
     "map": "node scripts/gen-context-map.js",
+    "find": "node scripts/find-symbol.js",
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
     "backup": "node --disable-warning=ExperimentalWarning scripts/backup.js",
     "migrate:normalize": "node scripts/migrate-normalize.js",

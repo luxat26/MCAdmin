@@ -1,37 +1,92 @@
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = process.env.TEST_PORT || '3456';
-const TEST_BASE_URL = `http://127.0.0.1:${PORT}`;
-const DB_PATH = path.join(ROOT, 'data', 'test-runner.db');
-const BACKUP_DIR = path.join(ROOT, 'data', 'test-backups');
-
-const testEnv = {
-  ...process.env,
-  PORT,
-  DB_PATH,
-  BACKUP_DIR,
-  DISABLE_SHEETS_SYNC: '1',
-  ALLOW_DEV_LOGIN: '1',
-  TICKETS_API_TOKEN: 'test-tickets-api-token-0123456789abcdef',
-  TEST_BASE_URL,
-  NODE_ENV: 'test',
-};
-
-process.env.PORT = PORT;
-process.env.DB_PATH = DB_PATH;
-process.env.BACKUP_DIR = BACKUP_DIR;
-process.env.DISABLE_SHEETS_SYNC = '1';
-process.env.ALLOW_DEV_LOGIN = '1';
-process.env.TICKETS_API_TOKEN = 'test-tickets-api-token-0123456789abcdef';
-process.env.TEST_BASE_URL = TEST_BASE_URL;
-process.env.NODE_ENV = 'test';
+const PID = process.pid;
+const DB_PATH = path.join(ROOT, 'data', `test-runner-${PID}.db`);
+const BACKUP_DIR = path.join(ROOT, 'data', `test-backups-${PID}`);
+const REPORTER_URL = pathToFileURL(path.join(ROOT, 'scripts', 'compact-test-reporter.js')).href;
+const TICKETS_API_TOKEN = 'test-tickets-api-token-0123456789abcdef';
 
 /**
- * Bezpečně vyčistí dočasné databázové soubory s opakovaným pokusem pro Windows file-lock.
+ * Checks whether a process with the given PID is still running.
+ * @param {number} pid
+ * @returns {boolean}
+ */
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === 'EPERM';
+  }
+}
+
+/**
+ * Removes orphaned test runner databases and backup directories belonging to dead PIDs.
+ * @param {string} dataDir
+ */
+function cleanupStaleTestArtifacts(dataDir) {
+  if (!fs.existsSync(dataDir)) return;
+  for (const entry of fs.readdirSync(dataDir, { withFileTypes: true })) {
+    const fullPath = path.join(dataDir, entry.name);
+    if (entry.isFile() && /^test-runner\.db(?:-wal|-shm)?$/.test(entry.name)) {
+      try { fs.rmSync(fullPath, { force: true }); } catch {}
+      continue;
+    }
+    if (entry.isDirectory() && entry.name === 'test-backups') {
+      try { fs.rmSync(fullPath, { recursive: true, force: true }); } catch {}
+      continue;
+    }
+    const dbMatch = entry.isFile() && entry.name.match(/^test-runner-(\d+)\.db(?:-wal|-shm)?$/);
+    if (dbMatch) {
+      const oldPid = Number(dbMatch[1]);
+      if (oldPid !== PID && !isPidAlive(oldPid)) {
+        try { fs.rmSync(fullPath, { force: true }); } catch {}
+      }
+      continue;
+    }
+    const backupMatch = entry.isDirectory() && entry.name.match(/^test-backups-(\d+)$/);
+    if (backupMatch) {
+      const oldPid = Number(backupMatch[1]);
+      if (oldPid !== PID && !isPidAlive(oldPid)) {
+        try { fs.rmSync(fullPath, { recursive: true, force: true }); } catch {}
+      }
+    }
+  }
+}
+
+/**
+ * Allocates an ephemeral free TCP port from the OS unless TEST_PORT is explicitly set.
+ * @returns {Promise<string>}
+ */
+async function allocateTestPort() {
+  if (process.env.TEST_PORT && Number(process.env.TEST_PORT) > 0) {
+    return String(Number(process.env.TEST_PORT));
+  }
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '0.0.0.0', () => {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      srv.close((closeErr) => {
+        if (closeErr) return reject(closeErr);
+        if (!port) return reject(new Error('Nepodařilo se alokovat volný port pro testovací server.'));
+        resolve(String(port));
+      });
+    });
+  });
+}
+
+/**
+ * Safely deletes temporary SQLite files with retries for Windows file locks.
+ * @param {string} targetDbPath
  */
 async function cleanupDbFiles(targetDbPath) {
   const files = [targetDbPath, `${targetDbPath}-wal`, `${targetDbPath}-shm`];
@@ -49,7 +104,8 @@ async function cleanupDbFiles(targetDbPath) {
 }
 
 /**
- * Ukončí proces serveru včetně jeho potomků (na Windows pomocí taskkill).
+ * Terminates the test server process and its child tree (taskkill on Windows).
+ * @param {import('node:child_process').ChildProcess | null} proc
  */
 function stopProcess(proc) {
   if (!proc || proc.killed || proc.exitCode !== null) return;
@@ -63,33 +119,40 @@ function stopProcess(proc) {
     try {
       proc.kill('SIGKILL');
     } catch {
-      // ignorovat případnou chybu při již ukončeném procesu
+      // ignore error if process already terminated
     }
   }
 }
 
 /**
- * Aktivní healthcheck smyčka čekající na nastartování serveru.
+ * Polls /api/config until the test server accepts connections.
+ * @param {string} baseUrl
+ * @param {import('node:child_process').ChildProcess} proc
+ * @param {() => string} getLogs
+ * @param {number} [maxWaitMs=10000]
  */
-async function waitForServer(baseUrl, proc, maxWaitMs = 10000) {
+async function waitForServer(baseUrl, proc, getLogs, maxWaitMs = 10000) {
   const started = Date.now();
   while (Date.now() - started < maxWaitMs) {
     if (proc.exitCode !== null) {
-      throw new Error(`Testovací server se neočekávaně ukončil s kódem ${proc.exitCode}`);
+      const tail = getLogs().trim().split(/\r?\n/).slice(-10).join('\n');
+      throw new Error(`Testovací server se neočekávaně ukončil s kódem ${proc.exitCode}${tail ? `\n${tail}` : ''}`);
     }
     try {
       const res = await fetch(`${baseUrl}/api/config`);
       if (res.status === 200) return;
     } catch {
-      // Server ještě nepřijímá spojení
+      // Server not listening yet
     }
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
-  throw new Error(`Testovací server nenaběhl do ${maxWaitMs} ms na adrese ${baseUrl}`);
+  const tail = getLogs().trim().split(/\r?\n/).slice(-10).join('\n');
+  throw new Error(`Testovací server nenaběhl do ${maxWaitMs} ms na adrese ${baseUrl}${tail ? `\n${tail}` : ''}`);
 }
 
 /**
- * Nastaví v testovací databázi výchozí fixtures potřebné pro HTTP testy.
+ * Seeds default fixture users and form layout in the isolated test SQLite database.
+ * @param {string} targetDbPath
  */
 async function setupFixtures(targetDbPath) {
   const { DatabaseSync } = await import('node:sqlite');
@@ -112,7 +175,9 @@ async function setupFixtures(targetDbPath) {
 }
 
 /**
- * Deterministicky rekurzivně najde všechny *.test.js soubory v adresáři.
+ * Recursively collects all *.test.js files in deterministic sorted order.
+ * @param {string} dir
+ * @returns {string[]}
  */
 function findTestFiles(dir) {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -129,7 +194,9 @@ function findTestFiles(dir) {
 }
 
 async function main() {
-  fs.mkdirSync(path.join(ROOT, 'data'), { recursive: true });
+  const dataDir = path.join(ROOT, 'data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  cleanupStaleTestArtifacts(dataDir);
   await cleanupDbFiles(DB_PATH);
 
   let serverProc = null;
@@ -137,12 +204,39 @@ async function main() {
 
   const onSignal = () => {
     stopProcess(serverProc);
-    cleanupDbFiles(DB_PATH).finally(() => process.exit(130));
+    cleanupDbFiles(DB_PATH).finally(() => {
+      try { fs.rmSync(BACKUP_DIR, { recursive: true, force: true }); } catch {}
+      process.exit(130);
+    });
   };
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
 
   try {
+    const port = await allocateTestPort();
+    const testBaseUrl = `http://127.0.0.1:${port}`;
+    const testEnv = {
+      ...process.env,
+      PORT: port,
+      DB_PATH,
+      BACKUP_DIR,
+      DISABLE_SHEETS_SYNC: '1',
+      ALLOW_DEV_LOGIN: '1',
+      TICKETS_API_TOKEN,
+      TEST_BASE_URL: testBaseUrl,
+      NODE_ENV: 'test',
+    };
+    Object.assign(process.env, {
+      PORT: port,
+      DB_PATH,
+      BACKUP_DIR,
+      DISABLE_SHEETS_SYNC: '1',
+      ALLOW_DEV_LOGIN: '1',
+      TICKETS_API_TOKEN,
+      TEST_BASE_URL: testBaseUrl,
+      NODE_ENV: 'test',
+    });
+
     serverProc = spawn(
       process.execPath,
       ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'src', 'server.js')],
@@ -157,19 +251,27 @@ async function main() {
     serverProc.stdout.on('data', (d) => { serverLogs += d.toString(); });
     serverProc.stderr.on('data', (d) => { serverLogs += d.toString(); });
 
-    await waitForServer(TEST_BASE_URL, serverProc);
+    await waitForServer(testBaseUrl, serverProc, () => serverLogs);
     await setupFixtures(DB_PATH);
 
     const cliArgs = process.argv.slice(2);
-    const userFiles = cliArgs.filter((a) => a.endsWith('.test.js'));
-    const userFlags = cliArgs.filter((a) => !a.endsWith('.test.js'));
+    const isVerbose = cliArgs.includes('--verbose') || process.env.VERBOSE_TESTS === '1';
+    const hasCustomReporter = cliArgs.some((a) => a === '--test-reporter' || a.startsWith('--test-reporter='));
+    const filteredArgs = cliArgs.filter((a) => a !== '--verbose');
+    const userFiles = filteredArgs.filter((a) => a.endsWith('.test.js'));
+    const userFlags = filteredArgs.filter((a) => !a.endsWith('.test.js'));
     const allFoundFiles = findTestFiles(path.join(ROOT, 'test'));
     const targetFiles = userFiles.length > 0 ? userFiles : allFoundFiles;
+
+    const reporterFlags = isVerbose || hasCustomReporter
+      ? []
+      : [`--test-reporter=${REPORTER_URL}`, '--test-reporter-destination=stdout'];
 
     const testArgs = [
       '--disable-warning=ExperimentalWarning',
       '--test',
       '--test-concurrency=1',
+      ...reporterFlags,
       ...userFlags,
       ...targetFiles,
     ];

@@ -67,10 +67,11 @@ $gh = "$env:LOCALAPPDATA\Programs\gh\gh.exe"
 
 ---
 
-## 6. Izolované testy, Větve & Handover Gate
-* **Izolované testy (`scripts/run-tests.js`):** `npm.cmd test` spouští vlastní Express na portu `3456` s dočasnou DB `data/test-runner.db` a `DISABLE_SHEETS_SYNC=1` (živou DB ani port `3000` neovlivňuje). Při vývoji používej cílené `npm.cmd test -- test/<soubor>.test.js`, plnou sadu až před předáním / ve `verify-agent`.
+## 6. Izolované testy, Worktrees & Handover Gate
+* **Izolované testy (`scripts/run-tests.js`):** `npm.cmd test` spouští vlastní Express na dynamickém volném OS portu (`listen(0)`, přepis přes `TEST_PORT`) s PID-izolovanou DB `data/test-runner-<pid>.db` a `DISABLE_SHEETS_SYNC=1` (živou DB ani paralelní běhy neovlivňuje). Výchozí výstup je kompaktní (`--verbose` pro plný spec výpis). Při vývoji používej cílené `npm.cmd test -- test/<soubor>.test.js` a pro rychlé hledání symbolů `npm.cmd run find -- <dotaz>`.
+* **Worktrees & Port `3000`:** Port `3000` (živý náhled + Cloudflare Tunnel `task-1463`) vlastní **výhradně primární `MC` workspace na `main`**. Paralelní subagenti ani izolované worktrees (`branch`/`share`) nesmí port `3000` spouštět ani restartovat (ověřují jen přes `npm.cmd test`). Dočasné worktrees a sloučené lokální větve se po mergi/`kill` ihned odstraňují.
 * **Větve & commity:** `feat|fix|refactor/issue-<ID>-<slug>` (Tier 1: `fix/<slug>` / `ui/<slug>` / `docs/<slug>`). `git add -A` vždy následuje `git reset -- scratch/`. Tagy jsou neměnné (`git tag -f` zakázáno).
-* **Handover Gate po mergi (`ADR-009`):** `git checkout main && git pull` (čistý `git status`), `TODOLIST.md` (`<= 80` ř.) + `CONTEXT_MAP.md` aktuální, 1× restart portu `3000` jen při změně `src/`/`public/` (tunnel `task-1463` nedotýkat).
+* **Handover Gate po mergi (`ADR-009`):** `git checkout main && git pull` (čistý `git status` i `git worktree list`), `TODOLIST.md` (`<= 80` ř.) + `CONTEXT_MAP.md` aktuální, 1× restart portu `3000` jen při změně `src/`/`public/` z primárního `MC` (tunnel `task-1463` nedotýkat).
 
 ---
 

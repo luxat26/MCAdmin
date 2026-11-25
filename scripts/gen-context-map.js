@@ -8,26 +8,8 @@ const LEGACY_MONOLITHS = new Set([
   'public/js/form.js',
 ]);
 
-const MAX_EXPORTS = 6;
-
-const LAYER_0_FILES =new Set(['src/config.js', 'src/fields.js', 'src/validate.js', 'src/stats.js']);
+const LAYER_0_FILES = new Set(['src/config.js', 'src/fields.js', 'src/validate.js', 'src/stats.js']);
 const LAYER_2_FILES = new Set(['src/auth.js', 'src/sheets.js', 'src/email.js', 'src/backup.js', 'src/exporters.js']);
-
-const NON_JS_ROLES = {
-  'public/admin.html': 'Win98 Admin UI (registrace, statistiky, pošta, servis, NFC kiosek)',
-  'public/index.html': 'Form Studio UI (builder formulářů, ubytování)',
-  'public/participant.html': 'Veřejný registrační formulář (/f/:slug)',
-  'public/kiosk.html': 'Veřejný NFC kiosek & osobní karta (/kiosk)',
-  'public/css/win98.css': 'Win98 admin styly, modaly, kiosek, filtry',
-  'public/css/participant.css': 'Liquid Glass styly pro veřejný formulář',
-  'public/css/kiosk.css': 'Liquid Glass styly pro NFC kiosek',
-};
-
-const JS_FALLBACK_ROLES = {
-  'src/server.js': 'Express 5 vstupní bod, port 3000, routy & scheduler',
-  'public/js/admin.js': 'Legacy Win98 Admin UI vstupní bod (registrace, modal, filtry)',
-  'public/js/form.js': 'Legacy Form Studio UI vstupní bod',
-};
 
 function collectFiles(rootDir, dirRel, extensions, acc = []) {
   const fullDir = path.join(rootDir, dirRel);
@@ -43,47 +25,25 @@ function collectFiles(rootDir, dirRel, extensions, acc = []) {
   return acc.sort();
 }
 
-function classifyLayer(rel) {
+function classifyBackendGroup(rel) {
   if (LAYER_0_FILES.has(rel) || rel.startsWith('src/domain/')) return 'L0';
-  if (rel === 'src/db.js' || rel.startsWith('src/db/')) return 'L1';
+  if (rel.startsWith('src/db/repos/')) return 'L1_REPOS';
+  if (rel === 'src/db.js' || rel.startsWith('src/db/')) return 'L1_DATA';
   if (LAYER_2_FILES.has(rel) || rel.startsWith('src/services/')) return 'L2';
   if (rel === 'src/server.js' || rel.startsWith('src/routes/')) return 'L3';
-  return 'L?';
+  return 'OTHER';
 }
 
-function extractExports(content) {
-  const names = [];
-  const seen = new Set();
-  const addName = (name) => {
-    const clean = name.trim();
-    if (!clean || seen.has(clean)) return;
-    seen.add(clean);
-    names.push(clean);
-  };
-
-  for (const m of content.matchAll(/^\s*export\s+(?:async\s+)?(?:function|const|let|class)\s+([A-Za-z_$][\w$]*)/gm)) {
-    addName(m[1]);
-  }
-  for (const m of content.matchAll(/^\s*export\s*\{([\s\S]*?)\}/gm)) {
-    for (const part of m[1].split(',')) {
-      const cleaned = part.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').trim();
-      if (!cleaned) continue;
-      const asMatch = cleaned.match(/^[^\s]+\s+as\s+([A-Za-z_$][\w$]*)$/);
-      addName(asMatch ? asMatch[1] : cleaned);
-    }
-  }
-  if (names.length === 0) {
-    const reExports = [...content.matchAll(/^\s*export\s+\*\s+from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]);
-    if (reExports.length > 0) return `re-export ${reExports.join(', ')}`;
-    return '';
-  }
-  // Bez backticků a max 6 názvů: mapa musí zůstat pod stropem 24 KB (workflow-guardrails).
-  const head = names.slice(0, MAX_EXPORTS).join(', ');
-  return names.length > MAX_EXPORTS ? `${head} (+${names.length - MAX_EXPORTS})` : head;
+function classifyFrontendGroup(rel) {
+  if (rel.startsWith('public/js/admin/core/')) return 'WIN98_CORE';
+  if (rel === 'public/js/admin.js' || rel.startsWith('public/js/admin/windows/')) return 'WIN98_WINDOWS';
+  if (rel === 'public/js/form.js' || rel.startsWith('public/js/form/')) return 'FORM_STUDIO';
+  if (rel.startsWith('public/js/')) return 'PUBLIC_SHARED';
+  return 'HTML_CSS';
 }
 
-function formatLineLabel(rel, lineCount) {
-  return LEGACY_MONOLITHS.has(rel) ? `${lineCount} ⚠️` : String(lineCount);
+function formatPathList(paths) {
+  return paths.map((rel) => (LEGACY_MONOLITHS.has(rel) ? `\`${rel}\` ⚠️` : `\`${rel}\``)).join(', ');
 }
 
 function extractLandmarks(rootDir, rel) {
@@ -91,6 +51,29 @@ function extractLandmarks(rootDir, rel) {
   if (!fs.existsSync(abs)) return [];
   const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/);
   const items = [];
+
+  if (rel === 'public/css/win98.css') {
+    const raw = [];
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/^\/\*\s*([^*].*?)\s*\*\/$/);
+      if (!m) continue;
+      const clean = m[1]
+        .replace(/^=+\s*|\s*=+$/g, '')
+        .replace(/\s*\([^)]*\)/g, '')
+        .replace(/\s+[–-]\s+.*$/, '')
+        .split(',')[0]
+        .trim();
+      if (clean) raw.push({ line: i + 1, label: clean });
+    }
+    for (let j = 0; j < raw.length; j++) {
+      const nextLine = j + 1 < raw.length ? raw[j + 1].line : lines.length + 1;
+      const span = nextLine - raw[j].line;
+      if (span >= 35 || j === raw.length - 1) {
+        items.push(`L${raw[j].line} ${raw[j].label}`);
+      }
+    }
+    return items;
+  }
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -101,14 +84,11 @@ function extractLandmarks(rootDir, rel) {
         const winId = snippet.match(/class="[^"]*win-window[^"]*"[^>]*\bid="([^"]+)"/) || snippet.match(/\bid="([^"]+)"[^>]*class="[^"]*win-window/);
         const firstId = winId || snippet.match(/\bid="([^"]+)"/);
         const idHint = firstId ? ` (#${firstId[1]})` : '';
-        const title = m[1].replace(/\s*\([^)]*\)/g, '').trim();
+        const title = m[1]
+          .replace(/\s*\([^)]*\)/g, '')
+          .replace(/^(?:VIEW \d+|MODAL|FULLSCREEN WINDOW|PANEL [AB]|STANDALONE SERVICE WINDOW):\s*/i, '')
+          .trim();
         items.push(`L${i + 1} ${title}${idHint}`);
-      }
-    } else if (rel === 'public/css/win98.css') {
-      const m = line.match(/^\/\*\s*([^*].*?)\s*\*\/$/);
-      if (m) {
-        const clean = m[1].replace(/^=+\s*|\s*=+$/g, '').trim();
-        if (clean) items.push(`L${i + 1} ${clean}`);
       }
     } else {
       const m = line.match(/^\/\/\s*[-=]{10,}\s*(.+?)\s*[-=]*$/);
@@ -122,35 +102,47 @@ function extractLandmarks(rootDir, rel) {
 }
 
 /**
- * Generates the compact machine-readable GPS map for .agents/CONTEXT_MAP.md.
+ * Generates the compact, merge-friendly GPS map for .agents/CONTEXT_MAP.md.
  * @param {string} [rootDir=process.cwd()]
  * @returns {string}
  */
 export function generateContextMap(rootDir = process.cwd()) {
   const srcFiles = collectFiles(rootDir, 'src', ['.js']);
-  const layerOrder = { L0: 0, L1: 1, L2: 2, L3: 3, 'L?': 4 };
-  srcFiles.sort((a, b) => (layerOrder[classifyLayer(a)] - layerOrder[classifyLayer(b)]) || a.localeCompare(b));
+  const backendGroups = { L0: [], L1_DATA: [], L1_REPOS: [], L2: [], L3: [], OTHER: [] };
+  for (const rel of srcFiles) {
+    backendGroups[classifyBackendGroup(rel)].push(rel);
+  }
 
-  const backendRows = srcFiles.map((rel) => {
-    const content = fs.readFileSync(path.join(rootDir, rel), 'utf8');
-    const lineCount = content.split(/\r?\n/).length;
-    const exportsSummary = extractExports(content) || JS_FALLBACK_ROLES[rel] || '—';
-    return `| ${classifyLayer(rel)} | \`${rel}\` | ${formatLineLabel(rel, lineCount)} | ${exportsSummary} |`;
-  });
+  const backendLines = [
+    ['L0 Domain & Config', backendGroups.L0],
+    ['L1 Data (`src/db`)', backendGroups.L1_DATA],
+    ['L1 Repos (`src/db/repos`)', backendGroups.L1_REPOS],
+    ['L2 Services', backendGroups.L2],
+    ['L3 Routes & Server', backendGroups.L3],
+    ['Ostatní (`src/`)', backendGroups.OTHER],
+  ]
+    .filter(([, list]) => list.length > 0)
+    .map(([label, list]) => `- **${label}:** ${formatPathList(list)}`);
 
   const feFiles = [
     ...collectFiles(rootDir, 'public/js', ['.js']),
     ...collectFiles(rootDir, 'public', ['.html']).filter((f) => !f.includes('/', 'public/'.length)),
     ...collectFiles(rootDir, 'public/css', ['.css']),
   ];
-  const frontendRows = feFiles.map((rel) => {
-    const content = fs.readFileSync(path.join(rootDir, rel), 'utf8');
-    const lineCount = content.split(/\r?\n/).length;
-    const summary = rel.endsWith('.js')
-      ? (extractExports(content) || JS_FALLBACK_ROLES[rel] || 'Klientský modul')
-      : (NON_JS_ROLES[rel] || 'UI šablona / styl');
-    return `| \`${rel}\` | ${formatLineLabel(rel, lineCount)} | ${summary} |`;
-  });
+  const frontendGroups = { WIN98_CORE: [], WIN98_WINDOWS: [], FORM_STUDIO: [], PUBLIC_SHARED: [], HTML_CSS: [] };
+  for (const rel of feFiles) {
+    frontendGroups[classifyFrontendGroup(rel)].push(rel);
+  }
+
+  const frontendLines = [
+    ['Win98 Core', frontendGroups.WIN98_CORE],
+    ['Win98 Windows', frontendGroups.WIN98_WINDOWS],
+    ['Form Studio', frontendGroups.FORM_STUDIO],
+    ['Veřejné UI & Sdílené', frontendGroups.PUBLIC_SHARED],
+    ['HTML & CSS', frontendGroups.HTML_CSS],
+  ]
+    .filter(([, list]) => list.length > 0)
+    .map(([label, list]) => `- **${label}:** ${formatPathList(list)}`);
 
   const landmarkFiles = [
     'public/admin.html',
@@ -167,30 +159,27 @@ export function generateContextMap(rootDir = process.cwd()) {
 
   return [
     '<!-- AUTO-GENERATED by scripts/gen-context-map.js (npm.cmd run map). Do not edit manually. -->',
-    '# 🧭 MCAdmin – Strojová GPS mapa kódu (`.agents/CONTEXT_MAP.md`)',
+    '# 🧭 MCAdmin – Štíhlá GPS mapa kódu (`.agents/CONTEXT_MAP.md`)',
     '',
-    '> Modulární limit: max 600 ř./modul (`⚠️` = starší monolit). Používej `L<řádek>` kotvy níže pro přímé `read_file`.',
+    '> Modulární limit: max 600 ř./modul (`⚠️` = starší monolit, detaily symbolů přes `npm.cmd run find -- <dotaz>`).',
     '',
-    '## 1. Backend (`src/` – ADR-004)',
+    '## 1. Backend (`src/` – ADR-004: `L0 -> L1 -> L2 -> L3`)',
     '',
-    '| Vrstva | Soubor | Řádky | Hlavní exporty |',
-    '| :--- | :--- | ---: | :--- |',
-    ...backendRows,
+    ...backendLines,
     '',
     '## 2. Frontend (`public/` – ADR-005)',
     '',
-    '| Soubor | Řádky | Hlavní exporty / role |',
-    '| :--- | ---: | :--- |',
-    ...frontendRows,
+    ...frontendLines,
     '',
     '## 3. Monolith Landmarks (`file:line`)',
     '',
     ...landmarkLines,
     '',
-    '## 4. Test Suites (`test/`)',
+    '## 4. Rychlé vyhledávání & Testy (`test/`)',
     '',
-    `Celkem **${testCount}** sad v \`test/*.test.js\` (název sady = oblast, např. \`catalogs-*.test.js\`).`,
-    'Cílený běh: `npm.cmd test -- test/<soubor>.test.js` · Plná kontrola: `npm.cmd run check && npm.cmd test`',
+    '- **Hledání definic a referencí:** `npm.cmd run find -- <dotaz>` (`--dir src|public|test`, `--exports`, `--limit 40`)',
+    `- **Testovací sady:** celkem **${testCount}** sad v \`test/*.test.js\` · cíleně \`npm.cmd test -- test/<soubor>.test.js\` (\`--verbose\` pro plný výpis)`,
+    '- **Plná verifikace:** `npm.cmd run check && npm.cmd test`',
     '',
   ].join('\n');
 }

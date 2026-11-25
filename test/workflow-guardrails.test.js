@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { adminState, updateAdminState, resetViewSelectionState } from '../public/js/admin/core/index.js';
 import { config } from '../src/config.js';
 import { generateContextMap } from '../scripts/gen-context-map.js';
+import { runFastGuardrailChecks, LEGACY_MONOLITHS } from '../scripts/check-codebase.js';
 
 const ROOT = process.cwd();
 const CHARTER_ROLES = [
@@ -127,6 +128,9 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
 
   it('verifies generated CONTEXT_MAP.md includes all modules, monolith landmarks, and matches disk', () => {
     const generated = generateContextMap(ROOT).replace(/\r\n/g, '\n').trim();
+    assert.ok(Buffer.byteLength(generated, 'utf8') <= 8500, 'CONTEXT_MAP.md must stay <= 8500 bytes');
+    assert.ok(!generated.includes('| Řádky |'), 'CONTEXT_MAP.md must not include volatile line-count table columns');
+    assert.ok(generated.includes('npm.cmd run find'), 'CONTEXT_MAP.md must document npm.cmd run find');
     assert.ok(generated.includes('src/db/repos/kiosk-modes.repo.js'), 'CONTEXT_MAP must include kiosk-modes.repo.js');
     assert.ok(generated.includes('public/js/admin/windows/nfc-scanner.js'), 'CONTEXT_MAP must include nfc-scanner.js');
     assert.match(generated, /L\d+.*kioskAdminWindow/, 'CONTEXT_MAP must include L<line> landmark for kioskAdminWindow');
@@ -167,10 +171,10 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
   });
 
   it('runs scripts/check-codebase.js fitness functions (including symbol-drift & layer classification) without errors', () => {
-    const output = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'check-codebase.js')], {
-      encoding: 'utf8'
-    });
-    assert.match(output, /passed syntax, UTF-8, layer, symbol-drift, HTML ID, version, and architectural fitness checks/);
+    const res = runFastGuardrailChecks(ROOT);
+    assert.deepEqual(res.errors, []);
+    assert.equal(LEGACY_MONOLITHS.has('src/routes/admin.js'), false);
+    assert.ok(res.jsFiles.length >= 100);
   });
 
   it('verifies Railway deployment config (Dockerfile, railway.json) and idempotent cloud demo NFC seed', () => {

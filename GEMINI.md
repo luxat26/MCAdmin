@@ -41,15 +41,15 @@
 
 ## 4. Povinný Handover Gate („Merge -> Nový chat“)
 Po každém úspěšném mergi před rozloučením s uživatelem:
-1. `git checkout main && git pull origin main` (čistý `git status`, `scratch/` mimo Git).
+1. `git checkout main && git pull origin main` (čistý `git status` i `git worktree list`, dočasné worktrees a sloučené větve smazané, `scratch/` mimo Git).
 2. `TODOLIST.md` (`<= 80` ř.) a `.agents/CONTEXT_MAP.md` (`npm.cmd run map`) jsou aktuální.
-3. Pokud se měnil aplikační kód (`src/`, `public/`), provést **1× restart lokálního serveru na portu `3000`** (`node --disable-warning=ExperimentalWarning src/server.js`). Cloudflare Tunnel (`task-1463`) **NIKDY nezabíjet**.
+3. **Pravidlo portu `3000` & worktrees:** Port `3000` vlastní **výhradně primární workspace `MC` na `main`** (subagenti/worktrees jej nesmí spouštět ani restartovat). Změnil-li se kód v `src/` nebo `public/`, provést **1× restart portu `3000`** (`node --disable-warning=ExperimentalWarning src/server.js`). Cloudflare Tunnel (`task-1463`) **NIKDY nezabíjet**.
 4. Žádní běžící subagenti (`manage_subagents` → `list` prázdný).
 5. Závěr zprávy ukončit: **`🟢 Handover hotov – můžeš bezpečně otevřít nový chat`** (+ 1řádkový prompt na další krok, pokud čeká).
 
 ---
 
 ## 5. Provozní příkazy (Windows PowerShell)
-* **Mapa, Check, Testy:** `npm.cmd run map` · `npm.cmd run check` · `npm.cmd test` (cíleně `npm.cmd test -- test/<soubor>.test.js`; izolováno na portu `3456` a `data/test-runner.db`).
+* **Mapa, Hledání, Check, Testy:** `npm.cmd run map` · `npm.cmd run find -- <dotaz>` · `npm.cmd run check` · `npm.cmd test` (cíleně `npm.cmd test -- test/<soubor>.test.js`, `--verbose` pro plný výpis; izolováno na dynamickém OS portu / `TEST_PORT` a `data/test-runner-<pid>.db`).
 * **Produkční tickety (Railway):** `npm.cmd run tickets -- dump` (výpis + stažení screenshotů do `scratch/tickets/`) · `npm.cmd run tickets -- update <id> --status in_progress --note "..."`
 * **GitHub CLI (`luxat26/MCAdmin`):** `& "$env:LOCALAPPDATA\Programs\gh\gh.exe"` (`git reset -- scratch/` před každým commitem; `git tag -f` zakázáno).
