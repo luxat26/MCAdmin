@@ -553,7 +553,13 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     }
     assert.equal(win98Css.includes('.win-hover-tooltip-footer'), false, 'Unused .win-hover-tooltip-footer CSS rule must be removed');
 
-    const sheetsJs = fs.readFileSync(path.join(process.cwd(), 'src', 'sheets.js'), 'utf8');
-    assert.ok(!sheetsJs.includes('internal_note'), 'sheets.js must never reference internal_note');
+    for (const rel of [
+      'src/sheets.js',
+      'src/services/sheets-client.js',
+      'src/services/sheets-views.js',
+    ]) {
+      const sheetsJs = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+      assert.ok(!sheetsJs.includes('internal_note'), `${rel} must never reference internal_note`);
+    }
   });
 });

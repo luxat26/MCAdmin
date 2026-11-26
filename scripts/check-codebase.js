@@ -15,7 +15,6 @@ const TEXT_SCAN_DIRS = ['src', 'public', 'scripts', 'test', '.agents'];
 export const LEGACY_MONOLITHS = new Set([
   'public/js/admin.js',
   'public/js/form.js',
-  'src/sheets.js'
 ]);
 
 const MAX_NEW_MODULE_LINES = 600;

@@ -22,7 +22,13 @@ import {
   sheetsStatus,
   stopSyncScheduler,
   planOneWayTabSync,
+  ensureCustomTab,
+  getExportSheetDefaults,
+  removeSyncedViewByViewId,
+  exportViewToSheet,
 } from '../src/sheets.js';
+import * as sheetsClient from '../src/services/sheets-client.js';
+import * as sheetsViews from '../src/services/sheets-views.js';
 
 test('Synchronizace pohledů: matchesViewFilters()', async (t) => {
   const row1 = {
@@ -323,18 +329,77 @@ test('Jednosměrná synchronizace (MCAdmin -> Sheets): planOneWayTabSync() & sta
     assert.equal(secondaryPlan.toAppend.length, 0);
   });
 
-  await t.test('7. Statická ochrana: src/sheets.js nikdy nevolá mutace registrací do DB ani nepoužívá sync_snapshot/sync_issues', () => {
-    const sheetsSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'sheets.js'), 'utf8');
-    for (const forbidden of [
-      'insertRegistration(',
-      'updateRegistrationField(',
-      'deleteRegistration(',
-      'sync_snapshot',
-      'sync_issues',
+  await t.test('7. Statická ochrana: moduly Sheets synchronizace nikdy nevolají mutace registrací do DB ani nepoužívají sync_snapshot/sync_issues', () => {
+    for (const rel of [
+      'src/sheets.js',
+      'src/services/sheets-client.js',
+      'src/services/sheets-views.js',
     ]) {
-      assert.equal(sheetsSrc.includes(forbidden), false, `src/sheets.js nesmí obsahovat ${forbidden}`);
+      const sheetsSrc = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+      for (const forbidden of [
+        'insertRegistration(',
+        'updateRegistrationField(',
+        'deleteRegistration(',
+        'sync_snapshot',
+        'sync_issues',
+      ]) {
+        assert.equal(sheetsSrc.includes(forbidden), false, `${rel} nesmí obsahovat ${forbidden}`);
+      }
     }
   });
+});
+
+test('Modulární exporty: sheets-client.js, sheets-views.js a zpětně kompatibilní re-exporty v src/sheets.js', async () => {
+  assert.equal(sheetsClient.ACTOR, 'Google Sheets');
+  assert.equal(typeof sheetsClient.API, 'string');
+  assert.equal(sheetsClient.q("Tab '1'"), "'Tab ''1'''");
+  assert.equal(sheetsClient.colLetter(0), 'A');
+  assert.equal(sheetsClient.colLetter(26), 'AA');
+  assert.ok(Array.isArray(sheetsClient.getHeaders()));
+  assert.equal(sheetsClient.getHeaders()[0], 'ID');
+
+  for (const fnName of [
+    'checkSheetsConfig',
+    'serviceAccountEmail',
+    'getExportSheetDefaults',
+    'isTransientSheetsError',
+    'executeWithSheetsRetry',
+    'requestSheetsApi',
+    'ensureTabByName',
+    'ensureCustomTab',
+  ]) {
+    assert.equal(typeof sheetsClient[fnName], 'function', `sheets-client.js musí exportovat ${fnName}`);
+  }
+
+  for (const fnName of [
+    'matchesViewFilters',
+    'autoDiscoverExistingSavedViewTabs',
+    'inspectExportedViewSheet',
+    'writeToExportedViewSheet',
+    'removeSyncedViewByViewId',
+    'exportViewToSheet',
+  ]) {
+    assert.equal(typeof sheetsViews[fnName], 'function', `sheets-views.js musí exportovat ${fnName}`);
+  }
+
+  assert.equal(isTransientSheetsError, sheetsClient.isTransientSheetsError);
+  assert.equal(executeWithSheetsRetry, sheetsClient.executeWithSheetsRetry);
+  assert.equal(ensureCustomTab, sheetsClient.ensureCustomTab);
+  assert.equal(getExportSheetDefaults, sheetsClient.getExportSheetDefaults);
+  assert.equal(matchesViewFilters, sheetsViews.matchesViewFilters);
+  assert.equal(removeSyncedViewByViewId, sheetsViews.removeSyncedViewByViewId);
+  assert.equal(exportViewToSheet, sheetsViews.exportViewToSheet);
+
+  const prevDisable = config.disableSheetsSync;
+  try {
+    config.disableSheetsSync = true;
+    const cfg = sheetsClient.checkSheetsConfig();
+    assert.equal(cfg.ok, false);
+    const customRes = await ensureCustomTab('TestTab');
+    assert.deepEqual(customRes, { ok: false, reason: 'Google Sheets není nakonfigurováno.' });
+  } finally {
+    config.disableSheetsSync = prevDisable;
+  }
 });
 
 test('Konfigurace: resolveDisableSheetsSync() rozlišuje env a Railway doménu', () => {
