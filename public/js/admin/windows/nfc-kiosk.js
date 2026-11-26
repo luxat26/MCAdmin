@@ -303,18 +303,14 @@ export function selectKioskParticipant(id) {
   renderKioskParticipantDetail();
 }
 
-/**
- * Live-updates the NFC card URL preview input when the user edits `#kioskDetailUidInput`.
- * @param {string} [rawVal]
- */
-export function onKioskDetailUidInput(rawVal) {
-  if (typeof document === 'undefined') return;
-  const uidInput = document.getElementById('kioskDetailUidInput');
-  const urlInput = document.getElementById('kioskDetailCardUrlInput');
-  const val = rawVal !== undefined ? rawVal : uidInput?.value || '';
-  const cleanUid = extractKioskUidInput(val);
-  if (urlInput) urlInput.value = cleanUid ? buildKioskCardUrl(cleanUid) : '';
-}
+export {
+  onKioskDetailUidInput,
+  generateKioskUidForSelected,
+  saveSelectedKioskUid,
+  clearSelectedKioskUid,
+  copySelectedKioskCardUrl,
+  openSelectedKioskCardPreview
+} from './nfc-pairing.js';
 
 /**
  * Saves NFC UID, personal kiosk message, or check-in state for the selected participant via `PATCH /api/admin/kiosk/participants/:id`.
@@ -322,7 +318,7 @@ export function onKioskDetailUidInput(rawVal) {
  * @param {string} [successToastText='Změny uloženy!']
  * @returns {Promise<object|null>}
  */
-async function saveSelectedKioskParticipant(patch = {}, successToastText = 'Změny uloženy!') {
+export async function saveSelectedKioskParticipant(patch = {}, successToastText = 'Změny uloženy!') {
   const selected = getSelectedKioskParticipant();
   const targetId = selected ? selected.id : adminState.kioskSelectedId;
   if (!targetId) {
@@ -352,68 +348,6 @@ async function saveSelectedKioskParticipant(patch = {}, successToastText = 'Změ
     showActionToast(`Chyba: ${err.message}`, 'error');
     return null;
   }
-}
-
-/**
- * Generates a unique NFC UID via `POST /api/admin/kiosk/generate-uid` and pairs it with the selected participant.
- * @returns {Promise<string|null>}
- */
-export async function generateKioskUidForSelected() {
-  showKioskAdminError('');
-  try {
-    const res = await apiFetch('/api/admin/kiosk/generate-uid', { method: 'POST' });
-    const data = await res.json();
-    if (!res.ok || !data?.nfcUid) {
-      const errMsg = data?.error || 'Nepodařilo se vygenerovat NFC UID.';
-      showKioskAdminError(errMsg);
-      showActionToast(errMsg, 'error');
-      return null;
-    }
-
-    const nfcUid = data.nfcUid;
-    if (typeof document !== 'undefined') {
-      const uidInput = document.getElementById('kioskDetailUidInput');
-      if (uidInput) uidInput.value = nfcUid;
-      onKioskDetailUidInput(nfcUid);
-    }
-
-    if (adminState.kioskSelectedId) {
-      await saveSelectedKioskParticipant({ nfcUid }, `Vygenerováno a uloženo NFC UID: ${nfcUid}`);
-    } else {
-      showActionToast(`Vygenerováno NFC UID: ${nfcUid}`, 'success');
-    }
-    return nfcUid;
-  } catch (err) {
-    showKioskAdminError(err.message);
-    showActionToast(`Chyba: ${err.message}`, 'error');
-    return null;
-  }
-}
-
-/**
- * Saves the NFC UID entered in `#kioskDetailUidInput` for the selected participant.
- * @returns {Promise<object|null>}
- */
-export async function saveSelectedKioskUid() {
-  const uidInput = typeof document !== 'undefined' ? document.getElementById('kioskDetailUidInput') : null;
-  const cleanUid = extractKioskUidInput(uidInput ? uidInput.value : '');
-  return saveSelectedKioskParticipant(
-    { nfcUid: cleanUid },
-    cleanUid ? `NFC visačka (${cleanUid}) spárována!` : 'NFC visačka odpárována.'
-  );
-}
-
-/**
- * Unpairs (clears) the NFC UID for the selected participant without blocking confirm().
- * @returns {Promise<object|null>}
- */
-export async function clearSelectedKioskUid() {
-  if (typeof document !== 'undefined') {
-    const uidInput = document.getElementById('kioskDetailUidInput');
-    if (uidInput) uidInput.value = '';
-    onKioskDetailUidInput('');
-  }
-  return saveSelectedKioskParticipant({ nfcUid: '' }, 'NFC UID bylo vymazáno.');
 }
 
 /**
@@ -452,55 +386,6 @@ export async function clearSelectedKioskMessage() {
     if (msgInput) msgInput.value = '';
   }
   return saveSelectedKioskParticipant({ kioskMessage: '' }, '🧹 Osobní vzkaz na kiosek vymazán.');
-}
-
-/**
- * Copies the NFC card URL (`/kiosk?uid=...`) of the selected participant to the clipboard.
- * @returns {Promise<string>}
- */
-export async function copySelectedKioskCardUrl() {
-  const uidInput = typeof document !== 'undefined' ? document.getElementById('kioskDetailUidInput') : null;
-  const selected = getSelectedKioskParticipant();
-  const uid = extractKioskUidInput(uidInput?.value || selected?.nfc_uid || '');
-  if (!uid) {
-    showActionToast('Nejprve vygenerujte nebo zadejte NFC UID.', 'error');
-    return '';
-  }
-
-  const url = buildKioskCardUrl(uid);
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(url);
-    } else if (typeof document !== 'undefined') {
-      const temp = document.createElement('input');
-      temp.value = url;
-      document.body.appendChild(temp);
-      temp.select?.();
-      document.execCommand?.('copy');
-      document.body.removeChild?.(temp);
-    }
-    showActionToast('📋 URL pro NFC kartu zkopírována do schránky!', 'success');
-  } catch {
-    showActionToast('📋 URL připravena ke zkopírování.', 'success');
-  }
-  return url;
-}
-
-/**
- * Opens a live preview of `/kiosk?uid=<nfc_uid>` for the selected participant in a new browser tab.
- */
-export function openSelectedKioskCardPreview() {
-  const uidInput = typeof document !== 'undefined' ? document.getElementById('kioskDetailUidInput') : null;
-  const selected = getSelectedKioskParticipant();
-  const uid = extractKioskUidInput(uidInput?.value || selected?.nfc_uid || '');
-  if (!uid) {
-    showActionToast('Nejprve vygenerujte nebo zadejte NFC UID.', 'error');
-    return;
-  }
-  if (typeof window !== 'undefined' && typeof window.open === 'function') {
-    window.open(`/kiosk?uid=${encodeURIComponent(uid)}&preview=1`, '_blank');
-  }
-  showActionToast('🖥️ Otevřen živý náhled karty účastníka', 'success');
 }
 
 /**
@@ -584,15 +469,9 @@ if (typeof window !== 'undefined') {
   window.onKioskSearchInput = onKioskSearchInput;
   window.clearKioskSearch = clearKioskSearch;
   window.selectKioskParticipant = selectKioskParticipant;
-  window.onKioskDetailUidInput = onKioskDetailUidInput;
-  window.generateKioskUidForSelected = generateKioskUidForSelected;
-  window.saveSelectedKioskUid = saveSelectedKioskUid;
-  window.clearSelectedKioskUid = clearSelectedKioskUid;
   window.toggleSelectedKioskCheckIn = toggleSelectedKioskCheckIn;
   window.saveSelectedKioskMessage = saveSelectedKioskMessage;
   window.clearSelectedKioskMessage = clearSelectedKioskMessage;
-  window.copySelectedKioskCardUrl = copySelectedKioskCardUrl;
-  window.openSelectedKioskCardPreview = openSelectedKioskCardPreview;
   window.openPublicKioskTerminal = openPublicKioskTerminal;
   window.submitKioskQuickScan = submitKioskQuickScan;
 }

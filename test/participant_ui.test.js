@@ -23,6 +23,7 @@ import {
   getWizardState,
   setWizardStateForTest
 } from '../public/js/participant.js';
+import * as wizardUi from '../public/js/participant/wizard-ui.js';
 
 describe('Issue #38: Participant Accommodation Picker & Live Price Tally (accommodation-picker.js)', () => {
   let domMap;
@@ -450,5 +451,30 @@ describe('Liquid Glass native-chrome replacement (liquid-controls.js, participan
     ]) {
       assert.ok(kioskCss.includes(token), `kiosk.css postrádá "${token}"`);
     }
+  });
+});
+
+describe('Issue #133 Blok 3: wizard-ui.js exports & < 500 line cap', () => {
+  it('exports all UI helpers from wizard-ui.js without admin imports and keeps participant.js + wizard-ui.js under 500 lines', () => {
+    const expectedExports = [
+      'escapeHtml', 'applyParticipantTheme', 'toggleParticipantTheme', 'getSavedTheme',
+      'getSlugFromLocation', 'renderFieldControl', 'renderWizardStepView', 'applyWizardLayoutMode',
+      'clearAllErrors', 'clearSingleFieldError', 'setFieldError', 'showErrorBanner',
+      'hideErrorBanner', 'renderSuccessConfirmation'
+    ];
+    for (const name of expectedExports) {
+      assert.equal(typeof wizardUi[name], 'function', `wizard-ui.js musí exportovat ${name}`);
+    }
+
+    for (const rel of ['public/js/participant.js', 'public/js/participant/wizard-ui.js']) {
+      const src = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+      const lines = src.split(/\r?\n/).length;
+      assert.ok(lines < 500, `${rel} má ${lines} řádků (limit < 500)`);
+      assert.doesNotMatch(src, /js\/admin\//, `${rel} nesmí importovat z public/js/admin/`);
+      assert.doesNotMatch(src, /\b(alert|confirm|prompt)\(/, `${rel} nesmí volat alert/confirm/prompt`);
+    }
+
+    const participantHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'participant.html'), 'utf8');
+    assert.match(participantHtml, /\/js\/participant\.js\?v=8/);
   });
 });
