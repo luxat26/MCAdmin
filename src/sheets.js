@@ -9,20 +9,20 @@
 //      běhu přepsány/obnoveny podle aktuální databáze MCAdmin (vlastní extra
 //      sloupce přidané uživatelem v hlavičce Sheets zůstávají nedotčeny).
 // =============================================================================
-import fs from 'node:fs';
-import { GoogleAuth } from 'google-auth-library';
 import { config } from './config.js';
 import { db, audit, allRegistrations, allForms, kvGet, kvSet, getSheetsSyncRevision, bumpSheetsSyncRevision } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
-import { COLUMNS, COLUMN_BY_KEY } from './fields.js';
-import { fold, nowLocal } from './validate.js';
-import { matchesColumnFilter } from './domain/column-filters.js';
+import { COLUMNS } from './fields.js';
+import { nowLocal } from './validate.js';
+import {
+  API, getHeaders, q, colLetter, enc, checkSheetsConfig, serviceAccountEmail,
+  isTransientSheetsError, executeWithSheetsRetry, requestSheetsApi, ensureTabByName, ensureCustomTab, getExportSheetDefaults,
+} from './services/sheets-client.js';
+import {
+  matchesViewFilters, autoDiscoverExistingSavedViewTabs, inspectExportedViewSheet,
+  writeToExportedViewSheet, removeSyncedViewByViewId, exportViewToSheet,
+} from './services/sheets-views.js';
 
-const ACTOR = 'Google Sheets';
-const API = 'https://sheets.googleapis.com/v4/spreadsheets';
-const getHeaders = () => ['ID', ...COLUMNS.map((c) => c.label)];
-
-let authClient = null;
 let running = false;
 let rerun = false;
 let rerunForce = false;
@@ -31,24 +31,12 @@ let syncStartupTimer = null;
 let syncIntervalTimer = null;
 let consecutiveTransientErrors = 0;
 
-const TRANSIENT_SAFE_STATUSES = new Set([429, 500, 502, 503, 504]);
-const TRANSIENT_SAFE_API_STATUSES = new Set(['UNAVAILABLE', 'RESOURCE_EXHAUSTED', 'INTERNAL', 'DEADLINE_EXCEEDED']);
-const TRANSIENT_SAFE_CODES = new Set([
-  'ECONNRESET',
-  'ETIMEDOUT',
-  'EAI_AGAIN',
-  'ENOTFOUND',
-  'EPIPE',
-  'ECONNREFUSED',
-  'UND_ERR_CONNECT_TIMEOUT',
-  'UND_ERR_SOCKET',
-]);
-const TRANSIENT_MUTATING_STATUSES = new Set([429, 502, 503]);
-const TRANSIENT_MUTATING_API_STATUSES = new Set(['UNAVAILABLE', 'RESOURCE_EXHAUSTED']);
-const TRANSIENT_MUTATING_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
-
+/**
+ * Returns the current Google Sheets synchronization status and configuration summary.
+ * @returns {Record<string, any>}
+ */
 export function sheetsStatus() {
-  const configured = isConfigured();
+  const configured = checkSheetsConfig();
   const syncStatus = kvGet('sync_status', {});
   return {
     configured: configured.ok,
@@ -63,173 +51,6 @@ export function sheetsStatus() {
   };
 }
 
-function parseServiceAccountCredentials() {
-  const raw = config.serviceAccountJson;
-  if (!raw) return null;
-  try {
-    const trimmed = raw.trim();
-    if (trimmed.startsWith('{')) return JSON.parse(trimmed);
-    return JSON.parse(Buffer.from(trimmed, 'base64').toString('utf8'));
-  } catch {
-    return null;
-  }
-}
-
-function isConfigured() {
-  if (config.disableSheetsSync) {
-    const isLocalDefault = !process.env.DISABLE_SHEETS_SYNC && !process.env.RAILWAY_PUBLIC_DOMAIN;
-    return {
-      ok: false,
-      reason: isLocalDefault
-        ? 'Synchronizace je na localhostu ve výchozím stavu vypnutá (pro zapnutí nastavte DISABLE_SHEETS_SYNC=0)'
-        : 'Synchronizace vypnuta (DISABLE_SHEETS_SYNC)',
-    };
-  }
-  if (!config.sheetId) return { ok: false, reason: 'Chybí GOOGLE_SHEET_ID v souboru .env' };
-  if (config.serviceAccountJson) {
-    return parseServiceAccountCredentials()
-      ? { ok: true, reason: null }
-      : { ok: false, reason: 'Neplatný JSON v GOOGLE_SERVICE_ACCOUNT_JSON' };
-  }
-  if (!fs.existsSync(config.serviceAccountFile))
-    return { ok: false, reason: `Chybí JSON klíč service accountu (${config.serviceAccountFile})` };
-  return { ok: true, reason: null };
-}
-
-function serviceAccountEmail() {
-  const inlineCreds = parseServiceAccountCredentials();
-  if (inlineCreds?.client_email) return inlineCreds.client_email;
-  try {
-    return JSON.parse(fs.readFileSync(config.serviceAccountFile, 'utf8')).client_email ?? null;
-  } catch {
-    return null;
-  }
-}
-
-async function client() {
-  if (!authClient) {
-    const inlineCreds = parseServiceAccountCredentials();
-    const auth = inlineCreds
-      ? new GoogleAuth({ credentials: inlineCreds, scopes: ['https://www.googleapis.com/auth/spreadsheets'] })
-      : new GoogleAuth({ keyFile: config.serviceAccountFile, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
-    authClient = await auth.getClient();
-  }
-  return authClient;
-}
-
-/**
- * Determines whether a Google Sheets API or network error is transient and safe to retry.
- * @param {unknown} err
- * @param {string} [method='GET']
- * @returns {boolean}
- */
-export function isTransientSheetsError(err, method = 'GET') {
-  const status = Number(err?.response?.status ?? err?.status ?? 0) || null;
-  const apiStatus = String(err?.response?.data?.error?.status || '').toUpperCase();
-  const code = String(err?.code || err?.cause?.code || '').toUpperCase();
-  const upperMethod = String(method || 'GET').toUpperCase();
-
-  if (upperMethod === 'GET' || upperMethod === 'PUT') {
-    return (
-      TRANSIENT_SAFE_STATUSES.has(status) ||
-      TRANSIENT_SAFE_API_STATUSES.has(apiStatus) ||
-      TRANSIENT_SAFE_CODES.has(code)
-    );
-  }
-
-  return (
-    TRANSIENT_MUTATING_STATUSES.has(status) ||
-    TRANSIENT_MUTATING_API_STATUSES.has(apiStatus) ||
-    TRANSIENT_MUTATING_CODES.has(code)
-  );
-}
-
-/**
- * Executes an async Google Sheets operation with bounded exponential-backoff retries on transient errors.
- * @template T
- * @param {() => Promise<T>} fn
- * @param {{
- *   method?: string,
- *   retryDelays?: number[],
- *   sleep?: (ms: number) => Promise<void>
- * }} [options={}]
- * @returns {Promise<T>}
- */
-export async function executeWithSheetsRetry(
-  fn,
-  {
-    method = 'GET',
-    retryDelays = [500, 1500, 3500],
-    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
-  } = {}
-) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      if (attempt < retryDelays.length && isTransientSheetsError(err, method)) {
-        if (retryDelays[attempt] > 0) await sleep(retryDelays[attempt]);
-        continue;
-      }
-      throw err;
-    }
-  }
-}
-
-async function api(method, url, data) {
-  const c = await client();
-  try {
-    const res = await executeWithSheetsRetry(() => c.request({ method, url, data }), { method });
-    return res.data;
-  } catch (e) {
-    const msg = e?.response?.data?.error?.message || e.message;
-    const wrapped = new Error(`Google Sheets API: ${msg}`);
-    wrapped.statusCode = Number(e?.response?.status ?? e?.status ?? 0) || null;
-    wrapped.isTransient = isTransientSheetsError(e, method);
-    throw wrapped;
-  }
-}
-
-const q = (s) => `'${s.replace(/'/g, "''")}'`;
-const colLetter = (i) => {
-  let s = '';
-  for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
-  return s;
-};
-const enc = encodeURIComponent;
-
-async function ensureTabByName(tabTitle) {
-  const meta = await api('GET', `${API}/${config.sheetId}?fields=sheets.properties`);
-  const found = meta.sheets?.find((s) => s.properties.title === tabTitle);
-  if (found) return found.properties.sheetId;
-  const r = await api('POST', `${API}/${config.sheetId}:batchUpdate`, {
-    requests: [{ addSheet: { properties: { title: tabTitle, gridProperties: { frozenRowCount: 1 } } } }],
-  });
-  return r.replies[0].addSheet.properties.sheetId;
-}
-
-export async function ensureCustomTab(tabTitle) {
-  if (!isConfigured().ok) return { ok: false, reason: 'Google Sheets není nakonfigurováno.' };
-  try {
-    const headers = getHeaders();
-    const meta = await api('GET', `${API}/${config.sheetId}?fields=sheets.properties`);
-    const found = meta.sheets?.find((s) => s.properties.title === tabTitle);
-    if (!found) {
-      await api('POST', `${API}/${config.sheetId}:batchUpdate`, {
-        requests: [{ addSheet: { properties: { title: tabTitle, gridProperties: { frozenRowCount: 1 } } } }],
-      });
-      const range = `${q(tabTitle)}!A1:${colLetter(headers.length - 1)}1`;
-      await api('PUT', `${API}/${config.sheetId}/values/${enc(range)}?valueInputOption=RAW`, {
-        range,
-        values: [headers],
-      });
-    }
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e.message };
-  }
-}
-
 const rowValues = (rec, colIdx, width) => {
   const arr = new Array(width).fill('');
   arr[colIdx.ID] = String(rec.seq_id || rec.id);
@@ -237,14 +58,22 @@ const rowValues = (rec, colIdx, width) => {
   return arr;
 };
 
-/** Naplánuje sync brzy po změně na webu (sloučí víc změn do jednoho běhu). */
+/**
+ * Naplánuje sync brzy po změně na webu (sloučí víc změn do jednoho běhu).
+ * @param {number} [delayMs=3000]
+ * @returns {void}
+ */
 export function requestSync(delayMs = 3000) {
   bumpSheetsSyncRevision();
-  if (!isConfigured().ok) return;
+  if (!checkSheetsConfig().ok) return;
   clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => runSync({ force: false }).catch(() => {}), delayMs);
 }
 
+/**
+ * Starts the startup and periodic background synchronization timers.
+ * @returns {void}
+ */
 export function startSyncScheduler() {
   const tick = () => runSync({ force: false }).catch(() => {});
   clearTimeout(syncStartupTimer);
@@ -270,6 +99,8 @@ export function stopSyncScheduler() {
 /**
  * Sestaví čistý plán jednosměrné synchronizace (MCAdmin DB -> Google Sheets) pro jeden hlavní list.
  * Nikdy nemění databázi ani uživatelem přidané vlastní sloupce mimo schéma MCAdmin.
+ * @param {{ header?: string[], rows?: any[][], formRecs?: Array<Record<string, any>>, columns?: Array<{ key: string, label: string }>, deletedSeqSet?: Set<number>, deletedGlobalIds?: Set<number>, isPrimaryForm?: boolean, tabName?: string }} [options={}]
+ * @returns {{ header: string[], cellWrites: Array<{ range: string, values: any[][] }>, rowsToDelete: number[], toAppend: any[][], statsDelta: { toSheets: number, appended: number, deletedRows: number } }}
  */
 export function planOneWayTabSync({
   header = [],
@@ -367,7 +198,10 @@ export function planOneWayTabSync({
 async function syncFormTab(form, deletedGlobalIds, stats) {
   const tabName = (form.id === 1 ? (form.sheet_tab || config.sheetTab) : form.sheet_tab) || config.sheetTab;
   const sheetId = await ensureTabByName(tabName);
-  const read = await api('GET', `${API}/${config.sheetId}/values/${enc(q(tabName))}?valueRenderOption=FORMATTED_VALUE`);
+  const read = await requestSheetsApi({
+    method: 'GET',
+    url: `${API}/${config.sheetId}/values/${enc(q(tabName))}?valueRenderOption=FORMATTED_VALUE`,
+  });
   const rows = read.values ?? [];
 
   const formRecs = allRegistrations(form.id);
@@ -389,252 +223,42 @@ async function syncFormTab(form, deletedGlobalIds, stats) {
 
   // ---- zápisy do Sheets pro tento list: buňky -> mazání řádků -> přidání řádků ----
   for (let i = 0; i < plan.cellWrites.length; i += 500) {
-    await api('POST', `${API}/${config.sheetId}/values:batchUpdate`, {
-      valueInputOption: 'RAW',
-      data: plan.cellWrites.slice(i, i + 500),
+    await requestSheetsApi({
+      method: 'POST',
+      url: `${API}/${config.sheetId}/values:batchUpdate`,
+      data: {
+        valueInputOption: 'RAW',
+        data: plan.cellWrites.slice(i, i + 500),
+      },
     });
   }
   if (plan.rowsToDelete.length) {
     const requests = [...plan.rowsToDelete]
       .sort((a, b) => b - a)
       .map((idx) => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: idx, endIndex: idx + 1 } } }));
-    await api('POST', `${API}/${config.sheetId}:batchUpdate`, { requests });
+    await requestSheetsApi({
+      method: 'POST',
+      url: `${API}/${config.sheetId}:batchUpdate`,
+      data: { requests },
+    });
     stats.deletedRows += plan.rowsToDelete.length;
   }
   if (plan.toAppend.length) {
-    await api(
-      'POST',
-      `${API}/${config.sheetId}/values/${enc(q(tabName) + '!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
-      { values: plan.toAppend }
-    );
-  }
-}
-
-/** Ověří, zda daný řádek z DB odpovídá filtrům a vyhledávání pohledu. */
-export function matchesViewFilters(r, filters = {}, q = '') {
-  for (const [key, f] of Object.entries(filters)) {
-    if (!f) continue;
-    if (key.startsWith('_')) continue;
-    if (!matchesColumnFilter(r, key, f)) return false;
-  }
-
-  const qtext = String(q ?? '').trim();
-  if (qtext) {
-    const needle = fold(qtext);
-    const matchesQ =
-      String(r.seq_id || r.id) === qtext ||
-      COLUMNS.some((c) => fold(r[c.key] || '').includes(needle));
-    if (!matchesQ) return false;
-  }
-  return true;
-}
-
-/** Vyhodnotí aktuální sloupce a vyfiltrované/seřazené řádky pro synchronizovaný pohled. */
-function evaluateViewRows(sv) {
-  const formId = Number(sv.formId) || 1;
-  let rows = allRegistrations(formId).filter((r) =>
-    matchesViewFilters(r, sv.filters, sv.q)
-  );
-
-  const colKeys = Array.isArray(sv.columns) && sv.columns.length
-    ? sv.columns.filter((k) => COLUMN_BY_KEY[k])
-    : COLUMNS.map((c) => c.key);
-
-  const sort = sv.sort && (sv.sort === 'id' || COLUMN_BY_KEY[sv.sort]) ? sv.sort : 'id';
-  const dir = sv.dir === 'desc' ? -1 : 1;
-  const colMeta = COLUMN_BY_KEY[sort];
-  const coll = new Intl.Collator('cs', { numeric: true, sensitivity: 'base' });
-
-  rows.sort((a, b) => {
-    const aSeq = Number(a.seq_id || a.id);
-    const bSeq = Number(b.seq_id || b.id);
-    if (sort === 'id') return (aSeq - bSeq) * dir;
-    const va = String(a[sort] ?? '');
-    const vb = String(b[sort] ?? '');
-
-    if (colMeta?.type === 'date' || colMeta?.type === 'datetime') {
-      if (!va && !vb) return 0;
-      if (!va) return 1;
-      if (!vb) return -1;
-      return va.localeCompare(vb) * dir;
-    }
-    if (colMeta?.type === 'zip') {
-      const na = parseInt(va.replace(/\s/g, ''), 10) || 0;
-      const nb = parseInt(vb.replace(/\s/g, ''), 10) || 0;
-      return (na - nb || aSeq - bSeq) * dir;
-    }
-    const c = coll.compare(va, vb);
-    return (c || aSeq - bSeq) * dir;
-  });
-
-  const colDefs = [{ key: 'id', label: 'ID' }, ...colKeys.map((k) => COLUMN_BY_KEY[k]).filter(Boolean)];
-  return { colKeys, colDefs, rows };
-}
-
-/**
- * Automaticky propojí dříve vytvořené listy v hlavním Google Sheetu, které se jmenují
- * stejně jako uložený pohled v DB (např. list „Zeny alergie“ vytvořený před zapnutím synchronizace).
- */
-async function autoDiscoverExistingSavedViewTabs(forms) {
-  if (!config.sheetId) return;
-  try {
-    const meta = await api('GET', `${API}/${config.sheetId}?fields=sheets.properties`);
-    const sheetTitles = new Map(
-      (meta.sheets || []).map((s) => [s.properties.title.toLowerCase(), s.properties])
-    );
-
-    const formTabNames = new Set(
-      forms.map((f) => ((f.id === 1 ? (f.sheet_tab || config.sheetTab) : f.sheet_tab) || config.sheetTab).toLowerCase())
-    );
-
-    const syncedViews = kvGet('synced_view_sheets', []);
-    const unlinkedIds = new Set(kvGet('unlinked_view_sheet_ids', []));
-    const savedViews = db.prepare('SELECT id, name, config FROM saved_views').all();
-    let changed = false;
-
-    for (const v of savedViews) {
-      const tabLower = String(v.name || '').trim().toLowerCase();
-      if (!tabLower || formTabNames.has(tabLower)) continue;
-      const props = sheetTitles.get(tabLower);
-      if (!props) continue;
-
-      const syncId = `${config.sheetId}::${tabLower}`;
-      if (unlinkedIds.has(syncId)) continue;
-      if (syncedViews.some((sv) => sv.id === syncId)) continue;
-
-      let cfg = {};
-      try {
-        cfg = JSON.parse(v.config || '{}');
-      } catch {}
-
-      syncedViews.push({
-        id: syncId,
-        spreadsheetId: config.sheetId,
-        tabName: props.title,
-        sheetId: props.sheetId,
-        viewId: v.id,
-        formId: Number(cfg.formId) || 1,
-        columns: Array.isArray(cfg.columns) && cfg.columns.length ? cfg.columns : COLUMNS.map((c) => c.key),
-        filters: cfg.filters || {},
-        q: cfg.q || '',
-        sort: cfg.sortBy || 'id',
-        dir: cfg.sortDir || 'asc',
-        rowSnapshots: null,
-      });
-      changed = true;
-    }
-
-    if (changed) {
-      kvSet('synced_view_sheets', syncedViews);
-    }
-  } catch (e) {
-    console.warn('[sync] autoDiscoverExistingSavedViewTabs warn:', e.message);
-  }
-}
-
-/**
- * Fáze 1 pro pohledový list (pouze čtení stavu listu): ověří existenci listu a načte jeho aktuální řádky
- * pro porovnání před zápisem. Nikdy nemění DB podle obsahu Google Sheets.
- * Pokud byl list v Google Sheets smazán, vrátí { removed: true }, aby se synchronizace pohledu ukončila.
- */
-async function inspectExportedViewSheet(sv) {
-  let meta;
-  try {
-    meta = await api('GET', `${API}/${sv.spreadsheetId}?fields=sheets.properties`);
-  } catch (e) {
-    console.warn(`[sync] Nelze načíst pohledový Sheet ${sv.spreadsheetId}:`, e.message);
-    return { skipped: true };
-  }
-
-  const found = (meta.sheets || []).find(
-    (s) => s.properties.title.toLowerCase() === String(sv.tabName || '').toLowerCase()
-  );
-  if (!found) {
-    audit({
-      actor: ACTOR,
-      action: 'view_sync_stopped',
-      note: `List pohledu „${sv.tabName}“ byl v Google Sheets smazán – synchronizace tohoto pohledu byla ukončena.`,
+    await requestSheetsApi({
+      method: 'POST',
+      url: `${API}/${config.sheetId}/values/${enc(q(tabName) + '!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+      data: { values: plan.toAppend },
     });
-    return { removed: true };
   }
-
-  const actualTabName = found.properties.title;
-  sv.tabName = actualTabName;
-  sv.sheetId = found.properties.sheetId;
-
-  const read = await api(
-    'GET',
-    `${API}/${sv.spreadsheetId}/values/${enc(q(actualTabName))}?valueRenderOption=FORMATTED_VALUE`
-  );
-  return { removed: false, actualTabName, currentSheetRows: read.values ?? [] };
-}
-
-function normalizeSheetMatrix(rows, width) {
-  return (rows || [])
-    .filter((r) => Array.isArray(r) && r.some((cell) => String(cell ?? '').trim() !== ''))
-    .map((r) => {
-      const arr = new Array(width).fill('');
-      for (let i = 0; i < width; i++) arr[i] = String(r[i] ?? '').trim();
-      return arr;
-    });
 }
 
 /**
- * Fáze 3 pro pohledový list: zapíše aktuální vyfiltrované a seřazené záznamy z DB do pohledového listu.
+ * Runs one one-way synchronization pass (MCAdmin DB -> Google Sheets for main tabs and saved views).
+ * @param {{ force?: boolean }} [options={}]
+ * @returns {Promise<Record<string, any>>}
  */
-async function writeToExportedViewSheet(sv, actualTabName, currentSheetRows, stats) {
-  const { colKeys, colDefs, rows } = evaluateViewRows(sv);
-  const headerRow = colDefs.map((c) => c.label);
-  const dataRows = rows.map((r) =>
-    colDefs.map((c) => (c.key === 'id' ? String(r.seq_id || r.id) : String(r[c.key] ?? '')))
-  );
-  const expectedValues = [headerRow, ...dataRows];
-
-  const curNorm = normalizeSheetMatrix(currentSheetRows, headerRow.length);
-  const expNorm = normalizeSheetMatrix(expectedValues, headerRow.length);
-
-  if (JSON.stringify(curNorm) !== JSON.stringify(expNorm)) {
-    await api('POST', `${API}/${sv.spreadsheetId}/values/${enc(q(actualTabName))}:clear`, {});
-    await api(
-      'PUT',
-      `${API}/${sv.spreadsheetId}/values/${enc(q(actualTabName) + '!A1')}?valueInputOption=RAW`,
-      { values: expectedValues }
-    );
-    stats.toSheets++;
-  }
-
-  const nextSnaps = {};
-  for (const r of rows) {
-    const seqId = Number(r.seq_id || r.id);
-    nextSnaps[seqId] = Object.fromEntries(colKeys.map((k) => [k, String(r[k] ?? '')]));
-  }
-  sv.rowSnapshots = nextSnaps;
-}
-
-/** Odpojí synchronizovaný list pohledu, když uživatel smaže uložený pohled v administraci. */
-export function removeSyncedViewByViewId(viewId) {
-  const numId = Number(viewId);
-  if (!numId) return;
-  const list = kvGet('synced_view_sheets', []);
-  const unlinked = new Set(kvGet('unlinked_view_sheet_ids', []));
-  const kept = [];
-  let removed = 0;
-  for (const sv of list) {
-    if (Number(sv.viewId) === numId) {
-      unlinked.add(sv.id);
-      removed++;
-    } else {
-      kept.push(sv);
-    }
-  }
-  kvSet('synced_view_sheets', kept);
-  kvSet('unlinked_view_sheet_ids', Array.from(unlinked));
-  if (removed > 0) bumpSheetsSyncRevision();
-}
-
-/** Jeden jednosměrný synchronizační běh (MCAdmin DB -> Google Sheets pro hlavní listy i pohledy). */
 export async function runSync({ force = true } = {}) {
-  const cfg = isConfigured();
+  const cfg = checkSheetsConfig();
   if (!cfg.ok) return { skipped: true, reason: cfg.reason };
   if (running) {
     rerun = true;
@@ -685,7 +309,12 @@ export async function runSync({ force = true } = {}) {
     const finalSyncedViews = [];
     for (const { sv, readState } of activeViewsState) {
       if (!readState.skipped) {
-        await writeToExportedViewSheet(sv, readState.actualTabName, readState.currentSheetRows, stats);
+        await writeToExportedViewSheet({
+          sv,
+          actualTabName: readState.actualTabName,
+          currentSheetRows: readState.currentSheetRows,
+          stats,
+        });
       }
       finalSyncedViews.push(sv);
     }
@@ -708,7 +337,7 @@ export async function runSync({ force = true } = {}) {
       source: 'sheets',
       statusCode: e?.statusCode || null,
       message: `Chyba synchronizace Google Sheets: ${e.message}`,
-      details: e.stack || String(e)
+      details: e.stack || String(e),
     });
     const prev = kvGet('sync_status', {});
     kvSet('sync_status', { ...prev, lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: 'error', lastError: e.message });
@@ -725,9 +354,13 @@ export async function runSync({ force = true } = {}) {
   }
 }
 
-/** Přepíše všechny listy v Google Sheets přesně podle jednotlivých databází a aktivních pohledů na webu. */
+/**
+ * Overwrites all tabs in Google Sheets to match the MCAdmin database and active synced views.
+ * @param {string} actor
+ * @returns {Promise<Record<string, any>>}
+ */
 export async function forcePush(actor) {
-  const cfg = isConfigured();
+  const cfg = checkSheetsConfig();
   if (!cfg.ok) throw new Error(cfg.reason);
   while (running) await new Promise((r) => setTimeout(r, 200));
   running = true;
@@ -750,15 +383,28 @@ export async function forcePush(actor) {
       totalRows += recs.length;
 
       const values = [HEADERS, ...recs.map((r) => rowValues(r, colIdx, HEADERS.length))];
-      await api('POST', `${API}/${config.sheetId}/values/${enc(q(tabName))}:clear`, {});
-      await api('PUT', `${API}/${config.sheetId}/values/${enc(q(tabName) + '!A1')}?valueInputOption=RAW`, { values });
+      await requestSheetsApi({
+        method: 'POST',
+        url: `${API}/${config.sheetId}/values/${enc(q(tabName))}:clear`,
+        data: {},
+      });
+      await requestSheetsApi({
+        method: 'PUT',
+        url: `${API}/${config.sheetId}/values/${enc(q(tabName) + '!A1')}?valueInputOption=RAW`,
+        data: { values },
+      });
     }
 
     // Přepíšeme také všechny aktivní synchronizované pohledové listy
     const syncedViews = kvGet('synced_view_sheets', []);
     for (const sv of syncedViews) {
       try {
-        await writeToExportedViewSheet(sv, sv.tabName, [], { toSheets: 0 });
+        await writeToExportedViewSheet({
+          sv,
+          actualTabName: sv.tabName,
+          currentSheetRows: [],
+          stats: { toSheets: 0 },
+        });
       } catch {}
     }
     kvSet('synced_view_sheets', syncedViews);
@@ -772,132 +418,12 @@ export async function forcePush(actor) {
   }
 }
 
-export function getExportSheetDefaults() {
-  return {
-    defaultSheetUrl: config.sheetId ? `https://docs.google.com/spreadsheets/d/${config.sheetId}/edit` : '',
-    serviceAccountEmail: serviceAccountEmail(),
-    configured: fs.existsSync(config.serviceAccountFile),
-  };
-}
-
-/**
- * Vyexportuje vybrané sloupce a vyfiltrované řádky pohledu do zadaného Google Sheetu a listu
- * a zaregistruje tento list pro automatickou jednosměrnou synchronizaci (MCAdmin -> Sheets).
- */
-export async function exportViewToSheet({ sheetUrl, tabName, columns, rows, viewConfig = {} }) {
-  if (!fs.existsSync(config.serviceAccountFile)) {
-    throw new Error(`Chybí JSON klíč service accountu (${config.serviceAccountFile}).`);
-  }
-
-  const rawUrl = String(sheetUrl || '').trim();
-  let spreadsheetId = '';
-  if (!rawUrl) {
-    spreadsheetId = config.sheetId || '';
-  } else {
-    const match = rawUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-    spreadsheetId = match ? match[1] : rawUrl.replace(/[^a-zA-Z0-9-_]/g, '');
-  }
-  if (!spreadsheetId) {
-    throw new Error('Zadejte platnou adresu (URL) nebo ID Google Sheetu.');
-  }
-
-  const cleanTab = String(tabName || '').trim().slice(0, 80);
-  if (!cleanTab) {
-    throw new Error('Zadejte název listu (záložky), do kterého se má pohled vyexportovat.');
-  }
-
-  let meta;
-  try {
-    meta = await api('GET', `${API}/${spreadsheetId}?fields=sheets.properties`);
-  } catch (e) {
-    const sa = serviceAccountEmail();
-    throw new Error(
-      `Nelze otevřít zadaný Google Sheet (${e.message}). Pokud jde o jinou tabulku, nasdílejte ji s právem Editor účtu: ${sa || 'service-account'}`
-    );
-  }
-
-  const found = meta.sheets?.find(
-    (s) => s.properties.title.toLowerCase() === cleanTab.toLowerCase()
-  );
-
-  let actualTabName = cleanTab;
-  let targetSheetId = 0;
-
-  if (found) {
-    actualTabName = found.properties.title;
-    targetSheetId = found.properties.sheetId;
-    await api('POST', `${API}/${spreadsheetId}/values/${enc(q(actualTabName))}:clear`, {});
-  } else {
-    const addRes = await api('POST', `${API}/${spreadsheetId}:batchUpdate`, {
-      requests: [
-        {
-          addSheet: {
-            properties: {
-              title: cleanTab,
-              gridProperties: { frozenRowCount: 1 },
-            },
-          },
-        },
-      ],
-    });
-    const props = addRes.replies?.[0]?.addSheet?.properties;
-    if (props) {
-      actualTabName = props.title;
-      targetSheetId = props.sheetId;
-    }
-  }
-
-  const headerRow = columns.map((c) => c.label);
-  const dataRows = rows.map((r) => columns.map((c) => String(r[c.key] ?? '')));
-  const values = [headerRow, ...dataRows];
-
-  await api('PUT', `${API}/${spreadsheetId}/values/${enc(q(actualTabName) + '!A1')}?valueInputOption=RAW`, {
-    values,
-  });
-
-  // Uložíme konfiguraci tohoto pohledového listu pro živou jednosměrnou synchronizaci (MCAdmin -> Sheets)
-  const colKeys = columns.map((c) => c.key).filter((k) => k !== 'id');
-  const rowSnapshots = {};
-  for (const r of rows) {
-    const seqId = Number(r.seq_id || r.id);
-    rowSnapshots[seqId] = Object.fromEntries(colKeys.map((k) => [k, String(r[k] ?? '')]));
-  }
-
-  const syncId = `${spreadsheetId}::${actualTabName.toLowerCase()}`;
-  const syncedViews = kvGet('synced_view_sheets', []).filter((sv) => sv.id !== syncId);
-  syncedViews.push({
-    id: syncId,
-    spreadsheetId,
-    tabName: actualTabName,
-    sheetId: targetSheetId,
-    viewId: viewConfig.viewId ? Number(viewConfig.viewId) : null,
-    formId: Number(viewConfig.formId) || 1,
-    columns: colKeys,
-    filters: viewConfig.filters || {},
-    q: viewConfig.q || '',
-    sort: viewConfig.sort || 'id',
-    dir: viewConfig.dir || 'asc',
-    rowSnapshots,
-  });
-  kvSet('synced_view_sheets', syncedViews);
-
-  // Pokud byl tento list dříve odpojen po smazání, odebereme ho ze seznamu odpojených
-  const unlinked = new Set(kvGet('unlinked_view_sheet_ids', []));
-  if (unlinked.delete(syncId)) {
-    kvSet('unlinked_view_sheet_ids', Array.from(unlinked));
-  }
-  bumpSheetsSyncRevision();
-
-  return {
-    ok: true,
-    spreadsheetId,
-    tabName: actualTabName,
-    sheetId: targetSheetId,
-    existed: !!found,
-    rowsCount: rows.length,
-    colsCount: columns.length,
-    sheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit#gid=${targetSheetId}`,
-  };
-}
-
-
+export {
+  isTransientSheetsError,
+  executeWithSheetsRetry,
+  ensureCustomTab,
+  getExportSheetDefaults,
+  matchesViewFilters,
+  removeSyncedViewByViewId,
+  exportViewToSheet,
+};
