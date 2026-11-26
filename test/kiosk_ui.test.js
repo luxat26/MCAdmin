@@ -22,6 +22,8 @@ import {
   closeKioskParticipantModesModal,
   toggleParticipantModeManual
 } from '../public/js/admin/windows/nfc-scanner.js';
+import * as nfcPairing from '../public/js/admin/windows/nfc-pairing.js';
+import * as nfcModesModal from '../public/js/admin/windows/nfc-modes-modal.js';
 import {
   STAFF_MODE_STORAGE_KEY,
   initKioskStaffSupport,
@@ -545,4 +547,42 @@ test('NFC Kiosek UI (Issue #84) – sekce Režimy odstraněna z karty a otevír�
     else globalThis.window = prevWin;
     globalThis.fetch = prevFetch;
   }
+});
+
+test('Issue #133 Blok 4: nfc-pairing.js + nfc-modes-modal.js exports & < 500 line cap', () => {
+  const pairingExports = [
+    'vibrateNfc', 'hasWebNfcSupport', 'extractUidFromNdefEvent', 'onKioskDetailUidInput',
+    'generateKioskUidForSelected', 'saveSelectedKioskUid', 'clearSelectedKioskUid',
+    'copySelectedKioskCardUrl', 'openSelectedKioskCardPreview', 'pairSelectedParticipantNfcTag',
+    'closeKioskMobileDetail'
+  ];
+  for (const name of pairingExports) {
+    assert.equal(typeof nfcPairing[name], 'function', `nfc-pairing.js musí exportovat ${name}`);
+  }
+
+  const modesExports = [
+    'canManageCustomModes', 'loadSelectedParticipantModes', 'openKioskParticipantModesModal',
+    'closeKioskParticipantModesModal', 'toggleParticipantModeManual', 'openCreateKioskModeDialog',
+    'closeCreateKioskModeDialog', 'submitCreateKioskMode', 'deleteActiveCustomKioskMode'
+  ];
+  for (const name of modesExports) {
+    assert.equal(typeof nfcModesModal[name], 'function', `nfc-modes-modal.js musí exportovat ${name}`);
+  }
+  assert.equal(nfcModesModal.toggleParticipantModeManual.length, 3);
+
+  for (const rel of [
+    'public/js/admin/windows/nfc-kiosk.js',
+    'public/js/admin/windows/nfc-scanner.js',
+    'public/js/admin/windows/nfc-pairing.js',
+    'public/js/admin/windows/nfc-modes-modal.js'
+  ]) {
+    const src = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+    const lines = src.split(/\r?\n/).length;
+    assert.ok(lines < 500, `${rel} má ${lines} řádků (limit < 500)`);
+    assert.doesNotMatch(src, /\b(alert|confirm|prompt)\(/, `${rel} nesmí volat alert/confirm/prompt`);
+  }
+
+  const adminHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
+  assert.match(adminHtml, /\/js\/admin\/windows\/nfc-kiosk\.js\?v=32/);
+  assert.match(adminHtml, /\/js\/admin\/windows\/nfc-scanner\.js\?v=30/);
 });
