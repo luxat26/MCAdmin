@@ -1,7 +1,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { updateConditionalFields, readFormValues } from '../public/js/participant/form-rules-ui.js';
+import { updateConditionalFields, readFormValues, getActiveRuleDiscounts, isFieldInDiscountRule } from '../public/js/participant/form-rules-ui.js';
 import {
   participantAccState, roomRestrictionFor, revalidateSelectedBedForGender, renderAccommodationPicker,
 } from '../public/js/participant/accommodation-picker.js';
@@ -102,6 +102,57 @@ describe('Issue #121 PR2: pravidla ve veřejném formuláři (form-rules-ui.js)'
     const v = readFormValues(f, [{ key: 'photo', type: 'bool' }]);
     assert.equal(v.photo, 'Ano');
     assert.equal(v.accommodation_house, 'Hotel Rada');
+  });
+
+  it('ukládá getActiveRuleDiscounts(form) pro slevová pravidla (vč. all/any) a po zrušení podmínky slevu vymaže', () => {
+    const discountMeta = {
+      fields: FIELDS,
+      rules: [
+        {
+          id: 'd-all',
+          enabled: true,
+          when: {
+            all: [
+              { field: 'participant_group', op: 'contains', value: 'sobot' },
+              { any: [{ field: 'gender', op: 'eq', value: 'Žena' }, { field: 'note', op: 'not_empty' }] },
+            ],
+          },
+          then: [{ action: 'discount', label: 'Sleva all/any', amount: 150 }],
+        },
+      ],
+    };
+    form.elements.participant_group.value = 'Přijedu jen na sobotu';
+    form.elements.gender.value = 'Žena';
+    updateConditionalFields(discountMeta);
+    assert.deepEqual(getActiveRuleDiscounts(form), [{ label: 'Sleva all/any', amount: 150 }]);
+
+    form.elements.gender.value = 'Muž';
+    updateConditionalFields(discountMeta);
+    assert.deepEqual(getActiveRuleDiscounts(form), []);
+  });
+
+  it('isFieldInDiscountRule rozpozná pole uvnitř all/any a ignoruje vypnutá pravidla', () => {
+    const discountRules = [
+      { id: 'off', enabled: false, when: { field: 'diet', op: 'eq', value: 'Vegan' }, then: [{ action: 'discount', label: 'Off', amount: 100 }] },
+      { id: 'hide-only', enabled: true, when: { field: 'ticket_type', op: 'eq', value: 'VIP' }, then: [{ action: 'hide', fields: ['note'] }] },
+      {
+        id: 'compound',
+        enabled: true,
+        when: {
+          any: [
+            { field: 'note', op: 'contains', value: 'SLEVA' },
+            { all: [{ field: 'gender', op: 'eq', value: 'Žena' }, { field: 'participant_group', op: 'not_empty' }] },
+          ],
+        },
+        then: [{ action: 'discount', label: 'Compound', percent: 10 }],
+      },
+    ];
+    assert.equal(isFieldInDiscountRule(discountRules, 'note'), true);
+    assert.equal(isFieldInDiscountRule(discountRules, 'gender'), true);
+    assert.equal(isFieldInDiscountRule(discountRules, 'participant_group'), true);
+    assert.equal(isFieldInDiscountRule(discountRules, 'diet'), false);
+    assert.equal(isFieldInDiscountRule(discountRules, 'ticket_type'), false);
+    assert.equal(isFieldInDiscountRule(discountRules, 'unknown'), false);
   });
 });
 

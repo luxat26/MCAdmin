@@ -135,6 +135,21 @@ test('computePrice: ubytování (DM Matějčka, Sbory, vlastní, bez ubytování
     { discounts: [{ label: 'Moc velká sleva', amount: 9999 }] },
   );
   assert.equal(neverNegative.total, 0);
+
+  // Formátování popisků pravidlových slev (bez redundantního "Sleva (Sleva)")
+  const emptyLabel = computePrice({ ticket_type: 'Standard' }, { discounts: [{ label: '', amount: 100 }] });
+  const emptyItem = emptyLabel.items.find((i) => i.kind === 'rule_discount');
+  assert.equal(emptyItem?.label, 'Sleva');
+  assert.equal(emptyItem?.discountLabel, 'Sleva');
+
+  const literalLabel = computePrice({ ticket_type: 'Standard' }, { discounts: [{ label: ' sleva ', amount: 100 }] });
+  const literalItem = literalLabel.items.find((i) => i.kind === 'rule_discount');
+  assert.equal(literalItem?.label, 'Sleva');
+  assert.equal(literalItem?.discountLabel, 'sleva');
+
+  const namedItem = withDiscounts.items.find((i) => i.kind === 'rule_discount');
+  assert.equal(namedItem?.label, 'Sleva (Pravidlo -200)');
+  assert.equal(namedItem?.discountLabel, 'Pravidlo -200');
 });
 
 test('computeStats: sečte čistá čísla "1700" i starý formát "1700 Kč"', () => {
@@ -242,6 +257,54 @@ test('#122 API: GET /js/shared/pricing.js, POST /api/register přepočítá cenu
   }
 });
 
+function buildParityDom(fields, initial) {
+  const makeClassList = () => {
+    const set = new Set();
+    return {
+      add: (c) => set.add(c),
+      remove: (c) => set.delete(c),
+      contains: (c) => set.has(c),
+      toggle: (c, force) => { const on = force === undefined ? !set.has(c) : force; if (on) set.add(c); else set.delete(c); return on; },
+    };
+  };
+  const items = {};
+  const elements = {};
+  for (const key of [...fields.map((f) => f.key), 'total_price']) {
+    const item = { dataset: { fieldKey: key }, classList: makeClassList() };
+    items[key] = item;
+    elements[key] = {
+      value: initial[key] ?? '',
+      checked: false,
+      disabled: false,
+      dataset: {},
+      closest(sel) {
+        const classes = sel.split(',').map((s) => s.trim().replace(/^\./, ''));
+        return classes.some((c) => item.classList.contains(c)) ? item : null;
+      },
+    };
+  }
+  const accWrapper = { classList: makeClassList() };
+  const accRoot = { closest: (sel) => (sel === '.field-item' ? accWrapper : null) };
+  const priceRoot = { innerHTML: '' };
+  const form = {
+    elements,
+    querySelector: (sel) => { const m = sel.match(/data-field-key="([^"]+)"/); return m ? items[m[1]] || null : null; },
+    querySelectorAll: (sel) => (sel === '[data-field-key]' ? Object.values(items) : []),
+  };
+  return {
+    form,
+    priceRoot,
+    getElementById(id) {
+      if (id === 'participantForm') return form;
+      if (id === 'livePriceBreakdownRoot') return priceRoot;
+      if (id === 'accommodationPickerRoot') return accRoot;
+      if (id === 'f_accommodation_house') return elements.accommodation_house;
+      if (id === 'f_accommodation_bed') return elements.accommodation_bed;
+      return null;
+    },
+  };
+}
+
 test('#122 parita: DOM updateLivePriceTally() == POST /api/register == DB (vč. skrytých polí pravidlem i různých cen pokojů)', async () => {
   const stamp = Date.now();
   const slug = `pricing-parity-${stamp}`;
@@ -267,61 +330,6 @@ test('#122 parita: DOM updateLivePriceTally() == POST /api/register == DB (vč. 
     { key: 'accommodation_bed', type: 'text', group: 'accommodation' },
   ];
 
-  const makeClassList = () => {
-    const set = new Set();
-    return {
-      add: (c) => set.add(c),
-      remove: (c) => set.delete(c),
-      contains: (c) => set.has(c),
-      toggle: (c, force) => { const on = force === undefined ? !set.has(c) : force; if (on) set.add(c); else set.delete(c); return on; },
-    };
-  };
-
-  const buildDom = (initial) => {
-    const items = {};
-    const elements = {};
-    for (const key of [...fields.map((f) => f.key), 'total_price']) {
-      const item = { dataset: { fieldKey: key }, classList: makeClassList() };
-      items[key] = item;
-      elements[key] = {
-        value: initial[key] ?? '',
-        checked: false,
-        disabled: false,
-        dataset: {},
-        closest(sel) {
-          const classes = sel.split(',').map((s) => s.trim().replace(/^\./, ''));
-          return classes.some((c) => item.classList.contains(c)) ? item : null;
-        },
-      };
-    }
-    const accWrapper = { classList: makeClassList() };
-    const accRoot = {
-      closest: (sel) => (sel === '.field-item' ? accWrapper : null),
-    };
-    const priceRoot = { innerHTML: '' };
-    const form = {
-      elements,
-      querySelector(sel) {
-        const m = sel.match(/data-field-key="([^"]+)"/);
-        return m ? items[m[1]] || null : null;
-      },
-      querySelectorAll(sel) {
-        return sel === '[data-field-key]' ? Object.values(items) : [];
-      },
-    };
-    return {
-      form,
-      getElementById(id) {
-        if (id === 'participantForm') return form;
-        if (id === 'livePriceBreakdownRoot') return priceRoot;
-        if (id === 'accommodationPickerRoot') return accRoot;
-        if (id === 'f_accommodation_house') return elements.accommodation_house;
-        if (id === 'f_accommodation_bed') return elements.accommodation_bed;
-        return null;
-      },
-    };
-  };
-
   const createdIds = [];
   const origDocument = globalThis.document;
   try {
@@ -340,7 +348,7 @@ test('#122 parita: DOM updateLivePriceTally() == POST /api/register == DB (vč. 
       accommodation_house: 'Sbory',
       accommodation_bed: 'Dětmarovice / Lůžko 1',
     };
-    const domA = buildDom(scenarioA);
+    const domA = buildParityDom(fields, scenarioA);
     globalThis.document = domA;
     updateConditionalFields({ fields, rules });
     updateLivePriceTally();
@@ -365,7 +373,7 @@ test('#122 parita: DOM updateLivePriceTally() == POST /api/register == DB (vč. 
       accommodation_house: 'Sbory',
       accommodation_bed: 'Ostrava-Svinov / Lůžko 1',
     };
-    const domB = buildDom(scenarioB);
+    const domB = buildParityDom(fields, scenarioB);
     globalThis.document = domB;
     updateConditionalFields({ fields, rules });
     updateLivePriceTally();
@@ -379,6 +387,82 @@ test('#122 parita: DOM updateLivePriceTally() == POST /api/register == DB (vč. 
     assert.equal(domB.form.elements.total_price.value, '150');
     assert.equal(domB.form.elements.total_price.value, String(bodyB.totalPrice));
     assert.equal(String(bodyB.totalPrice), dbB?.total_price);
+  } finally {
+    participantAccState.houses = [];
+    participantAccState.selectedHouseId = null;
+    participantAccState.selectedBed = null;
+    if (origDocument === undefined) delete globalThis.document;
+    else globalThis.document = origDocument;
+    for (const id of createdIds) {
+      deleteRegistration(id);
+      db.prepare('DELETE FROM deleted_registrations WHERE id = ?').run(id);
+    }
+    deleteForm(formId);
+  }
+});
+
+test('#121 PR4 parita: slevová pravidla, all/any, řetězení set→discount, XSS, min 0 Kč a vypnuté pole', async () => {
+  const stamp = Date.now();
+  const slug = `discount-parity-${stamp}`;
+  const formId = createForm({ slug, title: `Slevy parita ${stamp}`, fieldsConfig: { volunteer_areas: { enabled: false } } });
+  saveFormRules(formId, [
+    {
+      id: 'r-fixed-all-any',
+      enabled: true,
+      when: {
+        all: [
+          { field: 'participant_group', op: 'eq', value: 'Jsem účastník MC (přijedu na celou dobu)' },
+          { any: [{ field: 'gender', op: 'eq', value: 'Žena' }, { field: 'tshirt_wanted', op: 'eq', value: 'Ano' }] },
+        ],
+      },
+      then: [{ action: 'discount', label: 'Včasná <script>alert(1)</script>', amount: 200 }],
+    },
+    { id: 'r-percent', enabled: true, when: { field: 'tshirt_wanted', op: 'eq', value: 'Ano' }, then: [{ action: 'discount', label: 'Tričko akce', percent: 10 }] },
+    { id: 'r-chain-set', enabled: true, when: { field: 'referral_source', op: 'eq', value: 'Jiné' }, then: [{ action: 'set', field: 'ticket_type', value: 'Sobotár', lock: true }] },
+    { id: 'r-chain-discount', enabled: true, when: { field: 'ticket_type', op: 'eq', value: 'Sobotár' }, then: [{ action: 'discount', label: 'Sobotní bonus', amount: 150 }] },
+    { id: 'r-disabled-field', enabled: true, when: { field: 'volunteer_areas', op: 'eq', value: 'VIP_HACK' }, then: [{ action: 'discount', label: 'Podvrh', amount: 500 }] },
+    { id: 'r-huge', enabled: true, when: { field: 'feedback_note', op: 'eq', value: 'MAX_SLEVA' }, then: [{ action: 'discount', label: 'Plná sleva', amount: 10000 }] },
+  ]);
+
+  const createdIds = [];
+  const origDocument = globalThis.document;
+  try {
+    const [formRes, roomsRes] = await Promise.all([fetch(`${BASE}/api/forms/${slug}`), fetch(`${BASE}/api/forms/${slug}/rooms`)]);
+    assert.equal(formRes.status, 200);
+    assert.equal(roomsRes.status, 200);
+    const formMeta = await formRes.json();
+    participantAccState.houses = (await roomsRes.json()).houses;
+    assert.equal(formMeta.fields.some((f) => f.key === 'volunteer_areas'), false, 'vypnuté pole nesmí být ve veřejném formMeta.fields');
+
+    const base = { participant_group: 'Jsem účastník MC (přijedu na celou dobu)', gender: 'Muž', ticket_type: 'Standard', tshirt_wanted: 'Ne', team_role: 'Žádný', hall_donation: '0 Kč', accommodation_house: 'Nepotřebuji ubytování', accommodation_bed: 'Bez ubytování' };
+    const verifyParity = async (tag, data, expectedPrice) => {
+      const dom = buildParityDom(formMeta.fields, data);
+      globalThis.document = dom;
+      updateConditionalFields(formMeta);
+      updateLivePriceTally();
+      const res = await register(slug, { email: `disc.${tag}.${stamp}@test.local`, ...data });
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      createdIds.push(body.internalId);
+      assert.equal(dom.form.elements.total_price.value, expectedPrice);
+      assert.equal(String(body.totalPrice), expectedPrice);
+      assert.equal(getRegistration(body.internalId)?.total_price, expectedPrice);
+      return dom;
+    };
+
+    // 1. Pevná sleva v Kč + procentní sleva v pořadí (all/any + XSS-escapovaný popisek): (1100+350-200)*0.9 = 1125
+    const dom1 = await verifyParity('1', { ...base, gender: 'Žena', tshirt_wanted: 'Ano' }, '1125');
+    assert.match(dom1.priceRoot.innerHTML, /Sleva \(Včasná &lt;script&gt;alert\(1\)&lt;\/script&gt;\)/);
+    assert.doesNotMatch(dom1.priceRoot.innerHTML, /<script>/);
+
+    // 2. Řetězení set (lock: true) -> discount: referral_source='Jiné' -> Sobotár (350) -> -150 = 200
+    await verifyParity('2', { ...base, referral_source: 'Jiné' }, '200');
+
+    // 3. Ochrana proti záporné ceně (total_price === '0')
+    await verifyParity('3', { ...base, referral_source: 'Jiné', feedback_note: 'MAX_SLEVA' }, '0');
+
+    // 4. Ochrana proti podvržení vypnutého pole v fieldsConfig
+    await verifyParity('4', { ...base, volunteer_areas: 'VIP_HACK' }, '1100');
   } finally {
     participantAccState.houses = [];
     participantAccState.selectedHouseId = null;

@@ -14,13 +14,14 @@ export const FORM_SECTIONS = [
 ];
 
 export const RULE_OPS = ['eq', 'neq', 'in', 'contains', 'empty', 'not_empty'];
-export const RULE_ACTIONS = ['hide', 'hide_section', 'set'];
+export const RULE_ACTIONS = ['hide', 'hide_section', 'set', 'discount'];
 const VALUELESS_OPS = new Set(['empty', 'not_empty']);
 const MAX_RULES = 100;
 const MAX_ACTIONS = 20;
 const MAX_DEPTH = 3;
 const MAX_TEXT = 200;
 const MAX_PASSES = 5;
+const MAX_DISCOUNT_AMOUNT = 100000;
 
 export class RuleError extends Error {}
 
@@ -81,6 +82,29 @@ function normalizeAction(action, fieldKeys, label) {
       value: cleanText(action.value, label),
       lock: action.lock === true,
     };
+  }
+  if (type === 'discount') {
+    const hasAmount = action.amount !== undefined && action.amount !== null && action.amount !== '';
+    const hasPercent = action.percent !== undefined && action.percent !== null && action.percent !== '';
+    if (hasAmount && hasPercent) {
+      throw new RuleError(`${label}: sleva může být zadána buď v Kč, nebo v %, ne obojí současně.`);
+    }
+    if (!hasAmount && !hasPercent) {
+      throw new RuleError(`${label}: zadejte výši slevy v Kč nebo v %.`);
+    }
+    const discountLabel = cleanText(action.label, label);
+    if (hasPercent) {
+      const percent = Number(action.percent);
+      if (!Number.isFinite(percent) || percent <= 0 || percent > 100) {
+        throw new RuleError(`${label}: procentní sleva musí být větší než 0 a nejvýš 100 %.`);
+      }
+      return { action: 'discount', label: discountLabel, percent };
+    }
+    const amount = Number(action.amount);
+    if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount <= 0 || amount > MAX_DISCOUNT_AMOUNT) {
+      throw new RuleError(`${label}: sleva v Kč musí být celé kladné číslo (1–100 000 Kč).`);
+    }
+    return { action: 'discount', label: discountLabel, amount };
   }
   throw new RuleError(`${label}: neznámá akce „${type}“.`);
 }
@@ -144,6 +168,7 @@ export function buildFieldGroups(fields, fieldsConfig = {}) {
 function applyOnce(rules, values, fieldGroups) {
   const hiddenFields = new Set();
   const sets = {};
+  const discounts = [];
   for (const rule of rules) {
     if (rule.enabled === false || !evaluateCondition(rule.when, values)) continue;
     for (const a of rule.then) {
@@ -152,9 +177,14 @@ function applyOnce(rules, values, fieldGroups) {
         const groups = FORM_SECTIONS.find((s) => s.id === a.section)?.groups || [];
         for (const [key, group] of Object.entries(fieldGroups)) if (groups.includes(group)) hiddenFields.add(key);
       } else if (a.action === 'set') sets[a.field] = { value: a.value, lock: !!a.lock };
+      else if (a.action === 'discount') {
+        discounts.push(a.percent !== undefined
+          ? { label: a.label || '', percent: a.percent }
+          : { label: a.label || '', amount: a.amount });
+      }
     }
   }
-  return { hiddenFields, sets };
+  return { hiddenFields, sets, discounts };
 }
 
 /**
@@ -163,11 +193,11 @@ function applyOnce(rules, values, fieldGroups) {
  * @param {Array<object>} rules znormalizovaná pravidla
  * @param {Record<string, unknown>} input odeslané hodnoty
  * @param {Record<string, string>} fieldGroups z buildFieldGroups()
- * @returns {{ hiddenFields: Set<string>, sets: Record<string, { value: string, lock: boolean }>, values: Record<string, unknown> }}
+ * @returns {{ hiddenFields: Set<string>, sets: Record<string, { value: string, lock: boolean }>, discounts: Array<{ label: string, amount?: number, percent?: number }>, values: Record<string, unknown> }}
  */
 export function resolveRules(rules, input, fieldGroups = {}) {
   let values = { ...(input || {}) };
-  let state = { hiddenFields: new Set(), sets: {} };
+  let state = { hiddenFields: new Set(), sets: {}, discounts: [] };
   let prevKey = '';
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     state = applyOnce(rules || [], values, fieldGroups);
@@ -175,7 +205,7 @@ export function resolveRules(rules, input, fieldGroups = {}) {
     for (const [k, s] of Object.entries(state.sets)) if (s.lock) next[k] = s.value;
     for (const k of state.hiddenFields) next[k] = '';
     values = next;
-    const key = JSON.stringify([[...state.hiddenFields].sort(), state.sets]);
+    const key = JSON.stringify([[...state.hiddenFields].sort(), state.sets, state.discounts]);
     if (key === prevKey) break;
     prevKey = key;
   }

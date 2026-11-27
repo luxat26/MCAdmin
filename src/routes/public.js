@@ -189,7 +189,9 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
   }
 
   // Podmíněná logika (issue #121): skrytá pole se vyprázdní a nejsou povinná, zamčené „vyplň“ vynutí server.
-  const ruled = resolveRules(getFormRules(form.id), body, buildFieldGroups(FIELDS, form.fieldsConfig));
+  const formRules = getFormRules(form.id);
+  const fieldGroups = buildFieldGroups(FIELDS, form.fieldsConfig);
+  const ruled = resolveRules(formRules, body, fieldGroups);
   const v = validateRegistration(ruled.values, form.fieldsConfig, { hiddenKeys: ruled.hiddenFields });
   const errors = { ...v.errors };
   if (body.gdpr_consent !== true && body.gdpr_consent !== 'Ano') {
@@ -222,8 +224,10 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
       return { conflict: { error: Object.values(limitErrors)[0], errors: limitErrors } };
     }
 
+    const ruleDiscounts = resolveRules(formRules, v.data, fieldGroups).discounts;
     const priceResult = computePrice(v.data, {
       accommodationHouses: getAccommodationPricingHouses(form.fieldsConfig),
+      discounts: ruleDiscounts,
     });
     v.data.total_price = String(priceResult.total);
 

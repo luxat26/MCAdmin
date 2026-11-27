@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { db, createForm, deleteForm } from '../src/db.js';
+import { db, createForm, deleteForm, deleteRegistration, getRegistration } from '../src/db.js';
 import { checkRoomAudience, roomAudience, audienceAllowsGender } from '../src/domain/room-audience.js';
 import { ACCOMMODATION_CONFIG } from '../src/fields.js';
 
@@ -137,6 +137,127 @@ test('#121 API: pravidla formuláře – uložení, veřejné čtení a vynucen�
   } finally {
     db.prepare('DELETE FROM registrations WHERE form_id = ?').run(formId);
     db.prepare('DELETE FROM users WHERE email = ?').run(`rules-viewer-${stamp}@test.local`);
+    deleteForm(formId);
+  }
+});
+
+test('#121 API: pravidlové slevy (discount) – validace v PUT /rules a bezpečný výpočet v POST /api/register', async (t) => {
+  const stamp = Date.now();
+  const slug = `rules-disc-${stamp}`;
+  const formId = createForm({
+    slug,
+    title: `Slevy ${stamp}`,
+    fieldsConfig: { referral: { enabled: false } },
+  });
+  const admin = await devLogin('superadmin@test.local');
+  const email = (n) => `rules.disc.${n}.${stamp}@test.local`;
+  const createdIds = [];
+
+  try {
+    await t.test('PUT /rules uloží pravidlo s all/any + discount a odmítne neplatnou slevu 400 česky', async () => {
+      const badBoth = await api(admin, 'PUT', `/api/admin/forms/${formId}/rules`, {
+        rules: [{ when: { field: 'gender', op: 'eq', value: 'Muž' }, then: [{ action: 'discount', amount: 100, percent: 10 }] }],
+      });
+      assert.equal(badBoth.status, 400);
+      assert.match((await badBoth.json()).error, /buď v Kč, nebo v %/);
+
+      const badDecimal = await api(admin, 'PUT', `/api/admin/forms/${formId}/rules`, {
+        rules: [{ when: { field: 'gender', op: 'eq', value: 'Muž' }, then: [{ action: 'discount', amount: 50.5 }] }],
+      });
+      assert.equal(badDecimal.status, 400);
+      assert.match((await badDecimal.json()).error, /celé kladné číslo/);
+
+      const validRules = [
+        {
+          id: 'lock-sobotar',
+          when: { field: 'participant_group', op: 'eq', value: SOBOTA },
+          then: [{ action: 'set', field: 'ticket_type', value: 'Sobotár', lock: true }],
+        },
+        {
+          id: 'chain-sobotar-discount',
+          when: { all: [{ field: 'ticket_type', op: 'eq', value: 'Sobotár' }, { any: [{ field: 'gender', op: 'eq', value: 'Žena' }, { field: 'city', op: 'eq', value: 'Ostrava' }] }] },
+          then: [{ action: 'discount', amount: 100, label: 'Sobotářská' }],
+        },
+        {
+          id: 'percent-discount',
+          when: { field: 'tshirt_wanted', op: 'eq', value: 'Ano' },
+          then: [{ action: 'discount', percent: 20, label: 'Tričko akce' }],
+        },
+        {
+          id: 'disabled-discount',
+          enabled: false,
+          when: { field: 'gender', op: 'eq', value: 'Muž' },
+          then: [{ action: 'discount', amount: 500, label: 'Vypnutá' }],
+        },
+        {
+          id: 'disabled-field-discount',
+          when: { field: 'referral', op: 'not_empty' },
+          then: [{ action: 'discount', amount: 300, label: 'Podvrh' }],
+        },
+        {
+          id: 'clamp-zero',
+          when: { field: 'feedback_note', op: 'eq', value: 'zdarma' },
+          then: [{ action: 'discount', amount: 99999, label: 'Strop' }],
+        },
+      ];
+      const okRes = await api(admin, 'PUT', `/api/admin/forms/${formId}/rules`, { rules: validRules });
+      assert.equal(okRes.status, 200);
+      const saved = await okRes.json();
+      assert.equal(saved.rules.length, 6);
+    });
+
+    await t.test('POST /api/register uplatní slevu v Kč i %, řetězení set -> discount a ignoruje podvrženou total_price', async () => {
+      // Standard (1100) + tričko (350) = 1450 -> -20% (290) = 1160
+      // Podvržené referral='Web' (pole je disabled v fieldsConfig) a vypnuté pravidlo pro Muž se neuplatní
+      const r1 = await register(slug, {
+        email: email('std'),
+        participant_group: CELY,
+        ticket_type: 'Standard',
+        gender: 'Muž',
+        tshirt_wanted: 'Ano',
+        referral: 'Web',
+        total_price: '1',
+      });
+      assert.equal(r1.status, 200);
+      const b1 = await r1.json();
+      createdIds.push(b1.internalId);
+      assert.equal(b1.totalPrice, 1160);
+      assert.equal(getRegistration(b1.internalId)?.total_price, '1160');
+
+      // Řetězení: participant_group=SOBOTA -> lock ticket_type='Sobotár' (350 Kč) -> all/any s city='Ostrava' -> -100 Kč = 250 Kč
+      const r2 = await register(slug, {
+        email: email('sob'),
+        participant_group: SOBOTA,
+        ticket_type: 'VIP',
+        gender: 'Muž',
+        city: 'Ostrava',
+        total_price: '0',
+      });
+      assert.equal(r2.status, 200);
+      const b2 = await r2.json();
+      createdIds.push(b2.internalId);
+      assert.equal(b2.totalPrice, 250);
+      assert.equal(getRegistration(b2.internalId)?.ticket_type, 'Sobotár');
+      assert.equal(getRegistration(b2.internalId)?.total_price, '250');
+
+      // Sleva větší než cena neklesne pod 0 Kč
+      const r3 = await register(slug, {
+        email: email('zero'),
+        participant_group: CELY,
+        ticket_type: 'Standard',
+        feedback_note: 'zdarma',
+      });
+      assert.equal(r3.status, 200);
+      const b3 = await r3.json();
+      createdIds.push(b3.internalId);
+      assert.equal(b3.totalPrice, 0);
+      assert.equal(getRegistration(b3.internalId)?.total_price, '0');
+    });
+  } finally {
+    for (const id of createdIds) {
+      deleteRegistration(id);
+      db.prepare('DELETE FROM deleted_registrations WHERE id = ?').run(id);
+    }
     deleteForm(formId);
   }
 });

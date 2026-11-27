@@ -136,11 +136,12 @@ export function computePrice(values = {}, { accommodationHouses = [], discounts 
     const applied = Math.max(0, Math.min(runningTotal, raw));
     if (applied > 0) {
       runningTotal -= applied;
-      const dLabel = String(label || 'Sleva').trim();
+      const dLabel = String(label || '').trim();
+      const displayLabel = dLabel && dLabel.toLowerCase() !== 'sleva' ? `Sleva (${dLabel})` : 'Sleva';
       items.push({
         kind: 'rule_discount',
-        label: `Sleva (${dLabel})`,
-        discountLabel: dLabel,
+        label: displayLabel,
+        discountLabel: dLabel || 'Sleva',
         amount: -applied,
       });
     }

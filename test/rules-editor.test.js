@@ -15,6 +15,11 @@ describe('Issue #121 PR3: editor podmínek ve Form Studiu (rules-editor.js)', ()
     const target = { dataset: { act }, closest: () => null, ...extra };
     return listeners[type]({ type, target });
   };
+  const closestFor = (map) => (sel) => {
+    const m = sel.match(/^\[data-(ri|ai|ci)\]$/);
+    if (!m || map[m[1]] === undefined) return null;
+    return { dataset: { [m[1]]: String(map[m[1]]) } };
+  };
 
   beforeEach(() => {
     calls = [];
@@ -73,8 +78,90 @@ describe('Issue #121 PR3: editor podmínek ve Form Studiu (rules-editor.js)', ()
   it('bez práva správy jsou ovládací prvky zakázané a nic neuloží', async () => {
     await renderRulesEditor({ form: { id: 903, slug: 'test-editor-3' }, fields: FIELDS, canEdit: false });
     assert.doesNotMatch(root.innerHTML, /data-act="save"/);
+    assert.doesNotMatch(root.innerHTML, /data-act="add-cond"/);
+    assert.doesNotMatch(root.innerHTML, /data-act="del-cond"/);
     assert.match(root.innerHTML, /může upravovat jen správce/);
     fire('click', 'add-rule');
+    fire('click', 'add-cond', { closest: closestFor({ ri: 0 }) });
+    fire('change', 'when-join', { value: 'any', closest: closestFor({ ri: 0 }) });
+    fire('change', 'action-type', { value: 'discount', closest: closestFor({ ri: 0, ai: 0 }) });
     assert.equal((root.innerHTML.match(/class="rules-card"/g) || []).length, 1);
+    assert.doesNotMatch(root.innerHTML, /data-act="when-join"/);
+    assert.doesNotMatch(root.innerHTML, /data-act="discount-value"/);
+  });
+
+  it('složené podmínky all/any: přidání, přepnutí na any, úprava data-ci="1", odebrání a zachování vnořené skupiny', async () => {
+    await renderRulesEditor({ form: { id: 905, slug: 'test-editor-5' }, fields: FIELDS, canEdit: true });
+    assert.match(root.innerHTML, /data-act="add-cond"/);
+
+    fire('click', 'add-cond', { closest: closestFor({ ri: 0 }) });
+    assert.match(root.innerHTML, /data-act="when-join"/);
+    assert.equal((root.innerHTML.match(/class="rules-cond"/g) || []).length, 2);
+
+    fire('change', 'when-join', { value: 'any', closest: closestFor({ ri: 0 }) });
+    fire('change', 'when-field', { value: 'phone', closest: closestFor({ ri: 0, ci: 1 }) });
+    fire('change', 'when-value', { value: '777', closest: closestFor({ ri: 0, ci: 1 }) });
+
+    await fire('click', 'save');
+    let sent = JSON.parse(calls.findLast((c) => c.opts.method === 'PUT').opts.body).rules;
+    assert.deepEqual(sent[0].when, {
+      any: [
+        { field: 'gender', op: 'eq', value: 'Muž' },
+        { field: 'phone', op: 'eq', value: '777' },
+      ],
+    });
+
+    // Odebrání jedné ze 2 podmínek rozbalí skupinu zpět na list
+    fire('click', 'del-cond', { closest: closestFor({ ri: 0, ci: 0 }) });
+    assert.doesNotMatch(root.innerHTML, /data-act="when-join"/);
+    await fire('click', 'save');
+    sent = JSON.parse(calls.findLast((c) => c.opts.method === 'PUT').opts.body).rules;
+    assert.deepEqual(sent[0].when, { field: 'phone', op: 'eq', value: '777' });
+
+    // Vnořená skupina z API se vykreslí bez pádu a při uložení se zachová
+    const nestedRule = {
+      id: 'r-nested',
+      enabled: true,
+      when: {
+        all: [
+          { field: 'gender', op: 'eq', value: 'Žena' },
+          { any: [{ field: 'phone', op: 'not_empty' }, { field: 'note', op: 'not_empty' }] },
+        ],
+      },
+      then: [{ action: 'hide', fields: ['note'] }],
+    };
+    globalThis.fetch = async (url, opts = {}) => {
+      calls.push({ url: String(url), opts });
+      if (opts.method === 'PUT') return new Response(JSON.stringify({ ok: true, rules: JSON.parse(opts.body).rules }), { status: 200 });
+      return new Response(JSON.stringify({ rules: [nestedRule] }), { status: 200 });
+    };
+    await renderRulesEditor({ form: { id: 906, slug: 'test-editor-6' }, fields: FIELDS, canEdit: true });
+    assert.match(root.innerHTML, /Vnořená skupina/);
+    await fire('click', 'save');
+    sent = JSON.parse(calls.findLast((c) => c.opts.method === 'PUT').opts.body).rules;
+    assert.deepEqual(sent[0].when, nestedRule.when);
+  });
+
+  it('akce discount: částka v Kč i %, XSS-escapovaný popisek a uložení přes PUT', async () => {
+    await renderRulesEditor({ form: { id: 907, slug: 'test-editor-7' }, fields: FIELDS, canEdit: true });
+    fire('change', 'action-type', { value: 'discount', closest: closestFor({ ri: 0, ai: 0 }) });
+    assert.match(root.innerHTML, /data-act="discount-value"/);
+    assert.match(root.innerHTML, /data-act="discount-mode"/);
+    assert.match(root.innerHTML, /data-act="discount-label"/);
+
+    fire('change', 'discount-value', { value: '25', closest: closestFor({ ri: 0, ai: 0 }) });
+    fire('change', 'discount-mode', { value: 'percent', closest: closestFor({ ri: 0, ai: 0 }) });
+    fire('change', 'discount-label', { value: 'Student <img src=x onerror=alert(1)>', closest: closestFor({ ri: 0, ai: 0 }) });
+
+    // Překreslení musí escapovat XSS v atributu value
+    fire('change', 'toggle', { checked: true, closest: closestFor({ ri: 0 }) });
+    assert.match(root.innerHTML, /Student &lt;img src=x onerror=alert\(1\)&gt;/);
+    assert.doesNotMatch(root.innerHTML, /<img src=x/);
+
+    await fire('click', 'save');
+    const put = calls.findLast((c) => c.opts.method === 'PUT');
+    assert.equal(put.opts.headers['X-Requested-With'], 'fetch');
+    const sent = JSON.parse(put.opts.body).rules;
+    assert.deepEqual(sent[0].then[0], { action: 'discount', label: 'Student <img src=x onerror=alert(1)>', percent: 25 });
   });
 });
