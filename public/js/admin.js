@@ -1061,37 +1061,32 @@ function renderTableHeaders(cols) {
   const showEmailCol = Boolean(tableSwitches.showEmails) && canSeeEmail;
   const showLiveMailCol = Boolean(tableSwitches.showLiveMail) && canSeeLiveMail;
   const anchorCol = getNotesAnchorCol(cols);
+  const sortArrow = (key) => (adminState.currentSort === key ? (adminState.currentDir === 'asc' ? ' ▲' : ' ▼') : '');
+  const buildNotesTh = () => (showNotesCol
+    ? `<th data-sort-key="internal_note" style="min-width: 150px;" onclick="changeSort('internal_note')">💬 Poznámka${sortArrow('internal_note')}</th>`
+    : '');
+  const buildEmailTh = () => (showEmailCol
+    ? `<th data-sort-key="_email_history" style="width: 78px; text-align: center;" onclick="changeSort('_email_history')">✉️ Pošta${sortArrow('_email_history')}</th>`
+    : '');
+  const buildLiveMailTh = () => (showLiveMailCol
+    ? `<th data-sort-key="_live_mail_history" style="width: 78px; text-align: center;" onclick="changeSort('_live_mail_history')">📡 Live${sortArrow('_live_mail_history')}</th>`
+    : '');
 
   const headerCells = colsToShow.map((c) => {
     const baseTh = `
       <th data-sort-key="${c.key}" onclick="changeSort('${c.key}')">
-        ${escapeHtml(c.label)} ${adminState.currentSort === c.key ? (adminState.currentDir === 'asc' ? '▲' : '▼') : ''}
+        ${escapeHtml(c.label)}${sortArrow(c.key)}
       </th>
     `;
     if (anchorCol && c.key === anchorCol) {
-      const notesTh = showNotesCol
-        ? `<th style="min-width: 150px;">💬 Poznámka</th>`
-        : '';
-      const emailTh = showEmailCol
-        ? `<th style="width: 78px; text-align: center;">✉️ Pošta</th>`
-        : '';
-      const liveMailTh = showLiveMailCol
-        ? `<th style="width: 78px; text-align: center;">📡 Live</th>`
-        : '';
-      return `${baseTh}${notesTh}${emailTh}${liveMailTh}`;
+      return `${baseTh}${buildNotesTh()}${buildEmailTh()}${buildLiveMailTh()}`;
     }
     return baseTh;
   }).join('');
 
-  const trailingNotesTh = showNotesCol && !anchorCol
-    ? `<th style="min-width: 150px;">💬 Poznámka</th>`
-    : '';
-  const trailingEmailTh = showEmailCol && !anchorCol
-    ? `<th style="width: 78px; text-align: center;">✉️ Pošta</th>`
-    : '';
-  const trailingLiveMailTh = showLiveMailCol && !anchorCol
-    ? `<th style="width: 78px; text-align: center;">📡 Live</th>`
-    : '';
+  const trailingNotesTh = !anchorCol ? buildNotesTh() : '';
+  const trailingEmailTh = !anchorCol ? buildEmailTh() : '';
+  const trailingLiveMailTh = !anchorCol ? buildLiveMailTh() : '';
 
   thead.innerHTML = `
     <tr>
@@ -1507,12 +1502,14 @@ function formatCellValue(key, val) {
   return escapeHtml(String(val));
 }
 
+const DESC_FIRST_SORT_KEYS = new Set(['_email_history', '_live_mail_history']);
+
 function changeSort(colKey) {
   if (adminState.currentSort === colKey) {
     adminState.currentDir = adminState.currentDir === 'asc' ? 'desc' : 'asc';
   } else {
     adminState.currentSort = colKey;
-    adminState.currentDir = 'asc';
+    adminState.currentDir = DESC_FIRST_SORT_KEYS.has(colKey) ? 'desc' : 'asc';
   }
   loadRegistrations();
 }

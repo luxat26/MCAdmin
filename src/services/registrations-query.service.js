@@ -123,16 +123,60 @@ export function queryRegistrations(perms, params) {
     }
   }
 
-  const sort = params.sort === 'id' || allowed.has(params.sort) ? params.sort : (qtext ? '' : 'id');
+  const canSortEmail = Boolean(perms?.canEmail || perms?.superadmin);
+  const canSortLiveMail = Boolean(perms?.canLiveMail || perms?.superadmin);
+  const isAllowedSort =
+    params.sort === 'id' ||
+    params.sort === 'internal_note' ||
+    (params.sort === '_email_history' && canSortEmail) ||
+    (params.sort === '_live_mail_history' && canSortLiveMail) ||
+    allowed.has(params.sort);
+  const sort = isAllowedSort ? params.sort : (qtext ? '' : 'id');
   if (sort) {
     const dir = params.dir === 'desc' ? -1 : 1;
     const colMeta = COLUMN_BY_KEY[sort];
     const coll = new Intl.Collator('cs', { numeric: true, sensitivity: 'base' });
+    const historySummaries = sort === '_email_history'
+      ? getRegistrationEmailSummaries()
+      : sort === '_live_mail_history'
+        ? getRegistrationLiveMailSummaries()
+        : null;
+    const getLatestSentAt = (info) => {
+      if (!info?.preview?.length) return '';
+      let max = '';
+      for (const p of info.preview) {
+        if (p.sent_at && p.sent_at > max) max = p.sent_at;
+      }
+      return max;
+    };
 
     rows.sort((a, b) => {
       const aSeq = a.seq_id || a.id;
       const bSeq = b.seq_id || b.id;
       if (sort === 'id') return (aSeq - bSeq) * dir;
+      if (sort === 'internal_note') {
+        const na = String(a.internal_note ?? '').trim();
+        const nb = String(b.internal_note ?? '').trim();
+        if (!na && !nb) return aSeq - bSeq;
+        if (!na) return 1;
+        if (!nb) return -1;
+        const c = coll.compare(na, nb);
+        return (c || aSeq - bSeq) * dir;
+      }
+      if (historySummaries) {
+        const ia = historySummaries.get(Number(a.id));
+        const ib = historySummaries.get(Number(b.id));
+        const ca = ia?.count || 0;
+        const cb = ib?.count || 0;
+        if (ca !== cb) return (ca - cb) * dir;
+        if (ca > 0) {
+          const ta = getLatestSentAt(ia);
+          const tb = getLatestSentAt(ib);
+          const tc = ta.localeCompare(tb);
+          if (tc !== 0) return tc * dir;
+        }
+        return (aSeq - bSeq) * dir;
+      }
       const va = a[sort] ?? '';
       const vb = b[sort] ?? '';
 
