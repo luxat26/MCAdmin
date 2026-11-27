@@ -1,5 +1,6 @@
 import { COLUMN_BY_KEY, WORKSHOPS } from './fields.js';
 import { fold } from './validate.js';
+import { parsePriceNumber } from './domain/payment-status.js';
 
 /**
  * Vypočítá přesný věk v celých letech k zadanému datu (výchozí dnešek).
@@ -246,7 +247,7 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
     let sponsorsCount = 0;
 
     for (const r of records) {
-      const p = Number(r.total_price) || 0;
+      const p = parsePriceNumber(r.total_price) ?? 0;
       totalExpected += p;
       const status = (r.payment_status || '').trim();
       if (status === 'Zaplaceno') totalPaid += p;
