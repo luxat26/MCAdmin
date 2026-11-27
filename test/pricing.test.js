@@ -6,6 +6,9 @@ import { computePrice, resolveAccommodationPrice } from '../src/domain/pricing.j
 import { ACCOMMODATION_CONFIG } from '../src/fields.js';
 import { computeStats } from '../src/stats.js';
 import { db, createForm, deleteForm, deleteRegistration, getRegistration } from '../src/db.js';
+import { saveFormRules } from '../src/db/repos/form-rules.repo.js';
+import { updateLivePriceTally, participantAccState } from '../public/js/participant/accommodation-picker.js';
+import { updateConditionalFields } from '../public/js/participant/form-rules-ui.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
@@ -231,6 +234,157 @@ test('#122 API: GET /js/shared/pricing.js, POST /api/register přepočítá cenu
       assert.equal(getRegistration(targetId)?.total_price, '999');
     });
   } finally {
+    for (const id of createdIds) {
+      deleteRegistration(id);
+      db.prepare('DELETE FROM deleted_registrations WHERE id = ?').run(id);
+    }
+    deleteForm(formId);
+  }
+});
+
+test('#122 parita: DOM updateLivePriceTally() == POST /api/register == DB (vč. skrytých polí pravidlem i různých cen pokojů)', async () => {
+  const stamp = Date.now();
+  const slug = `pricing-parity-${stamp}`;
+  const formId = createForm({ slug, title: `Parita ${stamp}` });
+  const rules = [{
+    id: 'hide-acc-shirt',
+    enabled: true,
+    when: { field: 'participant_group', op: 'eq', value: 'Přijedu jen na sobotu' },
+    then: [
+      { action: 'hide', fields: ['accommodation_house', 'accommodation_bed', 'tshirt_wanted'] },
+      { action: 'set', field: 'ticket_type', value: 'Sobotár', lock: true },
+    ],
+  }];
+  saveFormRules(formId, rules);
+
+  const fields = [
+    { key: 'participant_group', type: 'select', group: 'event' },
+    { key: 'ticket_type', type: 'select', group: 'finance' },
+    { key: 'tshirt_wanted', type: 'select', group: 'finance' },
+    { key: 'team_role', type: 'select', group: 'finance' },
+    { key: 'hall_donation', type: 'select', group: 'finance' },
+    { key: 'accommodation_house', type: 'text', group: 'accommodation' },
+    { key: 'accommodation_bed', type: 'text', group: 'accommodation' },
+  ];
+
+  const makeClassList = () => {
+    const set = new Set();
+    return {
+      add: (c) => set.add(c),
+      remove: (c) => set.delete(c),
+      contains: (c) => set.has(c),
+      toggle: (c, force) => { const on = force === undefined ? !set.has(c) : force; if (on) set.add(c); else set.delete(c); return on; },
+    };
+  };
+
+  const buildDom = (initial) => {
+    const items = {};
+    const elements = {};
+    for (const key of [...fields.map((f) => f.key), 'total_price']) {
+      const item = { dataset: { fieldKey: key }, classList: makeClassList() };
+      items[key] = item;
+      elements[key] = {
+        value: initial[key] ?? '',
+        checked: false,
+        disabled: false,
+        dataset: {},
+        closest(sel) {
+          const classes = sel.split(',').map((s) => s.trim().replace(/^\./, ''));
+          return classes.some((c) => item.classList.contains(c)) ? item : null;
+        },
+      };
+    }
+    const accWrapper = { classList: makeClassList() };
+    const accRoot = {
+      closest: (sel) => (sel === '.field-item' ? accWrapper : null),
+    };
+    const priceRoot = { innerHTML: '' };
+    const form = {
+      elements,
+      querySelector(sel) {
+        const m = sel.match(/data-field-key="([^"]+)"/);
+        return m ? items[m[1]] || null : null;
+      },
+      querySelectorAll(sel) {
+        return sel === '[data-field-key]' ? Object.values(items) : [];
+      },
+    };
+    return {
+      form,
+      getElementById(id) {
+        if (id === 'participantForm') return form;
+        if (id === 'livePriceBreakdownRoot') return priceRoot;
+        if (id === 'accommodationPickerRoot') return accRoot;
+        if (id === 'f_accommodation_house') return elements.accommodation_house;
+        if (id === 'f_accommodation_bed') return elements.accommodation_bed;
+        return null;
+      },
+    };
+  };
+
+  const createdIds = [];
+  const origDocument = globalThis.document;
+  try {
+    const roomsRes = await fetch(`${BASE}/api/forms/${slug}/rooms`);
+    assert.equal(roomsRes.status, 200);
+    const roomsData = await roomsRes.json();
+    participantAccState.houses = roomsData.houses;
+
+    // Scénář A: pokoj s rozdílnou cenou (Sbory -> Dětmarovice = 720 Kč) + tričko + dar
+    const scenarioA = {
+      participant_group: 'Jsem účastník MC (přijedu na celou dobu)',
+      ticket_type: 'Standard',
+      tshirt_wanted: 'Ano',
+      team_role: 'Žádný',
+      hall_donation: '200 Kč',
+      accommodation_house: 'Sbory',
+      accommodation_bed: 'Dětmarovice / Lůžko 1',
+    };
+    const domA = buildDom(scenarioA);
+    globalThis.document = domA;
+    updateConditionalFields({ fields, rules });
+    updateLivePriceTally();
+
+    const apiResA = await register(slug, { email: `parity.a.${stamp}@test.local`, ...scenarioA });
+    assert.equal(apiResA.status, 200);
+    const bodyA = await apiResA.json();
+    createdIds.push(bodyA.internalId);
+    const dbA = getRegistration(bodyA.internalId);
+    // 1100 (Standard) + 720 (Dětmarovice) + 350 (tričko) + 200 (dar) = 2370
+    assert.equal(domA.form.elements.total_price.value, '2370');
+    assert.equal(domA.form.elements.total_price.value, String(bodyA.totalPrice));
+    assert.equal(String(bodyA.totalPrice), dbA?.total_price);
+
+    // Scénář B: pravidlo skryje ubytování i tričko a zamkne vstupné na Sobotár (350 Kč)
+    const scenarioB = {
+      participant_group: 'Přijedu jen na sobotu',
+      ticket_type: 'Standard',
+      tshirt_wanted: 'Ano',
+      team_role: 'Misijní tým (-200 Kč)',
+      hall_donation: '0 Kč',
+      accommodation_house: 'Sbory',
+      accommodation_bed: 'Ostrava-Svinov / Lůžko 1',
+    };
+    const domB = buildDom(scenarioB);
+    globalThis.document = domB;
+    updateConditionalFields({ fields, rules });
+    updateLivePriceTally();
+
+    const apiResB = await register(slug, { email: `parity.b.${stamp}@test.local`, ...scenarioB });
+    assert.equal(apiResB.status, 200);
+    const bodyB = await apiResB.json();
+    createdIds.push(bodyB.internalId);
+    const dbB = getRegistration(bodyB.internalId);
+    // 350 (Sobotár) - 200 (Misijní tým) = 150; skryté tričko (350) i ubytování (800) se nepočítají
+    assert.equal(domB.form.elements.total_price.value, '150');
+    assert.equal(domB.form.elements.total_price.value, String(bodyB.totalPrice));
+    assert.equal(String(bodyB.totalPrice), dbB?.total_price);
+  } finally {
+    participantAccState.houses = [];
+    participantAccState.selectedHouseId = null;
+    participantAccState.selectedBed = null;
+    if (origDocument === undefined) delete globalThis.document;
+    else globalThis.document = origDocument;
     for (const id of createdIds) {
       deleteRegistration(id);
       db.prepare('DELETE FROM deleted_registrations WHERE id = ?').run(id);

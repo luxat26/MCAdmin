@@ -248,7 +248,10 @@ export function renderSuccessConfirmation({ regId, payload = {}, formTitle = '' 
   }
   if (payload.email) summaryRows.push({ label: 'E-mail', val: payload.email });
   if (payload.accommodation_house) summaryRows.push({ label: 'Ubytování', val: `${payload.accommodation_house} (${payload.accommodation_bed || ''})` });
-  if (payload.total_price) summaryRows.push({ label: 'Předběžná částka', val: payload.total_price });
+  const rawPrice = String(payload.total_price ?? '').trim();
+  if (rawPrice) {
+    summaryRows.push({ label: 'Předběžná částka', val: /kč/i.test(rawPrice) ? rawPrice : `${rawPrice} Kč` });
+  }
 
   summaryBox.innerHTML = summaryRows.map((r) => `<div class="reg-summary-row"><span class="reg-summary-label">${escapeHtml(r.label)}</span><span class="reg-summary-val">${escapeHtml(r.val)}</span></div>`).join('');
 

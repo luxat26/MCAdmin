@@ -137,6 +137,7 @@ describe('Issue #38: Participant Accommodation Picker & Live Price Tally (accomm
     const form = domMap.get('participantForm');
     form.elements.tshirt_wanted.value = 'Ano';
     form.elements.hall_donation.value = '200 Kč';
+    participantAccState.houses[0].name = 'Hotel Rada';
 
     selectBed('Hotel Rada', 'Pokoj 101 / Lůžko 2', 600, 25, 'Pokoj 101');
 
@@ -148,7 +149,7 @@ describe('Issue #38: Participant Accommodation Picker & Live Price Tally (accomm
     assert.equal(bedInput.classList.contains('has-error'), false);
 
     // 1100 (Standard) + 600 (acc) + 350 (tshirt) + 200 (hall) = 2250 Kč
-    assert.equal(form.elements.total_price.value, '2250 Kč');
+    assert.equal(form.elements.total_price.value, '2250');
     const priceHtml = domMap.get('livePriceBreakdownRoot').innerHTML;
     assert.ok(priceHtml.includes('lg-price-card'));
     assert.ok(priceHtml.includes('2250 Kč'));
@@ -163,7 +164,7 @@ describe('Issue #38: Participant Accommodation Picker & Live Price Tally (accomm
     assert.equal(domMap.get('f_accommodation_bed').value, '');
     assert.equal(domMap.get('f_accommodation').checked, false);
     // 1100 + 0 + 350 + 200 = 1650 Kč
-    assert.equal(form.elements.total_price.value, '1650 Kč');
+    assert.equal(form.elements.total_price.value, '1650');
   });
 
   it('escapes ticketType and teamRole in updateLivePriceTally', () => {
@@ -176,7 +177,7 @@ describe('Issue #38: Participant Accommodation Picker & Live Price Tally (accomm
     assert.ok(priceHtml.includes('&lt;script&gt;xss&lt;/script&gt;'));
     assert.ok(priceHtml.includes('Vedoucí &lt;b&gt;team&lt;/b&gt;'));
     assert.ok(!priceHtml.includes('<script>xss</script>'));
-    assert.equal(form.elements.total_price.value, '550 Kč');
+    assert.equal(form.elements.total_price.value, '550');
   });
 });
 
@@ -476,5 +477,28 @@ describe('Issue #133 Blok 3: wizard-ui.js exports & < 500 line cap', () => {
 
     const participantHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'participant.html'), 'utf8');
     assert.match(participantHtml, /\/js\/participant\.js\?v=8/);
+  });
+
+  it('renderSuccessConfirmation formats numeric total_price including 0 with Kč without doubling', () => {
+    const origDocument = globalThis.document;
+    const origWindow = globalThis.window;
+    const makeNode = () => ({ style: { display: '' }, innerHTML: '' });
+    const nodes = { activeFormView: makeNode(), successCard: makeNode(), regSummaryBox: makeNode() };
+    globalThis.document = { getElementById: (id) => nodes[id] || null };
+    globalThis.window = { scrollTo() {} };
+    try {
+      wizardUi.renderSuccessConfirmation({ regId: 42, payload: { total_price: '1700' }, formTitle: 'MC 2026' });
+      assert.match(nodes.regSummaryBox.innerHTML, /<span class="reg-summary-val">1700 Kč<\/span>/);
+
+      wizardUi.renderSuccessConfirmation({ regId: 43, payload: { total_price: '0' }, formTitle: 'MC 2026' });
+      assert.match(nodes.regSummaryBox.innerHTML, /<span class="reg-summary-val">0 Kč<\/span>/);
+
+      wizardUi.renderSuccessConfirmation({ regId: 44, payload: { total_price: '1700 Kč' }, formTitle: 'MC 2026' });
+      assert.match(nodes.regSummaryBox.innerHTML, /<span class="reg-summary-val">1700 Kč<\/span>/);
+      assert.doesNotMatch(nodes.regSummaryBox.innerHTML, /Kč\s+Kč/);
+    } finally {
+      globalThis.document = origDocument;
+      globalThis.window = origWindow;
+    }
   });
 });

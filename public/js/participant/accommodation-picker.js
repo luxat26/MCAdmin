@@ -2,6 +2,8 @@
 //  Participant Accommodation Map & Live Price Calculator (/f/:slug)
 // ==========================================================================
 
+import { computePrice } from '../shared/pricing.js';
+
 /**
  * Shared state for the interactive accommodation picker.
  */
@@ -290,6 +292,12 @@ export function renderAccommodationPicker() {
   `;
 }
 
+function readVisibleControlValue(form, key) {
+  const el = form.elements?.[key];
+  if (!el || el.closest?.('.lg-field-hidden, .lg-rule-hidden')) return '';
+  return String(el.value ?? '').trim();
+}
+
 /**
  * Recomputes the live registration price breakdown and updates the hidden total_price input.
  */
@@ -298,40 +306,43 @@ export function updateLivePriceTally() {
   const form = document.getElementById('participantForm');
   if (!form) return;
 
-  const ticketType = form.elements.ticket_type?.value || 'Standard';
-  const tshirtWanted = form.elements.tshirt_wanted?.value === 'Ano';
-  const teamRole = form.elements.team_role?.value || '';
-  const hallDonationRaw = form.elements.hall_donation?.value || '0 Kč';
+  const accHidden = !!document.getElementById('accommodationPickerRoot')?.closest?.('.field-item')?.classList?.contains?.('lg-rule-hidden');
+  const accommodationHouse = accHidden
+    ? ''
+    : (form.elements?.accommodation_house?.value ?? document.getElementById('f_accommodation_house')?.value ?? '');
+  const accommodationBed = accHidden
+    ? ''
+    : (form.elements?.accommodation_bed?.value ?? document.getElementById('f_accommodation_bed')?.value ?? '');
 
-  let baseFee = 1100;
-  if (ticketType.toLowerCase().includes('sobot') || ticketType === 'Sobotár') {
-    baseFee = 350;
-  }
+  const { total, items } = computePrice({
+    ticket_type: readVisibleControlValue(form, 'ticket_type') || 'Standard',
+    tshirt_wanted: readVisibleControlValue(form, 'tshirt_wanted'),
+    team_role: readVisibleControlValue(form, 'team_role'),
+    hall_donation: readVisibleControlValue(form, 'hall_donation'),
+    accommodation_house: accommodationHouse,
+    accommodation_bed: accommodationBed,
+  }, { accommodationHouses: participantAccState.houses });
 
-  let discountAmount = 0;
-  let discountLabel = '';
-  if (teamRole.includes('-100%')) {
-    discountAmount = baseFee;
-    discountLabel = `${teamRole} (-100%)`;
-  } else if (teamRole.includes('-50%')) {
-    discountAmount = Math.round(baseFee * 0.5);
-    discountLabel = `${teamRole} (-50%)`;
-  } else if (teamRole.includes('-200 Kč')) {
-    discountAmount = Math.min(baseFee, 200);
-    discountLabel = `${teamRole} (-200 Kč)`;
-  }
-
-  const effectiveConferenceFee = Math.max(0, baseFee - discountAmount);
-  const accFee = participantAccState.selectedBed ? Number(participantAccState.selectedBed.priceCzk || 0) : 0;
-  const tshirtFee = tshirtWanted ? 350 : 0;
-  const hallMatch = hallDonationRaw.match(/(\d+)/);
-  const hallDonationFee = hallMatch ? Number(hallMatch[1]) : 0;
-  const totalSum = effectiveConferenceFee + accFee + tshirtFee + hallDonationFee;
-
-  const priceInput = form.elements.total_price;
-  if (priceInput) priceInput.value = `${totalSum} Kč`;
+  const priceInput = form.elements?.total_price;
+  if (priceInput) priceInput.value = String(total);
 
   if (!root) return;
+
+  const rowsHtml = items.map((item) => {
+    if (item.amount < 0) {
+      return `
+        <div class="lg-price-row lg-price-discount">
+          <span>${escapeHtml(item.label)}:</span>
+          <span class="lg-price-row-val">-${Math.abs(item.amount)} Kč</span>
+        </div>`;
+    }
+    const valText = item.kind === 'donation' ? `+${item.amount} Kč` : `${item.amount} Kč`;
+    return `
+      <div class="lg-price-row">
+        <span class="lg-price-row-label">${escapeHtml(item.label)}:</span>
+        <span class="lg-price-row-val">${valText}</span>
+      </div>`;
+  }).join('');
 
   root.innerHTML = `
     <div class="lg-price-card">
@@ -339,35 +350,10 @@ export function updateLivePriceTally() {
         <span>💰 Předběžná cena</span>
       </div>
       <div class="lg-price-list">
-        <div class="lg-price-row">
-          <span class="lg-price-row-label">Základní konferenční poplatek (${escapeHtml(ticketType)}):</span>
-          <span class="lg-price-row-val">${baseFee} Kč</span>
-        </div>
-        ${discountAmount > 0 ? `
-          <div class="lg-price-row lg-price-discount">
-            <span>Sleva (${escapeHtml(discountLabel)}):</span>
-            <span class="lg-price-row-val">-${discountAmount} Kč</span>
-          </div>
-        ` : ''}
-        <div class="lg-price-row">
-          <span class="lg-price-row-label">Ubytování (${escapeHtml(participantAccState.selectedBed?.houseName || 'Zatím nevybráno')}):</span>
-          <span class="lg-price-row-val">${accFee} Kč</span>
-        </div>
-        ${tshirtWanted ? `
-          <div class="lg-price-row">
-            <span class="lg-price-row-label">Oficiální tričko MC2026:</span>
-            <span class="lg-price-row-val">350 Kč</span>
-          </div>
-        ` : ''}
-        ${hallDonationFee > 0 ? `
-          <div class="lg-price-row">
-            <span class="lg-price-row-label">Dobrovolný dar na provoz haly:</span>
-            <span class="lg-price-row-val">+${hallDonationFee} Kč</span>
-          </div>
-        ` : ''}
+        ${rowsHtml}
         <div class="lg-price-total">
           <span>Celkem k úhradě:</span>
-          <span class="lg-price-total-val">${totalSum} Kč</span>
+          <span class="lg-price-total-val">${total} Kč</span>
         </div>
       </div>
     </div>
