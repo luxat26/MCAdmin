@@ -174,6 +174,51 @@ test('Email Modul: Kompilace šablon a proměnných', async (t) => {
     assert.ok(compiled.html.includes('<img src="data:image/png;base64,'));
     assert.ok(compiled.qrCodeDataUrl.startsWith('data:image/png;base64,'));
   });
+
+  const pricingCfg = { bankAccount: '123456789/0100', ticketPricing: { Student: 500, Standard: 800 }, defaultAmount: 800 };
+  const qrTpl = { subject: 'Platba', body: 'Částka: {{amount}} Kč\n\n{{qr_code}}' };
+
+  await t.test('compileEmail() použije total_price (např. "2250" i "2250 Kč") pro SPAYD a QR', async () => {
+    for (const rawPrice of ['2250', '2250 Kč']) {
+      const compiled = await compileEmail({ template: qrTpl, registration: { ...dummyReg, total_price: rawPrice }, config: pricingCfg });
+      assert.equal(compiled.amount, 2250);
+      assert.ok(compiled.spayd.includes('*AM:2250.00*'));
+      assert.ok(compiled.html.includes('<img src="data:image/png;base64,'));
+      assert.ok(compiled.text.includes('[Platební QR kód]'));
+      assert.ok(compiled.qrDataUrl?.startsWith('data:image/png;base64,'));
+    }
+  });
+
+  await t.test('compileEmail() při total_price = "0" přeskočí SPAYD i QR kód', async () => {
+    const compiled = await compileEmail({ template: qrTpl, registration: { ...dummyReg, total_price: '0' }, config: pricingCfg });
+    assert.equal(compiled.amount, 0);
+    assert.equal(compiled.spayd, '');
+    assert.equal(compiled.qrDataUrl, null);
+    assert.equal(compiled.qrCodeDataUrl, null);
+    assert.ok(!compiled.html.includes('<img'));
+    assert.ok(!compiled.text.includes('[Platební QR kód]'));
+  });
+
+  await t.test('compileEmail() při chybějící/prázdné total_price spadne na ticketPricing', async () => {
+    for (const missingPrice of [undefined, null, '', '   ']) {
+      const compiled = await compileEmail({ template: qrTpl, registration: { ...dummyReg, total_price: missingPrice }, config: pricingCfg });
+      assert.equal(compiled.amount, 500);
+      assert.ok(compiled.spayd.includes('*AM:500.00*'));
+    }
+  });
+
+  await t.test('compileEmail() respektuje ADR-003 a bez total_price v allowedColumns neprozradí cenu', async () => {
+    const tpl = { subject: 'Info pro {{first_name}}', body: 'Ahoj {{first_name}}, částka {{amount}} Kč, total={{total_price}}.' };
+    const compiled = await compileEmail({
+      template: tpl,
+      registration: { ...dummyReg, total_price: '9999' },
+      config: pricingCfg,
+      allowedColumns: ['first_name']
+    });
+    assert.equal(compiled.amount, 500);
+    assert.ok(!compiled.spayd.includes('9999') && compiled.spayd.includes('*AM:500.00*'));
+    assert.ok(!compiled.text.includes('9999') && !compiled.html.includes('9999'));
+  });
 });
 
 test('Email Modul: Odesílání a simulace (Dry-Run)', async (t) => {
