@@ -20,6 +20,19 @@
    * **4c `public/js/form.js` (~1 890 ř.)** → `form/builder-fields.js`, `form/accommodation-studio.js`, `form/forms-history-modal.js`, `form/test-fill-mode.js`.
    * **4d (volitelné) `public/admin.html` (402 ř.):** generovat `#recordEditForm` dynamicky ze SSOT `FIELDS` v `windows/form-modal.js`.
 
+### B. Produkční tickety (`npm.cmd run tickets -- dump`)
+2. **Ticket #12 – řazení sloupců Poznámka / Pošta / Pošta live** (`P1`, Tier 1, bug):
+   * Padající test: `sort=internal_note` dnes potichu spadne na `id` (whitelist = jen `perms.columns`).
+   * Server `src/services/registrations-query.service.js:126`: povolit `internal_note`, `_email_history` (jen `canEmail`), `_live_mail_history` (jen `canLiveMail`); poznámka abecedně (cs collator), pošta dle počtu zpráv, při shodě dle data poslední.
+   * Klient `public/js/admin.js` ~ř. 1071: hlavičky těchto 3 sloupců dostanou `onclick="changeSort(...)"` + šipku ▲▼.
+   * verify-agent → PR → ticket #12 `resolved`.
+3. **Ticket #11 – růžová jmenovka pro `homolova.eliska3@gmail.com`** (`P3`, Tier 1, napevno):
+   * `public/js/admin/core/api.js`: konstanta `PINK_USER_EMAIL`, v `applyRootOwnerBadge()` větev 🌸 místo 👑 + třída `.pink-user-frame`; obdobně `public/js/admin/windows/users.js:49`.
+   * `public/css/win98.css` vedle `.root-owner-frame` (~ř. 1665): `.pink-user-frame` se stejnou strukturou, pastelový gradient `#fff0f6 → #ffd6e8`, rámeček `#f4a6c8`, text `#7a2e52`. Role beze změny, jen vzhled.
+   * verify-agent → PR → ticket #11 `resolved`.
+4. **Tickety #9 a #10 – stav pro autora** (bez kódu): #9 napsat co funguje (skrytí, vyplnění, sleva, omezení výběru) a uzavřít; #10 ověřit proti číselníkům, co chybí (vazba workshop → místnost, místnost na kartě účastníka) → uzavřít nebo zbytek do nového issue.
+5. **(Volitelné) Read-only přístup tokenu k produkčnímu chybovému logu** (Tier 2, Auth): Bearer `TICKETS_API_TOKEN` pro `GET /api/admin/service-logs/export` (jen čtení) + `npm.cmd run tickets -- logs`. Dnes 401, prod log jen ručně z okna Servis.
+
 ---
 
 ## 🏁 Posledních 5 dokončených PR
