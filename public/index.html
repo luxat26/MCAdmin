@@ -399,8 +399,24 @@
           </div>
         </div>
         <div class="form-group" id="cfOptionsGroup" style="display: none; margin-bottom: 8px;">
-          <label class="form-label" for="cfOptions">Možnosti:<span class="req">*</span></label>
-          <input type="text" id="cfOptions" class="win-input" placeholder="Možnost 1, Možnost 2...">
+          <div style="display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; margin-bottom: 4px;">
+            <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+              <input type="radio" name="cfOptionsSource" value="manual" checked onchange="onCustomFieldSourceChange()"> Ruční seznam
+            </label>
+            <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+              <input type="radio" name="cfOptionsSource" value="catalog" onchange="onCustomFieldSourceChange()"> Z číselníku
+            </label>
+          </div>
+          <div id="cfManualOptionsRow" style="display: flex; flex-direction: column; gap: 3px;">
+            <label class="form-label" for="cfOptions">Možnosti:<span class="req">*</span></label>
+            <input type="text" id="cfOptions" class="win-input" placeholder="Možnost 1, Možnost 2...">
+          </div>
+          <div id="cfCatalogSourceRow" style="display: none; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 11px;">
+            <label for="cfCatalogSelect">Tabulka:</label>
+            <select id="cfCatalogSelect" class="win-select" onchange="onCustomFieldCatalogChange()"></select>
+            <label for="cfCatalogColumn">Sloupec:</label>
+            <select id="cfCatalogColumn" class="win-select"></select>
+          </div>
         </div>
         <div class="form-group" style="margin-bottom: 8px;">
           <label class="form-label" for="cfPlaceholder">Placeholder:</label>
@@ -482,6 +498,12 @@
             <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
               <input type="radio" name="editFieldSource" value="manual" onchange="onEditFieldSourceChange()"> Ruční seznam (jako dřív)
             </label>
+          </div>
+          <div id="editFieldCustomCatalogRow" style="display: none; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: 11px;">
+            <label for="editFieldCatalogSelect">Tabulka:</label>
+            <select id="editFieldCatalogSelect" class="win-select" onchange="onEditFieldCatalogChange()"></select>
+            <label for="editFieldCatalogColumn">Sloupec:</label>
+            <select id="editFieldCatalogColumn" class="win-select" onchange="onEditFieldCatalogColumnChange()"></select>
           </div>
           <div id="editFieldSourceNote" style="font-size: 10px; color: #555; margin-top: 3px;"></div>
           <div id="editFieldFullModeRow" style="display: none; align-items: center; gap: 6px; margin-top: 6px; font-size: 11px;">
@@ -664,6 +686,6 @@
   <script type="module" src="/js/client-error-reporter.js?v=1"></script>
   <script type="module" src="/js/admin/core/table-sort.js?v=1"></script>
   <script type="module" src="/js/admin/core/keyboard-nav.js?v=1"></script>
-  <script type="module" src="/js/form.js?v=34"></script>
+  <script type="module" src="/js/form.js?v=35"></script>
 </body>
 </html>

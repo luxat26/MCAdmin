@@ -7,6 +7,9 @@ import { showActionToast } from './admin/core/toast.js';
 import {
   resolveStudioFieldOptions, setupCatalogSource, onEditFieldSourceChange,
   getSelectedOptionsSource, getManualOptionsList, getSelectedFullMode,
+  getSelectedCustomCatalogSource, onEditFieldCatalogChange, onEditFieldCatalogColumnChange,
+  setupNewCustomFieldCatalogUI, onCustomFieldSourceChange, onCustomFieldCatalogChange,
+  getNewCustomFieldCatalogSource,
 } from './form/catalog-source.js';
 import { renderRulesEditor } from './form/rules-editor.js';
 
@@ -1249,6 +1252,37 @@ async function submitEditFieldModal(e) {
     return;
   }
 
+  const baseField = allSystemFields.find((x) => x.key === key);
+  if (baseField?.isCustom) {
+    const catalogSource = (type === 'select' && fromCatalog) ? getSelectedCustomCatalogSource() : null;
+    if (type === 'select' && fromCatalog && !catalogSource?.catalog) {
+      showActionToast('Vyberte prosím tabulku číselníku', 'error');
+      return;
+    }
+    try {
+      const res = await fetch(`/api/admin/custom-fields/${encodeURIComponent(key)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'fetch',
+        },
+        body: JSON.stringify({
+          type,
+          options,
+          catalogSource: (type === 'select' && fromCatalog) ? catalogSource : null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showActionToast(data.error || 'Chyba při ukládání vlastní otázky', 'error');
+        return;
+      }
+    } catch (err) {
+      showActionToast(err.message || 'Chyba při ukládání vlastní otázky', 'error');
+      return;
+    }
+  }
+
   if (!currentForm.fieldsConfig) currentForm.fieldsConfig = {};
   currentForm.fieldsConfig[key] = {
     ...(currentForm.fieldsConfig[key] || {}),
@@ -1323,6 +1357,8 @@ function openAddCustomFieldModal() {
   document.getElementById('cfPlaceholder').value = '';
   document.getElementById('cfRequired').checked = false;
   document.getElementById('cfSensitive').checked = false;
+  document.querySelectorAll('input[name="cfOptionsSource"]').forEach((r) => { r.checked = r.value === 'manual'; });
+  setupNewCustomFieldCatalogUI();
   document.getElementById('cfOptionsGroup').style.display = 'none';
   document.getElementById('addCustomFieldModalBackdrop').style.display = 'flex';
   document.getElementById('cfLabel').focus();
@@ -1335,6 +1371,7 @@ function closeAddCustomFieldModal() {
 function onCustomFieldTypeChange(type) {
   const grp = document.getElementById('cfOptionsGroup');
   if (grp) grp.style.display = type === 'select' ? 'flex' : 'none';
+  if (type === 'select') setupNewCustomFieldCatalogUI();
 }
 
 async function submitAddCustomField(e) {
@@ -1346,12 +1383,19 @@ async function submitAddCustomField(e) {
   const placeholder = document.getElementById('cfPlaceholder').value.trim();
   const required = document.getElementById('cfRequired').checked;
   const sensitive = document.getElementById('cfSensitive').checked;
+  const cfSource = document.querySelector('input[name="cfOptionsSource"]:checked')?.value === 'catalog' ? 'catalog' : 'manual';
+  const fromCatalog = type === 'select' && cfSource === 'catalog';
+  const catalogSource = fromCatalog ? getNewCustomFieldCatalogSource() : null;
 
   if (!label) {
     showActionToast('Zadejte název otázky', 'error');
     return;
   }
-  if (type === 'select' && !options) {
+  if (fromCatalog && !catalogSource?.catalog) {
+    showActionToast('Vyberte prosím tabulku číselníku', 'error');
+    return;
+  }
+  if (type === 'select' && !fromCatalog && !options) {
     showActionToast('Zadejte možnosti výběru oddělené čárkou', 'error');
     return;
   }
@@ -1371,7 +1415,8 @@ async function submitAddCustomField(e) {
         label,
         type,
         group,
-        options,
+        options: fromCatalog ? [] : options,
+        ...(fromCatalog ? { catalogSource } : {}),
         placeholder,
         required,
         sensitive,
@@ -1858,11 +1903,15 @@ window.saveFormBuilderConfig = saveFormBuilderConfig;
 window.openAddCustomFieldModal = openAddCustomFieldModal;
 window.closeAddCustomFieldModal = closeAddCustomFieldModal;
 window.onCustomFieldTypeChange = onCustomFieldTypeChange;
+window.onCustomFieldSourceChange = onCustomFieldSourceChange;
+window.onCustomFieldCatalogChange = onCustomFieldCatalogChange;
 window.submitAddCustomField = submitAddCustomField;
 window.openEditFieldModal = openEditFieldModal;
 window.closeEditFieldModal = closeEditFieldModal;
 window.onEditFieldTypeChange = onEditFieldTypeChange;
 window.onEditFieldSourceChange = onEditFieldSourceChange;
+window.onEditFieldCatalogChange = onEditFieldCatalogChange;
+window.onEditFieldCatalogColumnChange = onEditFieldCatalogColumnChange;
 window.onModalDeleteFieldClick = onModalDeleteFieldClick;
 window.submitEditFieldModal = submitEditFieldModal;
 window.updateOptionsCounter = updateOptionsCounter;
