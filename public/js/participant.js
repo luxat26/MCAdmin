@@ -168,10 +168,11 @@ function renderFormFields(fields) {
     const name = e.target?.name;
     if (name) updateConditionalFields(formMeta);
     if (name === 'gender') revalidateSelectedBedForGender();
-    if (name && priceFields.includes(name)) updateLivePriceTally();
+    updateLivePriceTally();
   });
   enhanceLiquidControls(form);
   updateConditionalFields(formMeta);
+  updateLivePriceTally();
 }
 
 function setupLayoutMode(mode) {
@@ -384,7 +385,8 @@ export async function onSubmitParticipantForm(e) {
       return;
     }
 
-    renderSuccessConfirmation({ regId: result.id, payload, formTitle: formMeta.title });
+    const confirmedPrice = result.totalPrice !== undefined ? String(result.totalPrice) : payload.total_price;
+    renderSuccessConfirmation({ regId: result.id, payload: { ...payload, total_price: confirmedPrice }, formTitle: formMeta.title });
   } catch {
     showErrorBanner('Nepodařilo se odeslat přihlášku. Zkontrolujte prosím připojení k internetu.');
   } finally {

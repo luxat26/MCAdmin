@@ -244,6 +244,15 @@ export function getAccommodationHouses(formId, fieldsConfig = {}) {
   return buildLiveAccommodationHouses(getAccommodationConfigs(fieldsConfig), listOccupiedBeds(formId)).houses;
 }
 
+/**
+ * Konfigurace ubytovacích objektů a pokojů pro serverový výpočet ceny (čistě z paměti bez DB dotazu).
+ * @param {Record<string, object>} [fieldsConfig={}]
+ * @returns {Array<object>}
+ */
+export function getAccommodationPricingHouses(fieldsConfig = {}) {
+  return getAccommodationConfigs(fieldsConfig);
+}
+
 /** Zda má ubytovací objekt neomezenou kapacitu (bez kolize lůžek). */
 export function isUnlimitedAccommodationHouse(houseName, fieldsConfig = {}) {
   const name = String(houseName ?? '').trim().toLowerCase();

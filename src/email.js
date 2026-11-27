@@ -9,6 +9,7 @@ import {
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { recordEmailCampaign, getAlreadySentRegistrationIds } from './db/repos/email-history.repo.js';
 import { interpolateTemplate } from './domain/template-vars.js';
+import { parsePriceNumber } from './domain/payment-status.js';
 import { getWorkshopTemplateVars } from './services/catalog-options.service.js';
 import { nowLocal } from './validate.js';
 
@@ -79,9 +80,15 @@ export async function generateQrCodeDataUrl(spaydString) {
 }
 
 /**
- * Určí částku k úhradě pro konkrétní přihlášku podle typu vstupenky a ceníku.
+ * Určí částku k úhradě pro konkrétní přihlášku podle total_price (je-li povolena) nebo typu vstupenky a ceníku.
  */
-function getPaymentAmount(registration, cfg = null) {
+function getPaymentAmount(registration, cfg = null, canSeeTotalPrice = true) {
+  if (canSeeTotalPrice) {
+    const explicit = parsePriceNumber(registration?.total_price);
+    if (explicit !== null && explicit >= 0) {
+      return explicit;
+    }
+  }
   const config = cfg || getEmailConfig();
   const ticket = String(registration?.ticket_type || '').trim();
   if (ticket && config.ticketPricing && config.ticketPricing[ticket] !== undefined) {
@@ -106,18 +113,21 @@ export async function compileEmail({ template, registration, config = null, allo
   const cfg = config || getEmailConfig();
   const reg = registration || {};
 
-  const amount = getPaymentAmount(reg, cfg);
+  const canSeeTotalPrice = allowedColumns === null || (Array.isArray(allowedColumns) && allowedColumns.includes('total_price'));
+  const amount = getPaymentAmount(reg, cfg, canSeeTotalPrice);
   const vs = getVariableSymbol(reg);
   const account = cfg.bankAccount || '123456789/0100';
 
-  const spayd = generateSpaydString({
-    account,
-    amount,
-    vs,
-    message: `${reg.first_name || ''} ${reg.last_name || ''} - MC`.trim()
-  });
+  const spayd = amount > 0
+    ? generateSpaydString({
+        account,
+        amount,
+        vs,
+        message: `${reg.first_name || ''} ${reg.last_name || ''} - MC`.trim()
+      })
+    : '';
 
-  const qrDataUrl = await generateQrCodeDataUrl(spayd);
+  const qrDataUrl = amount > 0 ? await generateQrCodeDataUrl(spayd) : null;
   const canSeeTicket = allowedColumns === null || (Array.isArray(allowedColumns) && allowedColumns.includes('ticket_type'));
 
   const extraVars = {

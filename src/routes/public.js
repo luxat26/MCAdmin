@@ -7,9 +7,10 @@ import { insertServiceLog } from '../db/repos/service-log.repo.js';
 import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, resolveFieldOptions } from '../fields.js';
 import { validateRegistration } from '../validate.js';
 import { resolveRules, buildFieldGroups } from '../domain/form-rules.js';
+import { computePrice } from '../domain/pricing.js';
 import { getFormRules } from '../db/repos/form-rules.repo.js';
 import {
-  getFieldOptionsMeta, checkRegistrationLimits, getAccommodationHouses, isUnlimitedAccommodationHouse,
+  getFieldOptionsMeta, checkRegistrationLimits, getAccommodationHouses, getAccommodationPricingHouses, isUnlimitedAccommodationHouse,
 } from '../services/catalog-options.service.js';
 import { requestSync } from '../sheets.js';
 import { sendAutoConfirmEmail } from '../email.js';
@@ -221,6 +222,11 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
       return { conflict: { error: Object.values(limitErrors)[0], errors: limitErrors } };
     }
 
+    const priceResult = computePrice(v.data, {
+      accommodationHouses: getAccommodationPricingHouses(form.fieldsConfig),
+    });
+    v.data.total_price = String(priceResult.total);
+
     const newId = insertRegistration(v.data, { gdpr: 'Ano', formId: form.id });
     const created = getRegistration(newId);
     const newSeqId = created?.seq_id || newId;
@@ -231,14 +237,14 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
       registrationId: newId,
       note: `${nameNote} (${form.title} #${newSeqId})`
     });
-    return { internalId: newId, rec: created, seqId: newSeqId };
+    return { internalId: newId, rec: created, seqId: newSeqId, priceTotal: priceResult.total };
   });
   if (outcome.conflict) return res.status(409).json(outcome.conflict);
 
   const { internalId, rec, seqId } = outcome;
   requestSync();
   sendAutoConfirmEmail(rec).catch((err) => console.warn('[email] Chyba automatického potvrzení:', err));
-  res.json({ ok: true, id: seqId, seqId, internalId, formId: form.id, formTitle: form.title });
+  res.json({ ok: true, id: seqId, seqId, internalId, formId: form.id, formTitle: form.title, totalPrice: outcome.priceTotal });
 });
 
 // Rate-limit pro klientský sběr chyb do interního servisního logu (max 25 / min na IP)
