@@ -9,6 +9,39 @@ import { syncLiquidControls } from './liquid-controls.js';
 
 const RULE_HIDDEN = 'lg-rule-hidden';
 const RULE_LOCKED = 'lg-rule-locked';
+const discountsByForm = new WeakMap();
+
+function condMentionsField(cond, fieldKey) {
+  if (!cond || typeof cond !== 'object') return false;
+  if (Array.isArray(cond.all)) return cond.all.some((c) => condMentionsField(c, fieldKey));
+  if (Array.isArray(cond.any)) return cond.any.some((c) => condMentionsField(c, fieldKey));
+  return cond.field === fieldKey;
+}
+
+/**
+ * Vrátí aktivní slevy z pravidel naposledy vyhodnocených pro daný formulář.
+ * @param {HTMLFormElement|null} [form]
+ * @returns {Array<{ label: string, amount?: number, percent?: number }>}
+ */
+export function getActiveRuleDiscounts(form = typeof document !== 'undefined' ? document.getElementById('participantForm') : null) {
+  return (form && discountsByForm.get(form)) || [];
+}
+
+/**
+ * Zjistí, zda dané pole figuruje v podmínce zapnutého pravidla se slevou (vč. skupin all/any).
+ * @param {Array<object>|null|undefined} rules
+ * @param {string} fieldKey
+ * @returns {boolean}
+ */
+export function isFieldInDiscountRule(rules, fieldKey) {
+  if (!fieldKey || !Array.isArray(rules)) return false;
+  return rules.some((r) => (
+    r && r.enabled !== false
+    && Array.isArray(r.then)
+    && r.then.some((a) => a?.action === 'discount')
+    && condMentionsField(r.when, fieldKey)
+  ));
+}
 
 /** Aktuální hodnoty formuláře ve tvaru, v jakém je posílá submit. */
 export function readFormValues(form, fields) {
@@ -38,12 +71,12 @@ function applyBuiltInConditions(form) {
   ['sobotar_meals', 'stay_afternoon_saturday'].forEach((k) => toggle(k, isSobot));
 }
 
-function applyRules(form, formMeta) {
+function applyRules(form, formMeta, depth = 0) {
   const fields = formMeta?.fields || [];
   const rules = formMeta?.rules || [];
-  const byKey = Object.fromEntries(fields.map((f) => [f.key, f]));
+  const { hiddenFields, sets, discounts } = resolveRules(rules, readFormValues(form, fields), buildFieldGroups(fields));
+  discountsByForm.set(form, discounts);
   if (typeof form.querySelectorAll !== 'function') return;
-  const { hiddenFields, sets } = resolveRules(rules, readFormValues(form, fields), buildFieldGroups(fields));
 
   form.querySelectorAll('[data-field-key]').forEach((item) => {
     item.classList.toggle(RULE_HIDDEN, hiddenFields.has(item.dataset.fieldKey));
@@ -53,6 +86,7 @@ function applyRules(form, formMeta) {
   const accHidden = hiddenFields.has('accommodation_house') || hiddenFields.has('accommodation_bed');
   document.getElementById('accommodationPickerRoot')?.closest?.('.field-item')?.classList.toggle(RULE_HIDDEN, accHidden);
 
+  let didPrefill = false;
   for (const field of fields) {
     const el = form.elements[field.key];
     const item = form.querySelector(`[data-field-key="${field.key}"]`);
@@ -63,6 +97,7 @@ function applyRules(form, formMeta) {
     else if (set && !el.dataset.rulePrefilled && !String(el.value ?? '').trim()) {
       setControlValue(el, field, set.value);
       el.dataset.rulePrefilled = '1';
+      didPrefill = true;
     }
     if (!set) delete el.dataset.rulePrefilled;
     item.classList.toggle(RULE_LOCKED, locked);
@@ -83,6 +118,7 @@ function applyRules(form, formMeta) {
     } else if (!allHidden && note) note.remove();
   });
   syncLiquidControls(form);
+  if (didPrefill && depth < 1) applyRules(form, formMeta, depth + 1);
 }
 
 /**

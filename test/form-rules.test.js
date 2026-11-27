@@ -106,3 +106,90 @@ test('buildFieldGroups respektuje přesun pole do jiné skupiny ve fieldsConfig'
   assert.deepEqual(groups, { diet: 'catering', note: 'catering' });
   assert.ok(FORM_SECTIONS.some((s) => s.id === 'sec-catering' && s.groups.includes('catering')));
 });
+
+test('normalizeRules: akce discount přijme amount (celé Kč) i percent (0 < p <= 100) s volitelným label', () => {
+  const out = normalizeRules([
+    { when: { field: 'gender', op: 'eq', value: 'Žena' }, then: [{ action: 'discount', amount: 250, label: '  Sisters  ' }] },
+    { when: { field: 'diet', op: 'not_empty' }, then: [{ action: 'discount', percent: 12.5 }] },
+    { when: { field: 'note', op: 'empty' }, then: [{ action: 'discount', percent: 100, label: 'Plná sleva' }] },
+  ], ctx);
+  assert.deepEqual(out[0].then[0], { action: 'discount', label: 'Sisters', amount: 250 });
+  assert.deepEqual(out[1].then[0], { action: 'discount', label: '', percent: 12.5 });
+  assert.deepEqual(out[2].then[0], { action: 'discount', label: 'Plná sleva', percent: 100 });
+});
+
+test('normalizeRules: neplatná akce discount vyhodí RuleError česky s diakritikou', () => {
+  const badActions = [
+    { action: 'discount', amount: 100, percent: 10 },
+    { action: 'discount' },
+    { action: 'discount', amount: 0 },
+    { action: 'discount', amount: -50 },
+    { action: 'discount', amount: 12.5 },
+    { action: 'discount', amount: 100001 },
+    { action: 'discount', percent: 0 },
+    { action: 'discount', percent: -5 },
+    { action: 'discount', percent: 101 },
+    { action: 'discount', amount: Number.NaN },
+    { action: 'discount', percent: Number.NaN },
+    { action: 'discount', amount: 100, label: 'x'.repeat(201) },
+  ];
+  for (const act of badActions) {
+    const rules = [{ when: { field: 'gender', op: 'eq', value: 'Muž' }, then: [act] }];
+    assert.throws(
+      () => normalizeRules(rules, ctx),
+      (e) => e instanceof RuleError && /[ěščřžýáíéůú]/i.test(e.message),
+      `Mělo selhat pro ${JSON.stringify(act)}`,
+    );
+  }
+});
+
+test('resolveRules: vrací discounts v pořadí pravidel, podporuje all/any, řetězení set -> discount a skrytí pole', () => {
+  const rules = normalizeRules([
+    {
+      id: 'd1',
+      when: { field: 'participant_group', op: 'contains', value: 'sobot' },
+      then: [{ action: 'set', field: 'ticket_type', value: 'Sobotár', lock: true }],
+    },
+    {
+      id: 'd2',
+      when: { all: [{ field: 'ticket_type', op: 'eq', value: 'Sobotár' }, { any: [{ field: 'gender', op: 'eq', value: 'Žena' }, { field: 'diet', op: 'not_empty' }] }] },
+      then: [{ action: 'discount', amount: 100, label: 'Sobotářka' }],
+    },
+    {
+      id: 'd3-disabled',
+      enabled: false,
+      when: { field: 'gender', op: 'eq', value: 'Žena' },
+      then: [{ action: 'discount', percent: 50, label: 'Vypnuto' }],
+    },
+    {
+      id: 'd4-hide',
+      when: { field: 'tshirt_wanted', op: 'eq', value: 'Ne' },
+      then: [{ action: 'hide', fields: ['tshirt_size'] }],
+    },
+    {
+      id: 'd5-hidden-dep',
+      when: { field: 'tshirt_size', op: 'not_empty' },
+      then: [{ action: 'discount', amount: 50, label: 'Jen s tričkem' }],
+    },
+    {
+      id: 'd6-pct',
+      when: { field: 'gender', op: 'eq', value: 'Žena' },
+      then: [{ action: 'discount', percent: 10, label: 'Dodatečná' }],
+    },
+  ], ctx);
+
+  const res = resolveRules(rules, {
+    participant_group: 'Přijedu jen na sobotu',
+    ticket_type: 'Standard',
+    gender: 'Žena',
+    tshirt_wanted: 'Ne',
+    tshirt_size: 'L',
+  }, GROUPS);
+
+  assert.equal(res.values.ticket_type, 'Sobotár');
+  assert.equal(res.values.tshirt_size, '');
+  assert.deepEqual(res.discounts, [
+    { label: 'Sobotářka', amount: 100 },
+    { label: 'Dodatečná', percent: 10 },
+  ]);
+});

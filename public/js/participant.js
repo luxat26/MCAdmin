@@ -4,7 +4,7 @@
 // ==========================================================================
 
 import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally, revalidateSelectedBedForGender } from './participant/accommodation-picker.js';
-import { updateConditionalFields } from './participant/form-rules-ui.js';
+import { updateConditionalFields, isFieldInDiscountRule } from './participant/form-rules-ui.js';
 import { enhanceLiquidControls, syncLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
 import {
   escapeHtml,
@@ -162,7 +162,10 @@ function renderFormFields(fields) {
     const name = e.target?.name;
     if (!name) return;
     clearSingleFieldError(name);
-    if (priceFields.includes(name)) updateLivePriceTally();
+    if (isFieldInDiscountRule(formMeta?.rules, name)) {
+      updateConditionalFields(formMeta);
+      updateLivePriceTally();
+    } else if (priceFields.includes(name)) updateLivePriceTally();
   });
   form.addEventListener('change', (e) => {
     const name = e.target?.name;
@@ -402,7 +405,7 @@ export function resetForAnotherRegistration() {
   closeAllLiquidPopovers();
   const form = document.getElementById('participantForm');
   if (form) { form.reset(); syncLiquidControls(form); }
-  updateConditionalFields();
+  updateConditionalFields(formMeta);
   clearSelectedBed();
   clearAllErrors();
   document.getElementById('successCard').style.display = 'none';

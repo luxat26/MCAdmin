@@ -3,6 +3,7 @@
 // ==========================================================================
 
 import { computePrice } from '../shared/pricing.js';
+import { getActiveRuleDiscounts } from './form-rules-ui.js';
 
 /**
  * Shared state for the interactive accommodation picker.
@@ -300,8 +301,9 @@ function readVisibleControlValue(form, key) {
 
 /**
  * Recomputes the live registration price breakdown and updates the hidden total_price input.
+ * @param {{ discounts?: Array<object> }} [options]
  */
-export function updateLivePriceTally() {
+export function updateLivePriceTally({ discounts } = {}) {
   const root = document.getElementById('livePriceBreakdownRoot');
   const form = document.getElementById('participantForm');
   if (!form) return;
@@ -313,6 +315,7 @@ export function updateLivePriceTally() {
   const accommodationBed = accHidden
     ? ''
     : (form.elements?.accommodation_bed?.value ?? document.getElementById('f_accommodation_bed')?.value ?? '');
+  const activeDiscounts = Array.isArray(discounts) ? discounts : getActiveRuleDiscounts(form);
 
   const { total, items } = computePrice({
     ticket_type: readVisibleControlValue(form, 'ticket_type') || 'Standard',
@@ -321,7 +324,7 @@ export function updateLivePriceTally() {
     hall_donation: readVisibleControlValue(form, 'hall_donation'),
     accommodation_house: accommodationHouse,
     accommodation_bed: accommodationBed,
-  }, { accommodationHouses: participantAccState.houses });
+  }, { accommodationHouses: participantAccState.houses, discounts: activeDiscounts });
 
   const priceInput = form.elements?.total_price;
   if (priceInput) priceInput.value = String(total);

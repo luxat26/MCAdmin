@@ -1,14 +1,15 @@
 // ==========================================================================
-//  Form Studio – editor podmínek formuláře (issue #121, PR3)
-//  Pravidlo = Když [otázka] [porovnání] [hodnota] → akce (skrýt / skrýt sekci / vyplnit).
+//  Form Studio – editor podmínek formuláře (issue #121, PR3–PR4)
+//  Pravidlo = Když [podmínka / A + B] → akce (skrýt / skrýt sekci / vyplnit / sleva).
 //  Ukládá se samostatně přes PUT /api/admin/forms/:id/rules (validuje server).
 // ==========================================================================
 
 import { FORM_SECTIONS } from '../shared/form-rules.js';
 
 const OP_LABELS = { eq: 'je', neq: 'není', in: 'je jedna z', contains: 'obsahuje', empty: 'je prázdné', not_empty: 'je vyplněné' };
-const ACTION_LABELS = { hide: 'Skrýt otázky', hide_section: 'Skrýt celou sekci', set: 'Vyplnit otázku' };
+const ACTION_LABELS = { hide: 'Skrýt otázky', hide_section: 'Skrýt celou sekci', set: 'Vyplnit otázku', discount: 'Přidat slevu' };
 const VALUELESS = new Set(['empty', 'not_empty']);
+const CLICK_ACTS = new Set(['add-rule', 'save', 'del-rule', 'add-action', 'del-action', 'add-cond', 'del-cond']);
 
 const state = { formId: null, slug: '', loadedFor: null, rules: [], fields: [], canEdit: false, dirty: false, error: '' };
 
@@ -44,6 +45,37 @@ function valueControl(key, value, act, { multiple = false } = {}) {
   return `<select class="win-select" data-act="${act}" ${multiple ? `multiple size="${Math.min(4, all.length)}"` : ''} style="max-width: 240px;" ${dis}>${blank}${all.map((o) => `<option value="${esc(o)}" ${chosen.has(String(o)) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
 }
 
+const isLeaf = (c) => Boolean(c && c.field !== undefined);
+
+function defaultLeaf() {
+  const first = state.fields.find((f) => optionsOf(f.key).length) || state.fields[0];
+  return { field: first?.key || '', op: 'eq', value: '' };
+}
+
+function getGroup(when) {
+  if (Array.isArray(when?.all)) return { join: 'all', items: when.all };
+  if (Array.isArray(when?.any)) return { join: 'any', items: when.any };
+  return null;
+}
+
+function condControlsHtml(cond, dis) {
+  return `<select class="win-select" data-act="when-field" ${dis}>${fieldOptionsHtml(cond.field)}</select>
+    <select class="win-select" data-act="when-op" ${dis}>${Object.entries(OP_LABELS).map(([k, l]) => `<option value="${k}" ${k === cond.op ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    ${VALUELESS.has(cond.op) ? '' : valueControl(cond.field, cond.value, 'when-value', { multiple: cond.op === 'in' })}`;
+}
+
+function getCondTarget(rule, target) {
+  if (isLeaf(rule.when)) {
+    return { cond: rule.when, set: (next) => { rule.when = next; } };
+  }
+  const group = getGroup(rule.when);
+  const ci = Number(target.closest?.('[data-ci]')?.dataset?.ci);
+  if (!group || !Number.isInteger(ci) || ci < 0 || ci >= group.items.length) return null;
+  const cond = group.items[ci];
+  if (!isLeaf(cond)) return null;
+  return { cond, set: (next) => { group.items[ci] = next; } };
+}
+
 function actionHtml(a, ai) {
   const dis = state.canEdit ? '' : 'disabled';
   const typeSel = `<select class="win-select" data-act="action-type" ${dis}>${Object.entries(ACTION_LABELS).map(([k, l]) => `<option value="${k}" ${k === a.action ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -59,6 +91,11 @@ function actionHtml(a, ai) {
       <b>na</b> ${valueControl(a.field, a.value, 'set-value')}
       <label style="font-size: 11px;" title="Zamčeno: hodnota se vyplní a účastník ji nezmění. Bez zámku se jen předvyplní.">
         <input type="checkbox" class="win-checkbox" data-act="set-lock" ${a.lock ? 'checked' : ''} ${dis}> 🔒 zamknout</label>`;
+  } else if (a.action === 'discount') {
+    const isPercent = a.percent !== undefined;
+    params = `<input type="number" class="win-input" data-act="discount-value" value="${esc(isPercent ? a.percent : (a.amount ?? ''))}" min="1" max="${isPercent ? 100 : 100000}" step="1" style="width: 72px;" ${dis}>
+      <select class="win-select" data-act="discount-mode" ${dis}><option value="amount" ${isPercent ? '' : 'selected'}>Kč</option><option value="percent" ${isPercent ? 'selected' : ''}>%</option></select>
+      <input type="text" class="win-input" data-act="discount-label" value="${esc(a.label ?? '')}" placeholder="název slevy (např. Student)" maxlength="200" style="width: 170px;" ${dis}>`;
   }
   return `<div class="rules-action" data-ai="${ai}" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 0 24px;">
     <span>→</span>${typeSel}${params}
@@ -68,18 +105,34 @@ function actionHtml(a, ai) {
 
 function ruleHtml(rule, ri) {
   const dis = state.canEdit ? '' : 'disabled';
-  const leaf = rule.when && rule.when.field !== undefined;
-  const whenHtml = leaf
-    ? `<select class="win-select" data-act="when-field" ${dis}>${fieldOptionsHtml(rule.when.field)}</select>
-       <select class="win-select" data-act="when-op" ${dis}>${Object.entries(OP_LABELS).map(([k, l]) => `<option value="${k}" ${k === rule.when.op ? 'selected' : ''}>${l}</option>`).join('')}</select>
-       ${VALUELESS.has(rule.when.op) ? '' : valueControl(rule.when.field, rule.when.value, 'when-value', { multiple: rule.when.op === 'in' })}`
-    : '<i>Složená podmínka (A + B) – úprava přijde později.</i>';
+  const group = getGroup(rule.when);
+  let whenHeaderHtml = '<i>Neplatná podmínka</i>';
+  let whenRowsHtml = '';
+  if (isLeaf(rule.when)) {
+    whenHeaderHtml = `<b>Když</b> <span data-ci="0" style="display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;">${condControlsHtml(rule.when, dis)}</span>${state.canEdit ? ' <button type="button" class="win-btn" data-act="add-cond" title="Přidat další podmínku (A / NEBO)" style="font-size: 11px;">➕ Podmínka</button>' : ''}`;
+  } else if (group) {
+    whenHeaderHtml = `<b>Když platí</b> <select class="win-select" data-act="when-join" ${dis}><option value="all" ${group.join === 'all' ? 'selected' : ''}>všechny podmínky (A a B)</option><option value="any" ${group.join === 'any' ? 'selected' : ''}>alespoň jedna (A nebo B)</option></select>${state.canEdit ? ' <button type="button" class="win-btn" data-act="add-cond" title="Přidat další podmínku" style="font-size: 11px;">➕ Podmínka</button>' : ''}`;
+    const connector = group.join === 'all' ? 'a' : 'nebo';
+    whenRowsHtml = group.items.map((c, ci) => {
+      const prefix = ci === 0 ? '1.' : connector;
+      const body = isLeaf(c)
+        ? condControlsHtml(c, dis)
+        : `<i>Vnořená skupina (${esc(c?.all ? 'všechny' : 'alespoň jedna')}) – zachována při uložení</i>`;
+      const delBtn = state.canEdit && group.items.length > 1
+        ? `<button type="button" class="win-btn" data-act="del-cond" title="Odebrat podmínku" style="padding: 0 6px;">✕</button>`
+        : '';
+      return `<div class="rules-cond" data-ci="${ci}" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 0 24px;">
+        <span style="min-width: 32px; font-weight: bold; color: #444;">${prefix}</span>${body}${delBtn}
+      </div>`;
+    }).join('');
+  }
   return `<div class="rules-card" data-ri="${ri}" style="border: 1px solid #7f9db9; background: ${rule.enabled === false ? '#f2f2f2' : '#fff'}; padding: 6px; margin-bottom: 6px;">
     <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
       <label style="font-size: 11px;"><input type="checkbox" class="win-checkbox" data-act="toggle" ${rule.enabled === false ? '' : 'checked'} ${dis}> Zapnuto</label>
-      <b>Když</b> ${whenHtml}
+      ${whenHeaderHtml}
       ${state.canEdit ? `<button type="button" class="win-btn" data-act="del-rule" style="margin-left: auto;" title="Smazat podmínku (do uložení lze vrátit znovunačtením)">🗑 Smazat</button>` : ''}
     </div>
+    ${whenRowsHtml}
     ${(rule.then || []).map(actionHtml).join('')}
     ${state.canEdit ? `<div style="margin: 4px 0 0 24px;"><button type="button" class="win-btn" data-act="add-action" style="font-size: 11px;">➕ Akce</button></div>` : ''}
   </div>`;
@@ -90,7 +143,7 @@ function draw() {
   if (!root) return;
   root.innerHTML = `
     <div style="font-size: 11px; color: #444; margin-bottom: 6px;">
-      Podmínky platí jen ve veřejném formuláři (při úpravě záznamu v adminu se neuplatní). 🔒 = hodnota se vyplní a účastník ji nezmění; bez zámku se jen předvyplní.
+      Podmínky platí jen ve veřejném formuláři (při úpravě záznamu v adminu se neuplatní). 🔒 = hodnota se vyplní a účastník ji nezmění; bez zámku se jen předvyplní. Sleva se počítá na serveru i v náhledu a výsledná cena neklesne pod 0 Kč.
     </div>
     ${state.rules.length ? state.rules.map(ruleHtml).join('') : '<div style="font-size: 11px; color: #777; margin-bottom: 6px;">Zatím žádné podmínky.</div>'}
     ${state.error ? `<div style="color: #b00000; font-size: 11px; margin-bottom: 6px;">❌ ${esc(state.error)}</div>` : ''}
@@ -108,6 +161,7 @@ function defaultAction(type, fieldKey) {
     // Jednoznačná hodnota (výběr / ano-ne) se zamyká, volný text se jen předvyplní.
     return { action: 'set', field, value: '', lock: optionsOf(field).length > 0 };
   }
+  if (type === 'discount') return { action: 'discount', label: '', amount: 200 };
   return { action: 'hide', fields: [] };
 }
 
@@ -140,35 +194,92 @@ async function save() {
 function onEvent(e) {
   const act = e.target?.dataset?.act;
   if (!act || !state.canEdit) return;
-  if (e.type === 'click' && !['add-rule', 'save', 'del-rule', 'add-action', 'del-action'].includes(act)) return;
-  if (e.type !== 'click' && ['add-rule', 'save', 'del-rule', 'add-action', 'del-action'].includes(act)) return;
+  if (e.type === 'click' && !CLICK_ACTS.has(act)) return;
+  if (e.type !== 'click' && CLICK_ACTS.has(act)) return;
   if (act === 'save') return save();
   if (act === 'add-rule') {
-    const first = state.fields.find((f) => optionsOf(f.key).length) || state.fields[0];
-    state.rules.push({ id: `r${Date.now().toString(36)}`, enabled: true, when: { field: first?.key || '', op: 'eq', value: '' }, then: [defaultAction('hide')] });
+    state.rules.push({ id: `r${Date.now().toString(36)}`, enabled: true, when: defaultLeaf(), then: [defaultAction('hide')] });
   } else {
-    const rule = state.rules[Number(e.target.closest('[data-ri]')?.dataset.ri)];
+    const rule = state.rules[Number(e.target.closest?.('[data-ri]')?.dataset?.ri)];
     if (!rule) return;
-    const action = rule.then?.[Number(e.target.closest('[data-ai]')?.dataset.ai)];
+    const action = rule.then?.[Number(e.target.closest?.('[data-ai]')?.dataset?.ai)];
     let redraw = true;
     switch (act) {
       case 'del-rule': state.rules.splice(state.rules.indexOf(rule), 1); break;
       case 'toggle': rule.enabled = e.target.checked; break;
       case 'add-action': rule.then.push(defaultAction('hide')); break;
       case 'del-action': rule.then.splice(rule.then.indexOf(action), 1); break;
-      case 'when-field': rule.when = { field: e.target.value, op: rule.when.op, ...(VALUELESS.has(rule.when.op) ? {} : { value: rule.when.op === 'in' ? [] : '' }) }; break;
-      case 'when-op': {
-        const op = e.target.value;
-        rule.when = { field: rule.when.field, op, ...(VALUELESS.has(op) ? {} : { value: op === 'in' ? [] : '' }) };
+      case 'add-cond': {
+        const group = getGroup(rule.when);
+        if (group) group.items.push(defaultLeaf());
+        else rule.when = { all: [rule.when, defaultLeaf()] };
         break;
       }
-      case 'when-value': rule.when.value = readValue(e.target, rule.when.op); redraw = false; break;
+      case 'del-cond': {
+        const group = getGroup(rule.when);
+        const ci = Number(e.target.closest?.('[data-ci]')?.dataset?.ci);
+        if (!group || !Number.isInteger(ci) || ci < 0 || ci >= group.items.length) return;
+        group.items.splice(ci, 1);
+        if (group.items.length === 1) rule.when = group.items[0];
+        break;
+      }
+      case 'when-join': {
+        const group = getGroup(rule.when);
+        if (!group) return;
+        rule.when = { [e.target.value === 'any' ? 'any' : 'all']: group.items };
+        break;
+      }
+      case 'when-field': {
+        const ct = getCondTarget(rule, e.target);
+        if (!ct) return;
+        ct.set({ field: e.target.value, op: ct.cond.op, ...(VALUELESS.has(ct.cond.op) ? {} : { value: ct.cond.op === 'in' ? [] : '' }) });
+        break;
+      }
+      case 'when-op': {
+        const ct = getCondTarget(rule, e.target);
+        if (!ct) return;
+        const op = e.target.value;
+        ct.set({ field: ct.cond.field, op, ...(VALUELESS.has(op) ? {} : { value: op === 'in' ? [] : '' }) });
+        break;
+      }
+      case 'when-value': {
+        const ct = getCondTarget(rule, e.target);
+        if (!ct) return;
+        ct.cond.value = readValue(e.target, ct.cond.op);
+        redraw = false;
+        break;
+      }
       case 'action-type': rule.then[rule.then.indexOf(action)] = defaultAction(e.target.value); break;
       case 'hide-fields': action.fields = readValue(e.target); redraw = false; break;
       case 'section': action.section = e.target.value; redraw = false; break;
       case 'set-field': Object.assign(action, defaultAction('set', e.target.value)); break;
       case 'set-value': action.value = e.target.value; redraw = false; break;
       case 'set-lock': action.lock = e.target.checked; redraw = false; break;
+      case 'discount-mode': {
+        if (!action) return;
+        if (e.target.value === 'percent') {
+          const cur = Number(action.amount);
+          action.percent = Number.isFinite(cur) && cur >= 1 && cur <= 100 ? Math.round(cur) : 10;
+          delete action.amount;
+        } else {
+          const cur = Number(action.percent);
+          action.amount = Number.isFinite(cur) && cur > 0 ? Math.round(cur) : 200;
+          delete action.percent;
+        }
+        break;
+      }
+      case 'discount-value': {
+        if (!action) return;
+        const key = action.percent !== undefined ? 'percent' : 'amount';
+        action[key] = e.target.value === '' ? '' : Number(e.target.value);
+        redraw = false;
+        break;
+      }
+      case 'discount-label':
+        if (!action) return;
+        action.label = e.target.value;
+        redraw = false;
+        break;
       default: return;
     }
     if (!redraw) {
