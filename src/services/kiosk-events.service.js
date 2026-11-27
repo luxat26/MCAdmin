@@ -184,6 +184,14 @@ export function broadcastPublicCardUpdate(uids = []) {
 }
 
 /**
+ * Broadcasts a PII-free `card_updated` ping to all open public participant cards.
+ * @returns {number}
+ */
+export function broadcastAllPublicCardsUpdate() {
+  return publicCardClients.size === 0 ? 0 : broadcastPublicCardUpdate([...publicCardClients.keys()]);
+}
+
+/**
  * Returns the total number of active public card SSE clients (for diagnostics & tests).
  * @returns {number}
  */

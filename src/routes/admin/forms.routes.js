@@ -9,6 +9,7 @@ import {
   deleteForm,
   allCustomFields,
   createCustomField,
+  updateCustomField,
   deleteCustomField,
   kvGet,
   kvSet
@@ -16,6 +17,7 @@ import {
 import { FIELDS, COLUMNS } from '../../fields.js';
 import { actorOf } from '../../auth.js';
 import { requestSync, ensureCustomTab, removeSyncedViewByViewId } from '../../sheets.js';
+import { refreshCatalogOptions } from '../../services/catalog-options.service.js';
 import { listViews, saveView, deleteView } from '../../db/repos/views.repo.js';
 import { getFormRules, saveFormRules } from '../../db/repos/form-rules.repo.js';
 import { normalizeRules, RuleError } from '../../domain/form-rules.js';
@@ -145,11 +147,27 @@ formsRouter.post('/custom-fields', (req, res) => {
   }
   try {
     const key = createCustomField(req.body || {});
+    refreshCatalogOptions();
     audit({ actor: actorOf(req.user), action: 'custom_field_create', field: key, note: `Přidána vlastní otázka: ${req.body?.label || key} (${req.body?.type || 'text'})` });
     requestSync();
     res.json({ ok: true, key, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
   } catch (e) {
     res.status(400).json({ error: e.message });
+  }
+});
+
+formsRouter.patch('/custom-fields/:key', (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+    return res.status(403).json({ error: 'Nemáte oprávnění upravovat vlastní otázky.' });
+  }
+  try {
+    const updated = updateCustomField(req.params.key, req.body || {});
+    refreshCatalogOptions();
+    audit({ actor: actorOf(req.user), action: 'custom_field_update', field: req.params.key, note: `Upraveno vlastní pole: ${req.params.key}` });
+    requestSync();
+    res.json({ ok: true, customField: updated, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.message });
   }
 });
 
@@ -159,6 +177,7 @@ formsRouter.delete('/custom-fields/:key', (req, res) => {
   }
   try {
     deleteCustomField(req.params.key);
+    refreshCatalogOptions();
     audit({ actor: actorOf(req.user), action: 'custom_field_delete', field: req.params.key, note: `Smazána vlastní otázka: ${req.params.key}` });
     res.json({ ok: true, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
   } catch (e) {

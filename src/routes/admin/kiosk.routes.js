@@ -96,6 +96,9 @@ kioskRouter.post(
         allowedColumns: req.perms?.columns || []
       });
       broadcastKioskChange({ type: 'scan', participantId: result?.participant?.id ?? null, modeSlug: 'checkin' });
+      if (!result?.alreadyCheckedIn && uid) {
+        broadcastPublicCardUpdate([uid]);
+      }
       res.json({ ok: true, ...result });
     } catch (err) {
       const status = err.status || 400;

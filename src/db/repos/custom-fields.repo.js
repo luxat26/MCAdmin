@@ -6,17 +6,71 @@ import { db, tx, bumpSheetsSyncRevision } from '../../db.js';
 import { COLUMN_KEYS } from '../../fields.js';
 import { nowLocal } from '../../validate.js';
 import { syncRegistrationColumns } from '../migrations.js';
+import { findCatalog, listColumns } from './catalogs.repo.js';
+
+const VALID_CUSTOM_TYPES = ['text', 'textarea', 'select', 'bool', 'number', 'date', 'email', 'tel'];
+const VALID_CUSTOM_GROUPS = ['personal', 'address', 'event', 'logistics', 'emergency', 'other'];
+
+function parseStoredCatalogSource(raw) {
+  if (!raw) return null;
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (parsed && typeof parsed === 'object' && parsed.catalog) {
+      return {
+        catalog: String(parsed.catalog),
+        column: String(parsed.column || 'name'),
+      };
+    }
+  } catch {}
+  return null;
+}
+
+function normalizeCustomCatalogSource(raw) {
+  if (raw === null || raw === undefined || raw === '' || raw === false) return null;
+  if (typeof raw !== 'object') throw new Error('Zvolená tabulka číselníku neexistuje.');
+  const cat = findCatalog(String(raw.catalog || '').trim());
+  if (!cat) throw new Error('Zvolená tabulka číselníku neexistuje.');
+  const textCols = listColumns(cat.id).filter((c) => c.type === 'text' || c.type === 'select');
+  if (!textCols.length) {
+    throw new Error(`Tabulka „${cat.name}“ nemá žádný textový ani výběrový sloupec pro možnosti formuláře.`);
+  }
+  const wantedCol = String(raw.column || '').trim();
+  const col = wantedCol
+    ? textCols.find((c) => c.key === wantedCol)
+    : (textCols.find((c) => c.key === 'name') || textCols[0]);
+  if (!col) {
+    throw new Error(`Sloupec „${wantedCol}“ v tabulce „${cat.name}“ neexistuje nebo není typu Text/Výběr.`);
+  }
+  return { catalog: cat.slug, column: col.key };
+}
+
+function normalizeOptionsList(options) {
+  if (Array.isArray(options)) {
+    return options.map((o) => String(o).trim()).filter(Boolean);
+  }
+  const raw = String(options || '');
+  const parts = raw.includes('\n') ? raw.split('\n') : raw.split(',');
+  return parts.map((o) => o.trim()).filter(Boolean);
+}
+
+function hydrateCustomFieldRow(r) {
+  let options = [];
+  try { options = JSON.parse(r.options || '[]'); } catch {}
+  return {
+    ...r,
+    required: !!r.required,
+    sensitive: !!r.sensitive,
+    options: Array.isArray(options) ? options : [],
+    catalogSource: parseStoredCatalogSource(r.catalog_source),
+  };
+}
 
 /**
  * Vrátí seznam všech vlastních polí definovaných v databázi.
  * @returns {object[]}
  */
 export function listCustomFields() {
-  return db.prepare('SELECT * FROM custom_fields ORDER BY id ASC').all().map((r) => {
-    let options = [];
-    try { options = JSON.parse(r.options || '[]'); } catch {}
-    return { ...r, required: !!r.required, sensitive: !!r.sensitive, options };
-  });
+  return db.prepare('SELECT * FROM custom_fields ORDER BY id ASC').all().map(hydrateCustomFieldRow);
 }
 
 /**
@@ -31,6 +85,7 @@ export function listCustomFields() {
  * @param {string} [opts.placeholder='']
  * @param {string} [opts.formLabel='']
  * @param {boolean} [opts.sensitive=false]
+ * @param {{ catalog: string, column?: string }|null} [opts.catalogSource=null]
  * @returns {string} Vygenerovaný nebo normalizovaný klíč sloupce
  */
 export function createCustomField({
@@ -42,7 +97,8 @@ export function createCustomField({
   options = [],
   placeholder = '',
   formLabel = '',
-  sensitive = false
+  sensitive = false,
+  catalogSource = null,
 } = {}) {
   const cleanLabel = String(label || '').trim().slice(0, 80);
   if (!cleanLabel) throw new Error('Zadejte název otázky/pole.');
@@ -66,18 +122,14 @@ export function createCustomField({
       finalKey = `${baseKey}_${suffix++}`;
     }
 
-    const validTypes = ['text', 'textarea', 'select', 'bool', 'number', 'date', 'email', 'tel'];
-    const finalType = validTypes.includes(type) ? type : 'text';
-    const validGroups = ['personal', 'address', 'event', 'logistics', 'emergency', 'other'];
-    const finalGroup = validGroups.includes(group) ? group : 'other';
-
-    const optsArray = Array.isArray(options)
-      ? options.map((o) => String(o).trim()).filter(Boolean)
-      : String(options || '').split(',').map((o) => o.trim()).filter(Boolean);
+    const finalType = VALID_CUSTOM_TYPES.includes(type) ? type : 'text';
+    const finalGroup = VALID_CUSTOM_GROUPS.includes(group) ? group : 'other';
+    const optsArray = normalizeOptionsList(options);
+    const normSource = finalType === 'select' ? normalizeCustomCatalogSource(catalogSource) : null;
 
     db.prepare(`
-      INSERT INTO custom_fields (key, label, type, required, group_name, options, placeholder, form_label, sensitive, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO custom_fields (key, label, type, required, group_name, options, catalog_source, placeholder, form_label, sensitive, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       finalKey,
       cleanLabel,
@@ -85,6 +137,7 @@ export function createCustomField({
       required ? 1 : 0,
       finalGroup,
       JSON.stringify(optsArray),
+      normSource ? JSON.stringify(normSource) : '',
       String(placeholder || '').trim().slice(0, 120),
       String(formLabel || cleanLabel).trim().slice(0, 140),
       sensitive ? 1 : 0,
@@ -108,6 +161,43 @@ export function createCustomField({
 
     bumpSheetsSyncRevision();
     return finalKey;
+  });
+}
+
+/**
+ * Upraví typ, ruční možnosti nebo napojení na číselník existujícího vlastního pole.
+ * @param {string} key
+ * @param {{ type?: string, options?: string[]|string, catalogSource?: { catalog: string, column?: string }|null }} [updates={}]
+ * @returns {object} Aktualizované hydratované vlastní pole
+ */
+export function updateCustomField(key, { type, options, catalogSource } = {}) {
+  return tx(() => {
+    const existing = db.prepare('SELECT * FROM custom_fields WHERE key = ?').get(key);
+    if (!existing) {
+      const err = new Error('Toto vlastní pole neexistuje.');
+      err.status = 404;
+      throw err;
+    }
+
+    const nextType = VALID_CUSTOM_TYPES.includes(type) ? type : existing.type;
+    let existingOptions = [];
+    try { existingOptions = JSON.parse(existing.options || '[]'); } catch {}
+    const nextOptions = options !== undefined ? normalizeOptionsList(options) : existingOptions;
+    const nextSource = nextType !== 'select'
+      ? null
+      : (catalogSource !== undefined ? normalizeCustomCatalogSource(catalogSource) : parseStoredCatalogSource(existing.catalog_source));
+
+    db.prepare('UPDATE custom_fields SET type = ?, options = ?, catalog_source = ? WHERE key = ?').run(
+      nextType,
+      JSON.stringify(nextOptions),
+      nextSource ? JSON.stringify(nextSource) : '',
+      key
+    );
+
+    syncRegistrationColumns(db);
+    bumpSheetsSyncRevision();
+    const updated = db.prepare('SELECT * FROM custom_fields WHERE key = ?').get(key);
+    return hydrateCustomFieldRow(updated);
   });
 }
 

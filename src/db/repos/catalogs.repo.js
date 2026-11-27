@@ -5,6 +5,7 @@
 // =============================================================================
 
 import { db, tx, audit } from '../../db.js';
+import { FIELDS } from '../../fields.js';
 import { nowLocal } from '../../validate.js';
 import {
   CATALOG_COLUMN_TYPES, CATALOG_TYPE_LABELS, CatalogError, makeColumnKey,
@@ -187,6 +188,10 @@ export function deleteCatalog(id, actor) {
     if (linked.length) {
       throw new CatalogError(`Na tabulku odkazuje: ${[...new Set(linked.map((l) => l.name))].join(', ')}. Nejdřív odeberte ty sloupce.`, 409);
     }
+    const linkedFields = FIELDS.filter((f) => f.catalogSource?.catalog === detail.slug);
+    if (linkedFields.length) {
+      throw new CatalogError(`Na tabulku je napojená otázka formuláře (${linkedFields.map((f) => `„${f.label}“`).join(', ')}). Nejdřív u ní změňte zdroj možností.`, 409);
+    }
     db.prepare('DELETE FROM catalogs WHERE id = ?').run(detail.id);
     auditCatalogChange({ actor, catalog: detail, note: 'smazána tabulka', before: detail });
     return { ok: true };
@@ -267,6 +272,10 @@ export function deleteColumn(catalogId, columnId, actor) {
     const catalog = requireCatalog(catalogId);
     const column = requireColumn(catalog.id, columnId);
     if (column.locked) throw new CatalogError('Systémový sloupec nelze odebrat.', 409);
+    const linkedFields = FIELDS.filter((f) => f.catalogSource?.catalog === catalog.slug && (f.catalogSource?.column || 'name') === column.key);
+    if (linkedFields.length) {
+      throw new CatalogError(`Na sloupec je napojená otázka formuláře (${linkedFields.map((f) => `„${f.label}“`).join(', ')}). Nejdřív u ní změňte zdroj možností.`, 409);
+    }
     const rows = listRows(catalog.id);
     const values = rows.filter((r) => r.data[column.key] !== undefined).map((r) => ({ rowId: r.id, value: r.data[column.key] }));
     const update = db.prepare('UPDATE catalog_rows SET data = ? WHERE id = ?');

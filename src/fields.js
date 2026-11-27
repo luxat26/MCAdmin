@@ -343,7 +343,7 @@ export function resolveFieldOptions(field, override = null) {
   const manual = override?.optionsSource === 'manual';
   if (field.optionsFromCatalog && !manual) return field.options || [];
   if (Array.isArray(override?.options)) return override.options;
-  return field.optionsFromCatalog ? [...(STATIC_OPTIONS[field.key] || [])] : (field.options || []);
+  return field.optionsFromCatalog ? [...(STATIC_OPTIONS[field.key] || field.manualOptions || [])] : (field.options || []);
 }
 
 /** Systémové sloupce (nejsou ve formuláři jako běžná pole). */
@@ -367,13 +367,28 @@ export function syncCustomFields(customRows = []) {
     try {
       opts = typeof r.options === 'string' ? JSON.parse(r.options || '[]') : (r.options || []);
     } catch {}
+    let catalogSource = null;
+    try {
+      const parsed = typeof r.catalog_source === 'string'
+        ? (r.catalog_source.trim() ? JSON.parse(r.catalog_source) : null)
+        : r.catalog_source;
+      if (parsed && typeof parsed === 'object' && parsed.catalog) {
+        catalogSource = {
+          catalog: String(parsed.catalog),
+          ...(parsed.column ? { column: String(parsed.column) } : {}),
+        };
+      }
+    } catch {}
+    const manualOptions = Array.isArray(opts) ? [...opts] : [];
     return {
       key: r.key,
       label: r.label,
       type: r.type || 'text',
       required: !!r.required,
       group: r.group_name || r.group || 'other',
-      options: Array.isArray(opts) ? opts : [],
+      options: Array.isArray(opts) ? [...opts] : [],
+      manualOptions,
+      ...(catalogSource ? { catalogSource } : {}),
       placeholder: r.placeholder || '',
       formLabel: r.form_label || r.label,
       sensitive: !!r.sensitive,

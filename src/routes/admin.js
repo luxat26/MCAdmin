@@ -35,6 +35,7 @@ import { syncRouter } from './admin/sync.routes.js';
 import { catalogsRouter } from './admin/catalogs.routes.js';
 import { findCapacityWarnings } from '../services/catalog-options.service.js';
 import { queryRegistrations, projectRegistrations } from '../services/registrations-query.service.js';
+import { broadcastPublicCardUpdate } from '../services/kiosk-events.service.js';
 
 export const adminRouter = express.Router();
 adminRouter.use('/feedback', requireFeedbackAuth, express.json({ limit: '6mb' }));
@@ -336,6 +337,9 @@ adminRouter.patch('/registrations/:id', (req, res) => {
     requestSync();
   }
   const updated = getRegistration(id);
+  if (syncedFieldChanged && updated?.nfc_uid) {
+    broadcastPublicCardUpdate([updated.nfc_uid]);
+  }
   const returnedValue = req.body?.field === 'internal_note'
     ? nextInternalNote
     : (req.body?.field ? normalized[req.body.field] : undefined);
