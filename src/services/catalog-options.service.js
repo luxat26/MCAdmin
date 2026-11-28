@@ -55,7 +55,7 @@ export function refreshCatalogOptions() {
   for (const f of FIELDS) {
     if (!f.catalogSource) continue;
     const items = live ? optionSets[f.key] : null;
-    f.options = items ? items.map((i) => i.value) : [...(STATIC_OPTIONS[f.key] || [])];
+    f.options = items ? items.map((i) => i.value) : [...(STATIC_OPTIONS[f.key] || f.manualOptions || [])];
     f.optionsFromCatalog = !!items;
     f.optionAliases = items ? buildAliasMap(items) : null;
   }

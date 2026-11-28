@@ -88,3 +88,65 @@ test('PR3 – napojená pole v fields.js a moduly do 600 řádků bez confirm()'
   assert.match(read('public/js/form.js'), /window\.onEditFieldSourceChange = onEditFieldSourceChange;/);
   assert.match(read('public/js/participant.js'), /res\.status === 409 && !result\.errors/);
 });
+
+test('PR3 – vlastní pole s číselníkem: resolveStudioFieldOptions 1:1 & UI prvky (#148)', () => {
+  const customLive = {
+    key: 'custom_trida',
+    type: 'select',
+    isCustom: true,
+    manualOptions: ['A', 'B'],
+    catalogSource: { catalog: 'tridy', column: 'name' },
+    options: ['1.A', '2.B'],
+    optionsFromCatalog: true,
+  };
+  const customOff = {
+    ...customLive,
+    options: ['A', 'B'],
+    optionsFromCatalog: false,
+  };
+  for (const [field, override] of [
+    [customLive, null],
+    [customLive, { options: ['Starý'] }],
+    [customLive, { optionsSource: 'manual' }],
+    [customLive, { optionsSource: 'manual', options: ['Override'] }],
+    [customOff, null],
+    [customOff, { options: ['Override'] }],
+  ]) {
+    assert.deepEqual(resolveStudioFieldOptions(field, override, STATIC_OPTIONS), resolveFieldOptions(field, override));
+  }
+  assert.deepEqual(resolveStudioFieldOptions(customLive, { optionsSource: 'manual' }, STATIC_OPTIONS), ['A', 'B']);
+  assert.deepEqual(resolveStudioFieldOptions(customLive, null, STATIC_OPTIONS), ['1.A', '2.B']);
+
+  const studioHtml = read('public/index.html');
+  assert.match(studioHtml, /name="cfOptionsSource" value="manual" checked onchange="onCustomFieldSourceChange\(\)"/);
+  assert.match(studioHtml, /name="cfOptionsSource" value="catalog" onchange="onCustomFieldSourceChange\(\)"/);
+  assert.match(studioHtml, /id="cfManualOptionsRow"/);
+  assert.match(studioHtml, /id="cfCatalogSourceRow"/);
+  assert.match(studioHtml, /id="cfCatalogSelect"[^>]*onchange="onCustomFieldCatalogChange\(\)"/);
+  assert.match(studioHtml, /id="cfCatalogColumn"/);
+  assert.match(studioHtml, /id="editFieldCustomCatalogRow"/);
+  assert.match(studioHtml, /id="editFieldCatalogSelect"[^>]*onchange="onEditFieldCatalogChange\(\)"/);
+  assert.match(studioHtml, /id="editFieldCatalogColumn"[^>]*onchange="onEditFieldCatalogColumnChange\(\)"/);
+  assert.match(studioHtml, /\/js\/form\.js\?v=35/);
+
+  const catalogSourceJs = read('public/js/form/catalog-source.js');
+  assert.ok(catalogSourceJs.split('\n').length < 350, 'public/js/form/catalog-source.js musí mít < 350 řádků');
+  for (const fn of [
+    'getSelectedCustomCatalogSource',
+    'onEditFieldCatalogChange',
+    'onEditFieldCatalogColumnChange',
+    'setupNewCustomFieldCatalogUI',
+    'onCustomFieldSourceChange',
+    'onCustomFieldCatalogChange',
+    'getNewCustomFieldCatalogSource',
+  ]) {
+    assert.match(catalogSourceJs, new RegExp(`export (?:async )?function ${fn}\\(`));
+  }
+
+  const formJs = read('public/js/form.js');
+  assert.match(formJs, /window\.onEditFieldCatalogChange = onEditFieldCatalogChange;/);
+  assert.match(formJs, /window\.onEditFieldCatalogColumnChange = onEditFieldCatalogColumnChange;/);
+  assert.match(formJs, /window\.onCustomFieldSourceChange = onCustomFieldSourceChange;/);
+  assert.match(formJs, /window\.onCustomFieldCatalogChange = onCustomFieldCatalogChange;/);
+  assert.match(formJs, /\/api\/admin\/custom-fields\/\$\{encodeURIComponent\(key\)\}/);
+});

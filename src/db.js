@@ -85,6 +85,7 @@ export {
   listCustomFields,
   listCustomFields as allCustomFields,
   createCustomField,
+  updateCustomField,
   deleteCustomField
 } from './db/repos/custom-fields.repo.js';
 

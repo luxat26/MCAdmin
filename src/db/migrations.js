@@ -27,6 +27,16 @@ export const MIGRATIONS = [
         db.exec("ALTER TABLE forms ADD COLUMN rules TEXT NOT NULL DEFAULT '[]'");
       }
     }
+  },
+  {
+    // Napojení vlastních polí na vlastní číselníky (issue #148)
+    name: '014_custom_field_catalog_source',
+    up(db) {
+      const cols = new Set(db.prepare('PRAGMA table_info(custom_fields)').all().map((c) => c.name));
+      if (!cols.has('catalog_source')) {
+        db.exec("ALTER TABLE custom_fields ADD COLUMN catalog_source TEXT NOT NULL DEFAULT ''");
+      }
+    }
   }
 ];
 

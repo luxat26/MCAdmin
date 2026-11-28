@@ -22,6 +22,7 @@ import { requestSync } from '../../sheets.js';
 import {
   isCatalogsLive, setCatalogsLive, refreshCatalogOptions, getCatalogOccupancy,
 } from '../../services/catalog-options.service.js';
+import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
 
 export const catalogsRouter = express.Router();
 
@@ -42,6 +43,7 @@ function respondWrite(res, action) {
   return respond(res, () => {
     const result = action();
     refreshCatalogOptions();
+    broadcastAllPublicCardsUpdate();
     return result;
   });
 }
@@ -51,7 +53,9 @@ catalogsRouter.get('/', (req, res) => respond(res, () => listCatalogs()));
 catalogsRouter.get('/live', (req, res) => res.json({ enabled: isCatalogsLive() }));
 
 catalogsRouter.put('/live', requireSuperadmin, (req, res) => {
-  res.json({ enabled: setCatalogsLive(req.body?.enabled === true, actorOf(req.user)).live });
+  const enabled = setCatalogsLive(req.body?.enabled === true, actorOf(req.user)).live;
+  broadcastAllPublicCardsUpdate();
+  res.json({ enabled });
 });
 
 // Migrace hodnot (PR4): náhled smí canCatalogs, provedení a vrácení jen superadmin,
