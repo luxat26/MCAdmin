@@ -135,6 +135,12 @@ function showSavedToast(text, warnings) {
   else showActionToast(text);
 }
 
+/** Server field errors with field labels: the field may sit in a tab that is not visible. */
+function formatFieldErrors(errors) {
+  const labelOf = (key) => (adminState.allMetaColumns || []).find((c) => c.key === key)?.label || key;
+  return Object.entries(errors).map(([key, msg]) => `${labelOf(key)}: ${msg}`).join('\n');
+}
+
 export async function saveRecordForm(e) {
   if (e) e.preventDefault();
   const recordId = document.getElementById('editRecordId').value;
@@ -159,7 +165,7 @@ export async function saveRecordForm(e) {
       });
       const result = await res.json();
       if (!res.ok) {
-        if (result.errors) throw new Error(Object.values(result.errors).join('\n'));
+        if (result.errors) throw new Error(formatFieldErrors(result.errors));
         throw new Error(result.error || 'Chyba při vytváření');
       }
       showSavedToast(`Registrace #${result.seq_id || result.id} vytvořena`, result.warnings);
@@ -170,7 +176,7 @@ export async function saveRecordForm(e) {
       });
       const result = await res.json();
       if (!res.ok) {
-        if (result.errors) throw new Error(Object.values(result.errors).join('\n'));
+        if (result.errors) throw new Error(formatFieldErrors(result.errors));
         throw new Error(result.error || 'Chyba při ukládání');
       }
       showSavedToast(`Registrace #${result.registration?.seq_id || recordId} uložena`, result.warnings);
