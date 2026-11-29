@@ -323,3 +323,60 @@ test('lecturer-portal.repo: CRUD příloh v catalog_attachments', () => {
     }
   }
 });
+
+test('lecturer-portal.repo: validace vstupů (400) a ochrana vlastnictví přílohy proti převzetí', () => {
+  const stamp = Date.now();
+  assert.throws(
+    () => createLecturerSubmission({ email: 'neplatny-email', lecturer: { name: 'A' }, workshops: [{ name: 'W' }] }),
+    (e) => e instanceof CatalogError && e.status === 400,
+  );
+  assert.throws(
+    () => createLecturerSubmission({ email: `valid.${stamp}@test.local`, lecturer: { name: 'A' }, workshops: [] }),
+    (e) => e instanceof CatalogError && e.status === 400,
+  );
+  assert.throws(
+    () => createCatalogAttachment({ filename: '', mimeType: 'text/plain', dataBase64: 'YQ==' }),
+    (e) => e instanceof CatalogError && e.status === 400,
+  );
+
+  let attId = null;
+  let accountId = null;
+  let lecturerRowId = null;
+  let workshopId = null;
+  try {
+    const owned = createCatalogAttachment({
+      ownerSlug: 'lecturers',
+      ownerRowId: 999001,
+      filename: 'cizi-fotka.png',
+      mimeType: 'image/png',
+      dataBase64: Buffer.from('owned').toString('base64'),
+    });
+    attId = owned.id;
+
+    const sub = createLecturerSubmission({
+      email: `guard.${stamp}@test.local`,
+      lecturer: { name: `Guard Lektor ${stamp}`, photo_attachment_id: attId },
+      workshops: [{ name: `Guard WS ${stamp}` }],
+    });
+    accountId = sub.account.id;
+    lecturerRowId = sub.lecturer.id;
+    workshopId = sub.workshops[0].id;
+
+    const reloaded = findCatalogAttachmentById(attId);
+    assert.equal(reloaded.ownerSlug, 'lecturers');
+    assert.equal(reloaded.ownerRowId, 999001);
+  } finally {
+    if (attId) {
+      try { deleteCatalogAttachment(attId); } catch {}
+    }
+    if (workshopId) {
+      try { deleteRow('workshops', workshopId, 'Test cleanup'); } catch {}
+    }
+    if (accountId) {
+      try { deleteLecturerAccount(accountId, { actor: 'Test cleanup' }); } catch {}
+    }
+    if (lecturerRowId) {
+      try { deleteRow('lecturers', lecturerRowId, 'Test cleanup'); } catch {}
+    }
+  }
+});
