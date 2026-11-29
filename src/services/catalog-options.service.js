@@ -9,7 +9,8 @@
 import { tx, audit, kvGet, kvSet } from '../db.js';
 import { FIELDS, STATIC_OPTIONS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { findCatalog, listColumns, listRows } from '../db/repos/catalogs.repo.js';
-import { countFieldValues, countShirtOrders, listOccupiedBeds, listFieldValueCounts } from '../db/repos/catalog-usage.repo.js';
+import { countFieldValues, countShirtOrders, listOccupiedBeds, listFieldValueCounts, loadProgramCatalogs } from '../db/repos/catalog-usage.repo.js';
+import { buildProgramSchedule } from '../domain/workshop-logistics.js';
 import {
   buildFieldOptionSets, requiredCatalogSlugs, findOptionItem, findWorkshopItem, withOccupancy, findShirtVariant, shirtKey, buildAliasMap,
   buildCatalogAccommodationConfig, buildLiveAccommodationHouses, checkAccommodationBedChoice,
@@ -266,6 +267,16 @@ export function getProgramRowImpact(slug, rowId, formId) {
     }
   }
   return { formId, totalAffected: blocks.reduce((sum, b) => sum + b.count, 0), blocks };
+}
+
+/**
+ * Rozpis místností a techniky pro přípravu sálů (issue #146): termíny + obsazenost za formulář.
+ * Bez kontaktů a údajů účastníků (ADR-003).
+ * @param {number} formId
+ */
+export function getProgramSchedule(formId) {
+  ensureOptionSetsLoaded();
+  return { formId, ...buildProgramSchedule(loadProgramCatalogs(), getCatalogOccupancy('workshop_terms', formId)) };
 }
 
 /** Aktivní konfigurace ubytovacích objektů a pokojů z číselníků (pro náhled migrace). */

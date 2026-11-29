@@ -20,7 +20,7 @@ import {
 } from '../../services/catalog-migration.service.js';
 import { requestSync } from '../../sheets.js';
 import {
-  isCatalogsLive, setCatalogsLive, refreshCatalogOptions, getCatalogOccupancy, getProgramRowImpact,
+  isCatalogsLive, setCatalogsLive, refreshCatalogOptions, getCatalogOccupancy, getProgramRowImpact, getProgramSchedule,
 } from '../../services/catalog-options.service.js';
 import { listLecturerEmailsByRowIds } from '../../db/repos/lecturer-portal.repo.js';
 import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
@@ -74,6 +74,10 @@ catalogsRouter.post('/migration/revert', requireSuperadmin, (req, res) => respon
   requestSync();
   return result;
 }));
+
+// Rozpis místností & přípravy (issue #146): smí každý aktivní admin, jen programová data
+// a počty bez kontaktů a účastníků (ADR-003). Musí být před /:catalogId.
+catalogsRouter.get('/program-schedule', (req, res) => respond(res, () => getProgramSchedule(Number(req.query.formId) || 1)));
 
 /** Obohatí detail číselníku `lecturers` o e-maily pouze pro oprávněné role (ADR-003). */
 function enrichCatalogDetail(detail, perms) {

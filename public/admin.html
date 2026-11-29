@@ -2246,6 +2246,7 @@
             <button type="button" class="win-btn" id="catalogDeleteRowBtn" onclick="deleteOrArchiveCatalogRow()" disabled>🗑️ Smazat</button>
             <button type="button" class="win-btn" id="catalogColumnsBtn" onclick="openCatalogColumnsDialog()">🧩 Sloupce…</button>
             <button type="button" class="win-btn" id="catalogDeleteTableBtn" onclick="deleteCurrentCatalog()" style="display: none;">❌ Smazat tabulku</button>
+            <button type="button" class="win-btn" id="catalogScheduleBtn" onclick="openWorkshopLogisticsWindow()" title="Kde je která místnost, kdo přednáší, obsazenost, technika a nahrávání">🗓️ Rozpis místností & přípravy</button>
             <button type="button" class="win-btn" id="catalogMigrationBtn" onclick="openCatalogMigrationDialog()" style="display: none;" title="Převést hodnoty v registracích na položky číselníků">🔀 Migrace hodnot…</button>
             <input type="search" class="win-input" id="catalogSearchInput" placeholder="Hledat…" aria-label="Hledat v tabulce" oninput="onCatalogSearchInput(this.value)">
             <label class="win-checkbox-label"><input type="checkbox" class="win-checkbox" onchange="onCatalogArchivedToggle(this.checked)"><span>archivované</span></label>
@@ -2255,6 +2256,36 @@
           </div>
           <div class="win-statusbar catalogs-status" id="catalogsStatus"></div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FULLSCREEN WINDOW: ROZPIS MÍSTNOSTÍ & PŘÍPRAVY (issue #146) ================= -->
+  <div class="win-modal-backdrop fullscreen-modal-backdrop" id="workshopLogisticsBackdrop" style="display: none;">
+    <div class="win-window fullscreen-workspace-window" id="workshopLogisticsWindow">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>🗓️</span>
+          <span>Rozpis místností & přípravy</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button type="button" class="win-btn-control" onclick="closeWorkshopLogisticsWindow()" title="Zavřít okno">×</button>
+        </div>
+      </div>
+      <div class="admin-content-area ws-log-layout">
+        <div class="catalogs-toolbar ws-log-toolbar">
+          <span class="win-range-mode-toggle" role="group" aria-label="Seskupení">
+            <button type="button" class="win-btn active" data-ws-log-mode="rooms" aria-pressed="true" onclick="setWorkshopLogisticsMode('rooms')">🚪 Podle místností</button>
+            <button type="button" class="win-btn" data-ws-log-mode="blocks" aria-pressed="false" onclick="setWorkshopLogisticsMode('blocks')">🕒 Podle bloků</button>
+          </span>
+          <select class="win-select" id="wsLogisticsDay" aria-label="Den" onchange="setWorkshopLogisticsFilter('day', this.value)"><option value="">Všechny dny</option></select>
+          <select class="win-select" id="wsLogisticsRoom" aria-label="Místnost" onchange="setWorkshopLogisticsFilter('room', this.value)"><option value="">Všechny místnosti</option></select>
+          <button type="button" class="win-btn" onclick="refreshWorkshopLogistics()" title="Načíst aktuální obsazenost">🔄 Obnovit</button>
+          <button type="button" class="win-btn" onclick="printWorkshopLogistics('list')">🖨️ Tisk rozpisu</button>
+          <button type="button" class="win-btn" onclick="printWorkshopLogistics('doors')" title="Jedna stránka na místnost s programem">🚪 Tisk karet na dveře</button>
+        </div>
+        <div class="ws-log-content border-sunken" id="wsLogisticsContent"></div>
+        <div class="win-statusbar catalogs-status" id="wsLogisticsStatus"></div>
       </div>
     </div>
   </div>
