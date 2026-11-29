@@ -127,7 +127,7 @@ test('PR3 – vlastní pole s číselníkem: resolveStudioFieldOptions 1:1 & UI 
   assert.match(studioHtml, /id="editFieldCustomCatalogRow"/);
   assert.match(studioHtml, /id="editFieldCatalogSelect"[^>]*onchange="onEditFieldCatalogChange\(\)"/);
   assert.match(studioHtml, /id="editFieldCatalogColumn"[^>]*onchange="onEditFieldCatalogColumnChange\(\)"/);
-  assert.match(studioHtml, /\/js\/form\.js\?v=36/);
+  assert.match(studioHtml, /\/js\/form\.js\?v=37/);
 
   const catalogSourceJs = read('public/js/form/catalog-source.js');
   assert.ok(catalogSourceJs.split('\n').length < 350, 'public/js/form/catalog-source.js musí mít < 350 řádků');
