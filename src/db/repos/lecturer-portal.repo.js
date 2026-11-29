@@ -1,0 +1,329 @@
+// =============================================================================
+//  Layer 1 Data Repository: Lektorský portál – účty lektorů, Magic-Link tokeny,
+//  atomické odesílání/úpravy podkladů a přílohy v SQLite (issue #141, ADR-001, ADR-003).
+// =============================================================================
+
+import crypto from 'node:crypto';
+import { Buffer } from 'node:buffer';
+import { db, tx, audit } from '../../db.js';
+import { fold, nowLocal } from '../../validate.js';
+import { CatalogError } from '../../domain/catalog-values.js';
+import { listRows, requireCatalog } from './catalogs.repo.js';
+import { createRow, setRowArchived, updateRow } from './catalog-rows.repo.js';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const SENSITIVE_KEYS = new Set(['email', 'token', 'token_hash', 'tokenHash']);
+const ATTACHMENT_META_COLS = 'id, owner_slug, owner_row_id, filename, mime_type, size_bytes, created_at';
+
+const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase();
+
+function stripSensitiveFields(input) {
+  if (!input || typeof input !== 'object') return {};
+  const clean = {};
+  for (const [k, v] of Object.entries(input)) if (!SENSITIVE_KEYS.has(k)) clean[k] = v;
+  return clean;
+}
+
+const mapAccount = (r) => (r ? {
+  id: r.id, lecturerRowId: r.lecturer_row_id, email: r.email,
+  tokenHash: r.token_hash, createdAt: r.created_at, updatedAt: r.updated_at,
+} : null);
+
+const mapAttachmentMeta = (r) => ({
+  id: r.id, ownerSlug: r.owner_slug, ownerRowId: r.owner_row_id ?? null,
+  filename: r.filename, mimeType: r.mime_type, sizeBytes: r.size_bytes, createdAt: r.created_at,
+});
+
+const mapAttachment = (r) => (r ? { ...mapAttachmentMeta(r), dataBase64: r.data_base64 } : null);
+
+function mergeLecturerIds(rawLecturers, lecturerRowId) {
+  const list = Array.isArray(rawLecturers) ? rawLecturers : (rawLecturers ? [rawLecturers] : []);
+  return [...new Set([...list.map(Number).filter((n) => Number.isInteger(n) && n > 0), lecturerRowId])];
+}
+
+function resolveTokenPair(tokenHash) {
+  if (typeof tokenHash === 'string' && tokenHash.trim()) return { token: null, tokenHash: tokenHash.trim() };
+  return generateLecturerToken();
+}
+
+function bindAttachment(attachmentId, ownerSlug, ownerRowId) {
+  db.prepare(`
+    UPDATE catalog_attachments SET owner_slug = ?, owner_row_id = ?
+    WHERE id = ? AND (owner_row_id IS NULL OR (owner_slug = ? AND owner_row_id = ?))
+  `).run(ownerSlug, ownerRowId, attachmentId, ownerSlug, ownerRowId);
+}
+
+function bindLecturerAttachments(lecturerRowId, photoAttachmentId) {
+  const id = Number(photoAttachmentId);
+  if (Number.isInteger(id) && id > 0) bindAttachment(id, 'lecturers', lecturerRowId);
+}
+
+function bindWorkshopAttachments(workshopRowId, attachmentIds) {
+  const parts = Array.isArray(attachmentIds) ? attachmentIds : String(attachmentIds ?? '').split(',');
+  for (const part of parts) {
+    const id = Number(String(part).trim());
+    if (Number.isInteger(id) && id > 0) bindAttachment(id, 'workshops', workshopRowId);
+  }
+}
+
+/** Vypočítá SHA-256 hex hash ze surového Magic-Link tokenu. @param {unknown} rawToken @returns {string} */
+export function hashLecturerToken(rawToken) {
+  const clean = typeof rawToken === 'string' ? rawToken.trim() : '';
+  return clean ? crypto.createHash('sha256').update(clean, 'utf8').digest('hex') : '';
+}
+
+/** Vygeneruje nový kryptograficky náhodný Magic-Link token a jeho SHA-256 hash. @returns {{ token: string, tokenHash: string }} */
+export function generateLecturerToken() {
+  const token = crypto.randomBytes(32).toString('hex');
+  return { token, tokenHash: hashLecturerToken(token) };
+}
+
+/** Vyhledá lektorský účet podle e-mailu (case-insensitive). @param {string} email @returns {ReturnType<typeof mapAccount>} */
+export function findLecturerAccountByEmail(email) {
+  const clean = normalizeEmail(email);
+  return clean ? mapAccount(db.prepare('SELECT * FROM lecturer_accounts WHERE lower(email) = lower(?)').get(clean)) : null;
+}
+
+/** Vyhledá lektorský účet podle SHA-256 hashe tokenu. @param {string} tokenHash @returns {ReturnType<typeof mapAccount>} */
+export function findLecturerAccountByTokenHash(tokenHash) {
+  const clean = typeof tokenHash === 'string' ? tokenHash.trim() : '';
+  return clean ? mapAccount(db.prepare('SELECT * FROM lecturer_accounts WHERE token_hash = ?').get(clean)) : null;
+}
+
+/** Načte kompletní session lektora podle surového tokenu. @param {string} rawToken @returns {{ account: object, lecturer: object, workshops: object[], attachments: object[] } | null} */
+export function findLecturerSessionByToken(rawToken) {
+  const tokenHash = hashLecturerToken(rawToken);
+  if (!tokenHash) return null;
+  const account = findLecturerAccountByTokenHash(tokenHash);
+  if (!account) return null;
+
+  const lecturersCatalog = requireCatalog('lecturers');
+  const workshopsCatalog = requireCatalog('workshops');
+  const lecturer = listRows(lecturersCatalog.id, { includeArchived: true }).find((r) => r.id === account.lecturerRowId) || null;
+  if (!lecturer) return null;
+
+  const workshops = listRows(workshopsCatalog.id, { includeArchived: true })
+    .filter((w) => Array.isArray(w.data?.lecturers) && w.data.lecturers.includes(account.lecturerRowId));
+  const lecturerAttachments = listCatalogAttachmentsByOwner({ ownerSlug: 'lecturers', ownerRowId: account.lecturerRowId });
+  const workshopIds = workshops.map((w) => w.id);
+  const workshopAttachments = workshopIds.length
+    ? db.prepare(`SELECT ${ATTACHMENT_META_COLS} FROM catalog_attachments WHERE owner_slug = 'workshops' AND owner_row_id IN (${workshopIds.map(() => '?').join(',')}) ORDER BY id ASC`).all(...workshopIds).map(mapAttachmentMeta)
+    : [];
+
+  return { account, lecturer, workshops, attachments: [...lecturerAttachments, ...workshopAttachments] };
+}
+
+/** Vrátí mapu `lecturerRowId -> email` pro zadaná ID řádků lektorů. @param {number[]} [rowIds=[]] @returns {Map<number, string>} */
+export function listLecturerEmailsByRowIds(rowIds = []) {
+  const ids = [...new Set((Array.isArray(rowIds) ? rowIds : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!ids.length) return new Map();
+  const rows = db.prepare(`SELECT lecturer_row_id, email FROM lecturer_accounts WHERE lecturer_row_id IN (${ids.map(() => '?').join(',')})`).all(...ids);
+  return new Map(rows.map((r) => [r.lecturer_row_id, r.email]));
+}
+
+/**
+ * Rotuje Magic-Link token lektorského účtu uvnitř tx() a zapíše auditní záznam.
+ * @param {number} accountId
+ * @param {{ tokenHash?: string|null, actor?: string }} [options={}]
+ * @returns {{ account: object, token: string|null, tokenHash: string }}
+ */
+export function rotateLecturerToken(accountId, { tokenHash = null, actor = 'Lektorský portál' } = {}) {
+  return tx(() => {
+    const existing = db.prepare('SELECT * FROM lecturer_accounts WHERE id = ?').get(Number(accountId));
+    if (!existing) throw new CatalogError('Účet lektora nebyl nalezen.', 404);
+    const { token, tokenHash: nextHash } = resolveTokenPair(tokenHash);
+    db.prepare('UPDATE lecturer_accounts SET token_hash = ?, updated_at = ? WHERE id = ?').run(nextHash, nowLocal(), existing.id);
+    const updated = mapAccount(db.prepare('SELECT * FROM lecturer_accounts WHERE id = ?').get(existing.id));
+    audit({
+      actor, action: 'lecturer_token_rotated', field: 'lecturer_accounts',
+      newValue: JSON.stringify({ accountId: existing.id, lecturerRowId: existing.lecturer_row_id }),
+      note: `Rotace přístupového tokenu lektora #${existing.lecturer_row_id}`,
+    });
+    return { account: updated, token, tokenHash: nextHash };
+  });
+}
+
+/**
+ * Atomicky založí lektorský účet, naváže/vytvoří lektora a 1..N workshopů v tx() (ADR-003).
+ * @param {{ email: string, tokenHash?: string|null, lecturer?: object, workshops?: object[], actor?: string|null }} [options={}]
+ * @returns {{ account: object, token: string|null, tokenHash: string, lecturer: object, workshops: object[] }}
+ */
+export function createLecturerSubmission({ email, tokenHash = null, lecturer = {}, workshops = [], actor = null } = {}) {
+  return tx(() => {
+    const normalizedEmail = normalizeEmail(email);
+    if (!normalizedEmail || !EMAIL_RE.test(normalizedEmail)) throw new CatalogError('Zadejte platný e-mail.', 400);
+    if (findLecturerAccountByEmail(normalizedEmail)) {
+      throw new CatalogError('Pro tento e-mail již registrace lektora existuje. Použijte odkaz pro úpravu.', 409);
+    }
+    if (!Array.isArray(workshops) || workshops.length < 1) throw new CatalogError('Přidejte alespoň jeden workshop.', 400);
+
+    const cleanLecturer = stripSensitiveFields(lecturer);
+    const effectiveActor = actor || `Lektor (${normalizedEmail})`;
+    const lecturersCatalog = requireCatalog('lecturers');
+    const targetFold = fold(String(cleanLecturer.name ?? '').trim());
+    const existingRow = targetFold
+      ? listRows(lecturersCatalog.id, { includeArchived: true }).find((r) => fold(String(r.data?.name ?? '').trim()) === targetFold)
+      : null;
+
+    let lecturerRow;
+    if (existingRow) {
+      if (db.prepare('SELECT id FROM lecturer_accounts WHERE lecturer_row_id = ?').get(existingRow.id)) {
+        throw new CatalogError('Tento lektor již má zaregistrovaný účet.', 409);
+      }
+      lecturerRow = updateRow('lecturers', existingRow.id, cleanLecturer, effectiveActor);
+    } else {
+      lecturerRow = createRow('lecturers', cleanLecturer, effectiveActor);
+    }
+
+    const { token, tokenHash: finalTokenHash } = resolveTokenPair(tokenHash);
+    const now = nowLocal();
+    const accountId = Number(db.prepare(
+      'INSERT INTO lecturer_accounts (lecturer_row_id, email, token_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(lecturerRow.id, normalizedEmail, finalTokenHash, now, now).lastInsertRowid);
+    const account = mapAccount(db.prepare('SELECT * FROM lecturer_accounts WHERE id = ?').get(accountId));
+
+    const workshopRows = [];
+    for (const wsInput of workshops) {
+      const cleanWs = stripSensitiveFields(wsInput);
+      const wsRow = createRow('workshops', { ...cleanWs, lecturers: mergeLecturerIds(cleanWs.lecturers, lecturerRow.id) }, effectiveActor);
+      bindWorkshopAttachments(wsRow.id, wsRow.data?.attachment_ids);
+      workshopRows.push(wsRow);
+    }
+    bindLecturerAttachments(lecturerRow.id, lecturerRow.data?.photo_attachment_id);
+
+    const workshopIds = workshopRows.map((w) => w.id);
+    audit({
+      actor: effectiveActor, action: 'lecturer_portal_submit', field: 'lecturer_accounts',
+      newValue: JSON.stringify({ accountId: account.id, lecturerRowId: lecturerRow.id, workshopIds }),
+      note: `Odeslání lektorského portálu: ${lecturerRow.data?.name || lecturerRow.id} (${workshopIds.length} workshopů)`,
+    });
+    return { account, token, tokenHash: finalTokenHash, lecturer: lecturerRow, workshops: workshopRows };
+  });
+}
+
+/**
+ * Atomicky upraví profil lektora a jeho workshopy (úprava, archivace, přidání nového) v tx().
+ * @param {{ lecturerRowId: number, lecturer?: object|null, workshops?: object[], actor?: string, updateWorkshopRow?: Function }} [options={}]
+ * @returns {{ lecturer: object, workshops: object[] }}
+ */
+export function updateLecturerSubmission({
+  lecturerRowId, lecturer = null, workshops = [], actor = 'Lektorský portál', updateWorkshopRow = updateRow,
+} = {}) {
+  return tx(() => {
+    const numLecturerId = Number(lecturerRowId);
+    const lecturersCatalog = requireCatalog('lecturers');
+    const workshopsCatalog = requireCatalog('workshops');
+    const existingLecturer = listRows(lecturersCatalog.id, { includeArchived: true }).find((r) => r.id === numLecturerId);
+    if (!existingLecturer) throw new CatalogError('Lektor nebyl nalezen.', 404);
+
+    let updatedLecturer = existingLecturer;
+    if (lecturer && typeof lecturer === 'object') {
+      const cleanLecturer = stripSensitiveFields(lecturer);
+      if (Object.keys(cleanLecturer).length > 0) updatedLecturer = updateRow('lecturers', numLecturerId, cleanLecturer, actor);
+      bindLecturerAttachments(updatedLecturer.id, updatedLecturer.data?.photo_attachment_id);
+    }
+
+    const updatedWorkshopsList = [];
+    for (const item of Array.isArray(workshops) ? workshops : []) {
+      if (!item || typeof item !== 'object') continue;
+      const { id: itemId, archived: archivedFlag } = item;
+      const patch = stripSensitiveFields(item);
+      delete patch.id;
+      delete patch.archived;
+
+      if (itemId) {
+        const existingWs = listRows(workshopsCatalog.id, { includeArchived: true }).find((r) => r.id === Number(itemId));
+        if (!existingWs) throw new CatalogError('Workshop nebyl nalezen.', 404);
+        if (!Array.isArray(existingWs.data?.lecturers) || !existingWs.data.lecturers.includes(numLecturerId)) {
+          throw new CatalogError('Nemáte oprávnění upravovat tento workshop.', 403);
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, 'lecturers')) {
+          patch.lecturers = mergeLecturerIds(patch.lecturers, numLecturerId);
+        }
+        let wsRow = Object.keys(patch).length > 0 ? updateWorkshopRow(workshopsCatalog.id, existingWs.id, patch, actor) : existingWs;
+        if (typeof archivedFlag === 'boolean') wsRow = setRowArchived(workshopsCatalog.id, existingWs.id, archivedFlag, actor);
+        bindWorkshopAttachments(wsRow.id, wsRow.data?.attachment_ids);
+        updatedWorkshopsList.push(wsRow);
+      } else {
+        let wsRow = createRow('workshops', { ...patch, lecturers: mergeLecturerIds(patch.lecturers, numLecturerId) }, actor);
+        if (archivedFlag === true) wsRow = setRowArchived(workshopsCatalog.id, wsRow.id, true, actor);
+        bindWorkshopAttachments(wsRow.id, wsRow.data?.attachment_ids);
+        updatedWorkshopsList.push(wsRow);
+      }
+    }
+
+    audit({
+      actor, action: 'lecturer_portal_update', field: 'lecturer_accounts',
+      newValue: JSON.stringify({ lecturerRowId: numLecturerId, workshopIds: updatedWorkshopsList.map((w) => w.id) }),
+      note: `Aktualizace lektorského portálu: ${updatedLecturer.data?.name || numLecturerId}`,
+    });
+    return { lecturer: updatedLecturer, workshops: updatedWorkshopsList };
+  });
+}
+
+/** Smaže účet lektora uvnitř tx(). @param {number} accountId @param {{ actor?: string }} [options={}] @returns {boolean} */
+export function deleteLecturerAccount(accountId, { actor = 'Systém' } = {}) {
+  return tx(() => {
+    const numId = Number(accountId);
+    if (!Number.isInteger(numId) || numId <= 0) return false;
+    const existing = db.prepare('SELECT * FROM lecturer_accounts WHERE id = ?').get(numId);
+    if (!existing) return false;
+    const info = db.prepare('DELETE FROM lecturer_accounts WHERE id = ?').run(numId);
+    if (info.changes > 0) {
+      audit({
+        actor, action: 'lecturer_account_deleted', field: 'lecturer_accounts',
+        oldValue: JSON.stringify({ accountId: existing.id, lecturerRowId: existing.lecturer_row_id }),
+        note: `Smazán účet lektora #${existing.lecturer_row_id}`,
+      });
+    }
+    return info.changes > 0;
+  });
+}
+
+/**
+ * Uloží přílohu do `catalog_attachments` uvnitř tx() a vrátí metadata bez Base64 obsahu.
+ * @param {{ ownerSlug?: string, ownerRowId?: number|null, filename: string, mimeType: string, dataBase64: string }} [options={}]
+ * @returns {ReturnType<typeof mapAttachmentMeta>}
+ */
+export function createCatalogAttachment({ ownerSlug = '', ownerRowId = null, filename, mimeType, dataBase64 } = {}) {
+  const cleanName = String(filename ?? '').trim();
+  const cleanMime = String(mimeType ?? '').trim();
+  const cleanBase64 = String(dataBase64 ?? '').trim();
+  if (!cleanName) throw new CatalogError('Chybí název souboru přílohy.', 400);
+  if (!cleanMime) throw new CatalogError('Chybí MIME typ přílohy.', 400);
+  if (!cleanBase64) throw new CatalogError('Obsah přílohy nesmí být prázdný.', 400);
+
+  const sizeBytes = Buffer.from(cleanBase64, 'base64').byteLength;
+  const cleanOwnerSlug = String(ownerSlug ?? '').trim();
+  const cleanOwnerRowId = ownerRowId === null || ownerRowId === undefined || ownerRowId === '' ? null : Number(ownerRowId);
+  const now = nowLocal();
+
+  return tx(() => {
+    const id = Number(db.prepare(
+      'INSERT INTO catalog_attachments (owner_slug, owner_row_id, filename, mime_type, size_bytes, data_base64, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(cleanOwnerSlug, cleanOwnerRowId, cleanName, cleanMime, sizeBytes, cleanBase64, now).lastInsertRowid);
+    return { id, ownerSlug: cleanOwnerSlug, ownerRowId: cleanOwnerRowId, filename: cleanName, mimeType: cleanMime, sizeBytes, createdAt: now };
+  });
+}
+
+/** Načte přílohu včetně `dataBase64` podle jejího ID. @param {number} id @returns {ReturnType<typeof mapAttachment> | null} */
+export function findCatalogAttachmentById(id) {
+  const numId = Number(id);
+  if (!Number.isInteger(numId) || numId <= 0) return null;
+  return mapAttachment(db.prepare('SELECT * FROM catalog_attachments WHERE id = ?').get(numId) || null);
+}
+
+/** Vrátí metadata příloh daného vlastníka bez `dataBase64`. @param {{ ownerSlug: string, ownerRowId?: number|null }} [options={}] @returns {Array<ReturnType<typeof mapAttachmentMeta>>} */
+export function listCatalogAttachmentsByOwner({ ownerSlug, ownerRowId = null } = {}) {
+  const cleanSlug = String(ownerSlug ?? '').trim();
+  if (ownerRowId === null || ownerRowId === undefined || ownerRowId === '') {
+    return db.prepare(`SELECT ${ATTACHMENT_META_COLS} FROM catalog_attachments WHERE owner_slug = ? AND owner_row_id IS NULL ORDER BY id ASC`).all(cleanSlug).map(mapAttachmentMeta);
+  }
+  return db.prepare(`SELECT ${ATTACHMENT_META_COLS} FROM catalog_attachments WHERE owner_slug = ? AND owner_row_id = ? ORDER BY id ASC`).all(cleanSlug, Number(ownerRowId)).map(mapAttachmentMeta);
+}
+
+/** Smaže přílohu z `catalog_attachments` uvnitř tx(). @param {number} id @returns {boolean} */
+export function deleteCatalogAttachment(id) {
+  const numId = Number(id);
+  return Number.isInteger(numId) && numId > 0 ? tx(() => db.prepare('DELETE FROM catalog_attachments WHERE id = ?').run(numId).changes > 0) : false;
+}

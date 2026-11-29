@@ -64,6 +64,29 @@ const col = (key, label, type, extra = {}) => ({
   key, label, type, options: [], link: null, multi: false, locked: true, required: false, ...extra,
 });
 
+/** Systémové sloupce doplňované lektorským portálem (SSOT pro seed i migraci 015_lecturer_portal). */
+export const LECTURER_PORTAL_COLUMNS = {
+  lecturers: [
+    col('stay_duration', 'Doba pobytu na MC', 'text'),
+    col('meals_wanted', 'Zájem o stravu', 'select', { options: ['Ano', 'Ne'] }),
+    col('lang', 'Jazyk komunikace', 'select', { options: ['cs', 'en'] }),
+    col('photo_attachment_id', 'ID fotky', 'number'),
+  ],
+  workshops: [
+    col('category', 'Kategorie', 'select', { options: ['Lifestyle', 'Testimonies', 'Bible gems', 'Hands on'] }),
+    col('brief_description', 'Krátká anotace', 'textarea'),
+    col('desired_capacity', 'Požadovaná kapacita', 'text'),
+    col('programme_detail', 'Podrobný program pro tým', 'textarea'),
+    col('interaction_rate', 'Míra interakce', 'select', { options: ['Low', 'Moderate', 'High'] }),
+    col('target_audience', 'Pro koho je workshop vhodný', 'textarea'),
+    col('what_to_bring', 'Co si vzít s sebou', 'text'),
+    col('preferred_slots', 'Preferované časy', 'text'),
+    col('recording_consent', 'Souhlas s nahráváním', 'select', { options: ['Ano', 'Ne'] }),
+    col('attachment_ids', 'ID příloh', 'text'),
+    col('external_links', 'Odkazy / videa', 'textarea'),
+  ],
+};
+
 function buildProgramCatalogs() {
   const blockFields = BASE_FIELDS.filter((f) => /^ws_block\d+$/.test(f.key));
   const blocks = blockFields.map((f) => ({ ref: `block:${f.key}`, data: { ...parseBlockLabel(f.label), time: '' } }));
@@ -101,7 +124,11 @@ function buildProgramCatalogs() {
     },
     {
       slug: 'lecturers', name: 'Lektoři', group: 'Program', uniqueKeys: [['name']],
-      columns: [col('name', 'Jméno', 'text', { required: true }), col('note', 'Poznámka', 'text', { locked: false })],
+      columns: [
+        col('name', 'Jméno', 'text', { required: true }),
+        col('note', 'Poznámka', 'text', { locked: false }),
+        ...LECTURER_PORTAL_COLUMNS.lecturers,
+      ],
       rows: lecturers,
     },
     {
@@ -119,6 +146,7 @@ function buildProgramCatalogs() {
         col('name', 'Název', 'text', { required: true }),
         col('lecturers', 'Lektoři', 'link', { link: 'lecturers', multi: true }),
         col('note', 'Poznámka pro techniku', 'text', { locked: false }),
+        ...LECTURER_PORTAL_COLUMNS.workshops,
       ],
       rows: workshops,
     },
