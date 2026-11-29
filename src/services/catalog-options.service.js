@@ -112,7 +112,21 @@ export function getFieldOptionsMeta(formId, field, override = null) {
   const active = optionSets[field.key].filter((i) => !i.archived);
   const hasCapacity = active.some((i) => i.capacity !== null);
   const counts = hasCapacity ? countFieldValues(formId, field.key) : new Map();
-  return withOccupancy(active, counts).map(({ value, label, capacity, taken, left, full }) => ({ value, label, capacity, taken, left, full }));
+  const isWorkshopTerms = field.catalogSource?.catalog === 'workshop_terms';
+  return withOccupancy(active, counts).map((item) => {
+    const base = { value: item.value, label: item.label, capacity: item.capacity, taken: item.taken, left: item.left, full: item.full };
+    if (!isWorkshopTerms) return base;
+    return {
+      ...base,
+      lecturersLabel: item.lecturersLabel || '',
+      category: item.category || '',
+      briefDescription: item.briefDescription || '',
+      interactionRate: item.interactionRate || '',
+      targetAudience: item.targetAudience || '',
+      whatToBring: item.whatToBring || '',
+      lecturerPhotoUrl: item.lecturerPhotoUrl || '',
+    };
+  });
 }
 
 function isFieldEnabled(override) {
