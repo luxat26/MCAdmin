@@ -59,7 +59,8 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
     const adminHtml = fs.readFileSync('public/admin.html', 'utf-8').replace(/\r\n/g, '\n');
     const adminJs = ['public/js/admin.js', 'public/js/admin/windows/auth-session.js', 'public/js/admin/windows/forms-manager.js']
       .map((p) => fs.readFileSync(p, 'utf-8').replace(/\r\n/g, '\n')).join('\n');
-    const formJs = fs.readFileSync('public/js/form.js', 'utf-8').replace(/\r\n/g, '\n');
+    const formJs = ['public/js/form.js', ...fs.readdirSync('public/js/form').map((n) => `public/js/form/${n}`)]
+      .map((p) => fs.readFileSync(p, 'utf-8').replace(/\r\n/g, '\n')).join('\n');
 
     // 1. Název ikony na ploše je v obou souborech "Formulář a studio"
     assert.ok(indexHtml.includes('<span>Formulář a studio</span>'), 'index.html musí mít ikonu Formulář a studio');
@@ -97,7 +98,8 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
   await t.test('Rozvržení steps a detailní editor otázek s mazáním (v2.0.0)', async () => {
     const fs = await import('node:fs');
     const indexHtml = fs.readFileSync('public/index.html', 'utf-8').replace(/\r\n/g, '\n');
-    const formJs = fs.readFileSync('public/js/form.js', 'utf-8').replace(/\r\n/g, '\n');
+    const formJs = ['public/js/form.js', ...fs.readdirSync('public/js/form').map((n) => `public/js/form/${n}`)]
+      .map((p) => fs.readFileSync(p, 'utf-8').replace(/\r\n/g, '\n')).join('\n');
 
     // 1. Volba "Jedna přehledná stránka pod sebou" byla zcela odstraněna
     assert.ok(!indexHtml.includes('Jedna přehledná stránka pod sebou'), 'Volba Jedna přehledná stránka nesmí nikde v HTML existovat');
@@ -168,7 +170,8 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
   await t.test('Rozšířený editor možností, řazení kategorií a mapa ubytování (v2.1.0)', async (t2) => {
     const fs = await import('node:fs');
     const indexHtml = fs.readFileSync('public/index.html', 'utf-8').replace(/\r\n/g, '\n');
-    const formJs = fs.readFileSync('public/js/form.js', 'utf-8').replace(/\r\n/g, '\n');
+    const formJs = ['public/js/form.js', ...fs.readdirSync('public/js/form').map((n) => `public/js/form/${n}`)]
+      .map((p) => fs.readFileSync(p, 'utf-8').replace(/\r\n/g, '\n')).join('\n');
     const win98Css = fs.readFileSync('public/css/win98.css', 'utf-8').replace(/\r\n/g, '\n');
 
     await t2.test('Editor možností má velký textarea (rows=6), monospace a živé počítadlo', () => {
@@ -245,7 +248,8 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
 
   await t.test('Červené zvýraznění označeného pokoje a plynulá změna lůžka (v2.2.0)', async (t3) => {
     const fs = await import('node:fs');
-    const formJs = fs.readFileSync('public/js/form.js', 'utf-8').replace(/\r\n/g, '\n');
+    const formJs = ['public/js/form.js', ...fs.readdirSync('public/js/form').map((n) => `public/js/form/${n}`)]
+      .map((p) => fs.readFileSync(p, 'utf-8').replace(/\r\n/g, '\n')).join('\n');
     const win98Css = fs.readFileSync('public/css/win98.css', 'utf-8').replace(/\r\n/g, '\n');
 
     await t3.test('CSS obsahuje definice pro červeně označený pokoj a lůžko', () => {
