@@ -111,7 +111,8 @@ export function populateTableVariableSelects() {
         { key: `${key}_mistnost`, label: `Blok ${n} – místnost` },
         { key: `${key}_cas`, label: `Blok ${n} – čas` },
         { key: `${key}_kde`, label: `Blok ${n} – kde ji najdu` },
-        { key: `${key}_popisek`, label: `Blok ${n} – název a lektor` }
+        { key: `${key}_popisek`, label: `Blok ${n} – název a lektor` },
+        { key: `${key}_co_s_sebou`, label: `Blok ${n} – co si vzít s sebou` }
       );
     }
   }

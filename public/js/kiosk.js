@@ -146,12 +146,14 @@ export function renderParticipantCardHtml(card = {}) {
            const timeText = detail?.time ? String(detail.time).trim() : '';
            const roomText = detail?.room ? String(detail.room).trim() : '';
            const locText = detail?.location ? String(detail.location).trim() : '';
+           const bringText = detail?.whatToBring ? String(detail.whatToBring).trim() : '';
            const placeText = roomText
              ? `${escapeHtml(roomText)}${locText ? ` (${escapeHtml(locText)})` : ''}`
              : (locText ? escapeHtml(locText) : '');
            const metaItems = [
              timeText ? `<span class="lg-ws-meta-item">🕐 ${escapeHtml(timeText)}</span>` : '',
-             placeText ? `<span class="lg-ws-meta-item">📍 ${placeText}</span>` : ''
+             placeText ? `<span class="lg-ws-meta-item">📍 ${placeText}</span>` : '',
+             bringText ? `<span class="lg-ws-meta-item">🎒 S sebou: ${escapeHtml(bringText)}</span>` : ''
            ].filter(Boolean);
            const metaHtml = metaItems.length ? `<div class="lg-ws-meta">${metaItems.join('')}</div>` : '';
            return `<tr class="lg-ws-row-active">

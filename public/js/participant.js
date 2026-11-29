@@ -6,6 +6,7 @@
 import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally, revalidateSelectedBedForGender } from './participant/accommodation-picker.js';
 import { updateConditionalFields, isFieldInDiscountRule } from './participant/form-rules-ui.js';
 import { enhanceLiquidControls, syncLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
+import { enhanceWorkshopCards, syncWorkshopCards, resetWorkshopCards } from './participant/workshop-cards.js';
 import {
   escapeHtml,
   applyParticipantTheme,
@@ -171,10 +172,12 @@ function renderFormFields(fields) {
     const name = e.target?.name;
     if (name) updateConditionalFields(formMeta);
     if (name === 'gender') revalidateSelectedBedForGender();
+    syncWorkshopCards(form, formMeta?.fields || []);
     updateLivePriceTally();
   });
   enhanceLiquidControls(form);
   updateConditionalFields(formMeta);
+  enhanceWorkshopCards(form, mainFields);
   updateLivePriceTally();
 }
 
@@ -406,6 +409,7 @@ export function resetForAnotherRegistration() {
   const form = document.getElementById('participantForm');
   if (form) { form.reset(); syncLiquidControls(form); }
   updateConditionalFields(formMeta);
+  resetWorkshopCards(form, formMeta?.fields || []);
   clearSelectedBed();
   clearAllErrors();
   document.getElementById('successCard').style.display = 'none';

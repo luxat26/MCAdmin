@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { Buffer } from 'node:buffer';
+import {
+  hasWorkshopCardDetails,
+  formatCategoryLabel,
+  formatInteractionLabel,
+  sanitizeLecturerPhotoUrl,
+  renderWorkshopCardHtml,
+  renderBlockWorkshopPanelHtml,
+  enhanceWorkshopCards,
+  syncWorkshopCards,
+  resetWorkshopCards,
+} from '../public/js/participant/workshop-cards.js';
+import { renderParticipantCardHtml } from '../public/js/kiosk.js';
+import { adminState } from '../public/js/admin/core/state.js';
+import { populateTableVariableSelects } from '../public/js/admin/core/template-var-picker.js';
 import {
   db,
   kvGet,
@@ -268,5 +284,293 @@ test('Issue #144: veřejné karty workshopů (optionsMeta, fotka, ADR-003, co_s_
     try { await api(admin, 'PUT', '/api/admin/catalogs/live', { enabled: prevLive }); } catch {}
     kvSet('catalogs_live', prevInProc);
     refreshCatalogOptions();
+  }
+});
+
+test('Issue #144 Frontend: workshop-cards.js čisté helpery, XSS ochrana a skrývání prázdných polí', () => {
+  assert.equal(hasWorkshopCardDetails(null), false);
+  assert.equal(hasWorkshopCardDetails({ value: 'W1', label: 'W1', category: '   ' }), false);
+  assert.equal(hasWorkshopCardDetails({ briefDescription: 'Anotace' }), true);
+  assert.equal(hasWorkshopCardDetails({ whatToBring: 'Tužka' }), true);
+  assert.equal(hasWorkshopCardDetails({ lecturerPhotoUrl: '/api/public/catalog-attachments/7' }), true);
+
+  assert.equal(formatCategoryLabel('Lifestyle'), 'Lifestyle');
+  assert.equal(formatCategoryLabel('Testimonies'), 'Svědectví');
+  assert.equal(formatCategoryLabel('Bible gems'), 'Biblické poklady');
+  assert.equal(formatCategoryLabel('Hands on'), 'Praktická dílna');
+  assert.equal(formatCategoryLabel('  Vlastní '), 'Vlastní');
+
+  assert.equal(formatInteractionLabel('Low'), 'Nízká interakce');
+  assert.equal(formatInteractionLabel('Moderate'), 'Střední interakce');
+  assert.equal(formatInteractionLabel('High'), 'Vysoká interakce');
+  assert.equal(formatInteractionLabel('  Custom '), 'Custom');
+
+  assert.equal(sanitizeLecturerPhotoUrl(' /api/public/catalog-attachments/42 '), '/api/public/catalog-attachments/42');
+  assert.equal(sanitizeLecturerPhotoUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeLecturerPhotoUrl('https://evil.example/a.png'), '');
+  assert.equal(sanitizeLecturerPhotoUrl('/api/public/catalog-attachments/42/extra'), '');
+
+  const fullHtml = renderWorkshopCardHtml({
+    value: 'Workshop <script>1</script>',
+    lecturersLabel: 'Jan "XSS" <Novák>',
+    category: 'Hands on',
+    interactionRate: 'High',
+    briefDescription: 'Krátký <b>popis</b>',
+    targetAudience: 'Pro <i>všechny</i>',
+    whatToBring: 'Bible & <sešit>',
+    lecturerPhotoUrl: '/api/public/catalog-attachments/15',
+  }, { isSelected: false, canChoose: true });
+
+  assert.ok(fullHtml.includes('Workshop &lt;script&gt;1&lt;/script&gt;'));
+  assert.ok(fullHtml.includes('Jan &quot;XSS&quot; &lt;Novák&gt;'));
+  assert.ok(fullHtml.includes('Praktická dílna'));
+  assert.ok(fullHtml.includes('Vysoká interakce'));
+  assert.ok(fullHtml.includes('Krátký &lt;b&gt;popis&lt;/b&gt;'));
+  assert.ok(fullHtml.includes('👥 Pro koho:</strong> Pro &lt;i&gt;všechny&lt;/i&gt;'));
+  assert.ok(fullHtml.includes('🎒 Co s sebou:</strong> Bible &amp; &lt;sešit&gt;'));
+  assert.ok(fullHtml.includes('<img class="ws-card-photo" src="/api/public/catalog-attachments/15"'));
+  assert.ok(fullHtml.includes('data-ws-choose="Workshop &lt;script&gt;1&lt;/script&gt;"'));
+  assert.equal(fullHtml.includes('<script>1</script>'), false);
+
+  const minimalHtml = renderWorkshopCardHtml({
+    value: 'Minimal',
+    briefDescription: 'Jen popis',
+    lecturerPhotoUrl: 'javascript:alert(1)',
+    full: true,
+  }, { isSelected: true, canChoose: true });
+
+  assert.ok(minimalHtml.includes('class="ws-card is-selected"'));
+  assert.equal(minimalHtml.includes('<img'), false);
+  assert.equal(minimalHtml.includes('Pro koho:'), false);
+  assert.equal(minimalHtml.includes('Co s sebou:'), false);
+  assert.equal(minimalHtml.includes('data-ws-choose'), false);
+
+  const panelSelectedOnly = renderBlockWorkshopPanelHtml({
+    fullMode: 'hide',
+    optionsMeta: [
+      { value: 'W1', briefDescription: 'Popis 1' },
+      { value: 'W2', briefDescription: 'Popis 2' },
+      { value: 'W3', briefDescription: 'Skrytý plný', full: true },
+      { value: 'W4' },
+    ],
+  }, { selectedValue: 'W1', showAll: false, isLocked: false });
+
+  assert.ok(panelSelectedOnly.includes('Popis 1'));
+  assert.equal(panelSelectedOnly.includes('Popis 2'), false);
+  assert.equal(panelSelectedOnly.includes('Skrytý plný'), false);
+  assert.ok(panelSelectedOnly.includes('data-ws-show-all="1"'));
+
+  const panelAll = renderBlockWorkshopPanelHtml({
+    fullMode: 'hide',
+    optionsMeta: [
+      { value: 'W1', briefDescription: 'Popis 1' },
+      { value: 'W2', briefDescription: 'Popis 2' },
+    ],
+  }, { selectedValue: 'W1', showAll: true, isLocked: false });
+
+  assert.ok(panelAll.includes('Popis 1'));
+  assert.ok(panelAll.includes('Popis 2'));
+  assert.ok(panelAll.includes('data-ws-show-selected="1"'));
+});
+
+test('Issue #144 Frontend: interaktivní enhanceWorkshopCards, rozbalení, výběr, zámek a statické limity', () => {
+  // Guard proti minimálním mockům bez pádů
+  enhanceWorkshopCards(null, []);
+  syncWorkshopCards({}, []);
+  resetWorkshopCards({ querySelectorAll: () => [] }, []);
+
+  const prevDoc = globalThis.document;
+  const prevEvent = globalThis.Event;
+
+  const makeMockEl = (tag) => {
+    const classSet = new Set();
+    const el = {
+      tagName: String(tag).toUpperCase(), hidden: false, disabled: false, value: '',
+      textContent: '', innerHTML: '', dataset: {}, attrs: {}, children: [], parentNode: null, listeners: {},
+      get className() { return [...classSet].join(' '); },
+      set className(v) { classSet.clear(); String(v || '').split(/\s+/).filter(Boolean).forEach((c) => classSet.add(c)); },
+      classList: {
+        add(...cs) { cs.forEach((c) => classSet.add(c)); },
+        remove(...cs) { cs.forEach((c) => classSet.delete(c)); },
+        toggle(c, force) { const on = force === undefined ? !classSet.has(c) : Boolean(force); if (on) classSet.add(c); else classSet.delete(c); },
+        contains(c) { return classSet.has(c); },
+      },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      getAttribute(k) { return this.attrs[k] ?? null; },
+      addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+      dispatchEvent(ev) { (this.listeners[ev.type] || []).forEach((fn) => fn(ev)); return true; },
+      appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
+      insertBefore(child, ref) {
+        child.parentNode = this;
+        const idx = this.children.indexOf(ref);
+        if (idx >= 0) this.children.splice(idx, 0, child); else this.children.push(child);
+        return child;
+      },
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+      querySelectorAll(sel) {
+        const res = [];
+        const match = (node) => {
+          if (sel === '.ws-cards-root') return node.classList.contains('ws-cards-root');
+          if (sel === 'select') return node.tagName === 'SELECT';
+          if (sel.startsWith('#')) return node.id === sel.slice(1);
+          const m = sel.match(/^\.field-item\[data-field-key="([^"]+)"\]$/);
+          return Boolean(m && node.classList.contains('field-item') && node.dataset.fieldKey === m[1]);
+        };
+        const walk = (node) => { for (const ch of node.children) { if (match(ch)) res.push(ch); walk(ch); } };
+        walk(this);
+        return res;
+      },
+    };
+    return el;
+  };
+
+  globalThis.document = { createElement: (tag) => makeMockEl(tag) };
+  globalThis.Event = class MockEvent {
+    constructor(type, init = {}) {
+      this.type = type;
+      this.bubbles = Boolean(init.bubbles);
+    }
+  };
+
+  try {
+    const form = makeMockEl('form');
+    const fieldItem = makeMockEl('div');
+    fieldItem.classList.add('field-item');
+    fieldItem.dataset.fieldKey = 'ws_block1';
+
+    const selectEl = makeMockEl('select');
+    let lgSyncCount = 0;
+    const dispatched = [];
+    selectEl._lgSync = () => { lgSyncCount += 1; };
+    selectEl.addEventListener('input', (e) => dispatched.push(`input:${e.bubbles}`));
+    selectEl.addEventListener('change', (e) => dispatched.push(`change:${e.bubbles}`));
+
+    const errEl = makeMockEl('div');
+    errEl.id = 'err-ws_block1';
+
+    fieldItem.appendChild(selectEl);
+    fieldItem.appendChild(errEl);
+    form.appendChild(fieldItem);
+    form.elements = { ws_block1: selectEl };
+
+    const fields = [{
+      key: 'ws_block1',
+      optionsMeta: [
+        { value: 'W1', briefDescription: 'První dílna' },
+        { value: 'W2', briefDescription: 'Druhá dílna' },
+      ],
+    }];
+
+    enhanceWorkshopCards(form, fields);
+    const root = fieldItem.children[1];
+    assert.equal(root.classList.contains('ws-cards-root'), true);
+    assert.equal(fieldItem.children[2], errEl, 'vizitky se vkládají před #err-ws_block1');
+
+    const [toggleBtn, panel] = root.children;
+    assert.equal(panel.hidden, true);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+
+    // Rozbalení
+    toggleBtn.dispatchEvent({ type: 'click' });
+    assert.equal(panel.hidden, false);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(panel.innerHTML.includes('První dílna'));
+    assert.ok(panel.innerHTML.includes('Druhá dílna'));
+
+    // 1-klik výběr workshopu W2
+    const makeBtnTarget = (attrs) => ({
+      closest: (sel) => {
+        if (sel === '[data-ws-choose]' && attrs['data-ws-choose']) {
+          return { getAttribute: (k) => attrs[k] ?? null, dataset: { wsChoose: attrs['data-ws-choose'] } };
+        }
+        if (sel === '[data-ws-show-all]' && attrs['data-ws-show-all']) return {};
+        if (sel === '[data-ws-show-selected]' && attrs['data-ws-show-selected']) return {};
+        return null;
+      },
+    });
+
+    panel.dispatchEvent({ type: 'click', target: makeBtnTarget({ 'data-ws-choose': 'W2' }) });
+    assert.equal(selectEl.value, 'W2');
+    assert.equal(lgSyncCount, 1);
+    assert.deepEqual(dispatched, ['input:true', 'change:true']);
+    assert.ok(panel.innerHTML.includes('Druhá dílna'));
+    assert.equal(panel.innerHTML.includes('První dílna'), false);
+    assert.ok(panel.innerHTML.includes('data-ws-show-all="1"'));
+
+    // Přepnutí zpět na všechny
+    panel.dispatchEvent({ type: 'click', target: makeBtnTarget({ 'data-ws-show-all': '1' }) });
+    assert.ok(panel.innerHTML.includes('První dílna'));
+    assert.ok(panel.innerHTML.includes('Druhá dílna'));
+
+    // Zamčené pole (.lg-rule-locked) blokuje 1-klik výběr
+    fieldItem.classList.add('lg-rule-locked');
+    syncWorkshopCards(form, fields);
+    assert.equal(panel.innerHTML.includes('data-ws-choose'), false);
+    panel.dispatchEvent({ type: 'click', target: makeBtnTarget({ 'data-ws-choose': 'W1' }) });
+    assert.equal(selectEl.value, 'W2');
+
+    // Reset sbalí panel
+    fieldItem.classList.remove('lg-rule-locked');
+    selectEl.value = '';
+    resetWorkshopCards(form, fields);
+    assert.equal(panel.hidden, true);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevEvent === undefined) delete globalThis.Event;
+    else globalThis.Event = prevEvent;
+  }
+
+  // Statické kontroly limitů řádků a izolace (ADR-005)
+  const wsSrc = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'participant', 'workshop-cards.js'), 'utf8');
+  assert.ok(wsSrc.split(/\r?\n/).length < 250, 'workshop-cards.js musí mít < 250 řádků');
+  assert.doesNotMatch(wsSrc, /js\/admin\//);
+  assert.doesNotMatch(wsSrc, /\b(alert|confirm|prompt)\(/);
+
+  const partSrc = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'participant.js'), 'utf8');
+  assert.ok(partSrc.split(/\r?\n/).length < 500, 'participant.js musí mít < 500 řádků');
+
+  const kioskSrc = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'kiosk.js'), 'utf8');
+  assert.ok(kioskSrc.split(/\r?\n/).length < 600, 'kiosk.js musí mít < 600 řádků');
+});
+
+test('Issue #144 Frontend: kiosk renderParticipantCardHtml zobrazí 🎒 S sebou s XSS ochranou a vynechá prázdné', () => {
+  const withBring = renderParticipantCardHtml({
+    id: 1, seq_id: 5, first_name: 'Petr', last_name: 'Kiosek', ws_block1: 'Dílna',
+    workshop_details: {
+      ws_block1: { title: 'Dílna', label: 'Dílna – Lektor', time: '10:00', room: 'Sál', whatToBring: 'Notebook <script>x</script> & nabíječka' },
+    },
+  });
+  assert.ok(withBring.includes('🎒 S sebou: Notebook &lt;script&gt;x&lt;/script&gt; &amp; nabíječka'));
+  assert.equal(withBring.includes('<script>x</script>'), false);
+
+  const withoutBring = renderParticipantCardHtml({
+    id: 2, seq_id: 6, first_name: 'Anna', last_name: 'Bez', ws_block1: 'Dílna',
+    workshop_details: { ws_block1: { title: 'Dílna', label: 'Dílna', whatToBring: '   ' } },
+  });
+  assert.equal(withoutBring.includes('🎒 S sebou:'), false);
+});
+
+test('Issue #144 Frontend: populateTableVariableSelects přidá ws_block1_co_s_sebou jen při povoleném ws_block1 (ADR-003)', () => {
+  const prevDoc = globalThis.document;
+  const prevAvail = adminState.availableColumns;
+  const prevMeta = adminState.allMetaColumns;
+  const selectEl = { innerHTML: '', value: 'stale' };
+  globalThis.document = { querySelectorAll: (sel) => (sel === 'select[data-table-var-select="1"]' ? [selectEl] : []) };
+  try {
+    adminState.allMetaColumns = [{ key: 'first_name', label: 'Jméno', isCustom: false }, { key: 'ws_block1', label: 'Blok 1', isCustom: false }];
+    adminState.availableColumns = ['first_name', 'ws_block1'];
+    populateTableVariableSelects();
+    assert.ok(selectEl.innerHTML.includes('value="ws_block1_co_s_sebou"'));
+    assert.ok(selectEl.innerHTML.includes('Blok 1 – co si vzít s sebou ({{ws_block1_co_s_sebou}})'));
+
+    adminState.availableColumns = ['first_name'];
+    populateTableVariableSelects();
+    assert.equal(selectEl.innerHTML.includes('ws_block1_co_s_sebou'), false);
+  } finally {
+    adminState.availableColumns = prevAvail;
+    adminState.allMetaColumns = prevMeta;
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
   }
 });
