@@ -106,18 +106,15 @@ function renderSelect(col, value, attrs) {
  * Renders one field (label + input) for the record modal.
  * @param {object} col SSOT column
  * @param {*} value current stored value
- * @param {{ canEdit?: boolean, isNew?: boolean }} [opts]
+ * @param {{ canEdit?: boolean }} [opts]
  */
-export function renderRecordField(col, value, { canEdit = true, isNew = false } = {}) {
+export function renderRecordField(col, value, { canEdit = true } = {}) {
   const key = escapeHtml(col.key);
   const id = escapeHtml(recordInputId(col.key));
-  const flags = [
-    canEdit ? '' : 'disabled',
-    // Required only when creating: an old record with an empty required field must still be editable.
-    isNew && canEdit && col.required ? 'required' : '',
-  ].filter(Boolean).join(' ');
-  const attrs = `id="${id}" name="${key}"${flags ? ` ${flags}` : ''}`;
-  const wide = isWide(col) ? ' style="grid-column: 1 / -1;"' : '';
+  // No HTML `required`: a required field in a hidden tab would block submit silently and ignore
+  // per-form overrides; the server validates and its errors are shown as a toast.
+  const attrs = `id="${id}" name="${key}"${canEdit ? '' : ' disabled'}`;
+  const wide = ` style="display: flex;${isWide(col) ? ' grid-column: 1 / -1;' : ''}"`;
 
   if (col.type === 'bool') {
     return `<div class="form-group" data-col="${key}"${wide}><label class="win-checkbox-label">`
@@ -145,10 +142,10 @@ export function renderRecordField(col, value, { canEdit = true, isNew = false } 
 /**
  * Builds the tab buttons and tab panels for all data fields of the record modal.
  * @param {{ columns?: object[], allowedKeys?: string[], groupLabels?: Record<string, string>,
- *   record?: Record<string, *>, canEdit?: boolean, isNew?: boolean }} params
+ *   record?: Record<string, *>, canEdit?: boolean }} params
  * @returns {{ tabsHtml: string, panelsHtml: string, fieldKeys: string[] }}
  */
-export function renderRecordForm({ columns = [], allowedKeys = [], groupLabels = {}, record = {}, canEdit = true, isNew = false } = {}) {
+export function renderRecordForm({ columns = [], allowedKeys = [], groupLabels = {}, record = {}, canEdit = true } = {}) {
   const model = buildRecordFormModel(columns, allowedKeys);
   const fieldKeys = [];
   const tabs = [];
@@ -161,7 +158,7 @@ export function renderRecordForm({ columns = [], allowedKeys = [], groupLabels =
       const legend = groupLabels[group] || group;
       return `<fieldset class="win-fieldset" data-group="${escapeHtml(group)}" style="margin: 0 0 8px;">`
         + `<legend class="win-legend">${escapeHtml(legend)}</legend>`
-        + `<div class="modal-form-grid">${fields.map((f) => renderRecordField(f, record[f.key], { canEdit, isNew })).join('')}</div>`
+        + `<div class="modal-form-grid">${fields.map((f) => renderRecordField(f, record[f.key], { canEdit })).join('')}</div>`
         + '</fieldset>';
     }).join('');
     panels.push(`<div id="${recordPanelId(tab.id)}" class="modal-form-tab-panel modal-form-data-panel" style="display: none;">${body}</div>`);

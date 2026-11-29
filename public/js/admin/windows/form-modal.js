@@ -27,7 +27,7 @@ function readFieldValues() {
 }
 
 /** Renders tabs 1–6 of the record modal from the live SSOT columns (issue #164). */
-function renderRecordFields(record, { isNew, canEdit }) {
+function renderRecordFields(record, { canEdit }) {
   document.querySelectorAll('#recordEditForm .modal-form-data-tab, #recordEditForm .modal-form-data-panel').forEach((el) => el.remove());
   const { tabsHtml, panelsHtml, fieldKeys } = renderRecordForm({
     columns: adminState.allMetaColumns || [],
@@ -35,7 +35,6 @@ function renderRecordFields(record, { isNew, canEdit }) {
     groupLabels: adminState.metaGroups || {},
     record,
     canEdit,
-    isNew,
   });
   document.getElementById('modalTabNotesMail')?.insertAdjacentHTML('beforebegin', tabsHtml);
   document.getElementById('modal-sec-notes-mail')?.insertAdjacentHTML('beforebegin', panelsHtml);
@@ -70,7 +69,7 @@ export function openNewRegistrationModal() {
   const saveBtn = document.getElementById('saveRecordBtn');
   if (saveBtn) saveBtn.disabled = false;
 
-  renderRecordFields({}, { isNew: true, canEdit: true });
+  renderRecordFields({}, { canEdit: true });
   const noteInput = document.getElementById('m_internal_note');
   if (noteInput) noteInput.disabled = false;
 
@@ -97,7 +96,7 @@ export async function openRecordEditModal(recordId, initialTabId = null, options
     document.getElementById('saveRecordBtn').innerHTML = '<span>💾 Uložit změny do DB a Sheets</span>';
 
     const canEdit = Boolean(adminState.currentUser?.permissions?.canEdit || adminState.currentUser?.permissions?.superadmin);
-    renderRecordFields(rec, { isNew: false, canEdit });
+    renderRecordFields(rec, { canEdit });
     const noteInput = document.getElementById('m_internal_note');
     if (noteInput) {
       noteInput.value = rec.internal_note ?? '';

@@ -63,19 +63,19 @@ test('select keeps a stored value missing from the options and starts with an em
 });
 
 test('new registration has no preselected value in any select', () => {
-  const { panelsHtml } = renderRecordForm({ columns: COLUMNS, allowedKeys: allKeys, isNew: true });
+  const { panelsHtml } = renderRecordForm({ columns: COLUMNS, allowedKeys: allKeys });
   const selects = panelsHtml.match(/<select[\s\S]*?<\/select>/g) || [];
   assert.ok(selects.length > 10);
   for (const s of selects) {
     assert.equal(countOf(s, ' selected'), 1, 'jediná vybraná volba je prázdná');
     assert.match(s, /<option value="" selected>\(Nevybráno\)<\/option>/);
   }
-  assert.match(panelsHtml, /id="m_first_name" name="first_name" required/);
+  assert.equal(/\srequired[\s>]/.test(panelsHtml), false, 'žádné HTML required – pole ve skryté záložce by tiše blokovalo odeslání');
 });
 
-test('editing never marks fields required, read-only admins get disabled inputs', () => {
+test('required fields never get the HTML required attribute, read-only admins get disabled inputs', () => {
   const col = { key: 'first_name', label: 'Jméno', type: 'text', required: true };
-  assert.equal(renderRecordField(col, '', { isNew: false }).includes('required'), false);
+  assert.equal(renderRecordField(col, '').includes('required'), false);
   assert.match(renderRecordField(col, 'Jan', { canEdit: false }), /disabled/);
   assert.match(renderRecordField({ key: 'photo_consent', type: 'bool', formLabel: 'Souhlas' }, 'Ano'), /value="Ano" checked/);
 });
