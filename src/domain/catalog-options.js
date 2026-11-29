@@ -70,7 +70,12 @@ function termItems(source, catalogs) {
     const workshop = workshops.get(term.data?.workshop);
     const name = String(workshop?.data?.name ?? '').trim();
     if (!name) continue;
-    const names = (workshop.data.lecturers || []).map((id) => lecturers.get(id)?.data?.name).filter(Boolean);
+    const lecturerRows = (workshop.data.lecturers || []).map((id) => lecturers.get(id)).filter(Boolean);
+    const names = lecturerRows.map((r) => r.data?.name).filter(Boolean);
+    const primaryPhotoId = Number(lecturerRows[0]?.data?.photo_attachment_id);
+    const lecturerPhotoUrl = Number.isInteger(primaryPhotoId) && primaryPhotoId > 0
+      ? `/api/public/catalog-attachments/${primaryPhotoId}`
+      : '';
     const roomRow = rooms.get(term.data?.room);
     items.push({
       value: name,
@@ -89,6 +94,12 @@ function termItems(source, catalogs) {
       blockCode: String(block?.data?.code || '').trim(),
       blockDay: String(block?.data?.day || '').trim(),
       blockPart: String(block?.data?.part || '').trim(),
+      category: String(workshop.data?.category ?? '').trim(),
+      briefDescription: String(workshop.data?.brief_description ?? '').trim(),
+      interactionRate: String(workshop.data?.interaction_rate ?? '').trim(),
+      targetAudience: String(workshop.data?.target_audience ?? '').trim(),
+      whatToBring: String(workshop.data?.what_to_bring ?? '').trim(),
+      lecturerPhotoUrl,
     });
   }
   return items;
@@ -425,6 +436,8 @@ export function resolveWorkshopBlockDetails(registration, optionSets, { live = f
       templateVars[`${key}_time`] = '';
       templateVars[`${key}_popisek`] = '';
       templateVars[`${key}_label`] = '';
+      templateVars[`${key}_co_s_sebou`] = '';
+      templateVars[`${key}_bring`] = '';
       continue;
     }
 
@@ -435,6 +448,7 @@ export function resolveWorkshopBlockDetails(registration, optionSets, { live = f
     let location;
     let time;
     let label;
+    const whatToBring = item ? (item.whatToBring || '') : '';
 
     if (item) {
       title = item.value || raw;
@@ -463,8 +477,10 @@ export function resolveWorkshopBlockDetails(registration, optionSets, { live = f
     templateVars[`${key}_time`] = time;
     templateVars[`${key}_popisek`] = label;
     templateVars[`${key}_label`] = label;
+    templateVars[`${key}_co_s_sebou`] = whatToBring;
+    templateVars[`${key}_bring`] = whatToBring;
 
-    kioskBlocks[key] = { title, label, lecturer, room, location, time };
+    kioskBlocks[key] = { title, label, lecturer, room, location, time, whatToBring };
   }
 
   return { templateVars, kioskBlocks };

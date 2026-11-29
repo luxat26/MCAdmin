@@ -153,6 +153,7 @@ test('PR6 domain: termItems s místností/časem, resolveWorkshopBlockDetails (A
       room: 'Velký sál',
       location: '1. patro vlevo',
       time: '09:30–10:30',
+      whatToBring: '',
     });
 
     // Prázdný povolený blok nastaví prázdné templateVars a nepřidá kioskBlocks
@@ -192,6 +193,7 @@ test('PR6 domain: termItems s místností/časem, resolveWorkshopBlockDetails (A
       room: '',
       location: '',
       time: '',
+      whatToBring: '',
     });
   });
 
