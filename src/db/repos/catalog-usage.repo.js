@@ -30,6 +30,20 @@ export function countFieldValues(formId, fieldKey) {
 }
 
 /**
+ * Počty registrací formuláře podle přesné uložené hodnoty pole (pro filtr v Poště).
+ * @param {number} formId
+ * @param {string} fieldKey
+ * @returns {Array<{ value: string, count: number }>}
+ */
+export function listFieldValueCounts(formId, fieldKey) {
+  if (!COLUMN_KEYS.includes(fieldKey) || !/^[a-z_][a-z0-9_]*$/.test(fieldKey)) throw new Error(`Neznámé pole: ${fieldKey}`);
+  return db.prepare(`
+    SELECT "${fieldKey}" AS value, COUNT(*) AS count FROM registrations
+    WHERE form_id = ? AND TRIM("${fieldKey}") != '' GROUP BY "${fieldKey}"
+  `).all(Number(formId)).map((r) => ({ value: String(r.value), count: Number(r.count) }));
+}
+
+/**
  * Objednaná trička formuláře podle varianty (velikost + barva).
  * @param {number} formId
  * @returns {Map<string, number>} klíč = shirtKey(size, color)
