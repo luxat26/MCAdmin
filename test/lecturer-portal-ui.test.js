@@ -411,4 +411,64 @@ describe('Lecturer Portal UI E2E state & DOM flows (AC 1–AC 4)', () => {
     assert.equal(portalState.mode, 'success');
     assert.equal(putBodies.length, 3);
   });
+
+  it('validates duplicate workshop titles, missing recording consent, invalid emails, recovery miss, and PDF attachments', async () => {
+    const calls = [];
+    globalThis.fetch = async (url, init = {}) => {
+      calls.push({ url, body: init.body ? JSON.parse(init.body) : null });
+      if (url.endsWith('/lookup')) return new Response(JSON.stringify({ ok: true, exists: false }), { status: 200 });
+      if (url.endsWith('/attachments')) {
+        return new Response(JSON.stringify({ ok: true, attachment: { id: 88, ownerSlug: 'workshops', ownerRowId: null, filename: 'handout.pdf', mimeType: 'application/pdf', sizeBytes: 120 } }), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    // Invalid email in lookup & recovery must not hit fetch
+    ctx.domMap.get('lecLookupEmailInput').value = 'not-an-email';
+    await handleLookupSubmit();
+    assert.match(portalState.lookupError, /e-mail/i);
+    assert.equal(calls.length, 0);
+
+    portalState.mode = 'tokenError';
+    ctx.domMap.get('lecRecoveryEmailInput').value = 'bad';
+    await handleRecoverySubmit();
+    assert.match(portalState.recoveryError, /e-mail/i);
+    assert.equal(calls.length, 0);
+
+    // Recovery for non-existent email shows localized recoveryNotFound
+    ctx.domMap.get('lecRecoveryEmailInput').value = 'missing@test.cz';
+    await handleRecoverySubmit();
+    assert.equal(portalState.mode, 'tokenError');
+    assert.match(portalState.recoveryError, /neexistuje/i);
+
+    // Attachment validation: reject PDF as lecturer photo, unsupported MIME & >2MB for workshop, allow staged PDF
+    portalState.mode = 'form';
+    await assert.rejects(() => uploadAttachmentFile({ name: 'doc.pdf', type: 'application/pdf', size: 100 }, { ownerSlug: 'lecturers' }), /WEBP, JPEG/);
+    await assert.rejects(() => uploadAttachmentFile({ name: 'bad.txt', type: 'text/plain', size: 100 }, { ownerSlug: 'workshops', wsIndex: 0 }), /PDF/);
+    await assert.rejects(() => uploadAttachmentFile({ name: 'huge.pdf', type: 'application/pdf', size: 3 * 1024 * 1024 }, { ownerSlug: 'workshops', wsIndex: 0 }), /2 MB/);
+
+    const origFR = globalThis.FileReader;
+    globalThis.FileReader = class { readAsDataURL() { this.result = 'data:application/pdf;base64,JVBERi0='; this.onload?.(); } };
+    try {
+      const att = await uploadAttachmentFile({ name: 'handout.pdf', type: 'application/pdf', size: 120 }, { ownerSlug: 'workshops', wsIndex: 0 });
+      assert.equal(att.id, 88);
+      assert.deepEqual(portalState.workshops[0].attachmentIds, [88]);
+      assert.equal(calls.at(-1).body.ownerRowId, undefined);
+    } finally {
+      globalThis.FileReader = origFR;
+    }
+
+    // Form validation: missing lecturer name, duplicate workshop names, missing recording consent
+    const beforeSubmit = calls.length;
+    addWorkshopCard();
+    portalState.lecturer.name = '';
+    portalState.workshops[0].name = 'Same Title';
+    portalState.workshops[1].name = '  same title  ';
+    await handlePortalSubmit();
+    assert.equal(calls.length, beforeSubmit);
+    assert.ok(portalState.fieldErrors['lecturer.name']);
+    assert.ok(portalState.fieldErrors['ws.1.name']);
+    assert.ok(portalState.fieldErrors['ws.0.rec']);
+    assert.ok(portalState.fieldErrors['ws.1.rec']);
+  });
 });
