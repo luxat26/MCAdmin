@@ -183,20 +183,37 @@ export function isRootOwnerUser(user) {
   );
 }
 
+/** Ticket #11: user with a hard-coded pastel pink name tag (appearance only, role unchanged). */
+export const PINK_USER_EMAIL = 'homolova.eliska3@gmail.com';
+
 /**
- * Populates a window user-badge element and toggles the golden .root-owner-frame class.
+ * Returns true if the given user gets the pastel pink name tag.
+ * @param {{ email?: string } | null | undefined} user
+ * @returns {boolean}
+ */
+export function isPinkUser(user) {
+  return Boolean(user?.email && String(user.email).trim().toLowerCase() === PINK_USER_EMAIL);
+}
+
+/**
+ * Populates a window user-badge element and toggles the golden .root-owner-frame
+ * or the pastel pink .pink-user-frame class.
  * @param {HTMLElement | null} el
  * @param {{ name?: string, email?: string, isRootOwner?: boolean } | null | undefined} user
  */
 export function applyRootOwnerBadge(el, user) {
   if (!el) return;
   const text = user?.name ? `${user.name} (${user.email || ''})` : (user?.email || '');
+  el.classList.remove('root-owner-frame');
+  el.classList.remove('pink-user-frame');
   if (isRootOwnerUser(user) && text) {
     el.textContent = `👑 ${text}`;
     el.classList.add('root-owner-frame');
+  } else if (isPinkUser(user) && text) {
+    el.textContent = `🌸 ${text}`;
+    el.classList.add('pink-user-frame');
   } else {
     el.textContent = text;
-    el.classList.remove('root-owner-frame');
   }
 }
 

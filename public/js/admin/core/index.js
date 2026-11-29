@@ -8,6 +8,7 @@ import {
   api,
   fmtDate,
   isRootOwnerUser,
+  isPinkUser,
   applyRootOwnerBadge,
   formatDesktopUserRoleLabel,
   applyDesktopUserWindow
@@ -64,6 +65,7 @@ export const MCAdminCore = {
   api,
   fmtDate,
   isRootOwnerUser,
+  isPinkUser,
   applyRootOwnerBadge,
   formatDesktopUserRoleLabel,
   applyDesktopUserWindow,
@@ -109,6 +111,7 @@ if (typeof window !== 'undefined') {
   window.api = api;
   window.fmtDate = fmtDate;
   window.isRootOwnerUser = isRootOwnerUser;
+  window.isPinkUser = isPinkUser;
   window.applyRootOwnerBadge = applyRootOwnerBadge;
   window.formatDesktopUserRoleLabel = formatDesktopUserRoleLabel;
   window.applyDesktopUserWindow = applyDesktopUserWindow;
