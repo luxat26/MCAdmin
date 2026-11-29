@@ -97,7 +97,8 @@ export function impactDialogButtons(archive, mailable) {
         const key = document.querySelector('input[name="catalogImpactBlock"]:checked')?.value;
         const block = mailable.find((b) => b.fieldKey === key) || mailable[0];
         await archive(true);
-        await openMailForImpactBlock(block);
+        // Dialog se při přechodu zavře, chybu proto hlásí toast (archivace už proběhla).
+        await openMailForImpactBlock(block).catch((err) => showActionToast(`Archivováno, ale Poštu se nepodařilo otevřít: ${err.message}`, 'error'));
       },
     });
   }

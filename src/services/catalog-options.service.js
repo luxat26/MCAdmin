@@ -258,7 +258,7 @@ export function getProgramRowImpact(slug, rowId, formId) {
       if (f.catalogSource?.catalog !== 'workshop_terms' || !items) continue;
       const target = items.find((i) => (slug === 'workshops' ? i.workshopRowId : i.rowId) === id);
       if (!target) continue;
-      const matched = listFieldValueCounts(formId, f.key).filter((r) => findWorkshopItem(items, r.value) === target);
+      const matched = listFieldValueCounts(formId, f.key).filter((r) => findWorkshopItem(items, r.value)?.workshopRowId === target.workshopRowId);
       const count = matched.reduce((sum, r) => sum + r.count, 0);
       if (count) {
         blocks.push({ fieldKey: f.key, blockCode: target.blockCode, label: f.label, value: target.value, count, values: matched.map((r) => r.value) });
