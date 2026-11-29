@@ -16,7 +16,7 @@ import { showCatalogColumnsDialog } from './catalog-columns.js';
 import { occupancyConfig, formatOccupancyCell } from './catalog-occupancy.js';
 import { showCatalogMigrationDialog } from './catalog-migration.js';
 
-export const CATALOG_TYPE_LABELS = { text: 'Text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
+export const CATALOG_TYPE_LABELS = { text: 'Text', textarea: 'Dlouhý text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
 
 const catalogsState = {
   list: [],
@@ -63,7 +63,7 @@ export function catalogRowLabel(detail, row, lookup = () => null, depth = 0) {
   const cols = detail.columns || [];
   const required = cols.filter((c) => c.required && c.type === 'text' && !isEmpty(data[c.key])).map((c) => String(data[c.key]));
   if (required.length) return required.join(' – ');
-  const anyText = cols.find((c) => (c.type === 'text' || c.type === 'select') && !isEmpty(data[c.key]));
+  const anyText = cols.find((c) => (c.type === 'text' || c.type === 'textarea' || c.type === 'select') && !isEmpty(data[c.key]));
   if (anyText) return String(data[anyText.key]);
   if (depth < 1) {
     const links = cols.filter((c) => c.type === 'link' && c.required && !c.multi && !isEmpty(data[c.key]))
@@ -90,6 +90,15 @@ export function formatCatalogCell(column, value, lookup = () => null) {
   switch (column.type) {
     case 'bool':
       return value ? '✔' : '<span class="catalog-muted">–</span>';
+    case 'textarea': {
+      if (isEmpty(value)) return '';
+      const full = String(value);
+      const compact = full.replace(/\s+/g, ' ').trim();
+      const preview = compact.length > 80 ? compact.slice(0, 80) + '…' : compact;
+      return (compact.length > 80 || /[\r\n]/.test(full))
+        ? `<span title="${escapeHtml(full)}">${escapeHtml(preview)}</span>`
+        : escapeHtml(preview);
+    }
     case 'link': {
       const labels = catalogLinkLabels(column, value, lookup);
       return labels.length
@@ -358,7 +367,7 @@ function openCatalogDialog(title, bodyHtml, buttons) {
     foot.appendChild(el);
   }
   openModal('catalogDialogBackdrop');
-  const first = document.querySelector('#catalogDialogBody input:not([type=checkbox]), #catalogDialogBody select');
+  const first = document.querySelector('#catalogDialogBody input:not([type=checkbox]), #catalogDialogBody select, #catalogDialogBody textarea');
   if (first) first.focus();
 }
 
@@ -394,6 +403,8 @@ function catalogInputHtml(column, value) {
       }
       return `<select class="win-select" id="${id}" ${k}><option value="">— vyber —</option>${options.map((r) => `<option value="${r.id}" ${chosen.has(r.id) ? 'selected' : ''}>${labelOf(r)}</option>`).join('')}</select>`;
     }
+    case 'textarea':
+      return `<textarea class="win-input" rows="4" maxlength="4000" id="${id}" ${k}>${escapeHtml(value ?? '')}</textarea>`;
     default:
       return `<input type="text" class="win-input" id="${id}" ${k} value="${escapeHtml(value ?? '')}" maxlength="500">`;
   }

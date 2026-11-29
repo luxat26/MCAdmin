@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
+  CATALOG_TYPE_LABELS,
   groupCatalogs,
   catalogRowLabel,
   catalogLinkLabels,
@@ -125,4 +126,23 @@ test('Číselníky UI – mobilní pravidla okna jsou jen v @media (<= 900px)', 
   assert.match(mobile, /\.admin-content-area\.catalogs-layout\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\)/);
   const desktop = css.slice(0, css.indexOf('/* Mobile Layout (Issue #82)'));
   assert.match(desktop, /\.admin-content-area\.catalogs-layout\s*\{[^}]*grid-template-columns:\s*220px minmax\(0, 1fr\)/);
+});
+
+test('Číselníky UI – podpora typu textarea (štítek, buňka s náhledem i XSS, editor, <= 600 ř.)', () => {
+  assert.equal(CATALOG_TYPE_LABELS.textarea, 'Dlouhý text');
+  assert.equal(describeCatalogColumn({ type: 'textarea' }), 'Dlouhý text');
+  assert.equal(formatCatalogCell({ type: 'textarea' }, ''), '');
+  assert.equal(formatCatalogCell({ type: 'textarea' }, 'Krátký text'), 'Krátký text');
+
+  const longText = 'A'.repeat(85) + ' "uvozovky"';
+  const longHtml = formatCatalogCell({ type: 'textarea' }, longText);
+  assert.match(longHtml, new RegExp(`^<span title="A{85} &quot;uvozovky&quot;">A{80}…</span>$`));
+
+  const xssHtml = formatCatalogCell({ type: 'textarea' }, 'Řádek 1\n<script>alert(1)</script>');
+  assert.doesNotMatch(xssHtml, /<script>/);
+  assert.match(xssHtml, /^<span title="Řádek 1\n&lt;script&gt;alert\(1\)&lt;\/script&gt;">Řádek 1 &lt;script&gt;alert\(1\)&lt;\/script&gt;<\/span>$/);
+
+  const src = read('public/js/admin/windows/catalogs.js');
+  assert.match(src, /<textarea class="win-input" rows="4" maxlength="4000"/);
+  assert.ok(src.split('\n').length <= 600, 'catalogs.js musí mít max 600 řádků');
 });
