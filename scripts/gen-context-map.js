@@ -2,9 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const LEGACY_MONOLITHS = new Set([
-  'public/js/form.js',
-]);
+const LEGACY_MONOLITHS = new Set([]);
 
 const LAYER_0_FILES = new Set(['src/config.js', 'src/fields.js', 'src/validate.js', 'src/stats.js']);
 const LAYER_2_FILES = new Set(['src/auth.js', 'src/sheets.js', 'src/email.js', 'src/backup.js', 'src/exporters.js']);

@@ -127,7 +127,7 @@ test('PR3 – vlastní pole s číselníkem: resolveStudioFieldOptions 1:1 & UI 
   assert.match(studioHtml, /id="editFieldCustomCatalogRow"/);
   assert.match(studioHtml, /id="editFieldCatalogSelect"[^>]*onchange="onEditFieldCatalogChange\(\)"/);
   assert.match(studioHtml, /id="editFieldCatalogColumn"[^>]*onchange="onEditFieldCatalogColumnChange\(\)"/);
-  assert.match(studioHtml, /\/js\/form\.js\?v=35/);
+  assert.match(studioHtml, /\/js\/form\.js\?v=36/);
 
   const catalogSourceJs = read('public/js/form/catalog-source.js');
   assert.ok(catalogSourceJs.split('\n').length < 350, 'public/js/form/catalog-source.js musí mít < 350 řádků');
@@ -143,7 +143,7 @@ test('PR3 – vlastní pole s číselníkem: resolveStudioFieldOptions 1:1 & UI 
     assert.match(catalogSourceJs, new RegExp(`export (?:async )?function ${fn}\\(`));
   }
 
-  const formJs = read('public/js/form.js');
+  const formJs = ['public/js/form.js', ...fs.readdirSync('public/js/form').map((n) => `public/js/form/${n}`)].map(read).join('\n');
   assert.match(formJs, /window\.onEditFieldCatalogChange = onEditFieldCatalogChange;/);
   assert.match(formJs, /window\.onEditFieldCatalogColumnChange = onEditFieldCatalogColumnChange;/);
   assert.match(formJs, /window\.onCustomFieldSourceChange = onCustomFieldSourceChange;/);
