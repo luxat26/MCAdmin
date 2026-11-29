@@ -408,7 +408,7 @@ test('Seed service & POST /api/admin/service/seed: validní data, demo UIDs, zac
 test('HTML & UI struktura v2.7.0+: 5 modulových ikon, #adminTabs, #serviceWindow, bez spodní lišty, fullscreen okna, bez duplicit ID', () => {
   const adminHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
-  const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'auth-session.js'), 'utf8');
   const win98Css = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'win98.css'), 'utf8');
 
   const tabsMatch = adminHtml.match(/<div class="win-tabs" id="adminTabs">([\s\S]*?)<\/div>/);

@@ -127,14 +127,17 @@ test('Mobilní UI – desktop zůstává 1:1, žádné mobilní pravidlo neunikl
 });
 
 test('Mobilní UI – desktopová JS logika hromadného výběru zůstala nedotčená', () => {
-  const adminJs = readSource('public', 'js', 'admin.js');
+  const gridJs = readSource('public', 'js', 'admin', 'windows', 'registrations-grid.js');
+  const selectionJs = readSource('public', 'js', 'admin', 'windows', 'registrations-selection.js');
 
-  assert.match(adminJs, /bar\.style\.display = count > 0 \? 'flex' : 'none'/);
-  assert.match(adminJs, /<th class="row-select-cell"/);
-  assert.match(adminJs, /<td class="row-select-cell"/);
+  assert.match(selectionJs, /bar\.style\.display = count > 0 \? 'flex' : 'none'/);
+  assert.match(gridJs, /<th class="row-select-cell"/);
+  assert.match(gridJs, /<td class="row-select-cell"/);
 
   // Skrytí na mobilu je čistě v CSS – updateManualSelectionUI nesmí větvit podle viewportu.
-  const fn = adminJs.slice(adminJs.indexOf('function updateManualSelectionUI'));
+  const fnStart = selectionJs.indexOf('function updateManualSelectionUI');
+  assert.ok(fnStart >= 0, 'updateManualSelectionUI musí být v registrations-selection.js');
+  const fn = selectionJs.slice(fnStart);
   const body = fn.slice(0, fn.indexOf('\n}\n') + 2);
   assert.doesNotMatch(body, /matchMedia|innerWidth/, 'viewport se nesmí detekovat v JS');
 });

@@ -57,7 +57,8 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
     const fs = await import('node:fs');
     const indexHtml = fs.readFileSync('public/index.html', 'utf-8').replace(/\r\n/g, '\n');
     const adminHtml = fs.readFileSync('public/admin.html', 'utf-8').replace(/\r\n/g, '\n');
-    const adminJs = fs.readFileSync('public/js/admin.js', 'utf-8').replace(/\r\n/g, '\n');
+    const adminJs = ['public/js/admin.js', 'public/js/admin/windows/auth-session.js', 'public/js/admin/windows/forms-manager.js']
+      .map((p) => fs.readFileSync(p, 'utf-8').replace(/\r\n/g, '\n')).join('\n');
     const formJs = fs.readFileSync('public/js/form.js', 'utf-8').replace(/\r\n/g, '\n');
 
     // 1. Název ikony na ploše je v obou souborech "Formulář a studio"

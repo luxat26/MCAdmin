@@ -265,7 +265,7 @@ test('API: Root Owner (superadmin^2) ochrana a vzájemná izolace superadminů',
     const css = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'win98.css'), 'utf8');
     const adminHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
-    const js = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
+    const js = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'auth-session.js'), 'utf8');
     const formJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'form.js'), 'utf8');
     const svcJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'service-window.js'), 'utf8');
     const usersJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'users.js'), 'utf8');

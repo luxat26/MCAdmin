@@ -522,7 +522,8 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     assert.equal(indexHtml.includes('(odstavec)'), false, 'index.html must remove verbose option hints');
     assert.equal(indexHtml.includes('Zadejte jednotlivé položky pod sebe'), false, 'index.html must remove verbose options helper');
 
-    const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
+    const adminJs = ['admin.js', 'admin/windows/registrations-grid.js', 'admin/windows/column-filters-modal.js']
+      .map((rel) => fs.readFileSync(path.join(process.cwd(), 'public', 'js', rel), 'utf8')).join('\n');
     assert.ok(adminJs.includes("const TABLE_SWITCHES_STORAGE_KEY = 'mc_admin_switches_v1'"));
     assert.ok(adminJs.includes('const defaults = { showNotes: false, paymentColors: false, showEmails: false, showLiveMail: false }'));
     assert.ok(adminJs.includes('window.toggleTableSwitch = toggleTableSwitch'));

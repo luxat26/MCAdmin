@@ -11,9 +11,8 @@ const ROOT = process.cwd();
 const SCAN_DIRS = ['src', 'public/js', 'scripts', 'test'];
 const TEXT_SCAN_DIRS = ['src', 'public', 'scripts', 'test', '.agents'];
 
-// Remaining legacy monoliths queued for modularization (src/db.js and src/routes/admin.js are now <600 lines and permanently guarded!)
+// Remaining legacy monoliths queued for modularization (src/db.js, src/routes/admin.js and public/js/admin.js are now <600 lines and permanently guarded!)
 export const LEGACY_MONOLITHS = new Set([
-  'public/js/admin.js',
   'public/js/form.js',
 ]);
 

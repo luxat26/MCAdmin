@@ -6,7 +6,7 @@ import { apiFetch, escapeHtml, showActionToast, openModal, closeModal, adminStat
 
 /**
  * Stav tabulky (sloupce, filtry, řazení, pohled) se čte z `adminState`. Pomocné funkce,
- * které žijí v `admin.js` (a závisí na jeho lokálních mapách), sem `admin.js` zaregistruje přes getter.
+ * které žijí v `forms-manager.js` a `column-filters-modal.js`, sem `admin.js` zaregistruje přes getter.
  * @type {() => object}
  */
 let getExportContext = () => ({});
