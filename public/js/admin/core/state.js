@@ -11,6 +11,7 @@
 export const adminState = {
   currentUser: null,
   allMetaColumns: [],
+  metaGroups: {},
   availableColumns: [],
   selectedColumns: [],
   currentRegistrations: [],

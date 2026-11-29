@@ -5,7 +5,7 @@ import { config, googleLoginConfigured } from './config.js';
 import { db, audit } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { saveDriveBackupTokens } from './services/drive-backup.service.js';
-import { COLUMNS, COLUMN_KEYS } from './fields.js';
+import { COLUMNS, COLUMN_KEYS, GROUPS } from './fields.js';
 import { nowLocal } from './validate.js';
 
 const SESSION_COOKIE = 'mc_sid';
@@ -577,5 +577,6 @@ authRouter.get('/api/me', (req, res) => {
     googleLogin: googleLoginConfigured(),
     devLogin: devLoginEnabled(req),
     columns: COLUMNS,
+    groups: GROUPS,
   });
 });

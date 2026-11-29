@@ -433,15 +433,11 @@ test('API: Email History endpoints, ADR-003 permissions, /email/test exclusion &
     assert.ok(html.includes('id="modal-sec-notes-mail"'), '7th tab panel must exist');
     assert.ok(html.includes('id="participantEmailHistorySection"'), 'Participant email history section must exist');
 
-    // Verify m_internal_note moved from Tab 1 (#modal-sec-personal) into Tab 7 (#modal-sec-notes-mail)
-    const tab1Start = html.indexOf('id="modal-sec-personal"');
-    const tab2Start = html.indexOf('id="modal-sec-catering"');
+    // Tabs 1–6 are rendered from SSOT fields (#164); m_internal_note lives only in static Tab 7.
     const tab7Start = html.indexOf('id="modal-sec-notes-mail"');
-    assert.ok(tab1Start > 0 && tab2Start > tab1Start && tab7Start > tab2Start);
-    const tab1Html = html.slice(tab1Start, tab2Start);
-    const tab7Html = html.slice(tab7Start);
-    assert.equal(tab1Html.includes('id="m_internal_note"'), false, 'm_internal_note must not remain in Tab 1');
-    assert.ok(tab7Html.includes('id="m_internal_note"'), 'm_internal_note must be inside Tab 7');
+    assert.ok(tab7Start > 0);
+    assert.equal(html.slice(0, tab7Start).includes('id="m_internal_note"'), false, 'm_internal_note must not appear before Tab 7');
+    assert.ok(html.slice(tab7Start).includes('id="m_internal_note"'), 'm_internal_note must be inside Tab 7');
 
     // Verify countAlreadySentForCompose helper
     const prevSentMap = emailHistoryState.sentMap;
