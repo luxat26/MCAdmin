@@ -128,7 +128,7 @@ async function checkAdminSession() {
     const data = await res.json();
     studio.currentUser = data.user;
     if (!studio.currentUser || studio.currentUser.status !== 'active' || !hasStudioAccessPerm()) {
-      window.location.href = '/admin';
+      window.location.href = '/';
       return;
     }
 

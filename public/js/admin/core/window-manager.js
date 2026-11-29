@@ -4,6 +4,91 @@
 
 import { pushNavStep, dropNavStep } from './mobile-history.js';
 
+export const DESKTOP_MODULE_PATHS = new Set(['/', '/admin', '/databases', '/catalogs', '/nfc-kiosk', '/service']);
+
+const PATH_TO_MODULE = {
+  '/admin': 'admin',
+  '/databases': 'databases',
+  '/catalogs': 'catalogs',
+  '/nfc-kiosk': 'nfc-kiosk',
+  '/service': 'service'
+};
+
+let moduleUrlSyncEnabled = false;
+
+function normalizeDesktopPath(pathname = '') {
+  const raw = String(pathname || '/');
+  if (raw === '/') return '/';
+  return raw.replace(/\/+$/, '') || '/';
+}
+
+/**
+ * Enables or disables automatic desktop URL synchronization via history.replaceState.
+ * @param {boolean} enabled
+ */
+export function setModuleUrlSyncEnabled(enabled) {
+  moduleUrlSyncEnabled = Boolean(enabled);
+}
+
+/**
+ * Resolves the requested desktop module key from URL pathname and legacy ?open= query param.
+ * @param {string} [pathname='']
+ * @param {string} [search='']
+ * @returns {'admin'|'databases'|'catalogs'|'nfc-kiosk'|'service'|null}
+ */
+export function resolveModuleFromLocation(pathname = '', search = '') {
+  const norm = normalizeDesktopPath(pathname);
+  if (PATH_TO_MODULE[norm]) return PATH_TO_MODULE[norm];
+  if (norm === '/') {
+    const params = new URLSearchParams(String(search || ''));
+    const open = params.get('open');
+    if (open === 'kiosk' || open === 'nfc-kiosk') return 'nfc-kiosk';
+    if (open === 'admin' || open === 'databases' || open === 'catalogs' || open === 'service') return open;
+  }
+  return null;
+}
+
+/**
+ * Computes the canonical desktop route matching the currently visible top-level window/modal.
+ * @returns {'/'|'/admin'|'/databases'|'/catalogs'|'/nfc-kiosk'|'/service'}
+ */
+export function computeActiveDesktopPath() {
+  if (typeof document === 'undefined') return '/';
+  const isVisible = (id) => {
+    const el = document.getElementById(id);
+    return Boolean(el && el.style && el.style.display && el.style.display !== 'none');
+  };
+  if (isVisible('loginScreen')) return '/';
+  if (isVisible('catalogsModalBackdrop') || isVisible('workshopLogisticsBackdrop')) return '/catalogs';
+  if (isVisible('kioskAdminModalBackdrop')) return '/nfc-kiosk';
+  if (isVisible('formsManagerModalBackdrop') || isVisible('createFormModalBackdrop')) return '/databases';
+  const serviceVisible = isVisible('serviceWindow');
+  const adminVisible = isVisible('adminWindow');
+  if (serviceVisible && adminVisible) {
+    const serviceZ = Number(document.getElementById('serviceWindow')?.style?.zIndex) || 0;
+    const adminZ = Number(document.getElementById('adminWindow')?.style?.zIndex) || 0;
+    return serviceZ > adminZ ? '/service' : '/admin';
+  }
+  if (serviceVisible) return '/service';
+  if (adminVisible) return '/admin';
+  return '/';
+}
+
+/**
+ * Synchronizes browser URL path with the currently active desktop module using replaceState.
+ */
+export function syncDesktopModuleUrl() {
+  if (!moduleUrlSyncEnabled || typeof window === 'undefined' || !window.history?.replaceState || !window.location) {
+    return;
+  }
+  const currentNorm = normalizeDesktopPath(window.location.pathname);
+  if (!DESKTOP_MODULE_PATHS.has(currentNorm)) return;
+  const nextPath = computeActiveDesktopPath();
+  if (window.location.pathname !== nextPath || window.location.search) {
+    window.history.replaceState(window.history.state ?? {}, '', nextPath);
+  }
+}
+
 export let isAdminMinimized = false;
 export let isAdminMaximized = true;
 let isServiceMinimized = true;
@@ -49,6 +134,7 @@ export function minimizeAdminWindow() {
   if (win) win.style.display = 'none';
   isAdminMinimized = true;
   dropNavStep('win:adminWindow');
+  syncDesktopModuleUrl();
 }
 
 /**
@@ -63,6 +149,7 @@ export function restoreAdminWindow() {
   }
   isAdminMinimized = false;
   pushNavStep('win:adminWindow', minimizeAdminWindow);
+  syncDesktopModuleUrl();
 }
 
 /**
@@ -95,6 +182,7 @@ export function closeAdminWindow() {
   if (win) win.style.display = 'none';
   isAdminMinimized = true;
   dropNavStep('win:adminWindow');
+  syncDesktopModuleUrl();
 }
 
 /**
@@ -116,6 +204,7 @@ export function openServiceWindowDom() {
   }
   isServiceMinimized = false;
   pushNavStep('win:serviceWindow', minimizeServiceWindowDom);
+  syncDesktopModuleUrl();
 }
 
 /**
@@ -127,6 +216,7 @@ export function minimizeServiceWindowDom() {
   if (win) win.style.display = 'none';
   isServiceMinimized = true;
   dropNavStep('win:serviceWindow');
+  syncDesktopModuleUrl();
 }
 
 /**
@@ -138,6 +228,7 @@ export function closeServiceWindowDom() {
   if (win) win.style.display = 'none';
   isServiceMinimized = true;
   dropNavStep('win:serviceWindow');
+  syncDesktopModuleUrl();
 }
 
 /**
@@ -146,11 +237,12 @@ export function closeServiceWindowDom() {
 export function showDesktop() {
   if (typeof document === 'undefined') return;
   // Modals first, so their nav steps are dropped before the windows below them.
-  for (const id of ['kioskAdminModalBackdrop', 'formsManagerModalBackdrop']) {
+  for (const id of ['workshopLogisticsBackdrop', 'catalogDialogBackdrop', 'catalogsModalBackdrop', 'kioskAdminModalBackdrop', 'formsManagerModalBackdrop']) {
     closeModal(id);
   }
   minimizeAdminWindow();
   minimizeServiceWindowDom();
+  syncDesktopModuleUrl();
 }
 
 /**
@@ -201,6 +293,7 @@ export function openModal(modalId) {
       target?.focus?.();
     });
   }
+  syncDesktopModuleUrl();
 }
 
 /**
@@ -217,6 +310,7 @@ export function closeModal(modalId) {
   if (prev && prev?.isConnected !== false && typeof prev?.focus === 'function') {
     prev.focus();
   }
+  syncDesktopModuleUrl();
 }
 
 let topZIndex = 100;
@@ -232,6 +326,7 @@ export function bringToFront(elOrId) {
     topZIndex += 1;
     el.style.zIndex = String(topZIndex);
   }
+  syncDesktopModuleUrl();
 }
 
 /**

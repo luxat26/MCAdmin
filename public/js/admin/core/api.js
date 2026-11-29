@@ -108,7 +108,7 @@ export async function apiFetch(url, options = {}) {
     res = await fetch(finalUrl, opts);
     if (res.status === 401) {
       if (typeof window !== 'undefined' && window.location) {
-        window.location.href = '/admin?unauthorized=1';
+        window.location.href = '/?unauthorized=1';
       }
       throw new Error('Nepřihlášen');
     }

@@ -369,7 +369,7 @@ authRouter.get('/auth/google', (req, res) => {
 
 authRouter.get('/auth/google/drive-connect', (req, res) => {
   if (!req.user) {
-    if (String(req.headers.accept || '').includes('text/html')) return res.redirect('/admin');
+    if (String(req.headers.accept || '').includes('text/html')) return res.redirect('/');
     return res.status(401).json({ error: 'Nejste přihlášeni.' });
   }
   const perms = permissions(req.user);
@@ -386,7 +386,7 @@ authRouter.get('/auth/google/drive-connect', (req, res) => {
       actor: actorOf(req.user),
       message: 'Google Drive OAuth není nakonfigurován (chybí GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).'
     });
-    return res.redirect('/admin?open=service&tab=backups&drive_error=' + encodeURIComponent('Google OAuth není nakonfigurován v .env.'));
+    return res.redirect('/service?tab=backups&drive_error=' + encodeURIComponent('Google OAuth není nakonfigurován v .env.'));
   }
   const state = `drive:${crypto.randomBytes(16).toString('hex')}`;
   setCookie(res, STATE_COOKIE, state, { maxAge: 900, req });
@@ -408,8 +408,8 @@ authRouter.get('/auth/google/callback', async (req, res) => {
   const cookieState = parseCookies(req)[STATE_COOKIE];
   const isDriveFlow = String(cookieState || req.query.state || '').startsWith('drive:');
   const failRedirect = (errStr) => isDriveFlow
-    ? `/admin?open=service&tab=backups&drive_error=${encodeURIComponent(errStr)}`
-    : `/admin?login_error=${encodeURIComponent(errStr)}`;
+    ? `/service?tab=backups&drive_error=${encodeURIComponent(errStr)}`
+    : `/?login_error=${encodeURIComponent(errStr)}`;
 
   try {
     clearCookie(res, STATE_COOKIE, req);
@@ -428,7 +428,7 @@ authRouter.get('/auth/google/callback', async (req, res) => {
     }
     if (!cookieState || cookieState !== req.query.state) {
       if (!isDriveFlow && !cookieState && req.user?.status === 'active') {
-        return res.redirect('/admin');
+        return res.redirect('/');
       }
       insertServiceLog({
         level: 'warn',
@@ -474,7 +474,7 @@ authRouter.get('/auth/google/callback', async (req, res) => {
         action: 'drive_connect',
         note: `Připojen Google Disk pro zálohy (${driveStatus.email || 'účet Google'})`
       });
-      return res.redirect('/admin?open=service&tab=backups&drive_connected=1');
+      return res.redirect('/service?tab=backups&drive_connected=1');
     }
 
     if (!p?.email || !p.email_verified) {
@@ -487,7 +487,7 @@ authRouter.get('/auth/google/callback', async (req, res) => {
         message: 'Google OAuth přihlášení zamítnuto: e-mail účtu není ověřený.',
         details: { email: p?.email || null, emailVerified: Boolean(p?.email_verified) }
       });
-      return res.redirect('/admin?login_error=' + encodeURIComponent('email_unverified'));
+      return res.redirect('/?login_error=' + encodeURIComponent('email_unverified'));
     }
 
     const email = p.email.toLowerCase();
@@ -506,7 +506,7 @@ authRouter.get('/auth/google/callback', async (req, res) => {
       }
     }
     createSession(res, user.id, req);
-    res.redirect('/admin');
+    res.redirect('/');
   } catch (e) {
     console.error('[auth] Google callback:', e);
     insertServiceLog({
@@ -565,7 +565,7 @@ authRouter.all('/auth/logout', (req, res) => {
   clearCookie(res, STATE_COOKIE, req);
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   if (req.method === 'GET' || req.query.redirect === '1') {
-    return res.redirect('/admin?logout=1');
+    return res.redirect('/?logout=1');
   }
   res.json({ ok: true });
 });
