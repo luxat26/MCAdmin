@@ -13,7 +13,6 @@ import {
 } from '../core/index.js';
 import { openServiceWindow, closeServiceWindow } from './service-window.js';
 import { populateTableVariableSelects, initVariableFieldFocusTracking } from './live-mail.js';
-import { renderModalCustomFields } from './form-modal.js';
 import { loadAdminForms, closeFormsManagerModal } from './forms-manager.js';
 import { syncTableSwitchesUI, loadRegistrations } from './registrations-grid.js';
 import { updateManualSelectionUI } from './registrations-selection.js';
@@ -101,7 +100,7 @@ export async function checkAuth() {
     });
     const data = await res.json();
     adminState.allMetaColumns = data.columns || [];
-    renderModalCustomFields();
+    adminState.metaGroups = data.groups || {};
 
     const deskIcons = document.getElementById('desktopIcons');
     const devLoginAvailable = Boolean(data.devLogin);

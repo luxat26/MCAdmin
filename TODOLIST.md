@@ -22,7 +22,12 @@
    * ✅ **4a `src/sheets.js`** (v [PR #136](https://github.com/luxat26/MCAdmin/pull/136)) → `src/services/sheets-client.js`, `src/services/sheets-views.js`, jádro `src/sheets.js`.
    * ✅ **4b `public/js/admin.js`** (v [PR #159](https://github.com/luxat26/MCAdmin/pull/159)) → kořen 397 ř. + 7 modulů oken (viz Hot State).
    * ✅ **4c `public/js/form.js`** (v [PR #162](https://github.com/luxat26/MCAdmin/pull/162)) → kořen 340 ř. + 7 modulů studia (viz Hot State).
-   * **4d (volitelné) `public/admin.html` (402 ř.):** generovat `#recordEditForm` dynamicky ze SSOT `FIELDS` v `windows/form-modal.js`.
+   * **4d `#recordEditForm` ze SSOT `FIELDS`** (✅ návrh schválen 2026-11-29, Tier 2, 1 PR, opravuje i 2 prod chyby):
+     * **Dnešní chyby:** chybí 7 polí (`street_number`, `ticket_type`, `is_team_or_workshop`, `team_role_desc`, `emergency_name`, `emergency_phone`, `referral`); vlastní pole se nezobrazí (`#modalCustomFieldsGrid` v HTML neexistuje); 🔴 statické `<select>` (`team_role`, `sponsor_support`, číselníková pole) neznají aktuální hodnotu → uložení ji tiše smaže; 🔴 nová registrace bez prázdné volby dostane `payment_status=Zaplaceno`, `gender=Muž`…
+     * **Řešení:** nový čistý modul `public/js/admin/windows/record-form-builder.js` (sloupce + oprávnění + záznam → HTML přes `escapeHtml()`), render při každém otevření z `adminState.allMetaColumns`; nevykreslit sloupce mimo `availableColumns`, `disabled` bez `canEdit`. Každý select začíná „(Nevybráno)“, hodnota mimo seznam = „⚠ … (mimo seznam)“ a zachová se. **PATCH posílá jen změněná pole.** Šířka pravidlem (textarea/bool/dlouhé možnosti = celý řádek).
+     * **Záložky podle `group`:** 1 personal+address+casd+emergency · 2 event+catering · 3 accommodation · 4 workshops+groups · 5 finance+discounts+merch+volunteer · 6 other + neznámé skupiny/vlastní pole · 7 poznámka & pošta (statická, `modal-sec-notes-mail` zachovat). Popisky z `label`; workshopy jako select.
+     * **Dotčené:** `admin.html` (−~330 ř. polí), `form-modal.js` (delegace záložek, diff payload, smazat `renderModalCustomFields`), `src/auth.js` `/api/me` + `groups: GROUPS`.
+     * **Testy napřed:** každé pole (i vlastní) právě 1×; neznámá skupina → Ostatní; hodnota mimo seznam zachována; nová registrace bez předvyplnění; PATCH jen změny; `admin.html` bez ručních `m_*` polí (kromě `m_internal_note`); upravit `email-history`, `mobile-ui`, `keyboard-nav`. Před mergem ověřit kartu v prohlížeči (desktop + mobil).
 
 ### P3 – Nižší priorita & volitelné doplňky
 3. **Ticket #11 – růžová jmenovka pro `homolova.eliska3@gmail.com`** (`P3`, Tier 1, napevno):
