@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title id="lecDocTitle">Lektorský portál – MC</title>
+  <link rel="stylesheet" href="/css/participant.css?v=6">
+  <link rel="stylesheet" href="/css/lecturer.css?v=1">
+</head>
+<body>
+  <div class="lg-ambient-bg" aria-hidden="true">
+    <div class="lg-orb lg-orb-1"></div>
+    <div class="lg-orb lg-orb-2"></div>
+    <div class="lg-orb lg-orb-3"></div>
+  </div>
+
+  <div class="page-wrapper">
+    <div class="lg-topbar lec-topbar">
+      <div class="lec-lang-switch" role="group" aria-label="Jazyk / Language">
+        <button type="button" class="lec-lang-btn is-active" id="lecLangCsBtn" data-lang="cs">🇨🇿 Česky</button>
+        <button type="button" class="lec-lang-btn" id="lecLangEnBtn" data-lang="en">🇬🇧 English</button>
+      </div>
+      <button type="button" class="lg-theme-btn" id="lecThemeToggleBtn" aria-label="Přepnout motiv" title="Přepnout motiv">🌙</button>
+    </div>
+
+    <main class="form-container" id="lecMainContainer">
+      <!-- Loading -->
+      <div class="state-card" id="lecLoadingCard">
+        <div class="state-text" id="lecLoadingText" style="margin-bottom:0;">Načítám…</div>
+      </div>
+
+      <!-- Invalid / Expired Token -->
+      <div class="state-card" id="lecTokenErrorCard" style="display: none;">
+        <div class="state-icon closed">🔗</div>
+        <h1 class="state-title" id="lecTokenErrorTitle">Odkaz již není platný</h1>
+        <p class="state-text" id="lecTokenErrorText"></p>
+        <form id="lecRecoveryForm" class="lec-inline-form" novalidate>
+          <label class="field-label" for="lecRecoveryEmailInput" id="lecRecoveryEmailLabel">Váš e-mail</label>
+          <input type="email" class="field-input" id="lecRecoveryEmailInput" name="email" autocomplete="email" required>
+          <div class="field-error-msg" id="lecRecoveryError"></div>
+          <div class="lec-recovery-actions">
+            <button type="submit" class="btn btn-primary" id="lecRecoverySubmitBtn">Poslat nový odkaz</button>
+            <button type="button" class="btn btn-secondary" id="lecRecoveryBackBtn">Založit novou registraci</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Step 1: Intro & Email Lookup -->
+      <div id="lecLookupView" style="display: none;">
+        <header class="event-header lec-intro-card" id="lecIntroCard">
+          <div class="event-eyebrow" id="lecIntroEyebrow">MC Workshop Portál</div>
+          <h1 class="event-title" id="lecIntroTitle">Vítejte v portálu pro lektory</h1>
+          <div class="lec-intro-body" id="lecIntroBody"></div>
+        </header>
+
+        <section class="form-section" id="lecLookupCard">
+          <h2 class="section-title" id="lecLookupTitle">Začít nebo upravit podklady</h2>
+          <p class="lec-helper-text" id="lecLookupSubtitle"></p>
+          <form id="lecLookupForm" novalidate>
+            <input type="text" id="lecHoneypot" name="website" style="display:none;" tabindex="-1" autocomplete="off">
+            <div class="field-item full-width">
+              <label class="field-label" for="lecLookupEmailInput" id="lecLookupEmailLabel">E-mail lektora</label>
+              <input type="email" class="field-input" id="lecLookupEmailInput" name="email" autocomplete="email" required>
+              <div class="field-error-msg" id="lecLookupError"></div>
+            </div>
+            <div class="form-footer">
+              <div></div>
+              <button type="submit" class="btn btn-primary" id="lecLookupSubmitBtn">Pokračovat →</button>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      <!-- Magic Link Sent -->
+      <div class="state-card" id="lecMagicSentCard" style="display: none;">
+        <div class="state-icon success">✉️</div>
+        <h1 class="state-title" id="lecMagicSentTitle">Odkaz pro úpravu odeslán</h1>
+        <p class="state-text" id="lecMagicSentText"></p>
+        <button type="button" class="btn btn-secondary" id="lecTryAnotherEmailBtn">Zadat jiný e-mail</button>
+      </div>
+
+      <!-- Active Form (Profile + 1..N Workshops) -->
+      <div id="lecFormView" style="display: none;">
+        <header class="event-header" id="lecFormHeader">
+          <div class="event-eyebrow" id="lecFormEyebrow">Lektorský portál</div>
+          <h1 class="event-title" id="lecFormTitle">Podklady k workshopům</h1>
+          <p class="event-description" id="lecFormSubtitle"></p>
+          <div class="lec-mode-badge" id="lecModeBadge"></div>
+          <div class="required-legend" id="lecRequiredLegend"></div>
+        </header>
+
+        <div class="alert-banner" id="lecErrorBanner" role="alert"></div>
+
+        <form id="lecPortalForm" novalidate>
+          <div id="lecProfileContainer"></div>
+          <div id="lecWorkshopsContainer"></div>
+
+          <div class="lec-add-row">
+            <button type="button" class="btn btn-secondary" id="lecAddWorkshopBtn">+ Přidat další workshop</button>
+          </div>
+
+          <div class="form-footer lec-submit-footer">
+            <div></div>
+            <button type="submit" class="btn btn-primary" id="lecSubmitBtn">Odeslat podklady</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Confirmation & Summary -->
+      <div class="state-card" id="lecSuccessCard" style="display: none;">
+        <div class="state-icon success">✓</div>
+        <h1 class="state-title" id="lecSuccessTitle">Podklady byly uloženy</h1>
+        <p class="state-text" id="lecSuccessSubtitle"></p>
+        <div class="lec-mail-status" id="lecSuccessMailStatus"></div>
+        <div class="reg-summary-box lec-summary-group" id="lecSummaryBox"></div>
+        <button type="button" class="btn btn-primary" id="lecContinueEditBtn">Pokračovat v úpravách</button>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="/js/client-error-reporter.js?v=1"></script>
+  <script type="module" src="/js/lecturer.js?v=1"></script>
+</body>
+</html>
