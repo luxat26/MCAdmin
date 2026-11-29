@@ -13,19 +13,24 @@
 
 ## ⏳ Aktivní fronta & Backlog
 
+> **Fronta produkčních ticketů (schváleno 2026-11-29), pořadí:** ticket #13 → #16 → #14 → #15. Tickety #13–#16 jsou na Railway `in_progress` s poznámkou; #9–#12 vyřešeny. Přepis hovoru k lektorskému formuláři: `scratch/workshopcall.md` (mimo Git).
+
 ### P1 – Nejvyšší priorita (produkční opravy)
-* *(Prázdná – Epic [#139](https://github.com/luxat26/MCAdmin/issues/139) Lektorský portál `/lektori` dokončen v PR #150–#152.)*
+1. **Epic [#174](https://github.com/luxat26/MCAdmin/issues/174) – Lektorský portál jako upravitelný formulář (ticket #15)** (`P1`, Tier 2, ⏰ rozeslat lektorům **do ~15. 12. 2026**): varianta A = jedna DB (číselníky Lektoři + Workshopy), nově upravitelné schéma portálu ve Form Studiu; nová otázka = nový sloupec číselníku. Kroky: [#171](https://github.com/luxat26/MCAdmin/issues/171) server/schéma → [#172](https://github.com/luxat26/MCAdmin/issues/172) `/lektori` ze schématu → [#173](https://github.com/luxat26/MCAdmin/issues/173) editor ve studiu (až po #170).
 
 ### P2 – Střední priorita (registrace workshopů, místnosti & modularizace)
-1. ✅ **Epic [#140](https://github.com/luxat26/MCAdmin/issues/140) – vizitky workshopů, chytré rušení & rozpis místností** dokončen (#144/PR #153, #145/PR #154, #146/PR #156). Možné navazující: rozlišit obsazenost dvou termínů stejného workshopu v jednom bloku (dnes se počítá podle hodnoty).
-2. **Fáze 4 – Rozbití velkých JS monolitů (1 monolit = 1 samostatný PR)** (`P2`, Tier 2):
+1. **Ticket #13 – řazení v okně Číselníky** (`P2`, Tier 1 bugfix, bez issue): `#catalogsGrid` má `data-no-sort` a překresluje se přes `innerHTML` → řazení ve `catalogsState` per tabulka (čistá funkce: česky text, čísla, ano/ne, odkazy podle jmen), `sort_order` beze změny. Test napřed.
+2. **[#170](https://github.com/luxat26/MCAdmin/issues/170) – Form Studio jen editor (ticket #14)** (`P2`, Tier 2): pryč režimy Náhled / Podle ID + `test-fill-mode.js`, sjednocené UI, ověřit duplicitu okna Databáze se `#formsManagerWindow`. Prerekvizita #173.
+3. ✅ **Epic [#140](https://github.com/luxat26/MCAdmin/issues/140) – vizitky workshopů, chytré rušení & rozpis místností** dokončen (#144/PR #153, #145/PR #154, #146/PR #156). Možné navazující: rozlišit obsazenost dvou termínů stejného workshopu v jednom bloku (dnes se počítá podle hodnoty).
+4. **Fáze 4 – Rozbití velkých JS monolitů (1 monolit = 1 samostatný PR)** (`P2`, Tier 2):
    * ✅ **4a `src/sheets.js`** (v [PR #136](https://github.com/luxat26/MCAdmin/pull/136)) → `src/services/sheets-client.js`, `src/services/sheets-views.js`, jádro `src/sheets.js`.
    * ✅ **4b `public/js/admin.js`** (v [PR #159](https://github.com/luxat26/MCAdmin/pull/159)) → kořen 397 ř. + 7 modulů oken (viz Hot State).
    * ✅ **4c `public/js/form.js`** (v [PR #162](https://github.com/luxat26/MCAdmin/pull/162)) → kořen 340 ř. + 7 modulů studia (viz Hot State).
    * ✅ **4d `#recordEditForm` ze SSOT `FIELDS`** (v [PR #165](https://github.com/luxat26/MCAdmin/pull/165)) → doplněno 7 chybějících + vlastní pole, opraveno tiché mazání hodnot a falešné předvyplnění nové registrace. Známé drobnosti: selecty berou globální (ne per-form) možnosti; nová vlastní pole se v okně objeví až po obnovení stránky.
 
 ### P3 – Nižší priorita & volitelné doplňky
-3. **(Volitelné) Read-only přístup tokenu k produkčnímu chybovému logu** (`P3`, Tier 2, Auth): Bearer `TICKETS_API_TOKEN` pro `GET /api/admin/service-logs/export` (jen čtení) + `npm.cmd run tickets -- logs`. Dnes 401, prod log jen ručně z okna Servis.
+5. **[#169](https://github.com/luxat26/MCAdmin/issues/169) – odebrat průvodce Migrace hodnot (ticket #16)** (`P3`, Tier 2 lehký, ve frontě hned po #13): pryč tlačítko/dialog + `/migration*` (náhled/provést/vrátit); **zůstává** kaskáda `updateRowWithCascade`, Time-Travel a `catalogs_live = true`. Po mergi upravit varování v Hot State (číselníky natrvalo, návrat jen tag + záloha).
+6. **(Volitelné) Read-only přístup tokenu k produkčnímu chybovému logu** (`P3`, Tier 2, Auth): Bearer `TICKETS_API_TOKEN` pro `GET /api/admin/service-logs/export` (jen čtení) + `npm.cmd run tickets -- logs`. Dnes 401, prod log jen ručně z okna Servis.
 
 ---
 
