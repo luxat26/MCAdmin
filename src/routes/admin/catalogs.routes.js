@@ -22,6 +22,7 @@ import { requestSync } from '../../sheets.js';
 import {
   isCatalogsLive, setCatalogsLive, refreshCatalogOptions, getCatalogOccupancy,
 } from '../../services/catalog-options.service.js';
+import { listLecturerEmailsByRowIds } from '../../db/repos/lecturer-portal.repo.js';
 import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
 
 export const catalogsRouter = express.Router();
@@ -74,7 +75,19 @@ catalogsRouter.post('/migration/revert', requireSuperadmin, (req, res) => respon
   return result;
 }));
 
-catalogsRouter.get('/:catalogId', (req, res) => respond(res, () => getCatalogDetail(req.params.catalogId)));
+/** Obohatí detail číselníku `lecturers` o e-maily pouze pro oprávněné role (ADR-003). */
+function enrichCatalogDetail(detail, perms) {
+  if (!detail || detail.slug !== 'lecturers' || (!perms?.canCatalogs && !perms?.superadmin)) {
+    return detail;
+  }
+  const emailMap = listLecturerEmailsByRowIds(detail.rows.map((r) => r.id));
+  return {
+    ...detail,
+    rows: detail.rows.map((r) => ({ ...r, email: emailMap.get(r.id) || null })),
+  };
+}
+
+catalogsRouter.get('/:catalogId', (req, res) => respond(res, () => enrichCatalogDetail(getCatalogDetail(req.params.catalogId), req.perms)));
 
 catalogsRouter.get('/:catalogId/occupancy', (req, res) => respond(res, () => {
   const catalog = getCatalogDetail(req.params.catalogId);
