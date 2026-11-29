@@ -1,0 +1,474 @@
+import { describe, it, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  MAX_BRIEF_WORDS, MAX_IMAGE_SIDE, MAX_ATTACHMENT_BYTES, MAX_WORKSHOP_ATTACHMENTS,
+  CATEGORIES, INTERACTION_RATES, TIME_SLOTS, YES_NO_OPTIONS, I18N,
+  normalizeLang, t, countWords, serializeEquipmentNote, parseEquipmentNote,
+  serializePreferredSlots, parsePreferredSlots, formatFileSize,
+} from '../public/js/lecturer/i18n.js';
+import {
+  portalState, resetPortalStateForTest, escapeHtml, portalFetch,
+  computeScaledDimensions, compressImageFile, uploadAttachmentFile,
+  setLanguage, handleLookupSubmit, handleRecoverySubmit, loadSessionByToken,
+  addWorkshopCard, removeWorkshopCard, toggleWorkshopArchived,
+  handlePortalSubmit, continueEditing, initLecturerPortal,
+} from '../public/js/lecturer.js';
+
+const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
+const ROOT = process.cwd();
+
+function createMockDom(initialSearch = '') {
+  const domMap = new Map();
+  const makeClassList = () => ({
+    set: new Set(),
+    add(c) { this.set.add(c); },
+    remove(c) { this.set.delete(c); },
+    toggle(c, force) { force === undefined ? (this.set.has(c) ? this.set.delete(c) : this.set.add(c)) : (force ? this.set.add(c) : this.set.delete(c)); },
+    contains(c) { return this.set.has(c); },
+  });
+  const makeEl = (id) => ({
+    id, value: '', checked: false, textContent: '', innerHTML: '', className: '', disabled: false,
+    placeholder: '', style: { display: '' }, listeners: {}, classList: makeClassList(),
+    attrs: new Map(),
+    setAttribute(k, v) { this.attrs.set(k, String(v)); },
+    getAttribute(k) { return this.attrs.get(k) ?? null; },
+    removeAttribute(k) { this.attrs.delete(k); },
+    addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); },
+    querySelectorAll() { return []; },
+  });
+
+  const ids = [
+    'lecLangCsBtn', 'lecLangEnBtn', 'lecThemeToggleBtn', 'lecLoadingCard', 'lecLoadingText',
+    'lecTokenErrorCard', 'lecTokenErrorTitle', 'lecTokenErrorText', 'lecRecoveryForm',
+    'lecRecoveryEmailLabel', 'lecRecoveryEmailInput', 'lecRecoveryError', 'lecRecoverySubmitBtn', 'lecRecoveryBackBtn',
+    'lecLookupView', 'lecIntroCard', 'lecIntroEyebrow', 'lecIntroTitle', 'lecIntroBody',
+    'lecLookupCard', 'lecLookupTitle', 'lecLookupSubtitle', 'lecLookupForm', 'lecHoneypot',
+    'lecLookupEmailLabel', 'lecLookupEmailInput', 'lecLookupError', 'lecLookupSubmitBtn',
+    'lecMagicSentCard', 'lecMagicSentTitle', 'lecMagicSentText', 'lecTryAnotherEmailBtn',
+    'lecFormView', 'lecFormHeader', 'lecFormEyebrow', 'lecFormTitle', 'lecFormSubtitle', 'lecModeBadge',
+    'lecRequiredLegend', 'lecErrorBanner', 'lecPortalForm', 'lecProfileContainer', 'lecWorkshopsContainer',
+    'lecAddWorkshopBtn', 'lecSubmitBtn', 'lecSuccessCard', 'lecSuccessTitle', 'lecSuccessSubtitle',
+    'lecSuccessMailStatus', 'lecSummaryBox', 'lecContinueEditBtn',
+  ];
+  for (const id of ids) domMap.set(id, makeEl(id));
+
+  const documentMock = {
+    title: '',
+    readyState: 'complete',
+    documentElement: makeEl('html'),
+    getElementById: (id) => domMap.get(id) || null,
+    createElement: (tag) => makeEl(tag),
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
+  const windowMock = {
+    location: { href: `http://localhost/lektori${initialSearch}`, search: initialSearch },
+    history: { replaceState(_s, _t, nextUrl) { windowMock.location.href = nextUrl; windowMock.location.search = new URL(nextUrl).search; } },
+    scrollTo() {},
+  };
+  const storage = new Map();
+  const localStorageMock = { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) };
+  return { domMap, makeEl, documentMock, windowMock, localStorageMock };
+}
+
+describe('Lecturer Portal UI (/lektori): Static, HTTP & Security Guardrails', () => {
+  it('serves /lektori, CSS, and ES6 JS modules with HTTP 200', async () => {
+    for (const [url, pattern] of [
+      ['/lektori', /id="lecPortalForm"/],
+      ['/css/lecturer.css', /\.lec-ws-card/],
+      ['/js/lecturer.js', /export async function handlePortalSubmit/],
+      ['/js/lecturer/i18n.js', /MAX_BRIEF_WORDS/],
+    ]) {
+      const res = await fetch(`${BASE}${url}`);
+      assert.equal(res.status, 200, `${url} should return 200`);
+      assert.match(await res.text(), pattern);
+    }
+  });
+
+  it('enforces line limits, unique HTML IDs, UTF-8, isolation, CSP & CSRF invariants', () => {
+    const limits = [
+      ['public/lecturer.html', 250],
+      ['public/css/lecturer.css', 450],
+      ['public/js/lecturer/i18n.js', 350],
+      ['public/js/lecturer.js', 550],
+    ];
+    for (const [rel, maxLines] of limits) {
+      const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      const lines = content.split(/\r?\n/).length;
+      assert.ok(lines < maxLines, `${rel} has ${lines} lines (must be < ${maxLines})`);
+      assert.equal(content.includes('\uFFFD'), false, `${rel} contains replacement char`);
+    }
+
+    const html = fs.readFileSync(path.join(ROOT, 'public/lecturer.html'), 'utf8');
+    const seen = new Set();
+    for (const m of html.matchAll(/\bid="([^"]+)"/g)) {
+      assert.equal(seen.has(m[1]), false, `Duplicate HTML id "${m[1]}"`);
+      seen.add(m[1]);
+    }
+    assert.ok(html.includes('href="/css/participant.css?v=6"'));
+    assert.ok(html.includes('href="/css/lecturer.css?v=1"'));
+
+    const js = fs.readFileSync(path.join(ROOT, 'public/js/lecturer.js'), 'utf8');
+    assert.equal(/\bjs\/admin\b/.test(js), false);
+    assert.equal(/\b(?:alert|confirm|prompt)\s*\(/.test(js), false);
+    assert.equal(/URL\.createObjectURL/.test(js), false);
+    assert.ok(js.includes("'X-Requested-With': 'fetch'"));
+  });
+});
+
+describe('Lecturer Portal i18n, word counter, equipment & slots helpers', () => {
+  it('maintains 100% key parity between cs/en and required option sets', () => {
+    const csKeys = Object.keys(I18N.cs).sort();
+    const enKeys = Object.keys(I18N.en).sort();
+    assert.deepEqual(enKeys, csKeys);
+    assert.equal(CATEGORIES.length, 4);
+    assert.deepEqual(CATEGORIES.map((c) => c.value), ['Lifestyle', 'Testimonies', 'Bible gems', 'Hands on']);
+    assert.equal(INTERACTION_RATES.length, 3);
+    assert.deepEqual(INTERACTION_RATES.map((r) => r.value), ['Low', 'Moderate', 'High']);
+    assert.equal(TIME_SLOTS.length, 5);
+    assert.equal(YES_NO_OPTIONS.length, 2);
+    assert.equal(t('cs', 'wsAudienceLabel'), 'Pro koho je workshop vhodný');
+    assert.equal(t('en', 'wsAudienceLabel'), 'Who is this workshop suitable for?');
+    assert.equal(normalizeLang('en-US'), 'en');
+    assert.equal(normalizeLang('cs'), 'cs');
+    assert.equal(MAX_BRIEF_WORDS, 250);
+    assert.equal(MAX_IMAGE_SIDE, 1200);
+    assert.equal(MAX_ATTACHMENT_BYTES, 2 * 1024 * 1024);
+    assert.equal(MAX_WORKSHOP_ATTACHMENTS, 5);
+  });
+
+  it('counts words and round-trips equipment & preferred slots bidirectionally', () => {
+    assert.equal(countWords(''), 0);
+    assert.equal(countWords('  jedna   dva\ntři  '), 3);
+    assert.equal(formatFileSize(1536), '2 KB');
+
+    assert.equal(serializeEquipmentNote({ hasProjector: true, otherText: '' }), 'Projektor');
+    assert.equal(serializeEquipmentNote({ hasProjector: true, otherText: 'HDMI kabel' }), 'Projektor; HDMI kabel');
+    assert.equal(serializeEquipmentNote({ hasProjector: false, otherText: 'Flipchart' }), 'Flipchart');
+    assert.deepEqual(parseEquipmentNote('Projector, 2 mics'), { hasProjector: true, otherText: '2 mics' });
+    assert.deepEqual(parseEquipmentNote('Projektor; HDMI kabel'), { hasProjector: true, otherText: 'HDMI kabel' });
+    assert.deepEqual(parseEquipmentNote('Mikrofon'), { hasProjector: false, otherText: 'Mikrofon' });
+
+    const serialized = serializePreferredSlots({ selectedSlots: ['Sobota odpoledne', 'Pátek dopoledne'], extraNote: 'jen do 17:00' });
+    assert.equal(serialized, 'Pátek dopoledne, Sobota odpoledne, jen do 17:00');
+    assert.deepEqual(parsePreferredSlots('FRIDAY MORNING, sobota odpoledne, jen do 17:00'), {
+      selectedSlots: ['Pátek dopoledne', 'Sobota odpoledne'],
+      extraNote: 'jen do 17:00',
+    });
+  });
+});
+
+describe('Image scaling & <canvas> compression (CSP data URLs)', () => {
+  let origDoc, origFileReader, origImage;
+  beforeEach(() => {
+    origDoc = globalThis.document;
+    origFileReader = globalThis.FileReader;
+    origImage = globalThis.Image;
+  });
+  afterEach(() => {
+    globalThis.document = origDoc;
+    globalThis.FileReader = origFileReader;
+    globalThis.Image = origImage;
+  });
+
+  it('computes scaled dimensions and compresses via FileReader + <canvas> with JPEG fallback', async () => {
+    assert.deepEqual(computeScaledDimensions(800, 600), { width: 800, height: 600 });
+    assert.deepEqual(computeScaledDimensions(2400, 1600), { width: 1200, height: 800 });
+    assert.deepEqual(computeScaledDimensions(900, 1800), { width: 600, height: 1200 });
+
+    const canvasDims = [];
+    const bigB64 = 'A'.repeat(400);
+    const smallB64 = 'B'.repeat(40);
+    globalThis.FileReader = class {
+      readAsDataURL() { this.result = 'data:image/png;base64,AAAA'; this.onload?.(); }
+    };
+    globalThis.Image = class {
+      set src(_v) { this.naturalWidth = 2400; this.naturalHeight = 1200; this.onload?.(); }
+    };
+    globalThis.document = {
+      createElement: () => ({
+        set width(v) { this._w = v; },
+        get width() { return this._w; },
+        set height(v) { this._h = v; },
+        get height() { return this._h; },
+        getContext: () => ({ drawImage: (_i, _x, _y, w, h) => canvasDims.push({ w, h }) }),
+        toDataURL: (mime, q) => {
+          if (mime === 'image/webp') return 'data:image/png;base64,FALLBACK'; // Simulate browser without WebP encode
+          return q > 0.7 ? `data:image/jpeg;base64,${bigB64}` : `data:image/jpeg;base64,${smallB64}`;
+        },
+      }),
+    };
+
+    const out = await compressImageFile({ name: 'portret.png', type: 'image/png' }, { maxBytes: 100 });
+    assert.deepEqual(canvasDims, [{ w: 1200, h: 600 }]);
+    assert.equal(out.mimeType, 'image/jpeg');
+    assert.equal(out.filename, 'portret.jpg');
+    assert.equal(out.dataBase64, smallB64);
+    assert.ok(out.dataUrl.startsWith('data:image/jpeg;base64,'));
+  });
+});
+
+describe('Lecturer Portal UI E2E state & DOM flows (AC 1–AC 4)', () => {
+  let ctx, origFetch, origDoc, origWin, origStorage;
+
+  beforeEach(() => {
+    origFetch = globalThis.fetch;
+    origDoc = globalThis.document;
+    origWin = globalThis.window;
+    origStorage = globalThis.localStorage;
+    ctx = createMockDom();
+    globalThis.document = ctx.documentMock;
+    globalThis.window = ctx.windowMock;
+    globalThis.localStorage = ctx.localStorageMock;
+    resetPortalStateForTest('cs');
+  });
+
+  afterEach(() => {
+    globalThis.fetch = origFetch;
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.localStorage = origStorage;
+    resetPortalStateForTest('cs');
+  });
+
+  it('AC 1: initializes from ?lang=en and switches EN -> CS -> EN preserving unsaved workshop inputs', async () => {
+    ctx = createMockDom('?lang=en');
+    globalThis.document = ctx.documentMock;
+    globalThis.window = ctx.windowMock;
+    await initLecturerPortal();
+    assert.equal(portalState.lang, 'en');
+    assert.match(ctx.domMap.get('lecIntroTitle').textContent, /Welcome to the Lecturer Portal/);
+
+    portalState.mode = 'form';
+    const wsNameInput = ctx.makeEl('lecWsName_0');
+    wsNameInput.value = 'Practical Prayer';
+    ctx.domMap.set('lecWsName_0', wsNameInput);
+
+    setLanguage('cs');
+    assert.equal(portalState.lang, 'cs');
+    assert.equal(portalState.workshops[0].name, 'Practical Prayer');
+    assert.ok(ctx.domMap.get('lecWorkshopsContainer').innerHTML.includes('Bible gems (Biblické poklady)'));
+    assert.ok(ctx.domMap.get('lecWorkshopsContainer').innerHTML.includes('Pro koho je workshop vhodný'));
+
+    setLanguage('en');
+    assert.equal(portalState.lang, 'en');
+    assert.equal(portalState.workshops[0].name, 'Practical Prayer');
+    assert.ok(ctx.domMap.get('lecWorkshopsContainer').innerHTML.includes('Who is this workshop suitable for?'));
+  });
+
+  it('AC 2: handles lookup, staged photo upload, client >250 word block, 2 workshops submit with CSRF & XSS escaping', async () => {
+    const calls = [];
+    globalThis.fetch = async (url, init = {}) => {
+      calls.push({ url, method: init.method || 'GET', headers: init.headers || {}, body: init.body ? JSON.parse(init.body) : null });
+      if (url.endsWith('/lookup')) {
+        const exists = JSON.parse(init.body).email === 'existing@test.cz';
+        return new Response(JSON.stringify({ ok: true, exists }), { status: 200 });
+      }
+      if (url.endsWith('/attachments')) {
+        return new Response(JSON.stringify({ ok: true, attachment: { id: 77, ownerSlug: 'lecturers', ownerRowId: null, filename: 'pic.webp', mimeType: 'image/webp', sizeBytes: 12 } }), { status: 200 });
+      }
+      if (url.endsWith('/submit')) {
+        const b = JSON.parse(init.body);
+        return new Response(JSON.stringify({
+          ok: true, token: 'tok-new', editUrl: 'https://mc.cz/lektori?token=tok-new', emailSent: true,
+          email: b.email, lecturer: { id: 10, data: b.lecturer },
+          workshops: b.workshops.map((w, idx) => ({ id: 20 + idx, archived: false, data: w })), attachments: [],
+        }), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    // Existing email -> magicSent view
+    ctx.domMap.get('lecLookupEmailInput').value = 'existing@test.cz';
+    await handleLookupSubmit();
+    assert.equal(portalState.mode, 'magicSent');
+
+    // New email -> form view
+    portalState.mode = 'lookup';
+    ctx.domMap.get('lecLookupEmailInput').value = 'new@test.cz';
+    await handleLookupSubmit();
+    assert.equal(portalState.mode, 'form');
+    assert.equal(portalState.email, 'new@test.cz');
+
+    // Mock FileReader/Image/canvas for staged photo upload (must omit ownerRowId!)
+    const origFR = globalThis.FileReader, origImg = globalThis.Image, origCreate = ctx.documentMock.createElement;
+    globalThis.FileReader = class { readAsDataURL() { this.result = 'data:image/png;base64,AA=='; this.onload?.(); } };
+    globalThis.Image = class { set src(_v) { this.naturalWidth = 600; this.naturalHeight = 400; this.onload?.(); } };
+    ctx.documentMock.createElement = () => ({ width: 0, height: 0, getContext: () => ({ drawImage() {} }), toDataURL: () => 'data:image/webp;base64,AAAA' });
+    try {
+      await uploadAttachmentFile({ name: 'pic.png', type: 'image/png' }, { ownerSlug: 'lecturers' });
+    } finally {
+      globalThis.FileReader = origFR; globalThis.Image = origImg; ctx.documentMock.createElement = origCreate;
+    }
+    const attCall = calls.find((c) => c.url.endsWith('/attachments'));
+    assert.equal(attCall.body.ownerRowId, undefined);
+    assert.equal(portalState.lecturer.photo_attachment_id, 77);
+
+    // Client limit of max 5 attachments per workshop
+    portalState.workshops[0].attachmentIds = [1, 2, 3, 4, 5];
+    await assert.rejects(() => uploadAttachmentFile({ name: '6.pdf', type: 'application/pdf', size: 10 }, { ownerSlug: 'workshops', wsIndex: 0 }), /5/);
+    portalState.workshops[0].attachmentIds = [];
+
+    // Add 2nd workshop, test > 250 word client block before fetch
+    addWorkshopCard();
+    assert.equal(portalState.workshops.length, 2);
+    portalState.lecturer.name = 'Jan <script>alert(1)</script>';
+    portalState.workshops[0].name = 'WS 1 <b>XSS</b>';
+    portalState.workshops[0].recording_consent = 'Ano';
+    portalState.workshops[0].brief_description = Array.from({ length: 251 }, (_, i) => `w${i}`).join(' ');
+    portalState.workshops[1].name = 'WS 2';
+    portalState.workshops[1].recording_consent = 'Ne';
+
+    const callsBefore = calls.length;
+    await handlePortalSubmit();
+    assert.equal(calls.length, callsBefore);
+    assert.match(portalState.fieldErrors['ws.0.brief'], /250/);
+
+    // Fix word count & submit
+    portalState.workshops[0].brief_description = 'Krátký popis.';
+    await handlePortalSubmit();
+    const submitCall = calls.find((c) => c.url.endsWith('/submit'));
+    assert.equal(submitCall.headers['X-Requested-With'], 'fetch');
+    assert.equal('email' in submitCall.body.lecturer, false);
+    assert.equal(submitCall.body.workshops.length, 2);
+    assert.equal(portalState.mode, 'success');
+
+    const summaryHtml = ctx.domMap.get('lecSummaryBox').innerHTML;
+    assert.ok(summaryHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+    assert.ok(!summaryHtml.includes('<script>alert(1)</script>'));
+    assert.ok(summaryHtml.includes('WS 1 &lt;b&gt;XSS&lt;/b&gt;'));
+    assert.ok(summaryHtml.includes('WS 2'));
+
+    continueEditing();
+    assert.equal(portalState.mode, 'form');
+  });
+
+  it('AC 3 & AC 4: Magic-Link load, non-blocking cancel/restore preserving edits, and invalid token recovery', async () => {
+    const putBodies = [];
+    globalThis.fetch = async (url, init = {}) => {
+      if (url.includes('token=bad-tok')) return new Response(JSON.stringify({ error: 'Neplatný odkaz.' }), { status: 401 });
+      if (url.includes('token=good-tok') && (!init.method || init.method === 'GET')) {
+        return new Response(JSON.stringify({
+          ok: true, email: 'lec@test.cz',
+          lecturer: { id: 5, data: { name: 'Eva', lang: 'cs', meals_wanted: 'Ano' } },
+          workshops: [
+            { id: 51, archived: false, data: { name: 'Uložený WS', recording_consent: 'Ano', note: 'Projektor; Kabel', preferred_slots: 'Friday morning' } },
+          ],
+          attachments: [],
+        }), { status: 200 });
+      }
+      if (url.endsWith('/session') && init.method === 'PUT') {
+        const body = JSON.parse(init.body);
+        putBodies.push(body);
+        const archivedVal = typeof body.workshops[0].archived === 'boolean' ? body.workshops[0].archived : false;
+        return new Response(JSON.stringify({
+          ok: true, email: 'lec@test.cz',
+          lecturer: { id: 5, data: { name: 'Eva Upravená', lang: 'cs' } },
+          workshops: [{ id: 51, archived: archivedVal, data: { name: 'Uložený WS', recording_consent: 'Ano' } }],
+          attachments: [],
+        }), { status: 200 });
+      }
+      if (url.endsWith('/lookup')) return new Response(JSON.stringify({ ok: true, exists: true, sent: true }), { status: 200 });
+      return new Response('{}', { status: 404 });
+    };
+
+    // AC 4: invalid token -> localized error card & recovery flow
+    portalState.lang = 'en';
+    await loadSessionByToken('bad-tok');
+    assert.equal(portalState.mode, 'tokenError');
+    assert.match(ctx.domMap.get('lecTokenErrorTitle').textContent, /invalid or expired/i);
+    ctx.domMap.get('lecRecoveryEmailInput').value = 'lec@test.cz';
+    await handleRecoverySubmit();
+    assert.equal(portalState.mode, 'magicSent');
+
+    // AC 3: valid token -> load, edit, cancel & restore without losing unsaved edits, then full save
+    await loadSessionByToken('good-tok', { adoptLecturerLang: true });
+    assert.equal(portalState.mode, 'form');
+    assert.equal(portalState.lang, 'cs');
+    assert.deepEqual(portalState.workshops[0].preferredSlots, ['Pátek dopoledne']);
+    assert.equal(portalState.workshops[0].hasProjector, true);
+
+    portalState.lecturer.name = 'Eva Upravená';
+    portalState.workshops[0].brief_description = 'Rozpracovaná úprava';
+    await toggleWorkshopArchived(0);
+    assert.equal(portalState.workshops[0].archived, true);
+    assert.equal(portalState.lecturer.name, 'Eva Upravená');
+    assert.equal(portalState.workshops[0].brief_description, 'Rozpracovaná úprava');
+    assert.deepEqual(putBodies[0].workshops, [{ id: 51, archived: true }]);
+
+    await toggleWorkshopArchived(0);
+    assert.equal(portalState.workshops[0].archived, false);
+
+    // Unsaved card remove without confirm()
+    addWorkshopCard();
+    assert.equal(portalState.workshops.length, 2);
+    removeWorkshopCard(1);
+    assert.equal(portalState.workshops.length, 1);
+
+    await handlePortalSubmit();
+    assert.equal(portalState.mode, 'success');
+    assert.equal(putBodies.length, 3);
+  });
+
+  it('validates duplicate workshop titles, missing recording consent, invalid emails, recovery miss, and PDF attachments', async () => {
+    const calls = [];
+    globalThis.fetch = async (url, init = {}) => {
+      calls.push({ url, body: init.body ? JSON.parse(init.body) : null });
+      if (url.endsWith('/lookup')) return new Response(JSON.stringify({ ok: true, exists: false }), { status: 200 });
+      if (url.endsWith('/attachments')) {
+        return new Response(JSON.stringify({ ok: true, attachment: { id: 88, ownerSlug: 'workshops', ownerRowId: null, filename: 'handout.pdf', mimeType: 'application/pdf', sizeBytes: 120 } }), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    // Invalid email in lookup & recovery must not hit fetch
+    ctx.domMap.get('lecLookupEmailInput').value = 'not-an-email';
+    await handleLookupSubmit();
+    assert.match(portalState.lookupError, /e-mail/i);
+    assert.equal(calls.length, 0);
+
+    portalState.mode = 'tokenError';
+    ctx.domMap.get('lecRecoveryEmailInput').value = 'bad';
+    await handleRecoverySubmit();
+    assert.match(portalState.recoveryError, /e-mail/i);
+    assert.equal(calls.length, 0);
+
+    // Recovery for non-existent email shows localized recoveryNotFound
+    ctx.domMap.get('lecRecoveryEmailInput').value = 'missing@test.cz';
+    await handleRecoverySubmit();
+    assert.equal(portalState.mode, 'tokenError');
+    assert.match(portalState.recoveryError, /neexistuje/i);
+
+    // Attachment validation: reject PDF as lecturer photo, unsupported MIME & >2MB for workshop, allow staged PDF
+    portalState.mode = 'form';
+    await assert.rejects(() => uploadAttachmentFile({ name: 'doc.pdf', type: 'application/pdf', size: 100 }, { ownerSlug: 'lecturers' }), /WEBP, JPEG/);
+    await assert.rejects(() => uploadAttachmentFile({ name: 'bad.txt', type: 'text/plain', size: 100 }, { ownerSlug: 'workshops', wsIndex: 0 }), /PDF/);
+    await assert.rejects(() => uploadAttachmentFile({ name: 'huge.pdf', type: 'application/pdf', size: 3 * 1024 * 1024 }, { ownerSlug: 'workshops', wsIndex: 0 }), /2 MB/);
+
+    const origFR = globalThis.FileReader;
+    globalThis.FileReader = class { readAsDataURL() { this.result = 'data:application/pdf;base64,JVBERi0='; this.onload?.(); } };
+    try {
+      const att = await uploadAttachmentFile({ name: 'handout.pdf', type: 'application/pdf', size: 120 }, { ownerSlug: 'workshops', wsIndex: 0 });
+      assert.equal(att.id, 88);
+      assert.deepEqual(portalState.workshops[0].attachmentIds, [88]);
+      assert.equal(calls.at(-1).body.ownerRowId, undefined);
+    } finally {
+      globalThis.FileReader = origFR;
+    }
+
+    // Form validation: missing lecturer name, duplicate workshop names, missing recording consent
+    const beforeSubmit = calls.length;
+    addWorkshopCard();
+    portalState.lecturer.name = '';
+    portalState.workshops[0].name = 'Same Title';
+    portalState.workshops[1].name = '  same title  ';
+    await handlePortalSubmit();
+    assert.equal(calls.length, beforeSubmit);
+    assert.ok(portalState.fieldErrors['lecturer.name']);
+    assert.ok(portalState.fieldErrors['ws.1.name']);
+    assert.ok(portalState.fieldErrors['ws.0.rec']);
+    assert.ok(portalState.fieldErrors['ws.1.rec']);
+  });
+});
