@@ -97,6 +97,7 @@ test('Číselníky UI – popis typu sloupce v dialogu Sloupce', () => {
 test('Číselníky UI – napojení: ikona na ploše dle canCatalogs, okno, přepínač práva ve správě uživatelů', () => {
   const html = read('public/admin.html');
   const adminJs = read('public/js/admin.js');
+  const authJs = read('public/js/admin/windows/auth-session.js');
   const usersJs = read('public/js/admin/windows/users.js');
 
   assert.match(html, /id="desktopIconCatalogs" onclick="openCatalogsWindow\(\)" style="display: none;"/);
@@ -105,8 +106,8 @@ test('Číselníky UI – napojení: ikona na ploše dle canCatalogs, okno, pře
   assert.match(html, /id="permUserCanCatalogs"/);
 
   assert.match(adminJs, /import '\.\/admin\/windows\/catalogs\.js'/);
-  assert.match(adminJs, /canCatalogs: isSuper \|\| !!perms\.canCatalogs/);
-  assert.match(adminJs, /setVisibleFlex\('desktopIconCatalogs', flags\.canCatalogs\)/);
+  assert.match(authJs, /canCatalogs: isSuper \|\| !!perms\.canCatalogs/);
+  assert.match(authJs, /setVisibleFlex\('desktopIconCatalogs', flags\.canCatalogs\)/);
 
   assert.match(usersJs, /setChk\('permUserCanCatalogs', !!u\.canCatalogs\)/);
   assert.match(usersJs, /canCatalogs: !!document\.getElementById\('permUserCanCatalogs'\)\?\.checked/);

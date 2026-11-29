@@ -14,7 +14,20 @@ const MIGRATED_STATE = [
   'lastCheckedIndex',
 ];
 
-const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8').replace(/\r\n/g, '\n');
+// Fáze 4b (#158): kód tabulky se přesunul z admin.js do modulů oken – kontrola platí pro všechny.
+const SOURCES = [
+  'admin.js',
+  'admin/windows/auth-session.js',
+  'admin/windows/forms-manager.js',
+  'admin/windows/registrations-grid.js',
+  'admin/windows/registrations-selection.js',
+  'admin/windows/fast-cell-edit.js',
+  'admin/windows/column-filters-modal.js',
+  'admin/windows/saved-views.js',
+];
+const adminJs = SOURCES
+  .map((rel) => fs.readFileSync(path.join(process.cwd(), 'public', 'js', rel), 'utf8').replace(/\r\n/g, '\n'))
+  .join('\n');
 
 test('admin.js: stav tabulky je v adminState, ne v lokálních proměnných', async (t) => {
   await t.test('adminState definuje všechny migrované klíče', () => {

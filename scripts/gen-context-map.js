@@ -3,7 +3,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const LEGACY_MONOLITHS = new Set([
-  'public/js/admin.js',
   'public/js/form.js',
 ]);
 

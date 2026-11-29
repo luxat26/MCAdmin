@@ -2,7 +2,7 @@
 //  Win98 Admin Module: Formulář registrace (úprava a nová registrace)
 // =============================================================================
 
-import { apiFetch, showActionToast, openModal, closeModal, hideWinHoverTooltip, adminState } from '../core/index.js';
+import { apiFetch, escapeHtml, showActionToast, openModal, closeModal, hideWinHoverTooltip, adminState } from '../core/index.js';
 import { renderParticipantEmailHistory } from './email-history.js';
 import { renderParticipantLiveMailHistory } from './live-mail-history.js';
 
@@ -184,4 +184,53 @@ export async function saveRecordForm(e) {
 export function openInternalNoteModal(recordId) {
   hideWinHoverTooltip();
   return openRecordEditModal(recordId, 'modal-sec-notes-mail', { focusNote: true });
+}
+
+export function renderModalCustomFields() {
+  const grid = document.getElementById('modalCustomFieldsGrid');
+  if (!grid) return;
+  const customCols = (adminState.allMetaColumns || []).filter((c) => c.isCustom);
+  if (!customCols.length) {
+    grid.innerHTML = '';
+    return;
+  }
+  grid.innerHTML = customCols.map((c) => {
+    if (c.type === 'bool') {
+      return `
+        <div class="form-group" data-col="${escapeHtml(c.key)}" style="grid-column: 1 / -1;">
+          <label class="win-checkbox-label">
+            <input type="checkbox" class="win-checkbox" id="m_${escapeHtml(c.key)}" name="${escapeHtml(c.key)}" value="Ano">
+            <span>${escapeHtml(c.formLabel || c.label)}</span>
+          </label>
+        </div>
+      `;
+    }
+    if (c.type === 'select') {
+      const opts = (c.options || []).map((o) => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
+      return `
+        <div class="form-group" data-col="${escapeHtml(c.key)}">
+          <label style="font-weight: bold; font-size: 11px;">${escapeHtml(c.label)}:</label>
+          <select class="win-select" id="m_${escapeHtml(c.key)}" name="${escapeHtml(c.key)}">
+            <option value="">-- Vyberte --</option>
+            ${opts}
+          </select>
+        </div>
+      `;
+    }
+    if (c.type === 'textarea') {
+      return `
+        <div class="form-group" data-col="${escapeHtml(c.key)}" style="grid-column: 1 / -1;">
+          <label style="font-weight: bold; font-size: 11px;">${escapeHtml(c.label)}:</label>
+          <textarea class="win-textarea" id="m_${escapeHtml(c.key)}" name="${escapeHtml(c.key)}" rows="2"></textarea>
+        </div>
+      `;
+    }
+    const tAttr = c.type === 'date' ? 'date' : c.type === 'number' ? 'number' : 'text';
+    return `
+      <div class="form-group" data-col="${escapeHtml(c.key)}">
+        <label style="font-weight: bold; font-size: 11px;">${escapeHtml(c.label)}:</label>
+        <input class="win-input" id="m_${escapeHtml(c.key)}" name="${escapeHtml(c.key)}" type="${tAttr}">
+      </div>
+    `;
+  }).join('');
 }

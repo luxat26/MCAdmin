@@ -457,9 +457,9 @@ test('XSS & Edge-case Regression: data-* filter handlers and empty inline slider
   assert.ok(catPanelHtml.includes('class="win-checkbox-count"'));
 
   const filterControlsJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'core', 'filter-controls.js'), 'utf8');
-  const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'column-filters-modal.js'), 'utf8');
   assert.equal(filterControlsJs.includes('decodeURIComponent('), false, 'filter-controls.js must not use decodeURIComponent in inline handlers');
-  assert.equal(adminJs.includes('decodeURIComponent('), false, 'admin.js must not use decodeURIComponent in inline filter handlers');
+  assert.equal(adminJs.includes('decodeURIComponent('), false, 'column-filters-modal.js must not use decodeURIComponent in inline filter handlers');
   assert.ok(adminJs.includes("onchange=\"onToggleDraftColValue('_email_history', this.dataset.emailHistoryFilter, this.checked)\""));
   assert.ok(adminJs.includes("onchange=\"onToggleDraftColValue('_live_mail_history', this.dataset.liveMailHistoryFilter, this.checked)\""));
   assert.ok(adminJs.includes('onchange="onToggleDraftColValue(this.dataset.filterCol, this.dataset.filterVal, this.checked)"'));

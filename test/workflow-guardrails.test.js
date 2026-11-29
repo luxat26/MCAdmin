@@ -175,6 +175,7 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
     assert.deepEqual(res.errors, []);
     assert.equal(LEGACY_MONOLITHS.has('src/routes/admin.js'), false);
     assert.equal(LEGACY_MONOLITHS.has('src/sheets.js'), false);
+    assert.equal(LEGACY_MONOLITHS.has('public/js/admin.js'), false);
     assert.ok(res.jsFiles.length >= 100);
   });
 

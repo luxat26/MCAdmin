@@ -167,11 +167,11 @@ test('API & RBAC: řazení sloupců internal_note, _email_history a _live_mail_h
 });
 
 test('Frontend contract: hlavičky Poznámka / Pošta / Pošta Live a výchozí směr changeSort', () => {
-  const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin.js'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'registrations-grid.js'), 'utf8');
   for (const key of ['internal_note', '_email_history', '_live_mail_history']) {
-    assert.ok(adminJs.includes(`data-sort-key="${key}"`), `admin.js must emit data-sort-key="${key}"`);
-    assert.ok(adminJs.includes(`changeSort('${key}')`), `admin.js must bind onclick="changeSort('${key}')"`);
-    assert.ok(adminJs.includes(`sortArrow('${key}')`), `admin.js must render sort arrow for ${key}`);
+    assert.ok(adminJs.includes(`data-sort-key="${key}"`), `registrations-grid.js must emit data-sort-key="${key}"`);
+    assert.ok(adminJs.includes(`changeSort('${key}')`), `registrations-grid.js must bind onclick="changeSort('${key}')"`);
+    assert.ok(adminJs.includes(`sortArrow('${key}')`), `registrations-grid.js must render sort arrow for ${key}`);
   }
   assert.match(adminJs, /DESC_FIRST_SORT_KEYS\s*=\s*new Set\(\['_email_history',\s*'_live_mail_history'\]\)/);
   assert.match(adminJs, /DESC_FIRST_SORT_KEYS\.has\(colKey\)\s*\?\s*'desc'\s*:\s*'asc'/);
