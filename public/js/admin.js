@@ -47,6 +47,7 @@ import {
 } from './admin/core/index.js';
 import './admin/windows/nfc-kiosk.js';
 import './admin/windows/catalogs.js';
+import './admin/windows/workshop-logistics.js';
 import { loadServiceLogs } from './admin/windows/service-logs.js';
 import { openUserPermModal, deleteUser } from './admin/windows/users.js';
 import { loadStats, initStatsSubTabs } from './admin/windows/stats.js';
