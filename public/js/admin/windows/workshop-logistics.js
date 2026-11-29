@@ -215,6 +215,8 @@ export function printWorkshopLogistics(kind = 'list') {
   };
   window.addEventListener('afterprint', cleanup);
   window.print();
+  // Některé WebView afterprint nevyšlou; print() je blokující, takže lze uklidit hned.
+  if (document.body.dataset.wsPrint) setTimeout(cleanup, 0);
 }
 
 if (typeof window !== 'undefined') {

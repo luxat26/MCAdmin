@@ -2444,6 +2444,14 @@ tr.selected .catalog-full { color: #fff; }
   #wsLogisticsPrintArea .ws-log-table { border-collapse: collapse; }
   #wsLogisticsPrintArea .ws-log-table th,
   #wsLogisticsPrintArea .ws-log-table td { border: 1px solid #000; padding: 3px 5px; background: none; }
+  /* A4 má ~718 CSS px, mobilní @media (max-width: 900px) by z tabulky udělal karty. */
+  #wsLogisticsPrintArea .ws-log-table { display: table; width: 100%; }
+  #wsLogisticsPrintArea .ws-log-table thead { display: table-header-group; }
+  #wsLogisticsPrintArea .ws-log-table tbody { display: table-row-group; }
+  #wsLogisticsPrintArea .ws-log-table tr { display: table-row; }
+  #wsLogisticsPrintArea .ws-log-table th,
+  #wsLogisticsPrintArea .ws-log-table td { display: table-cell; width: auto; }
+  #wsLogisticsPrintArea .ws-log-table td::before { content: none; }
   #wsLogisticsPrintArea .ws-door-card { break-after: page; page-break-after: always; text-align: center; padding-top: 10mm; }
   #wsLogisticsPrintArea .ws-door-card:last-child { break-after: auto; page-break-after: auto; }
   #wsLogisticsPrintArea .ws-door-card h1 { font-size: 44px; margin: 0 0 6px; }
