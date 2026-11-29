@@ -9,9 +9,9 @@
 import { tx, audit, kvGet, kvSet } from '../db.js';
 import { FIELDS, STATIC_OPTIONS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { findCatalog, listColumns, listRows } from '../db/repos/catalogs.repo.js';
-import { countFieldValues, countShirtOrders, listOccupiedBeds } from '../db/repos/catalog-usage.repo.js';
+import { countFieldValues, countShirtOrders, listOccupiedBeds, listFieldValueCounts } from '../db/repos/catalog-usage.repo.js';
 import {
-  buildFieldOptionSets, requiredCatalogSlugs, findOptionItem, withOccupancy, findShirtVariant, shirtKey, buildAliasMap,
+  buildFieldOptionSets, requiredCatalogSlugs, findOptionItem, findWorkshopItem, withOccupancy, findShirtVariant, shirtKey, buildAliasMap,
   buildCatalogAccommodationConfig, buildLiveAccommodationHouses, checkAccommodationBedChoice,
   resolveWorkshopBlockDetails, buildCatalogStatsMeta,
 } from '../domain/catalog-options.js';
@@ -238,6 +238,34 @@ export function getCatalogOccupancy(slug, formId) {
     Object.assign(counts, buildLiveAccommodationHouses(configs, listOccupiedBeds(formId)).roomCounts);
   }
   return counts;
+}
+
+/**
+ * Dopad zrušení workshopu / termínu: počty přihlášek po blocích ws_blockN (issue #145).
+ * Vrací jen počty a uložené názvy workshopu (pro filtr v Poště), žádné osobní údaje (ADR-003).
+ * @param {string} slug `workshops` nebo `workshop_terms` (jinak nulový dopad)
+ * @param {number|string} rowId
+ * @param {number} formId
+ * @returns {{ formId: number, totalAffected: number, blocks: Array<{ fieldKey: string, blockCode: string, label: string, value: string, count: number, values: string[] }> }}
+ */
+export function getProgramRowImpact(slug, rowId, formId) {
+  ensureOptionSetsLoaded();
+  const id = Number(rowId);
+  const blocks = [];
+  if (slug === 'workshops' || slug === 'workshop_terms') {
+    for (const f of FIELDS) {
+      const items = optionSets[f.key];
+      if (f.catalogSource?.catalog !== 'workshop_terms' || !items) continue;
+      const target = items.find((i) => (slug === 'workshops' ? i.workshopRowId : i.rowId) === id);
+      if (!target) continue;
+      const matched = listFieldValueCounts(formId, f.key).filter((r) => findWorkshopItem(items, r.value)?.workshopRowId === target.workshopRowId);
+      const count = matched.reduce((sum, r) => sum + r.count, 0);
+      if (count) {
+        blocks.push({ fieldKey: f.key, blockCode: target.blockCode, label: f.label, value: target.value, count, values: matched.map((r) => r.value) });
+      }
+    }
+  }
+  return { formId, totalAffected: blocks.reduce((sum, b) => sum + b.count, 0), blocks };
 }
 
 /** Aktivní konfigurace ubytovacích objektů a pokojů z číselníků (pro náhled migrace). */

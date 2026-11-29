@@ -20,7 +20,7 @@ import {
 } from '../../services/catalog-migration.service.js';
 import { requestSync } from '../../sheets.js';
 import {
-  isCatalogsLive, setCatalogsLive, refreshCatalogOptions, getCatalogOccupancy,
+  isCatalogsLive, setCatalogsLive, refreshCatalogOptions, getCatalogOccupancy, getProgramRowImpact,
 } from '../../services/catalog-options.service.js';
 import { listLecturerEmailsByRowIds } from '../../db/repos/lecturer-portal.repo.js';
 import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
@@ -126,5 +126,11 @@ catalogsRouter.post('/:catalogId/rows/:rowId/archive', canWrite, (req, res) => r
 catalogsRouter.delete('/:catalogId/rows/:rowId', canWrite, (req, res) => respondWrite(res, () => (
   deleteRow(req.params.catalogId, req.params.rowId, actorOf(req.user))
 )));
+
+// Hlídač dopadu zrušení workshopu (issue #145): jen počty po blocích, bez PII (ADR-003).
+catalogsRouter.get('/:catalogId/rows/:rowId/impact', canWrite, (req, res) => respond(res, () => {
+  const catalog = getCatalogDetail(req.params.catalogId);
+  return getProgramRowImpact(catalog.slug, req.params.rowId, Number(req.query.formId) || 1);
+}));
 
 catalogsRouter.get('/:catalogId/rows/:rowId/usage', (req, res) => respond(res, () => getRowUsage(req.params.catalogId, req.params.rowId)));

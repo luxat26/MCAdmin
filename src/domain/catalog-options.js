@@ -83,6 +83,7 @@ function termItems(source, catalogs) {
       archived: term.archived || workshop.archived || block.archived,
       capacity: toCapacity(term.data?.capacity),
       rowId: term.id,
+      workshopRowId: workshop.id,
       aliases: aliasesOf(workshop, 'name'),
       aliasTargets: [{ rowId: workshop.id, column: 'name' }],
       lecturers: names,
@@ -389,7 +390,14 @@ export function checkAccommodationBedChoice(houseConfigs, houseName, bedLabel) {
   };
 }
 
-function findWorkshopItem(items, raw) {
+/**
+ * Najde termín workshopu podle uložené hodnoty (název, alias, popisek nebo „Název - Lektor“).
+ * @template {{ value: string, label?: string, aliases?: string[] }} T
+ * @param {T[]} items
+ * @param {unknown} raw
+ * @returns {T|null}
+ */
+export function findWorkshopItem(items, raw) {
   const rawKey = lower(raw);
   if (!rawKey) return null;
   const list = items || [];

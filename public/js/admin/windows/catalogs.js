@@ -15,6 +15,7 @@ import {
 import { showCatalogColumnsDialog } from './catalog-columns.js';
 import { occupancyConfig, formatOccupancyCell } from './catalog-occupancy.js';
 import { showCatalogMigrationDialog } from './catalog-migration.js';
+import { isImpactCatalog, renderImpactBodyHtml, impactDialogButtons, mailableImpactBlocks } from './catalog-impact-modal.js';
 
 export const CATALOG_TYPE_LABELS = { text: 'Text', textarea: 'Dlouhý text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
 
@@ -475,6 +476,11 @@ export async function deleteOrArchiveCatalogRow() {
   };
   try {
     if (row.archived) return await archive(false);
+    if (isImpactCatalog(detail)) {
+      const impact = await requestJson(`${API}/${detail.id}/rows/${row.id}/impact?formId=${adminState.currentFormId || 1}`);
+      const mailable = mailableImpactBlocks(impact, adminState.currentUser, adminState.availableColumns);
+      if (impact.totalAffected > 0) return openCatalogDialog('Workshop má přihlášené účastníky', renderImpactBodyHtml(name, impact, mailable.map((b) => b.fieldKey)), impactDialogButtons(archive, mailable));
+    }
     const usage = await requestJson(`${API}/${detail.id}/rows/${row.id}/usage`);
     if (usage.length) {
       const where = usage.map((u) => `${u.count}× v tabulce „${u.catalogName}“`).join(', ');
