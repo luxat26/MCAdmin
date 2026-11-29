@@ -258,6 +258,13 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       });
       assert.equal(multiPhoto.status, 400);
 
+      const tooManyWsAtts = await portalApi('POST', '/api/lecturer-portal/submit', {
+        email: lecturerEmail,
+        lecturer: { name: `Jan API ${stamp}` },
+        workshops: [{ name: `WS ManyAtts ${stamp}`, attachment_ids: [1, 2, 3, 4, 5, 6] }],
+      });
+      assert.equal(tooManyWsAtts.status, 400);
+
       const subRes = await portalApi('POST', '/api/lecturer-portal/submit', {
         email: lecturerEmail,
         lecturer: {
@@ -295,6 +302,13 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       createdLecturerIds.push(lecturerRowId);
       createdWorkshopIds.push(workshop1Id);
 
+      // ADR-003: žádný e-mail/token/token_hash v catalog_rows.data a audit actor Lektor (<email>)
+      const lecRowDb = db.prepare('SELECT data FROM catalog_rows WHERE id = ?').get(lecturerRowId);
+      const lecData = JSON.parse(lecRowDb.data);
+      for (const k of ['email', 'token', 'token_hash', 'tokenHash']) assert.equal(k in lecData, false);
+      const auditRow = db.prepare("SELECT actor FROM audit_log WHERE action = 'lecturer_portal_submit' AND actor = ? ORDER BY id DESC LIMIT 1").get(`Lektor (${lecturerEmail.toLowerCase()})`);
+      assert.equal(auditRow?.actor, `Lektor (${lecturerEmail.toLowerCase()})`);
+
       // Druhý lektor pro test cizího workshopu (403)
       const subOther = await portalApi('POST', '/api/lecturer-portal/submit', {
         email: otherEmail,
@@ -320,12 +334,15 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       assert.equal(sessBody.email, lecturerEmail.toLowerCase());
       assert.equal(sessBody.workshops.length, 1);
 
-      // Pokus o úpravu/archivaci cizího workshopu -> 403
+      // Pokus o úpravu/archivaci cizího workshopu -> 403 a záznam zůstane nedotčen
       const hijack = await portalApi('PUT', '/api/lecturer-portal/session', {
         token: activeToken,
         workshops: [{ id: otherWorkshopId, archived: true, desired_capacity: 'Hack' }],
       });
       assert.equal(hijack.status, 403);
+      const untouchedOther = db.prepare('SELECT archived_at, data FROM catalog_rows WHERE id = ?').get(otherWorkshopId);
+      assert.equal(untouchedOther.archived_at, '');
+      assert.notEqual(JSON.parse(untouchedOther.data).desired_capacity, 'Hack');
 
       // Nahrazení fotky lektora a přílohy workshopu smaže odpojené přílohy z DB
       const replaceRes = await portalApi('PUT', '/api/lecturer-portal/session', {
@@ -454,9 +471,14 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       const editorDetail = await editorRes.json();
       const matched = editorDetail.rows.find((r) => r.id === lecturerRowId);
       assert.equal(matched?.email, lecturerEmail.toLowerCase());
+
+      const superRes = await adminApi(superadmin, 'GET', '/api/admin/catalogs/lecturers');
+      assert.equal(superRes.status, 200);
+      const superMatched = (await superRes.json()).rows.find((r) => r.id === lecturerRowId);
+      assert.equal(superMatched?.email, lecturerEmail.toLowerCase());
     });
 
-    await t.test('Rate limit: 21. požadavek na /lookup ze stejné IP vrátí 429', async () => {
+    await t.test('Rate limit: 21. požadavek na /lookup a 16. požadavek na /submit vrátí 429', async () => {
       const spamIp = '10.99.99.99';
       for (let i = 0; i < 20; i++) {
         const res = await portalApi('POST', '/api/lecturer-portal/lookup', { email: `rl${i}.${stamp}@test.local` }, { ip: spamIp });
@@ -465,6 +487,14 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       const blocked = await portalApi('POST', '/api/lecturer-portal/lookup', { email: `rl20.${stamp}@test.local` }, { ip: spamIp });
       assert.equal(blocked.status, 429);
       assert.match((await blocked.json()).error, /Příliš mnoho požadavků/);
+
+      const submitSpamIp = '10.99.99.98';
+      for (let i = 0; i < 15; i++) {
+        const res = await portalApi('POST', '/api/lecturer-portal/submit', { email: 'bad' }, { ip: submitSpamIp });
+        assert.equal(res.status, 400);
+      }
+      const submitBlocked = await portalApi('POST', '/api/lecturer-portal/submit', { email: 'bad' }, { ip: submitSpamIp });
+      assert.equal(submitBlocked.status, 429);
     });
   } finally {
     await adminApi(superadmin, 'PUT', '/api/admin/catalogs/live', { enabled: initialLive });
