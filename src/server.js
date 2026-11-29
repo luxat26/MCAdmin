@@ -1,9 +1,11 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { config, googleLoginConfigured, ROOT } from './config.js';
 import { DB_FILE, db } from './db.js';
 import { authRouter, loadUser, permissions } from './auth.js';
 import { publicRouter } from './routes/public.js';
+import { lecturerRouter } from './routes/lecturer.js';
 import { adminRouter } from './routes/admin.js';
 import { seedDemoParticipantsIfEmpty } from './db/repos/kiosk.repo.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
@@ -107,6 +109,7 @@ app.use((req, res, next) => {
 
 app.use(authRouter);
 app.use(publicRouter);
+app.use(lecturerRouter);
 app.use('/api/admin', adminRouter);
 
 const pub = path.join(ROOT, 'public');
@@ -114,6 +117,11 @@ const pub = path.join(ROOT, 'public');
 // Nezávislý veřejný formulář pro účastníky (bez přístupu k internímu rozhraní)
 app.get('/f/:slug', (_req, res) => res.sendFile(path.join(pub, 'participant.html')));
 app.get('/r/:slug', (req, res) => res.redirect(`/f/${encodeURIComponent(req.params.slug)}`));
+app.get('/lektori', (_req, res) => {
+  const lecturerPage = path.join(pub, 'lecturer.html');
+  if (fs.existsSync(lecturerPage)) return res.sendFile(lecturerPage);
+  return res.status(404).type('text/plain; charset=utf-8').send('Lektorský portál se připravuje.');
+});
 
 // Interní Win98 prostředí (plocha a editor formuláře na /) je zamčené pouze pro přihlášené vedoucí/adminy
 app.get(['/', '/index', '/index.html'], (req, res) => {

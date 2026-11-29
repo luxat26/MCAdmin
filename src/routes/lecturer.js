@@ -1,0 +1,349 @@
+// =============================================================================
+//  Layer 3 Router: veřejné API lektorského portálu (/api/lecturer-portal/*)
+//  a výdej příloh (/api/public/catalog-attachments/:id) (issue #142, ADR-003, ADR-004).
+// =============================================================================
+
+import { Buffer } from 'node:buffer';
+import express from 'express';
+import { tx } from '../db.js';
+import { requireAjax } from '../auth.js';
+import { CatalogError } from '../domain/catalog-values.js';
+import {
+  findLecturerAccountByEmail, findLecturerSessionByToken, rotateLecturerToken,
+  createLecturerSubmission, updateLecturerSubmission, createCatalogAttachment,
+  findCatalogAttachmentById, listCatalogAttachmentsByOwner, deleteCatalogAttachment,
+} from '../db/repos/lecturer-portal.repo.js';
+import {
+  buildLecturerEditUrl, sendLecturerConfirmationEmail, sendLecturerMagicLinkEmail,
+} from '../services/lecturer-email.service.js';
+import { updateRowWithCascade } from '../services/catalog-migration.service.js';
+import { refreshCatalogOptions } from '../services/catalog-options.service.js';
+import { broadcastAllPublicCardsUpdate } from '../services/kiosk-events.service.js';
+import { requestSync } from '../sheets.js';
+
+export const lecturerRouter = express.Router();
+
+const WINDOW_MS = 10 * 60 * 1000;
+const RATE_LIMIT_MSG = 'Příliš mnoho požadavků z této adresy. Zkuste to prosím později.';
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+export const ALLOWED_ATTACHMENT_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png', 'application/pdf']);
+export const LECTURER_PHOTO_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png']);
+export const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+export const MAX_BRIEF_WORDS = 250;
+
+function createRateLimiter(maxPerWindow) {
+  const hits = new Map();
+  return (ip) => {
+    const key = String(ip || '');
+    const now = Date.now();
+    const list = (hits.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
+    list.push(now);
+    hits.set(key, list);
+    return list.length > maxPerWindow;
+  };
+}
+
+const isLookupLimited = createRateLimiter(20);
+const isSubmitLimited = createRateLimiter(15);
+const isAttachmentLimited = createRateLimiter(40);
+
+const handleError = (res, err) => {
+  if (err instanceof CatalogError) return res.status(err.status).json({ error: err.message });
+  throw err;
+};
+
+const readToken = (req, { fromBody = false } = {}) => {
+  const raw = (fromBody ? req.body?.token : null) || req.query?.token || req.get('x-lecturer-token');
+  return typeof raw === 'string' ? raw.trim() : '';
+};
+
+const parseIdSet = (raw) => new Set(
+  String(raw ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0),
+);
+
+const toSafeAsciiFilename = (name) => String(name ?? 'attachment')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 120) || 'attachment';
+
+const sessionPayload = (session) => ({
+  email: session.account.email,
+  lecturer: session.lecturer,
+  workshops: session.workshops,
+  attachments: session.attachments,
+});
+
+function syncCatalogState() {
+  refreshCatalogOptions();
+  broadcastAllPublicCardsUpdate();
+  requestSync();
+}
+
+function claimAttachment(id, { allowedMimes, ownerSlug, ownRowId, claimedStagedIds, mimeError }) {
+  const att = findCatalogAttachmentById(id);
+  if (!att) throw new CatalogError(`Příloha #${id} nebyla nalezena.`, 400);
+  if (!allowedMimes.has(att.mimeType)) throw new CatalogError(mimeError, 400);
+  const owned = att.ownerRowId === null || (att.ownerSlug === ownerSlug && ownRowId != null && att.ownerRowId === ownRowId);
+  if (!owned) throw new CatalogError('Nemáte oprávnění použít tuto přílohu.', 403);
+  if (att.ownerRowId === null) {
+    if (claimedStagedIds.has(id)) throw new CatalogError('Stejnou přílohu nelze přiřadit více záznamům najednou.', 400);
+    claimedStagedIds.add(id);
+  }
+}
+
+function validateLecturerPayload(lecturer, ownLecturerRowId, claimedStagedIds) {
+  if (!lecturer || typeof lecturer !== 'object' || Array.isArray(lecturer)) {
+    throw new CatalogError('Chybí údaje lektora.', 400);
+  }
+  const copy = { ...lecturer };
+  if (!Object.prototype.hasOwnProperty.call(copy, 'photo_attachment_id')) return copy;
+
+  let raw = copy.photo_attachment_id;
+  if (Array.isArray(raw)) {
+    if (raw.length > 1) throw new CatalogError('Lektor může mít nejvýš 1 fotku.', 400);
+    raw = raw[0] ?? null;
+  }
+  if (raw === null || raw === undefined || raw === '') {
+    copy.photo_attachment_id = null;
+    return copy;
+  }
+  if (typeof raw === 'string' && raw.includes(',')) throw new CatalogError('Lektor může mít nejvýš 1 fotku.', 400);
+
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id <= 0) throw new CatalogError('Neplatné ID fotky lektora.', 400);
+  claimAttachment(id, {
+    allowedMimes: LECTURER_PHOTO_MIMES, ownerSlug: 'lecturers', ownRowId: ownLecturerRowId,
+    claimedStagedIds, mimeError: 'Fotka lektora musí být obrázek (WEBP, JPEG nebo PNG).',
+  });
+  copy.photo_attachment_id = id;
+  return copy;
+}
+
+function validateWorkshopItem(item, ownWorkshopRowId, claimedStagedIds) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    throw new CatalogError('Neplatný formát workshopu.', 400);
+  }
+  const copy = { ...item };
+  if (Object.prototype.hasOwnProperty.call(copy, 'brief_description')) {
+    const words = String(copy.brief_description ?? '').trim().split(/\s+/).filter(Boolean).length;
+    if (words > MAX_BRIEF_WORDS) throw new CatalogError(`Krátká anotace workshopu může mít nejvýš ${MAX_BRIEF_WORDS} slov.`, 400);
+  }
+  if (!Object.prototype.hasOwnProperty.call(copy, 'attachment_ids')) return copy;
+
+  const raw = copy.attachment_ids;
+  const parts = Array.isArray(raw) ? raw : (raw === null || raw === undefined ? [] : String(raw).split(','));
+  const parsed = parts.map((p) => String(p ?? '').trim()).filter(Boolean).map((clean) => {
+    const id = Number(clean);
+    if (!Number.isInteger(id) || id <= 0) throw new CatalogError('Neplatné ID přílohy workshopu.', 400);
+    return id;
+  });
+  const ids = [...new Set(parsed)];
+  if (ids.length > 5) throw new CatalogError('Workshop může mít nejvýš 5 příloh.', 400);
+
+  for (const id of ids) {
+    claimAttachment(id, {
+      allowedMimes: ALLOWED_ATTACHMENT_MIMES, ownerSlug: 'workshops', ownRowId: ownWorkshopRowId,
+      claimedStagedIds, mimeError: 'Nepovolený typ přílohy workshopu.',
+    });
+  }
+  copy.attachment_ids = ids.join(',');
+  return copy;
+}
+
+lecturerRouter.use('/api/lecturer-portal', requireAjax);
+
+lecturerRouter.post('/api/lecturer-portal/lookup', express.json({ limit: '16kb' }), async (req, res) => {
+  const body = req.body ?? {};
+  if (body.website) return res.json({ ok: true, exists: false });
+  if (isLookupLimited(req.ip)) return res.status(429).json({ error: RATE_LIMIT_MSG });
+
+  const email = String(body.email ?? '').trim().toLowerCase();
+  if (!email || !EMAIL_RE.test(email)) return res.status(400).json({ error: 'Zadejte platný e-mail.' });
+  const account = findLecturerAccountByEmail(email);
+  if (!account) return res.json({ ok: true, exists: false });
+
+  try {
+    const rotated = rotateLecturerToken(account.id, { actor: `Lektor (${account.email})` });
+    const session = findLecturerSessionByToken(rotated.token);
+    const lang = body.lang === 'en' || body.lang === 'cs' ? body.lang : (session?.lecturer?.data?.lang === 'en' ? 'en' : 'cs');
+    const editUrl = buildLecturerEditUrl({ token: rotated.token, lang });
+    try {
+      await sendLecturerMagicLinkEmail({ email: account.email, lang, lecturerName: session?.lecturer?.data?.name || '', editUrl });
+    } catch {
+      res.locals.serviceLogged = true;
+      return res.status(500).json({ error: 'Nepodařilo se odeslat e-mail s odkazem pro úpravu.' });
+    }
+    return res.json({ ok: true, exists: true, sent: true });
+  } catch (err) {
+    return handleError(res, err);
+  }
+});
+
+lecturerRouter.get('/api/lecturer-portal/session', (req, res) => {
+  const session = findLecturerSessionByToken(readToken(req));
+  if (!session) return res.status(401).json({ error: 'Neplatný nebo chybějící přístupový odkaz.' });
+  return res.json({ ok: true, ...sessionPayload(session) });
+});
+
+lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb' }), async (req, res) => {
+  const body = req.body ?? {};
+  if (body.website) return res.json({ ok: true, id: 0 });
+  if (isSubmitLimited(req.ip)) return res.status(429).json({ error: RATE_LIMIT_MSG });
+
+  try {
+    const email = String(body.email ?? '').trim().toLowerCase();
+    if (!email || !EMAIL_RE.test(email)) throw new CatalogError('Zadejte platný e-mail.', 400);
+    if (!Array.isArray(body.workshops) || body.workshops.length < 1) throw new CatalogError('Přidejte alespoň jeden workshop.', 400);
+
+    const claimed = new Set();
+    const validLecturer = validateLecturerPayload(body.lecturer, null, claimed);
+    if (!validLecturer.lang && (body.lang === 'cs' || body.lang === 'en')) validLecturer.lang = body.lang;
+    const validWorkshops = body.workshops.map((ws) => validateWorkshopItem(ws, null, claimed));
+
+    const created = createLecturerSubmission({ email, lecturer: validLecturer, workshops: validWorkshops, actor: `Lektor (${email})` });
+    syncCatalogState();
+
+    const lang = created.lecturer?.data?.lang === 'en' ? 'en' : 'cs';
+    const editUrl = buildLecturerEditUrl({ token: created.token, lang });
+    let emailSent = false;
+    try {
+      await sendLecturerConfirmationEmail({ email: created.account.email, lang, lecturer: created.lecturer, workshops: created.workshops, editUrl });
+      emailSent = true;
+    } catch {
+      emailSent = false;
+    }
+
+    const session = findLecturerSessionByToken(created.token);
+    return res.json({
+      ok: true, token: created.token, editUrl, emailSent,
+      ...(session ? sessionPayload(session) : { email: created.account.email, lecturer: created.lecturer, workshops: created.workshops, attachments: [] }),
+    });
+  } catch (err) {
+    return handleError(res, err);
+  }
+});
+
+lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb' }), (req, res) => {
+  const token = readToken(req, { fromBody: true });
+  const session = findLecturerSessionByToken(token);
+  if (!session) return res.status(401).json({ error: 'Neplatný nebo chybějící přístupový odkaz.' });
+
+  const body = req.body ?? {};
+  try {
+    const claimed = new Set();
+    const validLecturer = body.lecturer !== undefined && body.lecturer !== null
+      ? validateLecturerPayload(body.lecturer, session.account.lecturerRowId, claimed)
+      : null;
+    if (body.workshops !== undefined && !Array.isArray(body.workshops)) {
+      throw new CatalogError('Neplatný formát seznamu workshopů.', 400);
+    }
+    const ownWorkshopIds = new Set(session.workshops.map((w) => w.id));
+    const validWorkshops = (body.workshops || []).map((item) => {
+      const wsId = item && typeof item === 'object' && item.id ? Number(item.id) : null;
+      return validateWorkshopItem(item, wsId && ownWorkshopIds.has(wsId) ? wsId : null, claimed);
+    });
+
+    tx(() => {
+      const prevLecAtts = validLecturer
+        ? listCatalogAttachmentsByOwner({ ownerSlug: 'lecturers', ownerRowId: session.account.lecturerRowId })
+        : [];
+      const prevWsAtts = new Map();
+      for (const item of validWorkshops) {
+        const wsId = item.id ? Number(item.id) : null;
+        if (wsId && ownWorkshopIds.has(wsId)) {
+          prevWsAtts.set(wsId, listCatalogAttachmentsByOwner({ ownerSlug: 'workshops', ownerRowId: wsId }));
+        }
+      }
+
+      const updated = updateLecturerSubmission({
+        lecturerRowId: session.account.lecturerRowId,
+        lecturer: validLecturer,
+        workshops: validWorkshops,
+        actor: `Lektor (${session.account.email})`,
+        updateWorkshopRow: updateRowWithCascade,
+      });
+
+      if (validLecturer) {
+        const keepPhotoId = Number(updated.lecturer?.data?.photo_attachment_id) || null;
+        for (const att of prevLecAtts) if (att.id !== keepPhotoId) deleteCatalogAttachment(att.id);
+      }
+      for (const ws of updated.workshops) {
+        const prevList = prevWsAtts.get(ws.id);
+        if (!prevList) continue;
+        const keepIds = parseIdSet(ws.data?.attachment_ids);
+        for (const att of prevList) if (!keepIds.has(att.id)) deleteCatalogAttachment(att.id);
+      }
+    });
+
+    syncCatalogState();
+    return res.json({ ok: true, ...sessionPayload(findLecturerSessionByToken(token)) });
+  } catch (err) {
+    return handleError(res, err);
+  }
+});
+
+lecturerRouter.post('/api/lecturer-portal/attachments', express.json({ limit: '4mb' }), (req, res) => {
+  const body = req.body ?? {};
+  if (body.website) return res.json({ ok: true, attachment: null });
+  if (isAttachmentLimited(req.ip)) return res.status(429).json({ error: RATE_LIMIT_MSG });
+
+  const ownerSlug = String(body.ownerSlug ?? '').trim();
+  if (ownerSlug !== 'lecturers' && ownerSlug !== 'workshops') return res.status(400).json({ error: 'Neplatný cíl přílohy.' });
+  const filename = String(body.filename ?? '').trim();
+  if (!filename) return res.status(400).json({ error: 'Chybí název souboru přílohy.' });
+
+  const mimeType = String(body.mimeType ?? '').trim().toLowerCase();
+  const allowedMimes = ownerSlug === 'lecturers' ? LECTURER_PHOTO_MIMES : ALLOWED_ATTACHMENT_MIMES;
+  if (!allowedMimes.has(mimeType)) {
+    return res.status(400).json({
+      error: ownerSlug === 'lecturers' ? 'Fotka lektora musí být obrázek (WEBP, JPEG nebo PNG).' : 'Povolené formáty příloh jsou WEBP, JPEG, PNG nebo PDF.',
+    });
+  }
+
+  let rawBase64 = String(body.dataBase64 ?? '').trim();
+  const prefixMatch = /^data:[^;,]+(?:;[^;,]+)*;base64,(.*)$/is.exec(rawBase64);
+  if (prefixMatch) rawBase64 = prefixMatch[1].trim();
+  const cleanBase64 = rawBase64.replace(/\s+/g, '');
+  if (!cleanBase64 || cleanBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(cleanBase64)) {
+    return res.status(400).json({ error: 'Neplatný Base64 obsah přílohy.' });
+  }
+  const decoded = Buffer.from(cleanBase64, 'base64');
+  if (decoded.byteLength <= 0 || decoded.byteLength > MAX_ATTACHMENT_BYTES) {
+    return res.status(400).json({ error: 'Příloha může mít velikost nejvýš 2 MB.' });
+  }
+
+  let ownerRowId = null;
+  if (body.ownerRowId !== undefined && body.ownerRowId !== null && body.ownerRowId !== '') {
+    const session = findLecturerSessionByToken(readToken(req, { fromBody: true }));
+    if (!session) return res.status(401).json({ error: 'Neplatný nebo chybějící přístupový odkaz.' });
+    const numRowId = Number(body.ownerRowId);
+    if (!Number.isInteger(numRowId) || numRowId <= 0) return res.status(400).json({ error: 'Neplatné ID cílového záznamu.' });
+    const ownsTarget = ownerSlug === 'lecturers'
+      ? numRowId === session.account.lecturerRowId
+      : session.workshops.some((w) => w.id === numRowId);
+    if (!ownsTarget) return res.status(403).json({ error: 'Nemáte oprávnění nahrát přílohu k tomuto záznamu.' });
+    const maxCount = ownerSlug === 'lecturers' ? 1 : 5;
+    if (listCatalogAttachmentsByOwner({ ownerSlug, ownerRowId: numRowId }).length >= maxCount) {
+      return res.status(400).json({ error: ownerSlug === 'lecturers' ? 'Lektor může mít nejvýš 1 fotku.' : 'Workshop může mít nejvýš 5 příloh.' });
+    }
+    ownerRowId = numRowId;
+  }
+
+  try {
+    const attachment = createCatalogAttachment({ ownerSlug, ownerRowId, filename, mimeType, dataBase64: cleanBase64 });
+    return res.json({ ok: true, attachment });
+  } catch (err) {
+    return handleError(res, err);
+  }
+});
+
+lecturerRouter.get('/api/public/catalog-attachments/:id', (req, res) => {
+  const att = findCatalogAttachmentById(req.params.id);
+  if (!att) return res.status(404).json({ error: 'Příloha nebyla nalezena.' });
+
+  const buf = Buffer.from(att.dataBase64, 'base64');
+  res.setHeader('Content-Type', att.mimeType || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Length', String(buf.byteLength));
+  res.setHeader('Content-Disposition', `inline; filename="${toSafeAsciiFilename(att.filename)}"`);
+  return res.send(buf);
+});
