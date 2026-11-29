@@ -188,10 +188,10 @@ test('HTTP integrace servisních logů: RBAC (401/403/200), CSRF, klient error a
     const clientJson = await clientRes.json();
     assert.equal(clientJson.ok, true);
 
-    // 2. Simulovaná OAuth callback chyba -> přesměrování na /admin?login_error=... + zápis do logu
+    // 2. Simulovaná OAuth callback chyba -> přesměrování na /?login_error=... + zápis do logu
     const oauthRes = await fetch(`${BASE}/auth/google/callback?error=access_denied`, { redirect: 'manual' });
     assert.equal(oauthRes.status, 302);
-    assert.equal(oauthRes.headers.get('location'), '/admin?login_error=access_denied');
+    assert.equal(oauthRes.headers.get('location'), '/?login_error=access_denied');
 
     // 3. Superadmin načte log i copy-ready export
     const listRes = await fetch(`${BASE}/api/admin/service-logs`, {
@@ -282,18 +282,18 @@ test('HTTP OAuth callback: tiché přesměrování pro aktivní session bez stat
     const before = await countAuthWarns();
     const res = await fetch(`${BASE}/auth/google/callback?state=stale&code=abc`, { redirect: 'manual' });
     assert.equal(res.status, 302);
-    assert.equal(res.headers.get('location'), '/admin?login_error=invalid_state');
+    assert.equal(res.headers.get('location'), '/?login_error=invalid_state');
     assert.equal(await countAuthWarns(), before + 1);
   });
 
-  await t.test('2. Přihlášená aktivní session bez mc_oauth_state -> 302 na /admin bez login_error a BEZ WARN [auth]', async () => {
+  await t.test('2. Přihlášená aktivní session bez mc_oauth_state -> 302 na / bez login_error a BEZ WARN [auth]', async () => {
     const before = await countAuthWarns();
     const res = await fetch(`${BASE}/auth/google/callback?state=stale&code=abc`, {
       redirect: 'manual',
       headers: { Cookie: superCookie }
     });
     assert.equal(res.status, 302);
-    assert.equal(res.headers.get('location'), '/admin');
+    assert.equal(res.headers.get('location'), '/');
     assert.equal(await countAuthWarns(), before);
   });
 
@@ -304,7 +304,7 @@ test('HTTP OAuth callback: tiché přesměrování pro aktivní session bez stat
       headers: { Cookie: `${superCookie}; mc_oauth_state=expected` }
     });
     assert.equal(res.status, 302);
-    assert.equal(res.headers.get('location'), '/admin?login_error=invalid_state');
+    assert.equal(res.headers.get('location'), '/?login_error=invalid_state');
     assert.equal(await countAuthWarns(), before + 1);
   });
 
@@ -315,7 +315,7 @@ test('HTTP OAuth callback: tiché přesměrování pro aktivní session bez stat
       headers: { Cookie: superCookie }
     });
     assert.equal(res.status, 302);
-    assert.equal(res.headers.get('location'), '/admin?open=service&tab=backups&drive_error=invalid_state');
+    assert.equal(res.headers.get('location'), '/service?tab=backups&drive_error=invalid_state');
     assert.equal(await countAuthWarns(), before + 1);
   });
 });

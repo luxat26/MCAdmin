@@ -81,7 +81,7 @@ describe('Win98 Core: api.js (escapeHtml, apiFetch, fmtDate)', () => {
         },
         /Nepřihlášen/
       );
-      assert.equal(fakeWindow.location.href, '/admin?unauthorized=1');
+      assert.equal(fakeWindow.location.href, '/?unauthorized=1');
     } finally {
       globalThis.fetch = originalFetch;
       delete globalThis.window;

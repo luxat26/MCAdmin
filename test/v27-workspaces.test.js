@@ -237,12 +237,33 @@ test('Modulární access guardy: Administrativa, Kiosek, Studio (/), Databáze (
     assert.equal((await apiReq('/api/admin/kiosk/participants', { cookie: allowedCookie })).status, 200);
     assert.equal((await apiReq('/api/admin/kiosk/generate-uid', { method: 'POST', cookie: allowedCookie })).status, 403);
 
-    const rootBlocked = await apiReq('/', { cookie: blockedCookie, redirect: 'manual' });
-    assert.equal(rootBlocked.status, 302);
-    assert.equal(rootBlocked.headers.get('location'), '/admin');
+    const studioBlocked = await apiReq('/studio', { cookie: blockedCookie, redirect: 'manual' });
+    assert.equal(studioBlocked.status, 302);
+    assert.equal(studioBlocked.headers.get('location'), '/');
 
-    const rootAllowed = await apiReq('/', { cookie: allowedCookie, redirect: 'manual' });
-    assert.equal(rootAllowed.status, 200);
+    const studioAllowed = await apiReq('/studio', { cookie: allowedCookie, redirect: 'manual' });
+    assert.equal(studioAllowed.status, 200);
+
+    const studioAnon = await apiReq('/studio', { redirect: 'manual' });
+    assert.equal(studioAnon.status, 302);
+    assert.equal(studioAnon.headers.get('location'), '/');
+
+    const indexStatic = await apiReq('/index.html', { redirect: 'manual' });
+    assert.equal(indexStatic.status, 302);
+    assert.equal(indexStatic.headers.get('location'), '/studio');
+
+    for (const moduleRoute of ['/', '/admin', '/databases', '/catalogs', '/nfc-kiosk', '/service']) {
+      const routeRes = await apiReq(moduleRoute, { redirect: 'manual' });
+      assert.equal(routeRes.status, 200, `${moduleRoute} musí vracet 200`);
+      const html = await routeRes.text();
+      assert.ok(html.includes('id="desktopArea"'), `${moduleRoute} musí vracet admin.html`);
+    }
+
+    const kioskPublicRes = await apiReq('/kiosk', { redirect: 'manual' });
+    assert.equal(kioskPublicRes.status, 200);
+    const kioskHtml = await kioskPublicRes.text();
+    assert.equal(kioskHtml.includes('id="desktopArea"'), false, '/kiosk nesmí vracet admin.html');
+    assert.ok(kioskHtml.includes('id="kioskTerminalWindow"'), '/kiosk musí dál vracet veřejný terminál kiosk.html');
 
     const formBlocked = await apiReq('/api/admin/forms', {
       method: 'POST', cookie: blockedCookie, body: { title: 'Zakázaný', slug: `forbidden-${ts}` }

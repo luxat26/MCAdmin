@@ -16,8 +16,7 @@ export function focusApp() {
 }
 
 export function closeApp() {
-  const win = document.getElementById('appWindow');
-  if (win) win.style.display = 'none';
+  if (typeof window !== 'undefined' && window.location) window.location.href = '/';
 }
 
 export function minimizeApp() {
@@ -42,7 +41,7 @@ export async function loadPublicForms() {
     await loadBaseConfig();
     const res = await fetch(`/api/forms?_t=${Date.now()}`);
     if (res.status === 403 || res.status === 401) {
-      window.location.href = '/admin';
+      window.location.href = '/';
       return;
     }
     studio.availableForms = await res.json();

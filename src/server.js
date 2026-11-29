@@ -123,15 +123,29 @@ app.get('/lektori', (_req, res) => {
   return res.status(404).type('text/plain; charset=utf-8').send('Lektorský portál se připravuje.');
 });
 
-// Interní Win98 prostředí (plocha a editor formuláře na /) je zamčené pouze pro přihlášené vedoucí/adminy
-app.get(['/', '/index', '/index.html'], (req, res) => {
+// Interní Win98 prostředí: plocha na /, moduly na vlastních URL a editor formuláře na /studio
+app.get('/studio', (req, res) => {
   if (!req.user || req.user.status !== 'active' || !permissions(req.user).accessStudio) {
-    return res.redirect('/admin');
+    return res.redirect('/');
   }
   res.sendFile(path.join(pub, 'index.html'));
 });
 
-app.get('/admin', (_req, res) => res.sendFile(path.join(pub, 'admin.html')));
+app.get(['/index', '/index.html'], (req, res) => {
+  const qs = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+  res.redirect('/studio' + qs);
+});
+
+app.get('/admin.html', (_req, res) => res.redirect('/'));
+
+app.get(['/', '/admin', '/databases', '/catalogs', '/nfc-kiosk', '/service'], (req, res) => {
+  if (req.path === '/' && (req.query.form || req.query.edit || req.query.mode)) {
+    const qs = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+    return res.redirect('/studio' + qs);
+  }
+  res.sendFile(path.join(pub, 'admin.html'));
+});
+
 app.get('/kiosk', (_req, res) => res.sendFile(path.join(pub, 'kiosk.html')));
 // Jádro podmíněné logiky (L0, bez závislostí) sdílené s prohlížečem – jeden zdroj pravdy (issue #121).
 app.get('/js/shared/form-rules.js', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'src', 'domain', 'form-rules.js')));
@@ -176,8 +190,9 @@ const server = app.listen(config.port, '0.0.0.0', () => {
   console.log('  ╔══════════════════════════════════════════════╗');
   console.log('  ║          MC Registrace – server běží          ║');
   console.log('  ╚══════════════════════════════════════════════╝');
-  console.log(`  Formulář:        ${config.baseUrl}/`);
-  console.log(`  Administrace:    ${config.baseUrl}/admin`);
+  console.log(`  Plocha:          ${config.baseUrl}/`);
+  console.log(`  Studio:          ${config.baseUrl}/studio`);
+  console.log(`  Administrativa:  ${config.baseUrl}/admin`);
   console.log(`  Databáze:        ${DB_FILE}`);
   console.log(`  Google login:    ${googleLoginConfigured() ? 'zapnuto' : 'NENASTAVENO – funguje testovací přihlášení (jen localhost)'}`);
   console.log(`  Google Sheets:   ${s.configured ? `zapnuto (každých ${s.intervalSeconds} s)` : 'NENASTAVENO – ' + s.reason}`);

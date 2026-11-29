@@ -9,11 +9,14 @@ import {
   restoreAdminWindow,
   closeAdminWindow,
   adminState,
-  clearNavSteps
+  clearNavSteps,
+  resolveModuleFromLocation,
+  setModuleUrlSyncEnabled,
+  syncDesktopModuleUrl
 } from '../core/index.js';
 import { openServiceWindow, closeServiceWindow } from './service-window.js';
 import { populateTableVariableSelects, initVariableFieldFocusTracking } from './live-mail.js';
-import { loadAdminForms, closeFormsManagerModal } from './forms-manager.js';
+import { loadAdminForms, openFormsManagerModal, closeFormsManagerModal } from './forms-manager.js';
 import { syncTableSwitchesUI, loadRegistrations } from './registrations-grid.js';
 import { updateManualSelectionUI } from './registrations-selection.js';
 import { updateVisibleColBadge } from './column-filters-modal.js';
@@ -95,6 +98,8 @@ function syncDesktopUserWindow(user) {
 export async function checkAuth() {
   try {
     adminWorkspaceLoaded = false;
+    setModuleUrlSyncEnabled(false);
+    const requestedModule = resolveModuleFromLocation(window.location?.pathname, window.location?.search);
     const res = await fetch(`/api/me?_t=${Date.now()}`, {
       headers: { 'X-Requested-With': 'fetch' }
     });
@@ -144,6 +149,8 @@ export async function checkAuth() {
           googleSec.innerHTML = '<div style="background:#fff4cc;border:1px solid #b58900;padding:8px;font-size:11px;color:#6b4400;">⚠️ Google OAuth přihlášení není na tomto serveru nakonfigurováno (chybí GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).</div>';
         }
       }
+      setModuleUrlSyncEnabled(true);
+      syncDesktopModuleUrl();
       return;
     }
 
@@ -158,6 +165,8 @@ export async function checkAuth() {
       document.getElementById('loginScreen').style.display = 'flex';
       document.getElementById('pendingAlert').style.display = 'block';
       document.getElementById('googleLoginSection').style.display = 'none';
+      setModuleUrlSyncEnabled(true);
+      syncDesktopModuleUrl();
       return;
     }
 
@@ -245,7 +254,6 @@ export async function checkAuth() {
       showActionToast(`Připojení Google Disku selhalo: ${driveError}`, 'error');
     }
 
-    const openParam = urlParams.get('open');
     const tabParam = urlParams.get('tab');
 
     // Parallel non-blocking prefetch so Databáze / Administrativa open instantaneously
@@ -262,36 +270,47 @@ export async function checkAuth() {
       return Promise.all(tasks);
     };
 
-    if (openParam === 'service' && flags.canService) {
-      openServiceWindow(tabParam || 'logs');
-      prefetchBaseData();
-    } else if (openParam === 'kiosk' && flags.accessKiosk) {
-      window.openNfcKioskWindow?.();
-      prefetchBaseData();
-    } else if (openParam === 'admin' && flags.accessAdmin) {
-      await openAdminWorkspace();
-    } else {
-      const enabledCount = [
-        flags.accessAdmin,
-        flags.canService,
-        flags.accessDatabases,
-        flags.accessStudio,
-        flags.accessKiosk
-      ].filter(Boolean).length;
-
-      if (enabledCount === 1 && flags.accessAdmin) {
-        await openAdminWorkspace();
-      } else if (enabledCount === 1 && flags.canService) {
-        openServiceWindow('logs');
+    if (requestedModule === 'service') {
+      if (flags.canService) {
+        openServiceWindow(tabParam || 'logs');
       } else {
-        // 2+ modules: show desktop immediately and warm up data in parallel in background
+        showActionToast('Nemáte oprávnění k modulu Servis.', 'error');
+      }
+      prefetchBaseData();
+    } else if (requestedModule === 'nfc-kiosk') {
+      if (flags.accessKiosk) {
+        window.openNfcKioskWindow?.();
+      } else {
+        showActionToast('Nemáte oprávnění k modulu NFC Kiosek.', 'error');
+      }
+      prefetchBaseData();
+    } else if (requestedModule === 'catalogs') {
+      if (flags.canCatalogs) {
+        window.openCatalogsWindow?.();
+      } else {
+        showActionToast('Nemáte oprávnění k modulu Číselníky.', 'error');
+      }
+      prefetchBaseData();
+    } else if (requestedModule === 'databases') {
+      if (flags.accessDatabases) {
+        openFormsManagerModal();
+      } else {
+        showActionToast('Nemáte oprávnění k modulu Databáze.', 'error');
+      }
+      prefetchBaseData();
+    } else if (requestedModule === 'admin') {
+      if (flags.accessAdmin) {
+        await openAdminWorkspace();
+      } else {
+        showActionToast('Nemáte oprávnění k modulu Administrativa.', 'error');
         prefetchBaseData();
       }
+    } else {
+      prefetchBaseData();
     }
 
-    if ((driveConnected || driveError || openParam || tabParam || loginErr || urlParams.get('unauthorized') || urlParams.get('logout')) && window.history?.replaceState) {
-      window.history.replaceState({}, '', '/admin');
-    }
+    setModuleUrlSyncEnabled(true);
+    syncDesktopModuleUrl();
   } catch (err) {
     console.error('checkAuth error:', err);
   }
@@ -305,7 +324,7 @@ export async function devSwitchTo(email) {
       body: JSON.stringify({ email }),
     });
     if (res.ok) {
-      location.href = `/admin?_t=${Date.now()}`;
+      location.href = `/?_t=${Date.now()}`;
     } else {
       const err = await res.json();
       showActionToast('Chyba přepnutí role: ' + (err.error || 'Neznámá'), 'error');
@@ -329,6 +348,7 @@ export async function logout() {
   closeServiceWindow();
   closeFormsManagerModal();
   window.closeNfcKioskWindow?.();
+  window.closeCatalogsWindow?.();
   syncDesktopUserWindow(null);
   const deskIcons = document.getElementById('desktopIcons');
   if (deskIcons) deskIcons.style.display = 'none';
