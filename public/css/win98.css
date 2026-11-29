@@ -1675,6 +1675,19 @@ input, select, textarea, button {
   box-shadow: inset 1px 1px #fffef0, inset -1px -1px #9e7b12, 0 0 4px rgba(212, 175, 55, 0.55);
 }
 
+/* Ticket #11: pastel pink name tag (appearance only, role unchanged) */
+.pink-user-frame {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  background: linear-gradient(180deg, #fff0f6 0%, #ffd6e8 100%);
+  color: #7a2e52 !important;
+  font-weight: bold;
+  border: 2px solid #f4a6c8;
+  box-shadow: inset 1px 1px #fffafc, inset -1px -1px #d98bb0, 0 0 4px rgba(244, 166, 200, 0.55);
+}
+
 /* Email history column badge, campaign split & participant tab */
 .email-col-cell {
   text-align: center;

@@ -7,6 +7,7 @@ import {
   escapeHtml,
   showActionToast,
   isRootOwnerUser,
+  isPinkUser,
   adminState,
   openModal,
   closeModal
@@ -46,7 +47,7 @@ export async function loadUsers(isManual = false) {
       return `
         <tr data-user-id="${u.id}" data-user-pending="${isPending ? '1' : '0'}" style="${isPending ? 'background: #fff8e0;' : ''}">
           <td style="font-weight: bold; text-align: center;">${u.id}</td>
-          <td>${targetIsRootOwner ? `<span class="root-owner-frame">👑 ${escapeHtml(u.name || u.email)}</span>` : `<b>${escapeHtml(u.name || '—')}</b>`}</td>
+          <td>${targetIsRootOwner ? `<span class="root-owner-frame">👑 ${escapeHtml(u.name || u.email)}</span>` : isPinkUser(u) ? `<span class="pink-user-frame">🌸 ${escapeHtml(u.name || u.email)}</span>` : `<b>${escapeHtml(u.name || '—')}</b>`}</td>
           <td>${escapeHtml(u.email)}</td>
           <td><span class="badge-tag ${isTargetSuper ? 'badge-blue' : ''}">${escapeHtml(isTargetSuper ? 'superadmin' : u.role)}</span></td>
           <td>
