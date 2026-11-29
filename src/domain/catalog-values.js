@@ -5,9 +5,10 @@
 
 import { fold } from '../validate.js';
 
-export const CATALOG_COLUMN_TYPES = ['text', 'number', 'bool', 'select', 'link'];
-export const CATALOG_TYPE_LABELS = { text: 'Text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
+export const CATALOG_COLUMN_TYPES = ['text', 'textarea', 'number', 'bool', 'select', 'link'];
+export const CATALOG_TYPE_LABELS = { text: 'Text', textarea: 'Dlouhý text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
 const MAX_CATALOG_TEXT = 500;
+export const MAX_CATALOG_TEXTAREA = 4000;
 
 /** Chyba s HTTP stavem, kterou router přeloží na odpověď `{ error }`. */
 export class CatalogError extends Error {
@@ -55,6 +56,12 @@ export function normalizeCatalogValue(column, raw) {
       if (empty) return { ok: true, value: null };
       const id = toId(raw);
       return id ? { ok: true, value: id } : { ok: false, error: `„${column.label}“ obsahuje neplatný odkaz.` };
+    }
+    case 'textarea': {
+      if (empty) return { ok: true, value: '' };
+      const text = String(raw).replace(/\r\n/g, '\n').trim();
+      if (text.length > MAX_CATALOG_TEXTAREA) return { ok: false, error: `„${column.label}“ může mít nejvýš ${MAX_CATALOG_TEXTAREA} znaků.` };
+      return { ok: true, value: text };
     }
     default: {
       const text = empty ? '' : String(raw).trim();

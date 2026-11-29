@@ -5,6 +5,7 @@
 import { nowLocal } from '../validate.js';
 import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
 import { migrateCatalogs, migrateCatalogAliases } from './migrations-catalogs.js';
+import { migrateLecturerPortal } from './migrations-lecturer.js';
 
 export { syncRegistrationColumns };
 
@@ -37,6 +38,11 @@ export const MIGRATIONS = [
         db.exec("ALTER TABLE custom_fields ADD COLUMN catalog_source TEXT NOT NULL DEFAULT ''");
       }
     }
+  },
+  {
+    // Lektorský portál: účty lektorů, přílohy a systémové sloupce (issue #141)
+    name: '015_lecturer_portal',
+    up: migrateLecturerPortal
   }
 ];
 
