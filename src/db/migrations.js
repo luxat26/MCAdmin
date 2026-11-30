@@ -5,7 +5,7 @@
 import { nowLocal } from '../validate.js';
 import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
 import { migrateCatalogs, migrateCatalogAliases } from './migrations-catalogs.js';
-import { migrateLecturerPortal } from './migrations-lecturer.js';
+import { migrateLecturerPortal, seedLecturerPortalSchema } from './migrations-lecturer.js';
 
 export { syncRegistrationColumns };
 
@@ -43,6 +43,11 @@ export const MIGRATIONS = [
     // Lektorský portál: účty lektorů, přílohy a systémové sloupce (issue #141)
     name: '015_lecturer_portal',
     up: migrateLecturerPortal
+  },
+  {
+    // Upravitelné schéma lektorského portálu v kv (issue #171)
+    name: '016_lecturer_portal_schema',
+    up: seedLecturerPortalSchema
   }
 ];
 

@@ -247,21 +247,22 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       const tooLong = await portalApi('POST', '/api/lecturer-portal/submit', {
         email: lecturerEmail,
         lecturer: { name: `Jan API ${stamp}` },
-        workshops: [{ name: `Too Long ${stamp}`, brief_description: over250 }],
+        workshops: [{ name: `Too Long ${stamp}`, brief_description: over250, recording_consent: 'Ano' }],
       });
       assert.equal(tooLong.status, 400);
+      assert.match((await tooLong.json()).error, /250 slov/);
 
       const multiPhoto = await portalApi('POST', '/api/lecturer-portal/submit', {
         email: lecturerEmail,
         lecturer: { name: `Jan API ${stamp}`, photo_attachment_id: `${photo1Id},${photo2Id}` },
-        workshops: [{ name: `WS MultiPhoto ${stamp}` }],
+        workshops: [{ name: `WS MultiPhoto ${stamp}`, recording_consent: 'Ano' }],
       });
       assert.equal(multiPhoto.status, 400);
 
       const tooManyWsAtts = await portalApi('POST', '/api/lecturer-portal/submit', {
         email: lecturerEmail,
         lecturer: { name: `Jan API ${stamp}` },
-        workshops: [{ name: `WS ManyAtts ${stamp}`, attachment_ids: [1, 2, 3, 4, 5, 6] }],
+        workshops: [{ name: `WS ManyAtts ${stamp}`, attachment_ids: [1, 2, 3, 4, 5, 6], recording_consent: 'Ano' }],
       });
       assert.equal(tooManyWsAtts.status, 400);
 
@@ -280,6 +281,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
             category: 'Hands on',
             brief_description: 'Krátká anotace pro účastníky.',
             desired_capacity: '25',
+            recording_consent: 'Ano',
             attachment_ids: [pdf1Id],
           },
         ],
@@ -313,7 +315,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       const subOther = await portalApi('POST', '/api/lecturer-portal/submit', {
         email: otherEmail,
         lecturer: { name: `Cizí Lektor ${stamp}` },
-        workshops: [{ name: `Cizí WS ${stamp}` }],
+        workshops: [{ name: `Cizí WS ${stamp}`, recording_consent: 'Ano' }],
       });
       assert.equal(subOther.status, 200);
       const otherBody = await subOther.json();
@@ -391,7 +393,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       const subLive = await portalApi('POST', '/api/lecturer-portal/submit', {
         email: liveEmail,
         lecturer: { name: `Live Lektor ${stamp}` },
-        workshops: [{ name: oldTitle }],
+        workshops: [{ name: oldTitle, recording_consent: 'Ano' }],
       });
       assert.equal(subLive.status, 200);
       const liveBody = await subLive.json();
