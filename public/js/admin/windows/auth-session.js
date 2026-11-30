@@ -208,7 +208,7 @@ export async function checkAuth() {
       const el = document.getElementById(id);
       if (el) el.style.display = visible ? 'flex' : 'none';
     };
-    setVisibleFlex('desktopIconReg', flags.accessStudio);
+    setVisibleFlex('desktopIconReg', flags.accessStudio && flags.canManageStudio);
     setVisibleFlex('desktopIconForms', flags.accessDatabases);
     setVisibleFlex('desktopIconAdmin', flags.accessAdmin);
     setVisibleFlex('kioskDesktopIcon', flags.accessKiosk);

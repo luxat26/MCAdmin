@@ -455,7 +455,8 @@ test('HTML & UI struktura v2.7.0+: 5 modulových ikon, #adminTabs, #serviceWindo
   // Fullscreen pracovní okna
   assert.ok(adminHtml.includes('class="win-window fullscreen-workspace-window" id="formsManagerWindow"'));
   assert.ok(adminHtml.includes('class="win-window fullscreen-workspace-window" id="kioskAdminWindow"'));
-  assert.ok(indexHtml.includes('class="win-window fullscreen-workspace-window" id="publicFormsWindow"'));
+  // Issue #170: duplicitní okno Databáze ve studiu nahrazeno odkazem na /databases
+  assert.equal(indexHtml.includes('id="publicFormsWindow"'), false);
 
   for (const id of [
     'desktopIconReg', 'desktopIconForms', 'desktopIconAdmin', 'kioskDesktopIcon', 'desktopIconService', 'desktopIconLogout',

@@ -1,5 +1,5 @@
 // ==========================================================================
-//  Form Studio: Interní mapa pokojů a lůžek (testovací vyplnění, editace i náhled v editoru)
+//  Form Studio: Interní mapa pokojů a lůžek (náhled v editoru)
 // ==========================================================================
 
 import { escapeHtml } from '../admin/core/api.js';
@@ -10,7 +10,6 @@ import { studio } from './studio-state.js';
 let internalAccommodationHouses = [];
 let selectedInternalHouseId = null;
 let selectedInternalBed = null; // { houseName, bedLabel, roomName, priceCzk, priceEur }
-let editOriginalBed = null; // { houseName, bedLabel, roomName } for edit mode
 
 export async function loadInternalAccommodation(slug) {
   const formSlug = slug || studio.currentForm?.slug || 'hlavni-2026';
@@ -23,7 +22,6 @@ export async function loadInternalAccommodation(slug) {
       if (!selectedInternalHouseId && internalAccommodationHouses.length > 0) {
         selectedInternalHouseId = internalAccommodationHouses[0].id;
       }
-      renderInternalAccommodationPicker('internalAccommodationPickerRoot', false);
       renderInternalAccommodationPicker('builderAccommodationPickerRoot', true);
       updateBuilderAccBadge();
     }
@@ -48,23 +46,11 @@ export function updateBuilderAccBadge() {
 
 export function selectInternalHouse(houseId, targetRootId, isBuilderMode) {
   selectedInternalHouseId = houseId;
-  renderInternalAccommodationPicker(targetRootId || (isBuilderMode ? 'builderAccommodationPickerRoot' : 'internalAccommodationPickerRoot'), isBuilderMode);
+  renderInternalAccommodationPicker(targetRootId || 'builderAccommodationPickerRoot', isBuilderMode);
 }
 
 export function selectInternalBed(houseName, bedLabel, priceCzk, priceEur, roomName, targetRootId, isBuilderMode) {
   selectedInternalBed = { houseName, bedLabel, roomName, priceCzk: Number(priceCzk || 0), priceEur: Number(priceEur || 0) };
-
-  // If in internal fill/edit mode, synchronize form inputs
-  const houseInput = document.getElementById('accommodation_house');
-  const bedInput = document.getElementById('accommodation_bed');
-  const accCb = document.getElementById('accommodation');
-
-  if (houseInput) houseInput.value = houseName;
-  if (bedInput) bedInput.value = bedLabel;
-  if (accCb) accCb.checked = (houseName !== 'Nepotřebuji ubytování' && bedLabel !== 'Bez ubytování');
-
-  // Render both views if present
-  renderInternalAccommodationPicker('internalAccommodationPickerRoot', false);
   renderInternalAccommodationPicker('builderAccommodationPickerRoot', true);
 
   if (isBuilderMode) {
@@ -74,35 +60,22 @@ export function selectInternalBed(houseName, bedLabel, priceCzk, priceEur, roomN
 
 export function clearInternalSelectedBed(targetRootId, isBuilderMode) {
   selectedInternalBed = null;
-
-  const houseInput = document.getElementById('accommodation_house');
-  const bedInput = document.getElementById('accommodation_bed');
-  const accCb = document.getElementById('accommodation');
-
-  if (houseInput) houseInput.value = '';
-  if (bedInput) bedInput.value = '';
-  if (accCb) accCb.checked = false;
-
-  renderInternalAccommodationPicker('internalAccommodationPickerRoot', false);
   renderInternalAccommodationPicker('builderAccommodationPickerRoot', true);
 }
 
 export function toggleBuilderAccommodationMap(forceState) {
   const box = document.getElementById('builderAccommodationBox');
   if (!box) return;
-  const isHidden = box.style.display === 'none';
-  const shouldShow = forceState !== undefined ? !!forceState : isHidden;
-  box.style.display = shouldShow ? 'block' : 'none';
+  const shouldShow = forceState !== undefined ? !!forceState : box.hidden;
+  box.hidden = !shouldShow;
   const btn = document.getElementById('toggleBuilderMapBtn');
-  if (btn) {
-    btn.style.background = shouldShow ? '#ffffaa' : '#e8f0fe';
-  }
+  if (btn) btn.classList.toggle('active', shouldShow);
   if (shouldShow) {
     renderInternalAccommodationPicker('builderAccommodationPickerRoot', true);
   }
 }
 
-export function renderInternalAccommodationPicker(targetRootId = 'internalAccommodationPickerRoot', isBuilderMode = false) {
+export function renderInternalAccommodationPicker(targetRootId = 'builderAccommodationPickerRoot', isBuilderMode = true) {
   const root = document.getElementById(targetRootId);
   if (!root) return;
 
@@ -226,22 +199,6 @@ export function renderInternalAccommodationPicker(targetRootId = 'internalAccomm
           `;
         }
 
-        // Původní lůžko účastníka v edit módu (pokud bylo opuštěno kvůli vyzkoušení jiného, umožníme se na něj vrátit)
-        const isOwnOriginalBed = editOriginalBed &&
-          (editOriginalBed.houseName === curHouse.name || editOriginalBed.houseName === curHouse.shortName) &&
-          (editOriginalBed.bedLabel && editOriginalBed.bedLabel.toLowerCase() === b.bedLabel.toLowerCase());
-
-        if (isOwnOriginalBed && !isThisSelected) {
-          return `
-            <div class="acc-bed-item" onclick="selectInternalBed('${escapeHtml(curHouse.name)}', '${escapeHtml(b.bedLabel)}', ${r.priceCzk}, ${r.priceEur}, '${escapeHtml(r.name)}', '${targetRootId}', ${isBuilderMode})" title="Původní lůžko účastníka (kliknutím vrátit)">
-              <div class="acc-bed-arch available" style="border-color: #cc0000; background: #ffe6e6;" title="Původní lůžko účastníka">
-                <span class="acc-bed-plus" style="color: #cc0000;">↩</span>
-              </div>
-              <span class="acc-bed-label" style="color: #b30000; font-weight: bold;">Lůžko ${b.bedIndex}</span>
-            </div>
-          `;
-        }
-
         if (b.isOccupied) {
           const genderIcon = b.gender === 'Žena' ? ' ♀' : (b.gender === 'Muž' ? ' ♂' : '');
           const tooltipText = `${b.occupant}${genderIcon}`;
@@ -304,44 +261,4 @@ export function renderInternalAccommodationPicker(targetRootId = 'internalAccomm
       redCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }, 40);
   }
-}
-
-export function applyRecordAccommodation(rec) {
-  if (rec.accommodation_house || rec.accommodation_bed) {
-    const hStr = String(rec.accommodation_house || '').trim().toLowerCase();
-    const matchHouse = internalAccommodationHouses.find((h) =>
-      h.name.toLowerCase() === hStr ||
-      (h.shortName && h.shortName.toLowerCase() === hStr) ||
-      h.id.toLowerCase() === hStr ||
-      h.name.toLowerCase().includes(hStr) ||
-      hStr.includes(h.name.toLowerCase())
-    );
-
-    let roomName = '';
-    if (rec.accommodation_bed) {
-      const parts = rec.accommodation_bed.split('/');
-      roomName = parts[0].trim();
-    }
-
-    selectedInternalBed = {
-      houseName: matchHouse ? matchHouse.name : (rec.accommodation_house || ''),
-      bedLabel: rec.accommodation_bed || '',
-      roomName,
-      priceCzk: 0,
-      priceEur: 0,
-    };
-    editOriginalBed = { ...selectedInternalBed };
-
-    if (matchHouse) selectedInternalHouseId = matchHouse.id;
-    renderInternalAccommodationPicker('internalAccommodationPickerRoot', false);
-  } else {
-    selectedInternalBed = null;
-    editOriginalBed = null;
-    renderInternalAccommodationPicker('internalAccommodationPickerRoot', false);
-  }
-}
-
-export function resetInternalBedSelection({ clearOriginal = false } = {}) {
-  if (clearOriginal) editOriginalBed = null;
-  selectedInternalBed = null;
 }

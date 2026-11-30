@@ -4,119 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Studio formulářů & Registrace - Windows 98</title>
-  <link rel="stylesheet" href="/css/win98.css?v=42">
-  <style>
-    body {
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
-      overflow: hidden;
-    }
-    .desktop-area {
-      flex: 1;
-      padding: 8px;
-      display: flex;
-      flex-direction: column;
-      position: relative;
-      overflow: hidden;
-    }
-    .app-window {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100vw !important;
-      height: 100vh !important;
-      margin: 0 !important;
-      display: flex;
-      flex-direction: column;
-      z-index: 60;
-    }
-    #regForm, #builderModeView {
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      overflow: hidden;
-    }
-    .form-scroll-content {
-      flex: 1;
-      overflow-y: auto;
-      padding: 10px 14px;
-      background: var(--w98-gray);
-    }
-    .form-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px 14px;
-    }
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-    .form-group.full-width {
-      grid-column: 1 / -1;
-    }
-    .form-label {
-      font-size: 11px;
-      font-weight: bold;
-      color: #000;
-    }
-    .form-label .req {
-      color: #b00;
-      margin-left: 2px;
-    }
-    .form-label .sensitive-tag {
-      font-size: 9px;
-      font-weight: normal;
-      background: #ffe3a0;
-      color: #704400;
-      padding: 0 4px;
-      border: 1px solid #c89c30;
-      margin-left: 4px;
-    }
-    .field-error {
-      color: #a00;
-      font-size: 10px;
-      font-weight: bold;
-      margin-top: 2px;
-      display: none;
-    }
-    .form-actions {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 14px;
-      border-top: 1px solid #808080;
-      background: var(--w98-gray);
-    }
-    .share-strip {
-      background: #eef4ff;
-      border-bottom: 1px solid #808080;
-      padding: 5px 10px;
-      font-size: 11px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .share-url-box {
-      font-family: monospace;
-      font-size: 11px;
-      background: #fff;
-      border: 1px solid #7f9db9;
-      padding: 2px 8px;
-      color: #002b5c;
-      user-select: all;
-    }
-    @media (max-width: 600px) {
-      .form-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-  </style>
+  <link rel="stylesheet" href="/css/win98.css?v=43">
 </head>
-<body>
+<body class="studio-page">
 
   <!-- Desktop Icons -->
   <div class="desktop-icons" id="studioDesktopIcons">
@@ -124,10 +14,10 @@
       <div class="icon-img">📝</div>
       <span>Formulář a studio</span>
     </div>
-    <div class="desktop-icon" id="studioDesktopIconDatabases" onclick="openPublicFormsManager()" title="Zobrazit historii formulářů a databází">
+    <a href="/databases" class="desktop-icon" id="studioDesktopIconDatabases" title="Přejít do správy databází a formulářů">
       <div class="icon-img">📁</div>
       <span>Databáze</span>
-    </div>
+    </a>
     <a href="/admin" class="desktop-icon" id="studioDesktopIconAdmin" style="text-decoration:none;" title="Přejít do administrativy">
       <div class="icon-img">🔐</div>
       <span>Administrativa</span>
@@ -178,91 +68,34 @@
         </div>
       </div>
 
-      <!-- Menubar & Mode Switcher -->
-      <div class="win-menubar" style="align-items: center; flex-wrap: wrap; gap: 8px;">
-        <!-- 3-Mode Switcher for Leaders (Builder first as requested) -->
-        <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center; background: #e0e0e0; padding: 2px 4px; border: 1px solid #808080;">
-          <button type="button" class="win-btn" id="modeBuilderBtn" onclick="switchFormMode('builder')" style="padding: 2px 8px; font-weight: bold; background: #ffffaa;" title="Úprava polí a nastavení formuláře">
-            🎨 Editor
-          </button>
-          <button type="button" class="win-btn" id="modeFillBtn" onclick="switchFormMode('fill')" style="padding: 2px 8px;" title="Testovací vyplnění">
-            📝 Náhled
-          </button>
-          <button type="button" class="win-btn" id="modeEditBtn" onclick="switchFormMode('edit')" style="padding: 2px 8px;" title="Upravit existující registraci">
-            🛠️ Podle ID
-          </button>
-        </div>
-
-        <!-- Form Selection Dropdown -->
-        <div style="display: flex; align-items: center; gap: 4px; margin-left: auto;">
-          <label for="formSelector" style="font-size: 11px; font-weight: bold;">📁 Formulář:</label>
-          <select id="formSelector" class="win-select" style="font-size: 11px; max-width: 220px;" onchange="onSelectPublicForm(this.value)">
-            <!-- Loaded dynamically from /api/forms -->
-          </select>
-        </div>
-      </div>
-
-      <!-- Sdílení nezávislého formuláře pro účastníky -->
-      <div class="share-strip" id="participantShareStrip">
-        <span>🌐 <b>Odkaz:</b></span>
+      <!-- Horní lišta: výběr formuláře, odkaz pro účastníky a stav (issue #170) -->
+      <div class="studio-topbar" id="participantShareStrip">
+        <label for="formSelector" class="studio-topbar-label">📁 Formulář:</label>
+        <select id="formSelector" class="win-select studio-form-select" onchange="onSelectPublicForm(this.value)">
+          <!-- Loaded dynamically from /api/forms -->
+        </select>
         <code class="share-url-box" id="participantShareUrl">/f/hlavni-2026</code>
-        <button type="button" class="win-btn btn-default" style="padding: 1px 8px; font-size: 11px;" onclick="copyParticipantLink()">
+        <button type="button" class="win-btn btn-default studio-topbar-btn" onclick="copyParticipantLink()">
           🔗 Kopírovat
         </button>
-        <button type="button" class="win-btn" style="padding: 1px 8px; font-size: 11px;" onclick="openParticipantPreview()">
+        <button type="button" class="win-btn studio-topbar-btn" onclick="openParticipantPreview()" title="Otevřít formulář tak, jak ho vidí účastník">
           👁️ Otevřít ↗
         </button>
-        <button type="button" class="win-btn" id="quickStatusToggleBtn" style="padding: 1px 8px; font-size: 11px;" onclick="toggleFormActiveQuick()" title="Otevřít / uzavřít formulář">
+        <button type="button" class="win-btn studio-topbar-btn" id="quickStatusToggleBtn" onclick="toggleFormActiveQuick()" title="Otevřít / uzavřít formulář">
           🟢 Otevřeno
         </button>
-        <span style="margin-left: auto; color: #444;">
+        <span class="studio-topbar-sheet">
           📊 List: <b id="activeSheetTabLabel">Registrace</b>
         </span>
       </div>
 
-      <!-- Edit Mode Sub-bar (shown when in Edit Record by ID Mode) -->
-      <div id="editModeBar" style="display: none; background: #ffffd0; border-bottom: 1px solid #808080; padding: 5px 8px; font-size: 11px; align-items: center; gap: 8px; flex-wrap: wrap;">
-        <label for="editRecordIdInput" style="font-weight: bold;">🛠️ ID záznamu:</label>
-        <input type="number" id="editRecordIdInput" class="win-input" placeholder="např. 1" style="width: 70px;">
-        <button type="button" class="win-btn btn-default" onclick="loadRecordById()">🔍 Načíst</button>
-        <span id="editModeStatus" style="color: #666; font-style: italic;">Zadejte ID záznamu</span>
-        <button type="button" class="win-btn" onclick="clearEditRecord(true)" style="margin-left: auto;">Resetovat</button>
-      </div>
-
-      <!-- Form Tabs (shown in Fill / Edit Record Mode) -->
-      <div class="win-tabs" id="tabBar">
-        <button class="win-tab active" data-tab="tab-all">Vše</button>
-        <button class="win-tab" data-tab="tab-personal">Osobní</button>
-        <button class="win-tab" data-tab="tab-accommodation">Ubytování</button>
-        <button class="win-tab" data-tab="tab-catering">Strava</button>
-        <button class="win-tab" data-tab="tab-workshops">Workshopy</button>
-        <button class="win-tab" data-tab="tab-finance">Finance</button>
-      </div>
-
-      <!-- 1 & 3: Internal Test Fill / Edit Record Form Container -->
-      <form id="regForm" autocomplete="off" onsubmit="submitForm(event)">
-        <input type="text" name="website" style="display:none;" tabindex="-1" autocomplete="off">
-        <input type="hidden" name="form_id" id="formIdHidden" value="1">
-
-        <div class="form-scroll-content win-tab-body" id="dynamicFormBody">
-          <!-- Dynamically rendered sections based on active form schema & custom fields -->
-        </div>
-
-        <!-- Form action buttons -->
-        <div class="form-actions" style="justify-content: flex-end;">
-          <button type="submit" class="win-btn btn-default" id="submitBtn">
-            <span>💾 Odeslat</span>
-          </button>
-        </div>
-      </form>
-
-      <!-- 2: Form Builder / Editor View (shown when mode === 'builder') -->
-      <div id="builderModeView" style="display: none;">
-        <div class="form-scroll-content" style="padding: 12px 16px;">
+      <!-- Editor formuláře: Nastavení · Pole a otázky · Podmínky -->
+      <div id="builderModeView">
+        <div class="form-scroll-content">
           <!-- Základní nastavení a vzhled účastnického webu -->
-          <fieldset class="win-fieldset" style="margin-bottom: 12px;">
-            <legend class="win-legend">⚙️ Nastavení: <span id="builderActiveFormBadge" style="font-weight: bold; color: #000080;"></span></legend>
-            <div class="form-grid" style="grid-template-columns: 1.5fr 1fr;">
+          <fieldset class="win-fieldset">
+            <legend class="win-legend">⚙️ Nastavení: <span id="builderActiveFormBadge" class="studio-form-badge"></span></legend>
+            <div class="form-grid studio-settings-grid">
               <div class="form-group">
                 <label class="form-label" for="builderFormTitle">Název formuláře:</label>
                 <input type="text" id="builderFormTitle" class="win-input" maxlength="80">
@@ -284,15 +117,9 @@
           <!-- Správa polí a vlastních otázek -->
           <fieldset class="win-fieldset">
             <legend class="win-legend">📋 Pole a otázky</legend>
-            <div style="display: flex; justify-content: flex-end; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-              <button type="button" class="win-btn" onclick="builderToggleAllFields(true)">☑ Zapnout vše</button>
-              <button type="button" class="win-btn btn-default" style="background: #d8f0d8; font-weight: bold;" onclick="openAddCustomFieldModal()">
-                ➕ Nová otázka
-              </button>
-            </div>
-            <!-- Builder Categories & Search Toolbar -->
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px;">
-              <div class="win-tabs" id="builderCategoryTabs" style="margin-bottom: 0;">
+            <!-- Builder Categories, Search & Actions Toolbar -->
+            <div class="studio-builder-toolbar">
+              <div class="win-tabs" id="builderCategoryTabs">
                 <button type="button" class="win-tab active" data-bcategory="all" onclick="filterBuilderByCategory('all')">Vše</button>
                 <button type="button" class="win-tab" data-bcategory="personal" onclick="filterBuilderByCategory('personal')">Osobní</button>
                 <button type="button" class="win-tab" data-bcategory="accommodation" onclick="filterBuilderByCategory('accommodation')">Ubytování</button>
@@ -301,35 +128,39 @@
                 <button type="button" class="win-tab" data-bcategory="finance" onclick="filterBuilderByCategory('finance')">Finance</button>
                 <button type="button" class="win-tab" data-bcategory="other" onclick="filterBuilderByCategory('other')">Ostatní</button>
               </div>
-              <div style="display: flex; align-items: center; gap: 4px;">
-                <input type="text" id="builderSearchInput" class="win-input" placeholder="🔍 Hledat pole…" style="width: 160px; font-size: 11px;" oninput="filterBuilderFields()">
-                <button type="button" class="win-btn" id="toggleBuilderMapBtn" style="font-size: 11px; padding: 2px 8px; font-weight: bold; background: #e8f0fe;" onclick="toggleBuilderAccommodationMap()" title="Živá mapa pokojů a lůžek">🗺️ Mapa lůžek</button>
+              <div class="studio-builder-actions">
+                <input type="text" id="builderSearchInput" class="win-input" placeholder="🔍 Hledat pole…" oninput="filterBuilderFields()">
+                <button type="button" class="win-btn" id="toggleBuilderMapBtn" onclick="toggleBuilderAccommodationMap()" title="Živá mapa pokojů a lůžek">🗺️ Mapa lůžek</button>
+                <button type="button" class="win-btn" onclick="builderToggleAllFields(true)">☑ Zapnout vše</button>
+                <button type="button" class="win-btn btn-default studio-add-question-btn" onclick="openAddCustomFieldModal()">
+                  ➕ Nová otázka
+                </button>
               </div>
             </div>
 
             <!-- Builder Accommodation Map Preview Box -->
-            <div id="builderAccommodationBox" style="display: none; margin-bottom: 10px; background: #fdfcf7; border: 1px solid #7f9db9; padding: 8px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-bottom: 1px solid #ccc; padding-bottom: 4px;">
-                <div style="font-weight: bold; font-size: 11px; color: #000080; display: flex; align-items: center; gap: 6px;">
+            <div id="builderAccommodationBox" class="studio-acc-box" hidden>
+              <div class="studio-acc-box-header">
+                <div class="studio-acc-box-title">
                   <span>🗺️ Mapa lůžek</span>
-                  <span id="builderAccStatsBadge" style="font-size: 10px; font-weight: normal; color: #555;"></span>
+                  <span id="builderAccStatsBadge" class="studio-acc-stats"></span>
                 </div>
-                <button type="button" class="win-btn" style="font-size: 10px; padding: 1px 6px;" onclick="toggleBuilderAccommodationMap(false)">Skrýt ▲</button>
+                <button type="button" class="win-btn studio-acc-hide-btn" onclick="toggleBuilderAccommodationMap(false)">Skrýt ▲</button>
               </div>
               <div id="builderAccommodationPickerRoot"></div>
             </div>
 
-            <div class="win-table-container" style="max-height: 44vh; width: 100%; box-sizing: border-box;">
+            <div class="win-table-container studio-fields-table-wrap">
               <table class="win-table" id="builderFieldsTable" data-no-sort>
                 <thead>
                   <tr>
-                    <th style="width: 65px; text-align: center;">Zobrazit</th>
-                    <th style="width: 65px; text-align: center;">Povinné*</th>
-                    <th style="width: 110px;">Sekce</th>
-                    <th style="width: 100px;">Typ</th>
+                    <th class="studio-col-check">Zobrazit</th>
+                    <th class="studio-col-check">Povinné*</th>
+                    <th class="studio-col-section">Sekce</th>
+                    <th class="studio-col-type">Typ</th>
                     <th>Popisek</th>
                     <th>Nápověda / možnosti</th>
-                    <th style="width: 100px; text-align: center;">Akce</th>
+                    <th class="studio-col-actions">Akce</th>
                   </tr>
                 </thead>
                 <tbody id="builderFieldsTableBody">
@@ -342,12 +173,12 @@
           <!-- Podmínky formuláře (issue #121) – vykresluje public/js/form/rules-editor.js -->
           <fieldset class="win-fieldset">
             <legend class="win-legend">🔀 Podmínky (když … → skrýt / vyplnit / sleva)</legend>
-            <div id="rulesEditorRoot" style="font-size: 11px;">Načítám podmínky…</div>
+            <div id="rulesEditorRoot" class="studio-rules-root">Načítám podmínky…</div>
           </fieldset>
         </div>
 
         <!-- Builder Footer -->
-        <div class="form-actions" style="justify-content: flex-end;">
+        <div class="form-actions">
           <button type="button" class="win-btn btn-default" onclick="saveFormBuilderConfig()">
             <span>💾 Uložit</span>
           </button>
@@ -580,112 +411,9 @@
     </div>
   </div>
 
-  <!-- Fullscreen Window: Databáze a historie formulářů -->
-  <div class="win-modal-backdrop fullscreen-modal-backdrop" id="publicFormsModalBackdrop" style="display: none;">
-    <div class="win-window fullscreen-workspace-window" id="publicFormsWindow">
-      <div class="win-titlebar">
-        <div class="win-titlebar-title">
-          <span>📁</span>
-          <span id="publicFormsManagerTitle">Databáze</span>
-        </div>
-        <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closePublicFormsManager()" title="Zavřít okno">×</button>
-        </div>
-      </div>
-
-      <div class="win-header-bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; background: var(--w98-gray); border-bottom: 1px solid #808080;">
-        <button type="button" class="win-btn btn-default" id="modalCreateNewFormBtn" onclick="openPublicCreateFormDialog()" style="display: none; font-size: 11px;">➕ Nový formulář</button>
-      </div>
-
-      <div style="flex: 1; min-height: 0; padding: 8px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 8px; overflow: hidden;">
-        <!-- Inline box pro přejmenování / úpravu databáze -->
-        <div id="pubRenameFormBox" class="border-sunken" style="display: none; background: #ffffe0; padding: 8px;">
-          <input type="hidden" id="pubRenameFormId">
-          <div style="font-weight: bold; font-size: 11px; margin-bottom: 6px; color: #000080;">
-            ✏️ Přejmenovat a upravit databázi / formulář:
-          </div>
-          <div class="rename-form-grid">
-            <div>
-              <label style="font-size: 10px; display: block; font-weight: bold;">Název databáze / formuláře:</label>
-              <input type="text" id="pubRenameFormTitle" class="win-input" style="width: 100%; font-size: 11px;">
-            </div>
-            <div>
-              <label style="font-size: 10px; display: block; font-weight: bold;">URL kód (/f/...):</label>
-              <input type="text" id="pubRenameFormSlug" class="win-input" style="width: 100%; font-size: 11px;">
-            </div>
-            <div>
-              <label style="font-size: 10px; display: block; font-weight: bold;">List v Google Sheets:</label>
-              <input type="text" id="pubRenameFormSheetTab" class="win-input" style="width: 100%; font-size: 11px;">
-            </div>
-            <div style="display: flex; gap: 4px;">
-              <button type="button" class="win-btn btn-default" style="padding: 3px 8px; font-size: 11px;" onclick="submitPubRenameForm()">💾 Uložit</button>
-              <button type="button" class="win-btn" style="padding: 3px 6px; font-size: 11px;" onclick="closePubRenameFormBox()">Storno</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="win-table-container" style="flex: 1; min-height: 0; background: #fff;">
-          <table class="win-table" id="publicFormsTable">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Název formuláře / DB</th>
-                <th>Odkaz pro účastníky</th>
-                <th>List v Sheets</th>
-                <th>Stav</th>
-                <th>Registrací</th>
-                <th>Akce</th>
-              </tr>
-            </thead>
-            <tbody id="publicFormsTableBody">
-              <!-- Rendered via JS -->
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Nový formulář -->
-  <div class="win-modal-backdrop" id="publicCreateFormModalBackdrop" style="display: none;">
-    <div class="win-window modal-content-window" style="width: 480px;">
-      <div class="win-titlebar">
-        <div class="win-titlebar-title">
-          <span>📁</span>
-          <span>Nový formulář</span>
-        </div>
-        <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closePublicCreateFormDialog()">×</button>
-        </div>
-      </div>
-      <form onsubmit="submitPublicCreateForm(event)" style="padding: 12px; background: var(--w98-gray);">
-        <div class="form-group" style="margin-bottom: 8px;">
-          <label style="font-weight: bold; font-size: 11px;">Název:</label>
-          <input type="text" id="pubNewFormTitle" class="win-input" required placeholder="Např. Podzimní setkání 2026" oninput="autoGenPubSlug(this.value)" style="width: 100%;">
-        </div>
-        <div class="form-group" style="margin-bottom: 8px;">
-          <label style="font-weight: bold; font-size: 11px;">URL (/f/...):</label>
-          <input type="text" id="pubNewFormSlug" class="win-input" required placeholder="podzimni-setkani-2026" style="width: 100%;">
-        </div>
-        <div class="form-group" style="margin-bottom: 8px;">
-          <label style="font-weight: bold; font-size: 11px;">List v Sheets:</label>
-          <input type="text" id="pubNewFormSheetTab" class="win-input" required placeholder="Podzim 2026" style="width: 100%;">
-        </div>
-        <div class="form-group" style="margin-bottom: 12px;">
-          <label style="font-weight: bold; font-size: 11px;">Popis:</label>
-          <textarea id="pubNewFormDesc" class="win-textarea" rows="2" placeholder="Krátký popis akce…" style="width: 100%;"></textarea>
-        </div>
-        <div style="display: flex; justify-content: flex-end; gap: 6px;">
-          <button type="button" class="win-btn" onclick="closePublicCreateFormDialog()">Storno</button>
-          <button type="submit" class="win-btn btn-default" id="pubSubmitCreateBtn">💾 Vytvořit</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <script type="module" src="/js/client-error-reporter.js?v=1"></script>
   <script type="module" src="/js/admin/core/table-sort.js?v=1"></script>
-  <script type="module" src="/js/admin/core/keyboard-nav.js?v=1"></script>
-  <script type="module" src="/js/form.js?v=37"></script>
+  <script type="module" src="/js/admin/core/keyboard-nav.js?v=2"></script>
+  <script type="module" src="/js/form.js?v=38"></script>
 </body>
 </html>

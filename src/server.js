@@ -139,7 +139,7 @@ app.get(['/index', '/index.html'], (req, res) => {
 app.get('/admin.html', (_req, res) => res.redirect('/'));
 
 app.get(['/', '/admin', '/databases', '/catalogs', '/nfc-kiosk', '/service'], (req, res) => {
-  if (req.path === '/' && (req.query.form || req.query.edit || req.query.mode)) {
+  if (req.path === '/' && req.query.form) {
     const qs = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
     return res.redirect('/studio' + qs);
   }

@@ -10,8 +10,6 @@ export const studio = {
   allGroups: {},
   staticOptions: {},
   currentForm: null,
-  currentMode: 'builder', // 'builder' | 'fill' | 'edit'
-  editModeId: null,
   currentUser: null,
 };
 
@@ -81,7 +79,3 @@ export function hasStudioManagePerm() {
   return Boolean(p.superadmin || (p.canManageStudio !== undefined ? p.canManageStudio : (p.canCreate || p.canEdit)));
 }
 
-export function hasDatabasesManagePerm() {
-  const p = studio.currentUser?.permissions || {};
-  return Boolean(p.superadmin || (p.canManageDatabases !== undefined ? p.canManageDatabases : (p.canCreate || p.canEdit || p.canDelete)));
-}

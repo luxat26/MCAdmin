@@ -72,14 +72,13 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
     assert.ok(!adminHtml.includes('class="desktop-icon selected"'), 'admin.html nesmí mít hardcoded selected');
 
     // 3. Form studio layout nemá rozbitý flex (tlačítko pro novou otázku existuje a je správně uzavřené)
-    assert.ok(indexHtml.includes('➕ Nová otázka\n              </button>\n            </div>'), 'Tlačítko Nová otázka v index.html musí mít správně uzavřené obalující divy');
+    assert.ok(indexHtml.includes('➕ Nová otázka\n                </button>\n              </div>\n            </div>'), 'Tlačítko Nová otázka v index.html musí mít správně uzavřené obalující divy');
     assert.ok(indexHtml.includes('id="builderFieldsTable"'), 'builderFieldsTable musí existovat');
 
     // 4. Titulky oken na obou stranách zobrazují pouze čistý název modulu (bez jména uživatele)
     assert.ok(adminJs.includes("adminTitleEl.textContent = 'Administrativa'"), 'admin.js musí nastavovat čistý titulek Administrativa');
     assert.ok(adminJs.includes("titleEl.textContent = 'Databáze'"), 'admin.js musí nastavovat čistý titulek Databáze');
     assert.ok(formJs.includes("titleEl.textContent = 'Formulář a studio'"), 'form.js musí nastavovat čistý titulek Formulář a studio');
-    assert.ok(formJs.includes("titleEl.textContent = 'Databáze'"), 'form.js musí nastavovat čistý titulek Databáze');
     assert.equal(adminJs.includes('Administrativa - ${'), false, 'admin.js nesmí přidávat jméno do titulku Administrativa');
     assert.equal(adminJs.includes('Databáze - ${'), false, 'admin.js nesmí přidávat jméno do titulku Databáze');
     assert.equal(formJs.includes('Formulář a studio - ${'), false, 'form.js nesmí přidávat jméno do titulku Formulář a studio');
@@ -220,7 +219,7 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
       assert.ok(indexHtml.includes('id="builderAccommodationBox"'), 'index.html musí mít #builderAccommodationBox');
       assert.ok(indexHtml.includes('id="builderAccommodationPickerRoot"'), 'index.html musí mít #builderAccommodationPickerRoot');
       assert.ok(indexHtml.includes('id="toggleBuilderMapBtn"'), 'index.html musí mít tlačítko #toggleBuilderMapBtn');
-      assert.ok(formJs.includes('internalAccommodationPickerRoot'), 'form.js musí generovat a ovládat #internalAccommodationPickerRoot');
+      assert.ok(formJs.includes("'builderAccommodationPickerRoot'"), 'form.js musí generovat a ovládat #builderAccommodationPickerRoot');
 
       // 2. CSS třídy pro retro Win98 vizualizaci pokojů a lůžek
       assert.ok(win98Css.includes('.acc-house-tile'), 'win98.css musí obsahovat .acc-house-tile');
@@ -259,12 +258,10 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
       assert.ok(win98Css.includes('border: 2px solid #cc0000'), 'Označený pokoj musí mít červené orámování');
     });
 
-    await t3.test('JS kód Form Studia aplikuje pravidlo červeného pokoje a pamatuje si původní lůžko účastníka', () => {
+    await t3.test('JS kód Form Studia aplikuje pravidlo červeného pokoje', () => {
       assert.ok(formJs.includes('card-selected-red'), 'form.js musí přidávat třídu card-selected-red');
       assert.ok(formJs.includes('badge-selected-red'), 'form.js musí vykreslovat odznak badge-selected-red');
       assert.ok(formJs.includes('📍 Označený pokoj'), 'form.js musí mít štítek 📍 Označený pokoj');
-      assert.ok(formJs.includes('editOriginalBed'), 'form.js musí sledovat editOriginalBed');
-      assert.ok(formJs.includes('isOwnOriginalBed'), 'form.js musí umožnit návrat na původní lůžko');
     });
   });
 });

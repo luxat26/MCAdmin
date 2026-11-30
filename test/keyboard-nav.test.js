@@ -533,8 +533,6 @@ test('Nedochází k duplicitě dblclick, fungují F2/PageUp/PageDown/Ctrl+PageDo
     const srvDetailPre = makeEl('pre', { id: 'srvDetailPre' });
     const liveMailRow = makeEl('tr', { dataset: { regId: '61' } });
     const auditRow = makeEl('tr', { dataset: { regId: '71' } });
-    const pubRow = makeEl('tr');
-    pubRow.append(makeEl('button', { attrs: { onclick: 'openPubRenameFormBox(5)' }, onClick: () => calls.push(['pubRename', 5]) }));
 
     const copyAiBtn = makeEl('button', { classes: ['win-btn', 'btn-default'], attrs: { onclick: 'copyServiceFeedbackTicketForAi(15)' }, onClick: () => calls.push(['copyAi', 15]) });
     const srvNote = makeEl('textarea', { id: 'srvFbAdminNoteInput' });
@@ -545,7 +543,7 @@ test('Nedochází k duplicitě dblclick, fungují F2/PageUp/PageDown/Ctrl+PageDo
       mkTable('builderFieldsTable', [bldRow]), mkTable('', [fbRow], 'srvFbTableBody'),
       mkTable('', [logRow], 'srvLogsTableBody'), srvDetailPre,
       mkTable('', [liveMailRow], 'liveMailHistoryRecipientsTbody'), mkTable('', [auditRow], 'auditTableBody'),
-      mkTable('publicFormsTable', [pubRow]), copyAiBtn, srvNote, saveFbBtn
+      copyAiBtn, srvNote, saveFbBtn
     );
     installKeyboardNav();
 
@@ -572,13 +570,12 @@ test('Nedochází k duplicitě dblclick, fungují F2/PageUp/PageDown/Ctrl+PageDo
     assert.equal(doc.activeElement, srvDetailPre);
     doc.dispatch('dblclick', { target: liveMailRow.cells[0] });
     doc.dispatch('dblclick', { target: auditRow.cells[0] });
-    handleGlobalKeydown(keyEv('Enter', pubRow));
     handleGlobalKeydown(keyEv('Enter', srvNote, { ctrlKey: true }));
 
     assert.deepEqual(calls, [
       ['select', 2, true], ['nextPage'], ['prevPage'],
       ['kioskSelect', 88], ['kioskModes', 88], ['fbSelect', 15], ['logSelect', 25],
-      ['record', 61, 'modal-sec-notes-mail'], ['record', 71, ''], ['pubRename', 5], ['saveFb', 15]
+      ['record', 61, 'modal-sec-notes-mail'], ['record', 71, ''], ['saveFb', 15]
     ]);
   });
 });

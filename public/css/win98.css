@@ -2465,6 +2465,121 @@ tr.selected .catalog-full { color: #fff; }
   #wsLogisticsPrintArea .ws-door-time { width: 28%; font-weight: bold; white-space: nowrap; }
 }
 
+/* ==========================================================================
+   Form Studio (/studio, public/index.html) – jen editor formuláře (issue #170)
+   Vše pod .studio-page, aby obecné třídy (.form-group, .form-label …)
+   neovlivnily admin.html.
+   ========================================================================== */
+.studio-page a.desktop-icon { text-decoration: none; }
+.studio-page .app-window {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw !important;
+  height: 100vh !important;
+  margin: 0 !important;
+  display: flex;
+  flex-direction: column;
+  z-index: 60;
+}
+.studio-page .studio-topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 5px 10px;
+  font-size: 11px;
+  background: #eef4ff;
+  border-bottom: 1px solid #808080;
+}
+.studio-page .studio-topbar-label { font-weight: bold; }
+.studio-page .studio-form-select { font-size: 11px; max-width: 240px; }
+.studio-page .share-url-box {
+  font-family: monospace;
+  font-size: 11px;
+  background: #fff;
+  border: 1px solid #7f9db9;
+  padding: 2px 8px;
+  color: #002b5c;
+  user-select: all;
+}
+.studio-page .studio-topbar-btn { padding: 1px 8px; font-size: 11px; }
+.studio-page #quickStatusToggleBtn.is-open { background: #d8f0d8; }
+.studio-page #quickStatusToggleBtn.is-closed { background: #ffd8d8; }
+.studio-page .studio-topbar-sheet { margin-left: auto; color: #444; }
+.studio-page #builderModeView {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+}
+.studio-page .form-scroll-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 16px;
+  background: var(--w98-gray);
+}
+.studio-page .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.studio-page .studio-settings-grid { grid-template-columns: 1.5fr 1fr; }
+.studio-page .form-group { display: flex; flex-direction: column; gap: 3px; }
+.studio-page .form-group.full-width { grid-column: 1 / -1; }
+.studio-page .form-label { font-size: 11px; font-weight: bold; color: #000; }
+.studio-page .studio-form-badge { font-weight: bold; color: #000080; }
+.studio-page .form-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid #808080;
+  background: var(--w98-gray);
+}
+.studio-page .studio-builder-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.studio-page #builderCategoryTabs { margin-bottom: 0; }
+.studio-page .studio-builder-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.studio-page #builderSearchInput { width: 160px; font-size: 11px; }
+.studio-page #toggleBuilderMapBtn { font-size: 11px; padding: 2px 8px; font-weight: bold; background: #e8f0fe; }
+.studio-page #toggleBuilderMapBtn.active { background: #ffffaa; }
+.studio-page .studio-add-question-btn { background: #d8f0d8; font-weight: bold; }
+.studio-page .studio-acc-box {
+  margin-bottom: 10px;
+  background: #fdfcf7;
+  border: 1px solid #7f9db9;
+  padding: 8px;
+}
+.studio-page .studio-acc-box[hidden] { display: none; }
+.studio-page .studio-acc-box-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #ccc;
+  padding-bottom: 4px;
+}
+.studio-page .studio-acc-box-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: bold;
+  font-size: 11px;
+  color: #000080;
+}
+.studio-page .studio-acc-stats { font-size: 10px; font-weight: normal; color: #555; }
+.studio-page .studio-acc-hide-btn { font-size: 10px; padding: 1px 6px; }
+.studio-page .studio-fields-table-wrap { max-height: 44vh; width: 100%; box-sizing: border-box; }
+.studio-page .studio-col-check { width: 65px; text-align: center; }
+.studio-page .studio-col-section { width: 110px; }
+.studio-page .studio-col-type { width: 100px; }
+.studio-page .studio-col-actions { width: 100px; text-align: center; }
+.studio-page .studio-rules-root { font-size: 11px; }
+
 /* Mobile Layout (Issue #82) – pouze <= 900px, desktop zůstává 1:1 */
 /* Pozn.: #email-subtab-compose (L1453) si díky ID specificitě drží vlastní
    overflow-y; height: auto níže zajistí, že se jeho scroll neaktivuje. */
@@ -2582,5 +2697,40 @@ tr.selected .catalog-full { color: #fff; }
   }
   #manualSelectionBar {
     display: none !important;
+  }
+}
+
+/* Form Studio – mobil (issue #170) – pouze <= 768px */
+@media (max-width: 768px) {
+  .studio-page .form-grid,
+  .studio-page .studio-settings-grid {
+    grid-template-columns: 1fr;
+  }
+  .studio-page .studio-form-select {
+    flex: 1 1 160px;
+    max-width: none;
+  }
+  .studio-page .share-url-box {
+    flex: 1 1 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .studio-page .studio-topbar-sheet {
+    margin-left: 0;
+  }
+  .studio-page .form-scroll-content {
+    padding: 8px;
+  }
+  /* fieldset má výchozí min-width: min-content – široká tabulka by ho roztáhla mimo displej */
+  .studio-page #builderModeView .win-fieldset {
+    min-width: 0;
+  }
+  .studio-page #builderCategoryTabs {
+    flex-wrap: wrap;
+  }
+  .studio-page #builderSearchInput {
+    flex: 1 1 120px;
+    width: auto;
   }
 }

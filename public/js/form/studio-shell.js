@@ -4,7 +4,6 @@
 
 import { escapeHtml } from '../admin/core/api.js';
 import { showActionToast } from '../admin/core/toast.js';
-import { renderInternalDynamicForm, clearEditRecord } from './test-fill-mode.js';
 import { loadInternalAccommodation } from './accommodation-studio.js';
 import { renderFormBuilder } from './builder-fields.js';
 import { studio } from './studio-state.js';
@@ -68,8 +67,7 @@ export async function loadPublicForms() {
 
     updateFormHeaderInfo();
     await loadInternalAccommodation(studio.currentForm?.slug);
-    renderInternalDynamicForm();
-    if (studio.currentMode === 'builder') renderFormBuilder();
+    renderFormBuilder();
   } catch (e) {
     console.error('loadPublicForms error:', e);
   }
@@ -81,9 +79,6 @@ export function updateFormHeaderInfo() {
   const tabLabel = document.getElementById('activeSheetTabLabel');
   if (tabLabel) tabLabel.textContent = studio.currentForm.sheet_tab;
 
-  const hiddenId = document.getElementById('formIdHidden');
-  if (hiddenId) hiddenId.value = studio.currentForm.id;
-
   const shareUrlEl = document.getElementById('participantShareUrl');
   if (shareUrlEl) {
     shareUrlEl.textContent = `${window.location.origin}/f/${studio.currentForm.slug}`;
@@ -91,13 +86,10 @@ export function updateFormHeaderInfo() {
 
   const quickStatusBtn = document.getElementById('quickStatusToggleBtn');
   if (quickStatusBtn) {
-    if (studio.currentForm.is_active) {
-      quickStatusBtn.textContent = '🟢 Otevřeno';
-      quickStatusBtn.style.background = '#d8f0d8';
-    } else {
-      quickStatusBtn.textContent = '🔴 Uzavřeno';
-      quickStatusBtn.style.background = '#ffd8d8';
-    }
+    const isOpen = !!studio.currentForm.is_active;
+    quickStatusBtn.textContent = isOpen ? '🟢 Otevřeno' : '🔴 Uzavřeno';
+    quickStatusBtn.classList.toggle('is-open', isOpen);
+    quickStatusBtn.classList.toggle('is-closed', !isOpen);
   }
 
   const titleEl = document.getElementById('windowTitle');
@@ -111,8 +103,6 @@ export function onSelectPublicForm(slug) {
   if (!f) return;
   studio.currentForm = f;
   updateFormHeaderInfo();
-  renderInternalDynamicForm();
-  if (studio.currentMode === 'builder') renderFormBuilder();
-  clearEditRecord(false);
+  renderFormBuilder();
   showActionToast(`Zvolen formulář: ${f.title}`);
 }
