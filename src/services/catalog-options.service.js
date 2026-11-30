@@ -87,15 +87,6 @@ export function setCatalogsLive(enabled, actor) {
   return refreshCatalogOptions();
 }
 
-/**
- * Položky číselníku pro pole (aktivní i archivované, s aliasy), i při vypnutém přepínači.
- * @param {string} fieldKey
- * @returns {Array<{ value: string, archived: boolean, aliases: string[], aliasTargets: Array<{ rowId: number, column: string }> }> | null}
- */
-export function getOptionItems(fieldKey) {
-  return optionSets[fieldKey] || null;
-}
-
 /** Používá pole pro tento formulář číselník (a ne ruční seznam)? */
 function usesCatalog(field, override) {
   return !!field?.optionsFromCatalog && override?.optionsSource !== 'manual' && !!optionSets[field.key];
@@ -277,11 +268,6 @@ export function getProgramRowImpact(slug, rowId, formId) {
 export function getProgramSchedule(formId) {
   ensureOptionSetsLoaded();
   return { formId, ...buildProgramSchedule(loadProgramCatalogs(), getCatalogOccupancy('workshop_terms', formId)) };
-}
-
-/** Aktivní konfigurace ubytovacích objektů a pokojů z číselníků (pro náhled migrace). */
-export function getCatalogAccommodationHouses() {
-  return buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, ACCOMMODATION_CONFIG);
 }
 
 /** Konfigurace ubytování pro daný formulář (číselník při catalogs_live, jinak ruční). */

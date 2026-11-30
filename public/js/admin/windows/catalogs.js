@@ -15,7 +15,6 @@ import {
 import { showCatalogColumnsDialog } from './catalog-columns.js';
 import { occupancyConfig, formatOccupancyCell } from './catalog-occupancy.js';
 import { sortCatalogRows, nextCatalogSort, catalogSortIndicator, OCCUPANCY_SORT_KEY } from './catalog-sort.js';
-import { showCatalogMigrationDialog } from './catalog-migration.js';
 import { isImpactCatalog, renderImpactBodyHtml, impactDialogButtons, mailableImpactBlocks } from './catalog-impact-modal.js';
 
 export const CATALOG_TYPE_LABELS = { text: 'Text', textarea: 'Dlouhý text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
@@ -318,7 +317,6 @@ function renderCatalogsWindow() {
   btn('catalogNewRowBtn', canWrite, !detail);
   btn('catalogColumnsBtn', canWrite, !detail);
   btn('catalogDeleteTableBtn', canWrite && detail && !detail.isSystem);
-  btn('catalogMigrationBtn', canWrite);
   syncCatalogRowActions(detail);
   renderCatalogGrid();
 }
@@ -520,20 +518,6 @@ export async function openCatalogColumnsDialog() {
   });
 }
 
-// ------------------------------------------------ Migrace hodnot (PR4) ----
-
-export async function openCatalogMigrationDialog() {
-  if (!canWriteCatalogs()) return;
-  try {
-    await showCatalogMigrationDialog({
-      api: API, isSuperadmin: !!adminState.currentUser?.permissions?.superadmin,
-      openDialog: openCatalogDialog, warn: showCatalogDialogWarn, request: requestJson, refresh: refreshCatalogs
-    });
-  } catch (err) {
-    showActionToast('Náhled migrace se nepodařilo načíst: ' + err.message, 'error');
-  }
-}
-
 // ------------------------------------------------ Tables ----
 
 export function openNewCatalogDialog() {
@@ -588,7 +572,6 @@ if (typeof window !== 'undefined') {
   window.openCatalogColumnsDialog = openCatalogColumnsDialog;
   window.openNewCatalogDialog = openNewCatalogDialog;
   window.deleteCurrentCatalog = deleteCurrentCatalog;
-  window.openCatalogMigrationDialog = openCatalogMigrationDialog;
   window.closeCatalogDialog = closeCatalogDialog;
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initCatalogsWindow);

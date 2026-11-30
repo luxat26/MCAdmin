@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { db, createForm, deleteForm, insertRegistration, getRegistration } from '../src/db.js';
+import { db, createForm, deleteForm, getRegistration } from '../src/db.js';
 import { ACCOMMODATION_CONFIG } from '../src/fields.js';
 import {
   requiredCatalogSlugs,
@@ -10,9 +10,7 @@ import {
   buildLiveAccommodationHouses,
   checkAccommodationBedChoice,
 } from '../src/domain/catalog-options.js';
-import { inspectAccommodationBeds } from '../src/domain/catalog-migration.js';
 import { OCCUPANCY_COLUMNS, occupancyConfig, formatOccupancyCell } from '../public/js/admin/windows/catalog-occupancy.js';
-import { migrationDialogBody } from '../public/js/admin/windows/catalog-migration.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
@@ -99,19 +97,6 @@ test('PR5 domain: sestavení nabídky ubytování, obsazenost, kontrola lůžek 
     assert.equal(checkAccommodationBedChoice(configs, 'Archivní objekt', 'Pokoj 01 / Lůžko 1').ok, false);
     assert.equal(checkAccommodationBedChoice(configs, 'Hotel Rada', 'Pokoj 01 / Lůžko 4').ok, false);
     assert.equal(checkAccommodationBedChoice(configs, 'Hotel Rada', 'Pokoj 03 / Lůžko 1').ok, false);
-  });
-
-  await t.test('inspectAccommodationBeds odhalí sirotky jen pomocí počtů (ADR-003)', () => {
-    const res = inspectAccommodationBeds([
-      { house: 'Hotel Rada', bed: 'Pokoj 01 / Lůžko 1', count: 2 },
-      { house: 'Hotel Rada', bed: 'Pokoj 03 / Lůžko 1', count: 3 },
-      { house: 'Neexistující', bed: 'Lůžko 1', count: 1 },
-    ], configs);
-    assert.equal(res.okCount, 2);
-    assert.equal(res.orphanCount, 4);
-    assert.equal(res.issues.length, 2);
-    assert.equal(res.issues[0].count, 3);
-    assert.match(res.issues[0].reason, /už v nabídce neexistuje/);
   });
 });
 
@@ -331,30 +316,6 @@ test('PR5 API: ubytování z číselníků, obsazenost, validace, kaskáda a ná
       assert.ok(cascadeAudit.note.includes(newRoomName));
     });
 
-    await t.test('náhled migrace obsahuje beds (okCount, orphanCount, issues) bez PII', async () => {
-      insertRegistration({
-        first_name: 'TajnéJméno',
-        last_name: 'TajnéPříjmení',
-        email: email('orphanbed'),
-        accommodation_house: 'Hotel Rada',
-        accommodation_bed: 'Pokoj 02 / Lůžko 1',
-      }, { formId });
-
-      const migRes = await api(admin, 'GET', '/api/admin/catalogs/migration');
-      assert.equal(migRes.status, 200);
-      const preview = await migRes.json();
-      assert.ok(preview.beds);
-      assert.ok(preview.beds.okCount >= 3);
-      assert.ok(preview.beds.orphanCount >= 1);
-      const issue = preview.beds.issues.find((i) => i.house === 'Hotel Rada' && i.bed === 'Pokoj 02 / Lůžko 1');
-      assert.ok(issue);
-      assert.ok(issue.count >= 1);
-      assert.match(issue.reason, /už v nabídce neexistuje/);
-
-      const raw = JSON.stringify(preview);
-      assert.ok(!raw.includes('TajnéJméno') && !raw.includes('TajnéPříjmení'), 'náhled migrace nesmí obsahovat jména (ADR-003)');
-    });
-
     await t.test('přejmenování pokoje při catalogs_live = false uloží alias, ale nekaskáduje do registrací', async () => {
       assert.equal((await api(admin, 'PUT', '/api/admin/catalogs/live', { enabled: false })).status, 200);
       const regBefore = db.prepare('SELECT id, accommodation_bed FROM registrations WHERE form_id = ? AND email = ?').get(formId, email('occ1'));
@@ -386,7 +347,7 @@ test('PR5 API: ubytování z číselníků, obsazenost, validace, kaskáda a ná
 
 // ---------------------------------------------------------------------- UI ----
 
-test('PR5 UI: obsazenost pokojů v číselnících a kontrola lůžek v náhledu migrace', async (t) => {
+test('PR5 UI: obsazenost pokojů v číselnících', async (t) => {
   await t.test('occupancyConfig pro rooms_accommodation a formátování buňky obsazenosti', () => {
     assert.deepEqual(OCCUPANCY_COLUMNS.rooms_accommodation, { label: 'Obsazeno', limitKey: 'beds', fullText: 'PLNO' });
     assert.deepEqual(occupancyConfig({ slug: 'rooms_accommodation' }), { label: 'Obsazeno', limitKey: 'beds', fullText: 'PLNO' });
@@ -400,30 +361,5 @@ test('PR5 UI: obsazenost pokojů v číselnících a kontrola lůžek v náhledu
     assert.match(full, /3\/3/);
     assert.match(full, /class="catalog-meter full"/);
     assert.match(full, /<span class="catalog-full">PLNO<\/span>/);
-  });
-
-  await t.test('migrationDialogBody vykreslí preview.beds.issues s orphanCount a escapuje HTML', () => {
-    const html = migrationDialogBody({
-      state: null,
-      live: false,
-      summary: { ok: 4, auto: 0, suggest: 0, orphan: 0 },
-      templates: [],
-      fields: [],
-      beds: {
-        okCount: 4,
-        orphanCount: 3,
-        issues: [
-          { house: 'Hotel <img src=x onerror=alert(1)>', bed: 'Pokoj <script>y</script>', count: 2 },
-          { house: 'Hotel Rada', bed: 'Pokoj 02 / Lůžko 1', count: 1 },
-        ],
-      },
-    }, { isSuperadmin: true });
-
-    assert.match(html, /class="catalog-warn"/);
-    assert.ok(html.includes('(3×)'), 'zobrazí celkový orphanCount');
-    assert.ok(!html.includes('<img src=x'), 'XSS payload v house musí být escapovaný');
-    assert.ok(!html.includes('<script>y'), 'XSS payload v bed musí být escapovaný');
-    assert.ok(html.includes('Hotel &lt;img src=x onerror=alert(1)&gt; · Pokoj &lt;script&gt;y&lt;/script&gt; (2×)'));
-    assert.ok(html.includes('Hotel Rada · Pokoj 02 / Lůžko 1 (1×)'));
   });
 });

@@ -2392,16 +2392,6 @@ tr.selected .catalog-full { color: #fff; }
 .catalog-col-actions { white-space: nowrap; }
 .catalog-col-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .catalog-col-add .win-input { min-width: 0; flex: 1 1 160px; }
-.catalog-mig-field { margin: 0; padding: 6px; }
-.catalog-mig-table { max-height: 240px; overflow-y: auto; overflow-x: hidden; }
-.catalog-mig-table table { table-layout: fixed; width: 100%; }
-.catalog-mig-table th:nth-child(2) { width: 62px; }
-.catalog-mig-table th:nth-child(3) { width: 92px; }
-.catalog-mig-table td { overflow-wrap: anywhere; white-space: normal; }
-.catalog-mig-table select { width: 100%; min-width: 0; }
-.catalog-mig-count { text-align: right; }
-.catalog-mig-suggest td { background: #fff7d6; }
-.catalog-mig-orphan td { background: #ffe4e4; }
 
 /* Keyboard Navigation Focus & Active Row (Issue #124) */
 .win-table tbody tr.kb-row-active {

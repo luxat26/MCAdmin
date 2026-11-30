@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { renderParticipantCardHtml } from '../public/js/kiosk.js';
 import { adminState } from '../public/js/admin/core/state.js';
 import { populateTableVariableSelects } from '../public/js/admin/core/template-var-picker.js';
-import { migrationDialogBody } from '../public/js/admin/windows/catalog-migration.js';
 
 test('PR6 UI: renderParticipantCardHtml vykresluje workshop_details včetně XSS ochrany i zpětné kompatibility', () => {
   const withDetails = renderParticipantCardHtml({
@@ -90,19 +89,4 @@ test('PR6 UI: populateTableVariableSelects přidá číselníkové proměnné je
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;
   }
-});
-
-test('PR6 UI: migrationDialogBody v varování pro šablony doporučuje nové proměnné {{ws_block1_*}}', () => {
-  const html = migrationDialogBody({
-    state: null,
-    live: false,
-    summary: { ok: 0, auto: 0, suggest: 0, orphan: 0 },
-    fields: [],
-    templates: [{ kind: 'E-mailová šablona', name: 'Potvrzení' }],
-  }, { isSuperadmin: true });
-
-  assert.ok(html.includes('Po migraci v nich nebude jméno lektora'));
-  assert.ok(html.includes('{{ws_block1_lektor}}'));
-  assert.ok(html.includes('{{ws_block1_mistnost}}'));
-  assert.ok(html.includes('{{ws_block1_cas}}'));
 });
