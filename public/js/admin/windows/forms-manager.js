@@ -59,7 +59,7 @@ export function getCurrentAdminFormObj() {
 export function openAdminFormStudio(customSlug) {
   const f = customSlug ? adminState.adminForms.find((x) => x.slug === customSlug) : getCurrentAdminFormObj();
   const slug = customSlug || f?.slug || 'hlavni-2026';
-  window.location.href = `/studio?form=${encodeURIComponent(slug)}&mode=builder`;
+  window.location.href = `/studio?form=${encodeURIComponent(slug)}`;
 }
 
 export async function copyAdminParticipantLink(customSlug) {

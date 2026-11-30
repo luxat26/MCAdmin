@@ -123,10 +123,6 @@ function runRowAction(tr, isDblclick) {
       else w?.selectFormFromManager?.(formId);
       return true;
     }
-    if (key === 'publicFormsTable' || key === 'publicFormsTableBody') {
-      const btn = tr.querySelector?.('button[onclick*="openPubRenameFormBox"]') || tr.querySelector?.('button[onclick*="selectPublicFormFromModal"]');
-      if (btn) { btn.click?.(); return true; }
-    }
     if (key === 'srvFbTableBody' && tr.dataset?.ticketId) {
       Promise.resolve(w?.selectServiceFeedbackTicket?.(Number(tr.dataset.ticketId))).then(() => {
         (document?.getElementById?.('srvFbStatusSelect') || document?.getElementById?.('srvFbAdminNoteInput'))?.focus?.();
@@ -167,7 +163,6 @@ function handleEscape(e) {
   const exp = document?.getElementById?.('exportMenuDropdown') || document?.getElementById?.('exportDropdownMenu');
   if (isExportOpen(exp)) { e.preventDefault?.(); w?.closeExportMenu?.(); return true; }
   if (isShown(document?.getElementById?.('renameFormBox'))) { e.preventDefault?.(); w?.closeRenameFormBox?.(); return true; }
-  if (isShown(document?.getElementById?.('pubRenameFormBox'))) { e.preventDefault?.(); w?.closePubRenameFormBox?.(); return true; }
   if (closeTopModal('.win-modal-backdrop:not(.fullscreen-modal-backdrop)')) { e.preventDefault?.(); return true; }
   if (closeTopModal('.win-modal-backdrop.fullscreen-modal-backdrop')) { e.preventDefault?.(); return true; }
   return false;
@@ -207,13 +202,9 @@ function handleInlineOrModalEnter(e, target) {
     renameFormTitle: () => w?.submitRenameForm?.(),
     renameFormSlug: () => w?.submitRenameForm?.(),
     renameFormSheetTab: () => w?.submitRenameForm?.(),
-    pubRenameFormTitle: () => w?.submitPubRenameForm?.(),
-    pubRenameFormSlug: () => w?.submitPubRenameForm?.(),
-    pubRenameFormSheetTab: () => w?.submitPubRenameForm?.(),
     kioskDetailUidInput: () => w?.saveSelectedKioskUid?.(),
     catalogNewColLabel: () => document?.getElementById?.('catalogNewColAdd')?.click?.(),
     catalogNewColOptions: () => document?.getElementById?.('catalogNewColAdd')?.click?.(),
-    editRecordIdInput: () => w?.loadRecordById?.(),
     srvFbStatusSelect: () => document?.querySelector?.('button[onclick*="saveServiceFeedbackTicket"]')?.click?.(),
     fbDraftSubject: () => w?.submitDesktopFeedbackTicket?.(),
     fbInputSubject: () => w?.submitDesktopFeedbackTicket?.()
