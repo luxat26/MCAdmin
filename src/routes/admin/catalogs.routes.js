@@ -15,9 +15,7 @@ import {
 import {
   createRow, setRowArchived, deleteRow, getRowUsage,
 } from '../../db/repos/catalog-rows.repo.js';
-import {
-  previewMigration, applyMigration, revertMigration, updateRowWithCascade,
-} from '../../services/catalog-migration.service.js';
+import { updateRowWithCascade } from '../../services/catalog-migration.service.js';
 import { requestSync } from '../../sheets.js';
 import {
   isCatalogsLive, setCatalogsLive, refreshCatalogOptions, getCatalogOccupancy, getProgramRowImpact, getProgramSchedule,
@@ -58,22 +56,6 @@ catalogsRouter.put('/live', requireSuperadmin, (req, res) => {
   broadcastAllPublicCardsUpdate();
   res.json({ enabled });
 });
-
-// Migrace hodnot (PR4): náhled smí canCatalogs, provedení a vrácení jen superadmin,
-// protože zapínají / vypínají catalogs_live. Musí být před /:catalogId.
-catalogsRouter.get('/migration', canWrite, (req, res) => respond(res, () => previewMigration()));
-
-catalogsRouter.post('/migration/apply', requireSuperadmin, (req, res) => respondWrite(res, () => {
-  const result = applyMigration(req.body?.choices || {}, actorOf(req.user));
-  requestSync();
-  return result;
-}));
-
-catalogsRouter.post('/migration/revert', requireSuperadmin, (req, res) => respondWrite(res, () => {
-  const result = revertMigration(actorOf(req.user));
-  requestSync();
-  return result;
-}));
 
 // Rozpis místností & přípravy (issue #146): smí každý aktivní admin, jen programová data
 // a počty bez kontaktů a účastníků (ADR-003). Musí být před /:catalogId.

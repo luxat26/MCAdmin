@@ -152,3 +152,25 @@ export function makeColumnKey(label, existingKeys) {
   for (let i = 2; taken.has(key); i++) key = `${base}_${i}`;
   return key;
 }
+
+/**
+ * Doplní staré názvy do aliasů řádku; aktuální hodnota mezi aliasy nikdy není.
+ * @param {Record<string, string[]>} aliases dosavadní aliasy řádku
+ * @param {string} column klíč sloupce
+ * @param {string[]} oldValues staré názvy
+ * @param {string} currentValue aktuální hodnota sloupce
+ * @returns {Record<string, string[]>}
+ */
+export function withAliases(aliases, column, oldValues, currentValue) {
+  const current = String(currentValue ?? '').trim().toLowerCase();
+  const merged = [];
+  const seen = new Set();
+  for (const v of [...(aliases?.[column] || []), ...oldValues]) {
+    const text = String(v ?? '').trim();
+    const key = text.toLowerCase();
+    if (!text || key === current || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(text);
+  }
+  return { ...(aliases || {}), [column]: merged };
+}
