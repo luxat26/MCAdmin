@@ -1,0 +1,274 @@
+// =============================================================================
+//  Layer 0 Domain: upravitelné schéma lektorského portálu (epic #174, issue #171).
+//  Odpovědi lektora se dál ukládají do číselníků `lecturers` / `workshops`;
+//  schéma jen určuje, které sloupce portál zobrazí, jak je popíše a jak je validuje.
+//  Čistá logika bez DB.
+// =============================================================================
+
+import { fold } from '../validate.js';
+
+export const LECTURER_PORTAL_SCHEMA_KV_KEY = 'lecturer_portal_schema';
+export const LECTURER_PORTAL_ENTITIES = ['lecturer', 'workshop'];
+export const LECTURER_PORTAL_CATALOG_SLUGS = { lecturer: 'lecturers', workshop: 'workshops' };
+export const LECTURER_PORTAL_FIELD_TYPES = [
+  'text', 'textarea', 'number', 'select', 'yes_no', 'choice_cards', 'slots', 'equipment', 'photo', 'attachments',
+];
+export const MAX_BRIEF_WORDS = 250;
+
+/** Typy sloupců číselníku, na které smí být pole napojené (první = typ nově zakládaného sloupce). */
+export const CATALOG_TYPES_BY_FIELD_TYPE = {
+  text: ['text', 'textarea'],
+  textarea: ['textarea'],
+  number: ['number'],
+  select: ['select'],
+  yes_no: ['select'],
+  choice_cards: ['select'],
+  slots: ['text', 'textarea'],
+  equipment: ['text', 'textarea'],
+  photo: ['number'],
+  attachments: ['text', 'textarea'],
+};
+
+const OPTION_TYPES = new Set(['select', 'yes_no', 'choice_cards', 'slots']);
+// Zvláštní typy mají pevnou vazbu na sloupec, protože s ním počítá serverová logika příloh a techniky.
+const FIXED_TYPE_KEYS = { photo: 'lecturer.photo_attachment_id', attachments: 'workshop.attachment_ids', equipment: 'workshop.note' };
+const FIXED_KEY_TYPES = Object.fromEntries(Object.entries(FIXED_TYPE_KEYS).map(([type, key]) => [key, type]));
+const MANDATORY_KEYS = { 'lecturer.name': 'Jméno lektora', 'workshop.name': 'Název workshopu' };
+const TEXT_LIMITS = { text: 500, slots: 500, equipment: 500, textarea: 4000 };
+const MAX_WORDS_LIMIT = 2000;
+const MAX_FIELDS = 100;
+const KEY_RE = /^[a-z][a-z0-9_]{0,59}$/;
+const YES_NO_OPTIONS = [
+  { value: 'Ano', label: { cs: 'Ano', en: 'Yes' }, desc: { cs: '', en: '' } },
+  { value: 'Ne', label: { cs: 'Ne', en: 'No' }, desc: { cs: '', en: '' } },
+];
+
+const opt = (value, cs, en, descCs = '', descEn = '') => ({ value, label: { cs, en }, desc: { cs: descCs, en: descEn } });
+const txt = (cs = '', en = '') => ({ cs, en });
+
+const DEFAULT_FIELDS = [
+  ['lecturer', 'name', 'text', txt('Jméno a příjmení', 'Full name'), { required: true, placeholder: txt('např. Jan Novák', 'e.g. John Doe') }],
+  ['lecturer', 'stay_duration', 'text', txt('Doba pobytu na MC', 'Stay duration at MC'), { placeholder: txt('např. Pátek večer – Neděle odpoledne', 'e.g. Friday evening – Sunday afternoon') }],
+  ['lecturer', 'meals_wanted', 'yes_no', txt('Zájem o stravu na místě', 'Meals on site')],
+  ['lecturer', 'lang', 'select', txt('Preferovaný jazyk komunikace', 'Preferred communication language'), {
+    options: [opt('cs', 'Čeština (cs)', 'Czech (cs)'), opt('en', 'Angličtina (en)', 'English (en)')],
+  }],
+  ['lecturer', 'note', 'text', txt('Poznámka pro tým (ubytování, doprava…)', 'Note for the organizing team'), { placeholder: txt('Volitelná poznámka pro organizátory', 'Optional note (accommodation, travel…)') }],
+  ['lecturer', 'photo_attachment_id', 'photo', txt('Fotka lektora (max. 1 obrázek)', 'Lecturer photo (max 1 image)'), {
+    help: txt('Fotku před nahráním automaticky zmenšíme (max. 1200 px, do 2 MB).', 'Your photo is automatically resized before upload (max 1200 px, up to 2 MB).'),
+  }],
+  ['workshop', 'name', 'text', txt('Název workshopu', 'Workshop title'), { required: true, placeholder: txt('Stručný a výstižný název', 'Clear and concise title') }],
+  ['workshop', 'category', 'choice_cards', txt('Kategorie workshopu', 'Workshop category'), {
+    options: [
+      opt('Lifestyle', 'Lifestyle', 'Lifestyle', 'Praktický křesťanský život, vztahy, návyky, psychická odolnost a každodenní výzvy.', 'Practical Christian living, relationships, habits, mental wellbeing, and everyday challenges.'),
+      opt('Testimonies', 'Testimonies (Svědectví)', 'Testimonies', 'Osobní příběhy víry, Božího jednání v životě, služby nebo misie.', 'Personal stories of faith, how God works in life, ministry, or mission.'),
+      opt('Bible gems', 'Bible gems (Biblické poklady)', 'Bible gems', 'Hlubší pohled do Písma, výklad konkrétních pasáží, souvislosti a teologické vhledy.', 'Deeper dive into Scripture, exploring passages, historical context, and biblical insights.'),
+      opt('Hands on', 'Hands on (Praktická dílna)', 'Hands on', 'Akční dílna zaměřená na konkrétní dovednost, tvorbu nebo praktický nácvik.', 'Action-oriented workshop focused on a concrete skill, craft, or hands-on practice.'),
+    ],
+  }],
+  ['workshop', 'brief_description', 'textarea', txt('Krátká anotace pro účastníky', 'Short description for participants'), {
+    maxWords: MAX_BRIEF_WORDS,
+    placeholder: txt('Co se účastníci dozví a jaký praktický výstup si odnesou (max. 250 slov)', 'What participants will learn and the practical takeaway (max 250 words)'),
+  }],
+  ['workshop', 'interaction_rate', 'choice_cards', txt('Míra interakce s účastníky', 'Interaction rate'), {
+    options: [
+      opt('Low', 'Nízká (Low)', 'Low', 'Přednáška s prostorem pro dotazy v závěru.', 'Mostly lecture/talk with optional Q&A at the end.'),
+      opt('Moderate', 'Střední (Moderate)', 'Moderate', 'Výklad kombinovaný s diskuzí či krátkými otázkami.', 'Talk combined with discussion or short interactive moments.'),
+      opt('High', 'Vysoká (High)', 'High', 'Výrazně interaktivní práce ve skupinách a cvičení.', 'Highly interactive group work, dialogue, and exercises.'),
+    ],
+  }],
+  ['workshop', 'desired_capacity', 'text', txt('Požadovaná kapacita', 'Desired capacity'), { placeholder: txt('např. 25–30 osob nebo neomezeně', 'e.g. 25–30 people or unlimited') }],
+  ['workshop', 'what_to_bring', 'text', txt('Co si mají účastníci vzít s sebou', 'What participants should bring'), { placeholder: txt('např. Bibli, poznámkový blok, mobil…', 'e.g. Bible, notebook, smartphone…') }],
+  ['workshop', 'target_audience', 'textarea', txt('Pro koho je workshop vhodný', 'Who is this workshop suitable for?'), { placeholder: txt('např. pro vedoucí mládeže, studenty, manželské páry…', 'e.g. youth leaders, students, married couples…') }],
+  ['workshop', 'programme_detail', 'textarea', txt('Podrobný program pro organizační tým', 'Detailed programme for the team'), { placeholder: txt('Osnova, časové rozvržení a organizační požadavky', 'Outline, timing, and organizational notes') }],
+  ['workshop', 'preferred_slots', 'slots', txt('Preferované časy', 'Preferred time slots'), {
+    help: txt('Vyberte všechny vyhovující bloky, případně dopište poznámku.', 'Select all suitable slots and optionally add a note.'),
+    placeholder: txt('Další časová poznámka (volitelné)', 'Additional timing note (optional)'),
+    options: [
+      opt('Pátek dopoledne', 'Pátek dopoledne', 'Friday morning'), opt('Pátek odpoledne', 'Pátek odpoledne', 'Friday afternoon'),
+      opt('Sobota odpoledne', 'Sobota odpoledne', 'Saturday afternoon'), opt('Neděle dopoledne', 'Neděle dopoledne', 'Sunday morning'),
+      opt('Neděle odpoledne', 'Neděle odpoledne', 'Sunday afternoon'),
+    ],
+  }],
+  ['workshop', 'note', 'equipment', txt('Technika & vybavení', 'Equipment & technical needs'), { placeholder: txt('např. HDMI kabel, 2 mikrofony, flipchart…', 'e.g. HDMI cable, 2 microphones, flipchart…') }],
+  ['workshop', 'recording_consent', 'yes_no', txt('Souhlas s nahráváním', 'Recording consent'), {
+    required: true,
+    help: txt('Souhlasíte s pořízením audio/video záznamu vašeho workshopu?', 'Do you agree to audio/video recording of your workshop?'),
+  }],
+  ['workshop', 'external_links', 'textarea', txt('Odkazy / videa / materiály online', 'External links / videos'), { placeholder: txt('https://… (každý odkaz na nový řádek)', 'https://… (one link per line)') }],
+  ['workshop', 'attachment_ids', 'attachments', txt('Přílohy k workshopu (max. 5 souborů)', 'Workshop attachments (max 5 files)'), {
+    help: txt('Obrázky (WEBP, JPEG, PNG – automaticky zmenšíme) nebo PDF, max. 2 MB/soubor.', 'Images (WEBP, JPEG, PNG – automatically resized) or PDF, max 2 MB per file.'),
+  }],
+];
+
+/**
+ * Vrátí čerstvou kopii výchozího schématu (= pole portálu před epikem #174).
+ * @returns {{ fields: object[] }}
+ */
+export function buildDefaultLecturerPortalSchema() {
+  const fields = DEFAULT_FIELDS.map(([entity, key, type, label, extra = {}], i) => ({
+    entity, key, type, visible: true, required: false, label, help: txt(), placeholder: txt(),
+    options: type === 'yes_no' ? YES_NO_OPTIONS : [], maxLength: TEXT_LIMITS[type] ?? null, maxWords: null,
+    order: (i + 1) * 10, ...extra,
+  }));
+  return structuredClone({ fields });
+}
+
+const cleanString = (raw, maxLen) => (typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim().slice(0, maxLen) : '');
+const cleanLocalized = (raw, maxLen) => txt(cleanString(raw?.cs, maxLen), cleanString(raw?.en, maxLen));
+const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+function cleanOptions(raw, where, errors) {
+  const list = Array.isArray(raw) ? raw : [];
+  const seen = new Set();
+  const options = [];
+  for (const item of list) {
+    const value = cleanString(isObject(item) ? item.value : item, 80);
+    if (!value) continue;
+    if (seen.has(fold(value))) {
+      errors.push(`${where}: možnost „${value}“ je tam dvakrát.`);
+      continue;
+    }
+    seen.add(fold(value));
+    const label = cleanLocalized(item?.label, 200);
+    options.push({ value, label: txt(label.cs || value, label.en), desc: cleanLocalized(item?.desc, 500) });
+  }
+  return options;
+}
+
+function cleanLimit(raw, max, what, where, errors) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0 || n > max) {
+    errors.push(`${where}: ${what} musí být celé číslo 1–${max}.`);
+    return null;
+  }
+  return n;
+}
+
+function cleanField(raw, index, errors) {
+  const where = `Pole #${index + 1}`;
+  if (!isObject(raw)) {
+    errors.push(`${where}: neplatný formát.`);
+    return null;
+  }
+  const entity = String(raw.entity ?? '');
+  if (!LECTURER_PORTAL_ENTITIES.includes(entity)) errors.push(`${where}: neznámá entita „${entity}“ (povoleno lecturer / workshop).`);
+  const key = String(raw.key ?? '').trim();
+  if (key && !KEY_RE.test(key)) errors.push(`${where}: neplatný klíč „${key}“ (malá písmena, číslice a podtržítko).`);
+  const type = String(raw.type ?? '');
+  if (!LECTURER_PORTAL_FIELD_TYPES.includes(type)) errors.push(`${where}: neznámý typ pole „${type}“.`);
+
+  const label = cleanLocalized(raw.label, 200);
+  const named = label.cs ? `Pole „${label.cs}“` : where;
+  if (!label.cs) errors.push(`${where}: chybí český popisek.`);
+
+  const fullKey = `${entity}.${key}`;
+  if (FIXED_TYPE_KEYS[type] && FIXED_TYPE_KEYS[type] !== fullKey) errors.push(`${named}: typ ${type} patří jen ke sloupci ${FIXED_TYPE_KEYS[type]}.`);
+  if (FIXED_KEY_TYPES[fullKey] && FIXED_KEY_TYPES[fullKey] !== type) errors.push(`${named}: sloupec ${fullKey} musí mít typ ${FIXED_KEY_TYPES[fullKey]}.`);
+
+  let options = [];
+  if (type === 'yes_no') options = structuredClone(YES_NO_OPTIONS);
+  else if (OPTION_TYPES.has(type)) {
+    options = cleanOptions(raw.options, named, errors);
+    if (!options.length) errors.push(`${named}: výběr potřebuje alespoň jednu možnost.`);
+  }
+
+  const textLimit = TEXT_LIMITS[type];
+  const maxLength = textLimit ? (cleanLimit(raw.maxLength, textLimit, 'maximální délka', named, errors) ?? textLimit) : null;
+  const maxWords = type === 'textarea' ? cleanLimit(raw.maxWords, MAX_WORDS_LIMIT, 'maximální počet slov', named, errors) : null;
+  const order = Number.isFinite(Number(raw.order)) && raw.order !== null && raw.order !== '' ? Number(raw.order) : (index + 1) * 10;
+
+  return {
+    entity, key, type, visible: raw.visible !== false, required: raw.required === true,
+    label, help: cleanLocalized(raw.help, 1000), placeholder: cleanLocalized(raw.placeholder, 200),
+    options, maxLength, maxWords, order,
+  };
+}
+
+/**
+ * Zkontroluje a normalizuje schéma portálu (pořadí přečísluje po 10).
+ * Pole s prázdným `key` je nová otázka – sloupec číselníku pro ni založí repo.
+ * @param {{ fields?: unknown[] } | unknown[]} input
+ * @returns {{ valid: boolean, data: { fields: object[] }, errors: string[] }}
+ */
+export function validateLecturerPortalSchema(input) {
+  const errors = [];
+  const rawFields = Array.isArray(input) ? input : input?.fields;
+  if (!Array.isArray(rawFields) || !rawFields.length) return { valid: false, data: { fields: [] }, errors: ['Schéma portálu musí obsahovat seznam polí.'] };
+  if (rawFields.length > MAX_FIELDS) errors.push(`Schéma portálu může mít nejvýš ${MAX_FIELDS} polí.`);
+
+  const fields = rawFields.map((raw, i) => cleanField(raw, i, errors)).filter(Boolean);
+  const seen = new Set();
+  for (const field of fields) {
+    if (!field.key) continue;
+    const fullKey = `${field.entity}.${field.key}`;
+    if (seen.has(fullKey)) errors.push(`Sloupec ${fullKey} je ve schématu dvakrát.`);
+    seen.add(fullKey);
+  }
+  for (const [fullKey, what] of Object.entries(MANDATORY_KEYS)) {
+    const field = fields.find((f) => `${f.entity}.${f.key}` === fullKey);
+    if (!field) errors.push(`Ve schématu chybí pole „${what}“.`);
+    else if (!field.visible || !field.required || field.type !== 'text') errors.push(`Pole „${what}“ musí být viditelné, povinné a textové.`);
+  }
+
+  fields.sort((a, b) => a.order - b.order);
+  fields.forEach((f, i) => { f.order = (i + 1) * 10; });
+  return { valid: errors.length === 0, data: { fields }, errors };
+}
+
+/**
+ * Viditelná pole schématu seřazená podle `order`, volitelně jen pro jednu entitu.
+ * @param {{ fields: object[] }} schema
+ * @param {'lecturer'|'workshop'} [entity]
+ * @returns {object[]}
+ */
+export function listVisibleLecturerPortalFields(schema, entity) {
+  return (schema?.fields || [])
+    .filter((f) => f.visible && (!entity || f.entity === entity))
+    .sort((a, b) => a.order - b.order);
+}
+
+const isEmptyAnswer = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
+const countWords = (text) => String(text ?? '').trim().split(/\s+/).filter(Boolean).length;
+
+function normalizeAnswerValue(field, raw) {
+  const label = field.label.cs;
+  // Fotku, přílohy a čísla kontroluje router (vlastnictví, limity) a číselník (typ sloupce).
+  if (field.type === 'photo' || field.type === 'attachments' || field.type === 'number') return { ok: true, value: raw };
+  if (isObject(raw) || Array.isArray(raw)) return { ok: false, error: `„${label}“ má neplatnou hodnotu.` };
+  const text = raw === null || raw === undefined ? '' : String(raw).replace(/\r\n/g, '\n').trim();
+
+  if (field.type === 'select' || field.type === 'yes_no' || field.type === 'choice_cards') {
+    if (!text) return { ok: true, value: '' };
+    const hit = field.options.find((o) => fold(o.value) === fold(text));
+    return hit ? { ok: true, value: hit.value } : { ok: false, error: `„${label}“: povolené hodnoty jsou ${field.options.map((o) => o.value).join(', ')}.` };
+  }
+  if (field.maxLength && text.length > field.maxLength) return { ok: false, error: `„${label}“ může mít nejvýš ${field.maxLength} znaků.` };
+  if (field.maxWords && countWords(text) > field.maxWords) return { ok: false, error: `„${label}“ může mít nejvýš ${field.maxWords} slov.` };
+  return { ok: true, value: text };
+}
+
+/**
+ * Zvaliduje odpověď lektora (profil nebo jeden workshop) podle schématu.
+ * Neznámé a skryté klíče zahodí. `isPartial` (úprava) kontroluje povinnost jen u poslaných klíčů.
+ * @param {{ schema: { fields: object[] }, entity: 'lecturer'|'workshop', input: unknown, isPartial?: boolean }} [options={}]
+ * @returns {{ valid: boolean, data: Record<string, unknown>, errors: Record<string, string> }}
+ */
+export function validateLecturerPortalAnswer({ schema, entity, input, isPartial = false } = {}) {
+  const source = isObject(input) ? input : {};
+  const data = {};
+  const errors = {};
+  for (const field of listVisibleLecturerPortalFields(schema, entity)) {
+    const requiredError = `Vyplňte „${field.label.cs}“.`;
+    if (!Object.prototype.hasOwnProperty.call(source, field.key)) {
+      if (!isPartial && field.required) errors[field.key] = requiredError;
+      continue;
+    }
+    const result = normalizeAnswerValue(field, source[field.key]);
+    if (!result.ok) errors[field.key] = result.error;
+    else if (field.required && isEmptyAnswer(result.value)) errors[field.key] = requiredError;
+    else data[field.key] = result.value;
+  }
+  return { valid: Object.keys(errors).length === 0, data, errors };
+}

@@ -8,6 +8,8 @@ import express from 'express';
 import { tx } from '../db.js';
 import { requireAjax } from '../auth.js';
 import { CatalogError } from '../domain/catalog-values.js';
+import { listVisibleLecturerPortalFields, validateLecturerPortalAnswer } from '../domain/lecturer-portal-schema.js';
+import { findLecturerPortalSchema } from '../db/repos/lecturer-portal-schema.repo.js';
 import {
   findLecturerAccountByEmail, findLecturerSessionByToken, rotateLecturerToken,
   createLecturerSubmission, updateLecturerSubmission, createCatalogAttachment,
@@ -29,7 +31,6 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const ALLOWED_ATTACHMENT_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png', 'application/pdf']);
 export const LECTURER_PHOTO_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png']);
 export const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
-export const MAX_BRIEF_WORDS = 250;
 
 function createRateLimiter(maxPerWindow) {
   const hits = new Map();
@@ -47,10 +48,50 @@ const isLookupLimited = createRateLimiter(20);
 const isSubmitLimited = createRateLimiter(15);
 const isAttachmentLimited = createRateLimiter(40);
 
+/** Chyba validace podle schématu portálu; `errors` mapuje `lecturer.<key>` / `workshops.<i>.<key>` na zprávu. */
+class PortalValidationError extends CatalogError {
+  constructor(message, errors) {
+    super(message, 400);
+    this.errors = errors;
+  }
+}
+
 const handleError = (res, err) => {
-  if (err instanceof CatalogError) return res.status(err.status).json({ error: err.message });
+  if (err instanceof CatalogError) {
+    return res.status(err.status).json({ error: err.message, ...(err.errors ? { errors: err.errors } : {}) });
+  }
   throw err;
 };
+
+const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Propustí jen viditelná pole schématu portálu a zkontroluje povinnost, délky a možnosti (issue #171).
+ * Při úpravě (`isUpdate`) se povinnost u lektora a existujících workshopů hlídá jen u poslaných klíčů.
+ * Neobjektové vstupy nechá beze změny – jejich tvar odmítne následná validace.
+ */
+function applyPortalSchema({ lecturer, workshops = [], isUpdate = false }) {
+  const schema = findLecturerPortalSchema();
+  const errors = {};
+  const pick = (entity, input, { path, prefix = '', isPartial }) => {
+    const result = validateLecturerPortalAnswer({ schema, entity, input, isPartial });
+    for (const [key, message] of Object.entries(result.errors)) errors[`${path}.${key}`] = `${prefix}${message}`;
+    return result.data;
+  };
+
+  const cleanLecturer = isPlainObject(lecturer) ? pick('lecturer', lecturer, { path: 'lecturer', isPartial: isUpdate }) : lecturer;
+  const cleanWorkshops = workshops.map((item, i) => {
+    if (!isPlainObject(item)) return item;
+    const data = pick('workshop', item, { path: `workshops.${i}`, prefix: `Workshop ${i + 1}: `, isPartial: isUpdate && Boolean(item.id) });
+    if (item.id !== undefined) data.id = item.id;
+    if (item.archived !== undefined) data.archived = item.archived;
+    return data;
+  });
+
+  const messages = Object.values(errors);
+  if (messages.length) throw new PortalValidationError(messages[0], errors);
+  return { lecturer: cleanLecturer, workshops: cleanWorkshops };
+}
 
 const readToken = (req, { fromBody = false } = {}) => {
   const raw = (fromBody ? req.body?.token : null) || req.query?.token || req.get('x-lecturer-token');
@@ -123,10 +164,6 @@ function validateWorkshopItem(item, ownWorkshopRowId, claimedStagedIds) {
     throw new CatalogError('Neplatný formát workshopu.', 400);
   }
   const copy = { ...item };
-  if (Object.prototype.hasOwnProperty.call(copy, 'brief_description')) {
-    const words = String(copy.brief_description ?? '').trim().split(/\s+/).filter(Boolean).length;
-    if (words > MAX_BRIEF_WORDS) throw new CatalogError(`Krátká anotace workshopu může mít nejvýš ${MAX_BRIEF_WORDS} slov.`, 400);
-  }
   if (!Object.prototype.hasOwnProperty.call(copy, 'attachment_ids')) return copy;
 
   const raw = copy.attachment_ids;
@@ -150,6 +187,10 @@ function validateWorkshopItem(item, ownWorkshopRowId, claimedStagedIds) {
 }
 
 lecturerRouter.use('/api/lecturer-portal', requireAjax);
+
+lecturerRouter.get('/api/lecturer-portal/schema', (req, res) => {
+  res.json({ ok: true, fields: listVisibleLecturerPortalFields(findLecturerPortalSchema()) });
+});
 
 lecturerRouter.post('/api/lecturer-portal/lookup', express.json({ limit: '16kb' }), async (req, res) => {
   const body = req.body ?? {};
@@ -194,10 +235,11 @@ lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb'
     if (!email || !EMAIL_RE.test(email)) throw new CatalogError('Zadejte platný e-mail.', 400);
     if (!Array.isArray(body.workshops) || body.workshops.length < 1) throw new CatalogError('Přidejte alespoň jeden workshop.', 400);
 
+    const schemaClean = applyPortalSchema({ lecturer: body.lecturer, workshops: body.workshops });
     const claimed = new Set();
-    const validLecturer = validateLecturerPayload(body.lecturer, null, claimed);
+    const validLecturer = validateLecturerPayload(schemaClean.lecturer, null, claimed);
     if (!validLecturer.lang && (body.lang === 'cs' || body.lang === 'en')) validLecturer.lang = body.lang;
-    const validWorkshops = body.workshops.map((ws) => validateWorkshopItem(ws, null, claimed));
+    const validWorkshops = schemaClean.workshops.map((ws) => validateWorkshopItem(ws, null, claimed));
 
     const created = createLecturerSubmission({ email, lecturer: validLecturer, workshops: validWorkshops, actor: `Lektor (${email})` });
     syncCatalogState();
@@ -229,15 +271,17 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
 
   const body = req.body ?? {};
   try {
-    const claimed = new Set();
-    const validLecturer = body.lecturer !== undefined && body.lecturer !== null
-      ? validateLecturerPayload(body.lecturer, session.account.lecturerRowId, claimed)
-      : null;
     if (body.workshops !== undefined && !Array.isArray(body.workshops)) {
       throw new CatalogError('Neplatný formát seznamu workshopů.', 400);
     }
+    const hasLecturer = body.lecturer !== undefined && body.lecturer !== null;
+    const schemaClean = applyPortalSchema({ lecturer: hasLecturer ? body.lecturer : null, workshops: body.workshops || [], isUpdate: true });
+    const claimed = new Set();
+    const validLecturer = hasLecturer
+      ? validateLecturerPayload(schemaClean.lecturer, session.account.lecturerRowId, claimed)
+      : null;
     const ownWorkshopIds = new Set(session.workshops.map((w) => w.id));
-    const validWorkshops = (body.workshops || []).map((item) => {
+    const validWorkshops = schemaClean.workshops.map((item) => {
       const wsId = item && typeof item === 'object' && item.id ? Number(item.id) : null;
       return validateWorkshopItem(item, wsId && ownWorkshopIds.has(wsId) ? wsId : null, claimed);
     });

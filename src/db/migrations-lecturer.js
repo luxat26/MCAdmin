@@ -4,6 +4,17 @@
 // =============================================================================
 
 import { LECTURER_PORTAL_COLUMNS } from '../domain/catalog-seed.js';
+import { LECTURER_PORTAL_SCHEMA_KV_KEY, buildDefaultLecturerPortalSchema } from '../domain/lecturer-portal-schema.js';
+
+/**
+ * Migrace 016: uloží výchozí schéma lektorského portálu do `kv` (issue #171).
+ * Už uložené (upravené) schéma nepřepíše, opakované volání je no-op.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function seedLecturerPortalSchema(db) {
+  db.prepare('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)')
+    .run(LECTURER_PORTAL_SCHEMA_KV_KEY, JSON.stringify(buildDefaultLecturerPortalSchema()));
+}
 
 /**
  * Vytvoří tabulky `lecturer_accounts` a `catalog_attachments` a doplní

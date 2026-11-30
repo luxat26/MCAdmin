@@ -33,6 +33,7 @@ import { emailRouter } from './admin/email.routes.js';
 import { usersRouter } from './admin/users.routes.js';
 import { syncRouter } from './admin/sync.routes.js';
 import { catalogsRouter } from './admin/catalogs.routes.js';
+import { lecturerPortalAdminRouter } from './admin/lecturer-portal.routes.js';
 import { findCapacityWarnings } from '../services/catalog-options.service.js';
 import { queryRegistrations, projectRegistrations } from '../services/registrations-query.service.js';
 import { broadcastPublicCardUpdate } from '../services/kiosk-events.service.js';
@@ -392,6 +393,7 @@ adminRouter.use('/', formsRouter);
 
 adminRouter.use('/users', usersRouter);
 adminRouter.use('/catalogs', catalogsRouter);
+adminRouter.use('/lecturer-portal', lecturerPortalAdminRouter);
 adminRouter.use('/', syncRouter);
 
 // Backups & Audit routes (sub-router)
