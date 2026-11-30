@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Starší historie je v `CHANGELOG.md` (studený archiv).
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.7.0` · `main` čistý po mergi [PR #168](https://github.com/luxat26/MCAdmin/pull/168) (Issue [#167](https://github.com/luxat26/MCAdmin/issues/167) – čistá plocha na `/`, studio na `/studio`, modulové URL `/admin`, `/databases`, `/catalogs`, `/nfc-kiosk`, `/service` synchronizované přes `replaceState` se zachováním `history.state`, OAuth/logout/401 přesměrování na `/`). Předchozí: [PR #165](https://github.com/luxat26/MCAdmin/pull/165) (Fáze 4d, monolity kompletní), [PR #166](https://github.com/luxat26/MCAdmin/pull/166) (ticket #11 `.pink-user-frame`). Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.7.0` · `main` čistý po mergi [PR #176](https://github.com/luxat26/MCAdmin/pull/176) (ticket #13 – řazení v okně Číselníky kliknutím na hlavičku: čistý modul `catalog-sort.js`, stav per tabulka v `catalogsState.sorts`, `sort_order` beze změny). Předtím [PR #168](https://github.com/luxat26/MCAdmin/pull/168) (Issue [#167](https://github.com/luxat26/MCAdmin/issues/167) – čistá plocha na `/`, studio na `/studio`, modulové URL `/admin`, `/databases`, `/catalogs`, `/nfc-kiosk`, `/service` synchronizované přes `replaceState` se zachováním `history.state`, OAuth/logout/401 přesměrování na `/`). Předchozí: [PR #165](https://github.com/luxat26/MCAdmin/pull/165) (Fáze 4d, monolity kompletní), [PR #166](https://github.com/luxat26/MCAdmin/pull/166) (ticket #11 `.pink-user-frame`). Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **📚 Číselníky (produkce live):** `catalogs_live = true` (epic [#102](https://github.com/luxat26/MCAdmin/issues/102) uzavřen; v [#148](https://github.com/luxat26/MCAdmin/issues/148) doplněna vlastní `select` pole s libovolným číselníkem a živá SSE obnova karty účastníka). ⚠️ Vrácení jen přes **Číselníky → Migrace hodnot → Vrátit**; `catalogs_live` nepřepínat ručně.
 * **🔀 Podmínky formuláře ([#121](https://github.com/luxat26/MCAdmin/issues/121) uzavřen):** L0 jádro `src/domain/form-rules.js` (`/js/shared/form-rules.js`, `public/js/shared/` pro testy), akce `hide`/`hide_section`/`set`/`discount` + složené `all`/`any` v editoru, pravidla v `forms.rules` (migrace `013`), platí jen pro veřejný formulář (admin obchází).
 * **Prostředí:** `npm.cmd test` běží izolovaně na dynamickém volném OS portu (`listen(0)`, `TEST_PORT` přepisuje) s PID-izolovanou DB `data/test-runner-<pid>.db`, `DISABLE_SHEETS_SYNC=1` a kompaktním výstupem (`--verbose` pro plný výpis). Port `3000` (živý náhled + `cloudflared` tunnel `task-1463`, nikdy nezabíjet) vlastní výhradně primární `MC` na `main`.
@@ -13,13 +13,13 @@
 
 ## ⏳ Aktivní fronta & Backlog
 
-> **Fronta produkčních ticketů (schváleno 2026-11-29), pořadí:** ticket #13 → #16 → #14 → #15. Tickety #13–#16 jsou na Railway `in_progress` s poznámkou; #9–#12 vyřešeny. Přepis hovoru k lektorskému formuláři: `scratch/workshopcall.md` (mimo Git).
+> **Fronta produkčních ticketů (schváleno 2026-11-29), pořadí:** ~~#13~~ ✅ → #16 → #14 → #15. Tickety #14–#16 jsou na Railway `in_progress` s poznámkou; #9–#13 vyřešeny. Přepis hovoru k lektorskému formuláři: `scratch/workshopcall.md` (mimo Git).
 
 ### P1 – Nejvyšší priorita (produkční opravy)
 1. **Epic [#174](https://github.com/luxat26/MCAdmin/issues/174) – Lektorský portál jako upravitelný formulář (ticket #15)** (`P1`, Tier 2, ⏰ rozeslat lektorům **do ~15. 12. 2026**): varianta A = jedna DB (číselníky Lektoři + Workshopy), nově upravitelné schéma portálu ve Form Studiu; nová otázka = nový sloupec číselníku. Kroky: [#171](https://github.com/luxat26/MCAdmin/issues/171) server/schéma → [#172](https://github.com/luxat26/MCAdmin/issues/172) `/lektori` ze schématu → [#173](https://github.com/luxat26/MCAdmin/issues/173) editor ve studiu (až po #170).
 
 ### P2 – Střední priorita (registrace workshopů, místnosti & modularizace)
-1. **Ticket #13 – řazení v okně Číselníky** (`P2`, Tier 1 bugfix, bez issue): `#catalogsGrid` má `data-no-sort` a překresluje se přes `innerHTML` → řazení ve `catalogsState` per tabulka (čistá funkce: česky text, čísla, ano/ne, odkazy podle jmen), `sort_order` beze změny. Test napřed.
+1. ✅ **Ticket #13 – řazení v okně Číselníky** hotovo v [PR #176](https://github.com/luxat26/MCAdmin/pull/176). Známé nity: hlavičky nejdou řadit z klávesnice (jako ostatní tabulky).
 2. **[#170](https://github.com/luxat26/MCAdmin/issues/170) – Form Studio jen editor (ticket #14)** (`P2`, Tier 2): pryč režimy Náhled / Podle ID + `test-fill-mode.js`, sjednocené UI, ověřit duplicitu okna Databáze se `#formsManagerWindow`. Prerekvizita #173.
 3. ✅ **Epic [#140](https://github.com/luxat26/MCAdmin/issues/140) – vizitky workshopů, chytré rušení & rozpis místností** dokončen (#144/PR #153, #145/PR #154, #146/PR #156). Možné navazující: rozlišit obsazenost dvou termínů stejného workshopu v jednom bloku (dnes se počítá podle hodnoty).
 4. **Fáze 4 – Rozbití velkých JS monolitů (1 monolit = 1 samostatný PR)** (`P2`, Tier 2):
@@ -37,8 +37,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| Ticket #13 / [PR #176](https://github.com/luxat26/MCAdmin/pull/176) | **Řazení v okně Číselníky kliknutím na hlavičku (česky, čísla, ano/ne, odkazy podle jmen, per tabulka)** | ✅ Merged |
 | [#167](https://github.com/luxat26/MCAdmin/issues/167) / [PR #168](https://github.com/luxat26/MCAdmin/pull/168) | **Čistá plocha `/`, `/studio` a samostatné modulové routy (`/admin`, `/databases`, `/catalogs`, `/nfc-kiosk`, `/service`)** | ✅ Merged |
 | Ticket #11 / [PR #166](https://github.com/luxat26/MCAdmin/pull/166) | **Růžová pastelová jmenovka pro `homolova.eliska3@gmail.com` (jen vzhled)** | ✅ Merged |
 | [#164](https://github.com/luxat26/MCAdmin/issues/164) / [PR #165](https://github.com/luxat26/MCAdmin/pull/165) | **Fáze 4d – okno registrace `#recordEditForm` generované ze SSOT `FIELDS` (+ oprava mazání hodnot)** | ✅ Merged |
 | [#161](https://github.com/luxat26/MCAdmin/issues/161) / [PR #162](https://github.com/luxat26/MCAdmin/pull/162) | **Fáze 4c – rozbití `form.js` na 7 modulů studia (čistý refaktor, bridge beze změny)** | ✅ Merged |
-| [#158](https://github.com/luxat26/MCAdmin/issues/158) / [PR #159](https://github.com/luxat26/MCAdmin/pull/159) | **Fáze 4b – rozbití `admin.js` na 7 modulů oken (čistý refaktor, bridge beze změny)** | ✅ Merged |
