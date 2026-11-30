@@ -14,6 +14,7 @@ import {
 } from '../core/index.js';
 import { showCatalogColumnsDialog } from './catalog-columns.js';
 import { occupancyConfig, formatOccupancyCell } from './catalog-occupancy.js';
+import { sortCatalogRows, nextCatalogSort, catalogSortIndicator, OCCUPANCY_SORT_KEY } from './catalog-sort.js';
 import { showCatalogMigrationDialog } from './catalog-migration.js';
 import { isImpactCatalog, renderImpactBodyHtml, impactDialogButtons, mailableImpactBlocks } from './catalog-impact-modal.js';
 
@@ -26,7 +27,8 @@ const catalogsState = {
   selectedRowId: null,
   search: '',
   showArchived: false,
-  occupancy: null
+  occupancy: null,
+  sorts: new Map() // catalogId -> { key, dir } (ticket #13)
 };
 
 const API = '/api/admin/catalogs';
@@ -276,10 +278,11 @@ function renderCatalogGrid() {
     table.innerHTML = '<tbody><tr><td class="catalog-empty">Vyberte tabulku vlevo.</td></tr></tbody>';
     return;
   }
-  const rows = filterCatalogRows(detail, catalogsState, lookupDetail);
+  const sort = catalogsState.sorts.get(detail.id) || null;
+  const rows = sortCatalogRows(detail, filterCatalogRows(detail, catalogsState, lookupDetail), sort, lookupDetail, catalogsState.occupancy);
   const occ = catalogsState.occupancy ? occupancyConfig(detail) : null;
-  const head = detail.columns.map((c) => `<th>${escapeHtml(c.label)}${c.locked ? '<span class="catalog-lock" title="Systémový sloupec">🔒</span>' : ''}</th>`).join('')
-    + (occ ? `<th title="Počítá se za formulář vybraný v adminu">${escapeHtml(occ.label)}</th>` : '');
+  const head = detail.columns.map((c) => `<th data-sort-key="${escapeHtml(c.key)}">${escapeHtml(c.label)}${c.locked ? '<span class="catalog-lock" title="Systémový sloupec">🔒</span>' : ''}${catalogSortIndicator(sort, c.key)}</th>`).join('')
+    + (occ ? `<th data-sort-key="${OCCUPANCY_SORT_KEY}" title="Počítá se za formulář vybraný v adminu">${escapeHtml(occ.label)}${catalogSortIndicator(sort, OCCUPANCY_SORT_KEY)}</th>` : '');
   const body = rows.map((r) => `
     <tr data-row-id="${r.id}" tabindex="0" class="${r.id === catalogsState.selectedRowId ? 'selected' : ''}${r.archived ? ' catalog-row-archived' : ''}">
       ${detail.columns.map((c) => `<td class="${c.type === 'number' ? 'catalog-num' : ''}">${formatCatalogCell(c, r.data?.[c.key], lookupDetail)}</td>`).join('')}
@@ -326,6 +329,7 @@ function initCatalogGridEvents() {
   table.dataset.wired = '1';
   const rowIdOf = (e) => e.target.closest('tr[data-row-id]')?.dataset.rowId;
   table.addEventListener('click', (e) => { const id = rowIdOf(e); if (id) selectCatalogRow(id); });
+  table.addEventListener('click', (e) => { const key = e.target.closest('th[data-sort-key]')?.dataset.sortKey; if (key) { const cur = catalogsState.currentId; catalogsState.sorts.set(cur, nextCatalogSort(catalogsState.sorts.get(cur), key)); renderCatalogGrid(); } });
   table.addEventListener('dblclick', (e) => {
     const id = rowIdOf(e);
     if (id && canWriteCatalogs()) { catalogsState.selectedRowId = Number(id); openCatalogRowEditor(Number(id)); }
