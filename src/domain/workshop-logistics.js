@@ -19,7 +19,8 @@ function toCapacity(raw) {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
 }
 
-function dayRank(day) {
+/** Pořadí dne akce (pátek < sobota < neděle < ostatní). */
+export function dayRank(day) {
   const i = DAY_ORDER.indexOf(text(day).toLowerCase());
   return i === -1 ? DAY_ORDER.length : i;
 }
