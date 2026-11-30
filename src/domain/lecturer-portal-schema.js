@@ -34,6 +34,8 @@ const OPTION_TYPES = new Set(['select', 'yes_no', 'choice_cards', 'slots']);
 const FIXED_TYPE_KEYS = { photo: 'lecturer.photo_attachment_id', attachments: 'workshop.attachment_ids', equipment: 'workshop.note' };
 const FIXED_KEY_TYPES = Object.fromEntries(Object.entries(FIXED_TYPE_KEYS).map(([type, key]) => [key, type]));
 const MANDATORY_KEYS = { 'lecturer.name': 'Jméno lektora', 'workshop.name': 'Název workshopu' };
+// Klíče, které portál a číselníky používají pro metadata řádku a účtu – nesmí z nich být otázka.
+export const RESERVED_PORTAL_KEYS = ['id', 'archived', 'email', 'token'];
 const TEXT_LIMITS = { text: 500, slots: 500, equipment: 500, textarea: 4000 };
 const MAX_WORDS_LIMIT = 2000;
 const MAX_FIELDS = 100;
@@ -103,7 +105,8 @@ const DEFAULT_FIELDS = [
 
 /**
  * Vrátí čerstvou kopii výchozího schématu (= pole portálu před epikem #174).
- * @returns {{ fields: object[] }}
+ * `isOpen` je stav portálu (otevřeno / uzavřeno pro lektory, issue #173).
+ * @returns {{ fields: object[], isOpen: boolean }}
  */
 export function buildDefaultLecturerPortalSchema() {
   const fields = DEFAULT_FIELDS.map(([entity, key, type, label, extra = {}], i) => ({
@@ -111,7 +114,7 @@ export function buildDefaultLecturerPortalSchema() {
     options: type === 'yes_no' ? YES_NO_OPTIONS : [], maxLength: TEXT_LIMITS[type] ?? null, maxWords: null,
     order: (i + 1) * 10, ...extra,
   }));
-  return structuredClone({ fields });
+  return structuredClone({ fields, isOpen: true });
 }
 
 const cleanString = (raw, maxLen) => (typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim().slice(0, maxLen) : '');
@@ -156,6 +159,7 @@ function cleanField(raw, index, errors) {
   if (!LECTURER_PORTAL_ENTITIES.includes(entity)) errors.push(`${where}: neznámá entita „${entity}“ (povoleno lecturer / workshop).`);
   const key = String(raw.key ?? '').trim();
   if (key && !KEY_RE.test(key)) errors.push(`${where}: neplatný klíč „${key}“ (malá písmena, číslice a podtržítko).`);
+  if (RESERVED_PORTAL_KEYS.includes(key)) errors.push(`${where}: klíč „${key}“ je rezervovaný.`);
   const type = String(raw.type ?? '');
   if (!LECTURER_PORTAL_FIELD_TYPES.includes(type)) errors.push(`${where}: neznámý typ pole „${type}“.`);
 
@@ -189,13 +193,15 @@ function cleanField(raw, index, errors) {
 /**
  * Zkontroluje a normalizuje schéma portálu (pořadí přečísluje po 10).
  * Pole s prázdným `key` je nová otázka – sloupec číselníku pro ni založí repo.
- * @param {{ fields?: unknown[] } | unknown[]} input
- * @returns {{ valid: boolean, data: { fields: object[] }, errors: string[] }}
+ * Chybějící `isOpen` znamená otevřený portál.
+ * @param {{ fields?: unknown[], isOpen?: boolean } | unknown[]} input
+ * @returns {{ valid: boolean, data: { fields: object[], isOpen: boolean }, errors: string[] }}
  */
 export function validateLecturerPortalSchema(input) {
   const errors = [];
   const rawFields = Array.isArray(input) ? input : input?.fields;
-  if (!Array.isArray(rawFields) || !rawFields.length) return { valid: false, data: { fields: [] }, errors: ['Schéma portálu musí obsahovat seznam polí.'] };
+  const isOpen = Array.isArray(input) || input?.isOpen !== false;
+  if (!Array.isArray(rawFields) || !rawFields.length) return { valid: false, data: { fields: [], isOpen }, errors: ['Schéma portálu musí obsahovat seznam polí.'] };
   if (rawFields.length > MAX_FIELDS) errors.push(`Schéma portálu může mít nejvýš ${MAX_FIELDS} polí.`);
 
   const fields = rawFields.map((raw, i) => cleanField(raw, i, errors)).filter(Boolean);
@@ -214,7 +220,7 @@ export function validateLecturerPortalSchema(input) {
 
   fields.sort((a, b) => a.order - b.order);
   fields.forEach((f, i) => { f.order = (i + 1) * 10; });
-  return { valid: errors.length === 0, data: { fields }, errors };
+  return { valid: errors.length === 0, data: { fields, isOpen }, errors };
 }
 
 /**

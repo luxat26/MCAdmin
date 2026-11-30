@@ -12,6 +12,7 @@ import { focusApp, closeApp, minimizeApp, toggleMaximizeApp, loadPublicForms, up
 import { loadInternalAccommodation, selectInternalHouse, selectInternalBed, clearInternalSelectedBed, toggleBuilderAccommodationMap, renderInternalAccommodationPicker } from './form/accommodation-studio.js';
 import { filterBuilderByCategory, filterBuilderFields, renderFormBuilder, onBuilderRowToggle, builderToggleAllFields, saveFormBuilderConfig, openEditFieldModal, updateOptionsCounter, closeEditFieldModal, onEditFieldTypeChange, onModalDeleteFieldClick, submitEditFieldModal, deleteFieldFromBuilder } from './form/builder-fields.js';
 import { openAddCustomFieldModal, closeAddCustomFieldModal, onCustomFieldTypeChange, submitAddCustomField, deleteCustomQuestion } from './form/custom-field-modal.js';
+import { initLecturerPortalStudio, isLecturerPortalActive, copyLecturerPortalLink, openLecturerPortalPreview, toggleLecturerPortalOpen } from './form/lecturer-portal-studio.js';
 
 window.showActionToast = showActionToast;
 
@@ -44,6 +45,7 @@ function showAboutDialog() {
 
 // ----------------------------------------- Participant Link & Status Controls ----
 async function copyParticipantLink(customSlug) {
+  if (isLecturerPortalActive()) return copyLecturerPortalLink();
   const slug = customSlug || studio.currentForm?.slug || 'hlavni-2026';
   const url = `${window.location.origin}/f/${slug}`;
   try {
@@ -61,12 +63,14 @@ async function copyParticipantLink(customSlug) {
 }
 
 function openParticipantPreview(customSlug) {
+  if (isLecturerPortalActive()) return openLecturerPortalPreview();
   const slug = customSlug || studio.currentForm?.slug || 'hlavni-2026';
   window.open(`/f/${encodeURIComponent(slug)}`, '_blank');
   showActionToast('Otevřen náhled účastnického webu');
 }
 
 async function toggleFormActiveQuick() {
+  if (isLecturerPortalActive()) return toggleLecturerPortalOpen();
   if (!studio.currentForm) return;
   if (!hasStudioManagePerm()) {
     showActionToast('Nemáte oprávnění měnit stav formuláře', 'error');
@@ -150,6 +154,7 @@ async function checkAdminSession() {
 // ------------------------------------------------ Boot Initialization ----
 window.addEventListener('DOMContentLoaded', async () => {
   if (!(await checkAdminSession())) return;
+  initLecturerPortalStudio();
   await loadPublicForms(); // vykreslí i editor (renderFormBuilder)
 });
 

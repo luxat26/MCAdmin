@@ -7,7 +7,7 @@ import express from 'express';
 import { actorOf } from '../../auth.js';
 import { requirePermission } from './middleware.js';
 import { CatalogError } from '../../domain/catalog-values.js';
-import { findLecturerPortalSchema, updateLecturerPortalSchema } from '../../db/repos/lecturer-portal-schema.repo.js';
+import { findLecturerPortalSchema, setLecturerPortalOpen, updateLecturerPortalSchema } from '../../db/repos/lecturer-portal-schema.repo.js';
 import { refreshCatalogOptions } from '../../services/catalog-options.service.js';
 import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
 
@@ -30,4 +30,12 @@ lecturerPortalAdminRouter.put('/schema', (req, res) => {
     if (err instanceof CatalogError) return res.status(err.status).json({ error: err.message });
     throw err;
   }
+});
+
+// Otevřít / uzavřít portál pro lektory (issue #173)
+lecturerPortalAdminRouter.patch('/status', (req, res) => {
+  const isOpen = req.body?.isOpen;
+  if (typeof isOpen !== 'boolean') return res.status(400).json({ error: 'Stav portálu musí být ano / ne (isOpen).' });
+  const schema = setLecturerPortalOpen(isOpen, { actor: actorOf(req.user) });
+  return res.json({ ok: true, isOpen: schema.isOpen });
 });

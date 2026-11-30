@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Studio formulářů & Registrace - Windows 98</title>
-  <link rel="stylesheet" href="/css/win98.css?v=43">
+  <link rel="stylesheet" href="/css/win98.css?v=44">
 </head>
 <body class="studio-page">
 
@@ -182,6 +182,58 @@
           <button type="button" class="win-btn btn-default" onclick="saveFormBuilderConfig()">
             <span>💾 Uložit</span>
           </button>
+        </div>
+      </div>
+
+      <!-- Editor lektorského portálu /lektori (issue #173) – vykresluje public/js/form/lecturer-portal-studio.js -->
+      <div id="lecturerPortalView" hidden>
+        <div class="form-scroll-content">
+          <p class="portal-intro">
+            🎤 Otázky webu pro lektory. Odpovědi se ukládají do číselníků <b>Lektoři</b> a <b>Workshopy</b>;
+            nová otázka = nový sloupec v číselníku. Změny popisků, zobrazení a povinnosti platí na <code>/lektori</code> po uložení.
+          </p>
+          <div class="portal-toolbar">
+            <button type="button" class="win-btn btn-default studio-add-question-btn" id="portalNewQuestionBtn">➕ Nová otázka</button>
+          </div>
+          <fieldset class="win-fieldset">
+            <legend class="win-legend">👤 Lektor</legend>
+            <div class="win-table-container studio-fields-table-wrap">
+              <table class="win-table portal-fields-table" data-no-sort>
+                <thead>
+                  <tr>
+                    <th class="studio-col-check">Zobrazit</th>
+                    <th class="studio-col-check">Povinné*</th>
+                    <th class="studio-col-type">Typ</th>
+                    <th>Popisek CS</th>
+                    <th>Popisek EN</th>
+                    <th class="studio-col-actions">Pořadí / úpravy</th>
+                  </tr>
+                </thead>
+                <tbody id="portalLecturerTbody"></tbody>
+              </table>
+            </div>
+          </fieldset>
+          <fieldset class="win-fieldset">
+            <legend class="win-legend">🎤 Workshop</legend>
+            <div class="win-table-container studio-fields-table-wrap">
+              <table class="win-table portal-fields-table" data-no-sort>
+                <thead>
+                  <tr>
+                    <th class="studio-col-check">Zobrazit</th>
+                    <th class="studio-col-check">Povinné*</th>
+                    <th class="studio-col-type">Typ</th>
+                    <th>Popisek CS</th>
+                    <th>Popisek EN</th>
+                    <th class="studio-col-actions">Pořadí / úpravy</th>
+                  </tr>
+                </thead>
+                <tbody id="portalWorkshopTbody"></tbody>
+              </table>
+            </div>
+          </fieldset>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="win-btn btn-default" id="portalSaveBtn"><span>💾 Uložit portál</span></button>
         </div>
       </div>
 
@@ -387,6 +439,80 @@
     </div>
   </div>
 
+  <!-- Modal: Pole / nová otázka lektorského portálu (issue #173) -->
+  <div class="win-modal-backdrop" id="portalFieldModalBackdrop" style="display: none;">
+    <div class="win-window modal-content-window portal-field-modal">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>🎤</span>
+          <span id="pfModalTitle">Pole lektorského portálu</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button type="button" class="win-btn-control" id="pfCloseBtn">×</button>
+        </div>
+      </div>
+      <form id="pfForm" class="portal-field-form">
+        <div class="portal-key-info" id="pfKeyInfo"></div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="pfEntity">Sekce:</label>
+            <select id="pfEntity" class="win-select">
+              <option value="lecturer">👤 Lektor (číselník Lektoři)</option>
+              <option value="workshop">🎤 Workshop (číselník Workshopy)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="pfType">Typ odpovědi:</label>
+            <select id="pfType" class="win-select"></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="pfLabelCs">Popisek CS:<span class="req">*</span></label>
+            <input type="text" id="pfLabelCs" class="win-input" maxlength="200" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="pfLabelEn">Popisek EN:</label>
+            <input type="text" id="pfLabelEn" class="win-input" maxlength="200">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="pfHelpCs">Nápověda CS:</label>
+            <textarea id="pfHelpCs" class="win-textarea" rows="2" maxlength="1000"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="pfHelpEn">Nápověda EN:</label>
+            <textarea id="pfHelpEn" class="win-textarea" rows="2" maxlength="1000"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="pfPlaceholderCs">Placeholder CS:</label>
+            <input type="text" id="pfPlaceholderCs" class="win-input" maxlength="200">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="pfPlaceholderEn">Placeholder EN:</label>
+            <input type="text" id="pfPlaceholderEn" class="win-input" maxlength="200">
+          </div>
+          <div class="form-group full-width" id="pfOptionsGroup" hidden>
+            <label class="form-label" for="pfOptions">Možnosti (jedna na řádek):</label>
+            <textarea id="pfOptions" class="win-textarea portal-options-input" rows="5" placeholder="hodnota | popisek CS | popisek EN | popis CS | popis EN"></textarea>
+            <span class="portal-hint">Formát: <code>hodnota | popisek CS | popisek EN | popis CS | popis EN</code> (stačí hodnota). Hodnota se ukládá do číselníku – přejmenování nepřepíše už uložené odpovědi.</span>
+          </div>
+          <div class="form-group" id="pfMaxWordsGroup" hidden>
+            <label class="form-label" for="pfMaxWords">Max. počet slov:</label>
+            <input type="number" id="pfMaxWords" class="win-input" min="1" max="2000" step="1" placeholder="bez limitu">
+          </div>
+        </div>
+        <div class="portal-check-row">
+          <label class="win-checkbox-label"><input type="checkbox" class="win-checkbox" id="pfVisible"> <span>Zobrazit na portálu</span></label>
+          <label class="win-checkbox-label"><input type="checkbox" class="win-checkbox" id="pfRequired"> <span><b>Povinné (*)</b></span></label>
+        </div>
+        <div class="portal-modal-actions">
+          <button type="button" class="win-btn portal-remove-btn" id="pfRemoveBtn" hidden>🗑️ Odebrat z portálu</button>
+          <span class="portal-modal-spacer"></span>
+          <button type="button" class="win-btn" id="pfCancelBtn">Storno</button>
+          <button type="submit" class="win-btn btn-default" id="pfSubmitBtn">✔ Použít</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal MessageBox (Win98 style) -->
   <div class="win-modal-backdrop" id="modalBackdrop" style="display: none;">
     <div class="win-window win-dialog" id="modalDialog">
@@ -414,6 +540,6 @@
   <script type="module" src="/js/client-error-reporter.js?v=1"></script>
   <script type="module" src="/js/admin/core/table-sort.js?v=1"></script>
   <script type="module" src="/js/admin/core/keyboard-nav.js?v=2"></script>
-  <script type="module" src="/js/form.js?v=38"></script>
+  <script type="module" src="/js/form.js?v=39"></script>
 </body>
 </html>
