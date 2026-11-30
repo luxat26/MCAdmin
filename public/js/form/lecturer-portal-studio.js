@@ -26,7 +26,8 @@ const EDITABLE_OPTION_TYPES = new Set(['select', 'choice_cards', 'slots']);
 const FIXED_TYPES = new Set(['photo', 'attachments', 'equipment']);
 const isMandatory = (f) => f.key === 'name';
 
-const portal = { schema: null, active: false, editing: null };
+// `dirty` = neuložené změny; bez nich se schéma při každém otevření načte znovu (změny jiného admina).
+const portal = { schema: null, active: false, editing: null, dirty: false };
 
 // ------------------------------------------------------------ Pure helpers ----
 /**
@@ -83,11 +84,13 @@ async function portalAdminFetch(url, { method = 'GET', body } = {}) {
 async function loadSchema() {
   const data = await portalAdminFetch(`/api/admin/lecturer-portal/schema?_t=${Date.now()}`);
   portal.schema = { fields: data.fields || [], isOpen: data.isOpen !== false };
+  portal.dirty = false;
 }
 
 async function putSchema() {
   const data = await portalAdminFetch('/api/admin/lecturer-portal/schema', { method: 'PUT', body: { fields: portal.schema.fields } });
   portal.schema = { fields: data.fields || [], isOpen: data.isOpen !== false };
+  portal.dirty = false;
 }
 
 // ------------------------------------------------------------- Rendering ----
@@ -153,14 +156,16 @@ export async function showLecturerPortalEditor() {
     showActionToast('Nemáte oprávnění spravovat formuláře', 'error');
     return;
   }
-  setPortalMode(true);
   try {
-    if (!portal.schema) await loadSchema();
-    renderPortalTables();
-    updateLecturerPortalHeader();
+    if (!portal.schema || !portal.dirty) await loadSchema();
   } catch (err) {
     showActionToast(err.message, 'error');
+    if (!portal.schema) return;
   }
+  setPortalMode(true);
+  renderPortalTables();
+  updateLecturerPortalHeader();
+  if (portal.dirty) showActionToast('Máte neuložené změny portálu – uložte je tlačítkem 💾 Uložit portál');
 }
 
 /** Vrátí studio do editoru běžného formuláře (neuložené změny portálu zůstanou v paměti). */
@@ -291,6 +296,7 @@ export async function submitLecturerPortalFieldModal(event) {
     const field = findField(editing.entity, editing.key);
     if (field) Object.assign(field, readModal(field), { entity: field.entity, type: field.type, key: field.key });
     if (field && isMandatory(field)) Object.assign(field, { visible: true, required: true });
+    portal.dirty = true;
     closeLecturerPortalFieldModal();
     renderPortalTables();
     showActionToast('Změna připravena – uložte ji tlačítkem 💾 Uložit portál');
@@ -321,6 +327,7 @@ export function removeLecturerPortalField() {
   const field = findField(editing.entity, editing.key);
   if (!field || isMandatory(field) || FIXED_TYPES.has(field.type)) return;
   portal.schema.fields.splice(portal.schema.fields.indexOf(field), 1);
+  portal.dirty = true;
   closeLecturerPortalFieldModal();
   renderPortalTables();
   showActionToast(`Pole „${field.label.cs}“ odebráno z portálu (sloupec v číselníku zůstává) – uložte tlačítkem 💾 Uložit portál`);
@@ -334,6 +341,7 @@ function onTableChange(e) {
   if (!tr || !prop) return;
   const field = findField(tr.dataset.entity, tr.dataset.key);
   if (!field) return;
+  portal.dirty = true;
   if (prop === 'visible' || prop === 'required') {
     field[prop] = input.checked;
     if (!field.visible) field.required = false;
@@ -351,7 +359,10 @@ function onTableClick(e) {
   const { entity, key } = tr.dataset;
   const action = btn.getAttribute('data-action');
   if (action === 'edit') openLecturerPortalFieldModal(entity, key);
-  else if (movePortalField(portal.schema.fields, entity, key, action === 'up' ? -1 : 1)) renderPortalTables();
+  else if (movePortalField(portal.schema.fields, entity, key, action === 'up' ? -1 : 1)) {
+    portal.dirty = true;
+    renderPortalTables();
+  }
 }
 
 /** Napojí ovládání editoru portálu (volá se jednou při startu studia). */

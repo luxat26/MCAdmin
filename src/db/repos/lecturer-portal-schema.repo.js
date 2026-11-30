@@ -57,7 +57,7 @@ export function findLecturerPortalSchema() {
 /**
  * Uloží nové schéma portálu v jedné tx(): založí sloupce novým otázkám,
  * srovná možnosti výběrů v číselnících a zapíše audit (ADR-001).
- * Bez `isOpen` ve vstupu zůstane stav portálu beze změny.
+ * Bez platného `isOpen` (boolean) ve vstupu zůstane stav portálu beze změny.
  * @param {unknown} input `{ fields: [...], isOpen?: boolean }`
  * @param {{ actor?: string }} [options={}]
  * @returns {{ schema: { fields: object[], isOpen: boolean }, columnChanges: string[] }}
@@ -65,8 +65,9 @@ export function findLecturerPortalSchema() {
 export function updateLecturerPortalSchema(input, { actor = 'Systém' } = {}) {
   return tx(() => {
     const before = findLecturerPortalSchema();
-    const keepsState = input && typeof input === 'object' && !Array.isArray(input) && input.isOpen === undefined;
-    const result = validateLecturerPortalSchema(keepsState ? { ...input, isOpen: before.isOpen } : input);
+    const isOpen = typeof input?.isOpen === 'boolean' ? input.isOpen : before.isOpen;
+    const fields = Array.isArray(input) ? input : input?.fields;
+    const result = validateLecturerPortalSchema({ fields, isOpen });
     if (!result.valid) throw new CatalogError(result.errors.slice(0, 3).join(' '), 400);
 
     const changes = [];

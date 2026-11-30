@@ -132,6 +132,8 @@ test('Repo + číselníky: stav portálu, PUT bez isOpen ho zachová a sloupec p
     const saved = updateLecturerPortalSchema(schema, { actor: 'Test' }).schema;
     assert.equal(saved.isOpen, false, 'PUT bez isOpen nesmí portál otevřít');
     createdKey = saved.fields.find((f) => f.label.cs === label).key;
+    assert.equal(updateLecturerPortalSchema({ fields: saved.fields, isOpen: 'true' }, { actor: 'Test' }).schema.isOpen, false, 'jen boolean mění stav');
+    assert.equal(updateLecturerPortalSchema(saved.fields, { actor: 'Test' }).schema.isOpen, false, 'holé pole polí stav nemění');
 
     const catalog = requireCatalog('workshops');
     const column = listColumns(catalog.id).find((c) => c.key === createdKey);

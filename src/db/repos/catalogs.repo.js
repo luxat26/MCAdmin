@@ -10,7 +10,9 @@ import { nowLocal } from '../../validate.js';
 import {
   CATALOG_COLUMN_TYPES, CATALOG_TYPE_LABELS, CatalogError, makeColumnKey,
 } from '../../domain/catalog-values.js';
-import { LECTURER_PORTAL_CATALOG_SLUGS, LECTURER_PORTAL_SCHEMA_KV_KEY } from '../../domain/lecturer-portal-schema.js';
+import {
+  LECTURER_PORTAL_CATALOG_SLUGS, LECTURER_PORTAL_SCHEMA_KV_KEY, buildDefaultLecturerPortalSchema,
+} from '../../domain/lecturer-portal-schema.js';
 
 const parseJson = (text, fallback) => {
   try { return JSON.parse(text); } catch { return fallback; }
@@ -207,8 +209,8 @@ function requireColumn(catalogId, columnId) {
 
 /** Pole lektorského portálu napojená na sloupec (schéma čte přímo z kv – repo schématu importuje tento modul). */
 function portalFieldsBoundTo(catalogSlug, columnKey) {
-  const fields = kvGet(LECTURER_PORTAL_SCHEMA_KV_KEY, null)?.fields;
-  if (!Array.isArray(fields)) return [];
+  const stored = kvGet(LECTURER_PORTAL_SCHEMA_KV_KEY, null)?.fields;
+  const fields = Array.isArray(stored) ? stored : buildDefaultLecturerPortalSchema().fields;
   return fields.filter((f) => LECTURER_PORTAL_CATALOG_SLUGS[f.entity] === catalogSlug && f.key === columnKey);
 }
 

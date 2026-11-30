@@ -2746,7 +2746,8 @@ tr.selected .catalog-full { color: #fff; }
     padding: 8px;
   }
   /* fieldset má výchozí min-width: min-content – široká tabulka by ho roztáhla mimo displej */
-  .studio-page #builderModeView .win-fieldset {
+  .studio-page #builderModeView .win-fieldset,
+  .studio-page #lecturerPortalView .win-fieldset {
     min-width: 0;
   }
   .studio-page #builderCategoryTabs {
