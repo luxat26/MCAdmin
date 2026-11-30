@@ -31,7 +31,7 @@ const createEmptyLecturer = (fields, lang = 'cs') => {
 const createEmptyWorkshop = (fields) => ({ id: null, archived: false, values: valuesFor(fields, 'workshop', emptyFieldValue) });
 
 const createInitialState = (lang = 'cs', fields = []) => ({
-  lang: normalizeLang(lang), fields, schemaError: false, mode: 'lookup', isEditMode: false, token: '', editUrl: '', email: '', emailSent: false,
+  lang: normalizeLang(lang), fields, schemaError: false, isClosed: false, mode: 'lookup', isEditMode: false, token: '', editUrl: '', email: '', emailSent: false,
   lecturer: createEmptyLecturer(fields, lang), workshops: [createEmptyWorkshop(fields)], attachmentsById: new Map(),
   lookupError: '', recoveryError: '', formError: '', fieldErrors: {},
   isSubmitting: false, isLookingUp: false, isUploadingPhoto: false, uploadingWsIndex: null,
@@ -198,7 +198,8 @@ export async function loadPortalSchema() {
   try {
     const res = await portalFetch('/api/lecturer-portal/schema');
     portalState.fields = Array.isArray(res.fields) ? res.fields : [];
-  } catch { portalState.fields = []; }
+    portalState.isClosed = res.isOpen === false;
+  } catch { portalState.fields = []; portalState.isClosed = false; }
   portalState.schemaError = portalState.fields.length === 0;
   return !portalState.schemaError;
 }
@@ -414,7 +415,7 @@ export function renderCurrentView() {
   const views = { loading: 'lecLoadingCard', tokenError: 'lecTokenErrorCard', lookup: 'lecLookupView', magicSent: 'lecMagicSentCard', form: 'lecFormView', success: 'lecSuccessCard' };
   for (const [m, id] of Object.entries(views)) { const el = byId(id); if (el) el.style.display = portalState.mode === m ? 'block' : 'none'; }
   for (const [id, key] of [
-    ['lecLoadingText', portalState.schemaError ? 'schemaLoadError' : 'loadingText'], ['lecIntroEyebrow', 'introEyebrow'], ['lecIntroTitle', 'introTitle'], ['lecIntroBody', 'introBody'],
+    ['lecLoadingText', portalState.schemaError ? 'schemaLoadError' : (portalState.isClosed ? 'portalClosed' : 'loadingText')], ['lecIntroEyebrow', 'introEyebrow'], ['lecIntroTitle', 'introTitle'], ['lecIntroBody', 'introBody'],
     ['lecLookupTitle', 'lookupTitle'], ['lecLookupSubtitle', 'lookupSubtitle'], ['lecLookupEmailLabel', 'lookupEmailLabel'],
     ['lecMagicSentTitle', 'magicSentTitle'], ['lecTryAnotherEmailBtn', 'tryAnotherEmailBtn'], ['lecTokenErrorTitle', 'tokenErrorTitle'],
     ['lecTokenErrorText', 'tokenErrorText'], ['lecRecoveryEmailLabel', 'recoveryEmailLabel'], ['lecRecoverySubmitBtn', 'recoverySubmitBtn'], ['lecRecoveryBackBtn', 'recoveryBackBtn'],
@@ -514,7 +515,7 @@ export async function initLecturerPortal() {
   portalState.lang = normalizeLang(params.get('lang'));
   document.documentElement.lang = portalState.lang;
   bindDomEvents();
-  if (!(await loadPortalSchema())) { portalState.mode = 'loading'; renderCurrentView(); return; }
+  if (!(await loadPortalSchema()) || portalState.isClosed) { portalState.mode = 'loading'; renderCurrentView(); return; }
   const token = (params.get('token') || '').trim();
   if (token) { portalState.mode = 'loading'; renderCurrentView(); await loadSessionByToken(token, { adoptLecturerLang: !hasExplicitLang }); }
   else { portalState.mode = 'lookup'; portalState.lecturer = createEmptyLecturer(portalState.fields, portalState.lang); portalState.workshops = [createEmptyWorkshop(portalState.fields)]; renderCurrentView(); }

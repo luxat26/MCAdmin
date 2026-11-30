@@ -6,7 +6,8 @@ import { escapeHtml } from '../admin/core/api.js';
 import { showActionToast } from '../admin/core/toast.js';
 import { loadInternalAccommodation } from './accommodation-studio.js';
 import { renderFormBuilder } from './builder-fields.js';
-import { studio } from './studio-state.js';
+import { hasStudioManagePerm, studio } from './studio-state.js';
+import { PORTAL_SELECT_VALUE, hideLecturerPortalEditor, showLecturerPortalEditor } from './lecturer-portal-studio.js';
 
 // ------------------------------------------------------- Window Controls ----
 export function focusApp() {
@@ -63,7 +64,7 @@ export async function loadPublicForms() {
           ${escapeHtml(f.title)} (${cnt} reg.) ${f.is_active ? '' : '[Uzavřeno]'}
         </option>
       `;
-    }).join('');
+    }).join('') + (hasStudioManagePerm() ? `<option value="${PORTAL_SELECT_VALUE}">🎤 Lektorský portál</option>` : '');
 
     updateFormHeaderInfo();
     await loadInternalAccommodation(studio.currentForm?.slug);
@@ -99,8 +100,13 @@ export function updateFormHeaderInfo() {
 }
 
 export function onSelectPublicForm(slug) {
+  if (slug === PORTAL_SELECT_VALUE) {
+    showLecturerPortalEditor();
+    return;
+  }
   const f = studio.availableForms.find((x) => x.slug === slug);
   if (!f) return;
+  hideLecturerPortalEditor();
   studio.currentForm = f;
   updateFormHeaderInfo();
   renderFormBuilder();

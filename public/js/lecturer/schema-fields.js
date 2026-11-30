@@ -134,12 +134,12 @@ const selectedCls = (on) => (on ? ' is-selected' : '');
 function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading }) {
   const errCls = error ? ' has-error' : '';
   const ph = escapeHtml(loc(field.placeholder, lang));
-  const maxLen = field.maxLength ? ` maxlength="${field.maxLength}"` : '';
+  const maxLen = field.maxLength ? ` maxlength="${Number(field.maxLength)}"` : '';
   const opts = field.options || [];
   switch (field.type) {
     case 'textarea': {
       const words = countWords(value), over = field.maxWords && words > field.maxWords;
-      const area = `<textarea class="field-textarea${errCls || (over ? ' has-error' : '')}" id="${id}"${maxLen}${field.maxWords ? ` data-word-max="${field.maxWords}"` : ''} placeholder="${ph}">${escapeHtml(value)}</textarea>`;
+      const area = `<textarea class="field-textarea${errCls || (over ? ' has-error' : '')}" id="${id}"${maxLen}${field.maxWords ? ` data-word-max="${Number(field.maxWords)}"` : ''} placeholder="${ph}">${escapeHtml(value)}</textarea>`;
       if (!field.maxWords) return area;
       return `${area}<div class="lec-field-meta"><span>${errBlock}</span><span class="lec-word-counter${over ? ' is-over-limit' : ''}" id="${id}-counter">${escapeHtml(t(lang, 'wsWordCounter', { count: words, max: field.maxWords }))}</span></div>`;
     }

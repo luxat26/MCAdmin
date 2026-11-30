@@ -147,7 +147,8 @@ export function makeColumnKey(label, existingKeys) {
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 40) || 'column';
-  const taken = new Set(existingKeys);
+  // id / archived / email / token jsou metadata řádku a lektorského účtu (issue #173)
+  const taken = new Set([...existingKeys, 'id', 'archived', 'email', 'token']);
   let key = /^[a-z]/.test(base) ? base : `c_${base}`;
   for (let i = 2; taken.has(key); i++) key = `${base}_${i}`;
   return key;

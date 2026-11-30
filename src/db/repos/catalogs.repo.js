@@ -4,12 +4,13 @@
 //  jako akce `catalog_change` (Time-Travel ji nevrací, ADR-002).
 // =============================================================================
 
-import { db, tx, audit } from '../../db.js';
+import { db, tx, audit, kvGet } from '../../db.js';
 import { FIELDS } from '../../fields.js';
 import { nowLocal } from '../../validate.js';
 import {
   CATALOG_COLUMN_TYPES, CATALOG_TYPE_LABELS, CatalogError, makeColumnKey,
 } from '../../domain/catalog-values.js';
+import { LECTURER_PORTAL_CATALOG_SLUGS, LECTURER_PORTAL_SCHEMA_KV_KEY } from '../../domain/lecturer-portal-schema.js';
 
 const parseJson = (text, fallback) => {
   try { return JSON.parse(text); } catch { return fallback; }
@@ -204,6 +205,15 @@ function requireColumn(catalogId, columnId) {
   return mapColumn(r);
 }
 
+/** Pole lektorského portálu napojená na sloupec (schéma čte přímo z kv – repo schématu importuje tento modul). */
+function portalFieldsBoundTo(catalogSlug, columnKey) {
+  const fields = kvGet(LECTURER_PORTAL_SCHEMA_KV_KEY, null)?.fields;
+  if (!Array.isArray(fields)) return [];
+  return fields.filter((f) => LECTURER_PORTAL_CATALOG_SLUGS[f.entity] === catalogSlug && f.key === columnKey);
+}
+
+const portalFieldNames = (fields) => fields.map((f) => `„${f.label?.cs || f.key}“`).join(', ');
+
 function cleanOptions(options) {
   const list = Array.isArray(options) ? options : String(options ?? '').split(',');
   return [...new Set(list.map((o) => String(o).trim().slice(0, 80)).filter(Boolean))];
@@ -243,8 +253,11 @@ export function createColumn(catalogId, input, actor) {
   });
 }
 
-/** Přejmenuje sloupec nebo změní možnosti výběru (typ se měnit nedá). */
-export function updateColumn(catalogId, columnId, input, actor) {
+/**
+ * Přejmenuje sloupec nebo změní možnosti výběru (typ se měnit nedá).
+ * Možnosti sloupce napojeného na lektorský portál mění jen schéma portálu (`fromPortalSchema`).
+ */
+export function updateColumn(catalogId, columnId, input, actor, { fromPortalSchema = false } = {}) {
   return tx(() => {
     const catalog = requireCatalog(catalogId);
     const column = requireColumn(catalog.id, columnId);
@@ -256,6 +269,11 @@ export function updateColumn(catalogId, columnId, input, actor) {
     if (input?.options !== undefined && column.type === 'select') {
       options = cleanOptions(input.options);
       if (!options.length) throw new CatalogError('Výběr potřebuje alespoň jednu možnost.');
+      const changed = options.length !== column.options.length || options.some((o, i) => o !== column.options[i]);
+      const portalFields = changed && !fromPortalSchema ? portalFieldsBoundTo(catalog.slug, column.key) : [];
+      if (portalFields.length) {
+        throw new CatalogError(`Možnosti sloupce používá lektorský portál (${portalFieldNames(portalFields)}). Upravte je ve Form Studiu.`, 409);
+      }
       const used = listRows(catalog.id).filter((r) => r.data[column.key] && !options.includes(r.data[column.key]));
       if (used.length) throw new CatalogError(`Odebíranou možnost používá ${used.length} záznamů. Nejdřív je změňte.`, 409);
     }
@@ -275,6 +293,10 @@ export function deleteColumn(catalogId, columnId, actor) {
     const linkedFields = FIELDS.filter((f) => f.catalogSource?.catalog === catalog.slug && (f.catalogSource?.column || 'name') === column.key);
     if (linkedFields.length) {
       throw new CatalogError(`Na sloupec je napojená otázka formuláře (${linkedFields.map((f) => `„${f.label}“`).join(', ')}). Nejdřív u ní změňte zdroj možností.`, 409);
+    }
+    const portalFields = portalFieldsBoundTo(catalog.slug, column.key);
+    if (portalFields.length) {
+      throw new CatalogError(`Sloupec používá lektorský portál (${portalFieldNames(portalFields)}). Nejdřív ho z portálu odeberte ve Form Studiu.`, 409);
     }
     const rows = listRows(catalog.id);
     const values = rows.filter((r) => r.data[column.key] !== undefined).map((r) => ({ rowId: r.id, value: r.data[column.key] }));

@@ -188,8 +188,16 @@ function validateWorkshopItem(item, ownWorkshopRowId, claimedStagedIds) {
 
 lecturerRouter.use('/api/lecturer-portal', requireAjax);
 
+// Uzavřený portál (issue #173) nepřijímá zápisy ani žádosti o odkaz; čtení schématu a session zůstává.
+const PORTAL_CLOSED_MSG = 'Lektorský portál je uzavřený.';
+const isPortalClosed = () => findLecturerPortalSchema().isOpen === false;
+lecturerRouter.use('/api/lecturer-portal', (req, res, next) => (
+  req.method !== 'GET' && isPortalClosed() ? res.status(403).json({ error: PORTAL_CLOSED_MSG }) : next()
+));
+
 lecturerRouter.get('/api/lecturer-portal/schema', (req, res) => {
-  res.json({ ok: true, fields: listVisibleLecturerPortalFields(findLecturerPortalSchema()) });
+  const schema = findLecturerPortalSchema();
+  res.json({ ok: true, isOpen: schema.isOpen !== false, fields: listVisibleLecturerPortalFields(schema) });
 });
 
 lecturerRouter.post('/api/lecturer-portal/lookup', express.json({ limit: '16kb' }), async (req, res) => {

@@ -38,7 +38,7 @@ function bindFieldColumn(field, { actor, changes }) {
     throw new CatalogError(`Pole „${field.label.cs}“ (typ ${field.type}) nelze napojit na sloupec „${column.label}“ typu ${column.type}.`, 400);
   }
   if (column.type === 'select' && !sameList(column.options, optionValues)) {
-    updateColumn(catalog.id, column.id, { options: optionValues }, actor);
+    updateColumn(catalog.id, column.id, { options: optionValues }, actor, { fromPortalSchema: true });
     changes.push(`možnosti sloupce ${catalog.slug}.${column.key}`);
   }
   return field;
@@ -46,7 +46,7 @@ function bindFieldColumn(field, { actor, changes }) {
 
 /**
  * Vrátí uložené schéma portálu; poškozené nebo chybějící nahradí výchozím.
- * @returns {{ fields: object[] }}
+ * @returns {{ fields: object[], isOpen: boolean }}
  */
 export function findLecturerPortalSchema() {
   const stored = kvGet(LECTURER_PORTAL_SCHEMA_KV_KEY, null);
@@ -57,18 +57,23 @@ export function findLecturerPortalSchema() {
 /**
  * Uloží nové schéma portálu v jedné tx(): založí sloupce novým otázkám,
  * srovná možnosti výběrů v číselnících a zapíše audit (ADR-001).
- * @param {unknown} input `{ fields: [...] }`
+ * Bez `isOpen` ve vstupu zůstane stav portálu beze změny.
+ * @param {unknown} input `{ fields: [...], isOpen?: boolean }`
  * @param {{ actor?: string }} [options={}]
- * @returns {{ schema: { fields: object[] }, columnChanges: string[] }}
+ * @returns {{ schema: { fields: object[], isOpen: boolean }, columnChanges: string[] }}
  */
 export function updateLecturerPortalSchema(input, { actor = 'Systém' } = {}) {
   return tx(() => {
-    const result = validateLecturerPortalSchema(input);
+    const before = findLecturerPortalSchema();
+    const keepsState = input && typeof input === 'object' && !Array.isArray(input) && input.isOpen === undefined;
+    const result = validateLecturerPortalSchema(keepsState ? { ...input, isOpen: before.isOpen } : input);
     if (!result.valid) throw new CatalogError(result.errors.slice(0, 3).join(' '), 400);
 
-    const before = findLecturerPortalSchema();
     const changes = [];
-    const schema = { fields: result.data.fields.map((field) => bindFieldColumn(field, { actor, changes })) };
+    const schema = {
+      fields: result.data.fields.map((field) => bindFieldColumn(field, { actor, changes })),
+      isOpen: result.data.isOpen,
+    };
     kvSet(LECTURER_PORTAL_SCHEMA_KV_KEY, schema);
     audit({
       actor, action: 'lecturer_portal_schema', field: LECTURER_PORTAL_SCHEMA_KV_KEY,
@@ -76,5 +81,25 @@ export function updateLecturerPortalSchema(input, { actor = 'Systém' } = {}) {
       note: `Úprava schématu lektorského portálu (${schema.fields.length} polí${changes.length ? `; ${changes.join(', ')}` : ''})`,
     });
     return { schema, columnChanges: changes };
+  });
+}
+
+/**
+ * Otevře / uzavře lektorský portál pro lektory (issue #173). Pole schématu nemění.
+ * @param {boolean} isOpen
+ * @param {{ actor?: string }} [options={}]
+ * @returns {{ fields: object[], isOpen: boolean }}
+ */
+export function setLecturerPortalOpen(isOpen, { actor = 'Systém' } = {}) {
+  return tx(() => {
+    const before = findLecturerPortalSchema();
+    const schema = { ...before, isOpen: Boolean(isOpen) };
+    kvSet(LECTURER_PORTAL_SCHEMA_KV_KEY, schema);
+    audit({
+      actor, action: 'lecturer_portal_schema', field: 'isOpen',
+      oldValue: String(before.isOpen), newValue: String(schema.isOpen),
+      note: schema.isOpen ? 'Lektorský portál otevřen' : 'Lektorský portál uzavřen',
+    });
+    return schema;
   });
 }

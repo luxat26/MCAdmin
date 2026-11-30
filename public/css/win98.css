@@ -2581,6 +2581,28 @@ tr.selected .catalog-full { color: #fff; }
 .studio-page .studio-col-actions { width: 100px; text-align: center; }
 .studio-page .studio-rules-root { font-size: 11px; }
 
+/* Editor lektorského portálu (issue #173) */
+.studio-page #lecturerPortalView { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+.studio-page #builderModeView[hidden],
+.studio-page #lecturerPortalView[hidden],
+.studio-page .studio-topbar-sheet[hidden] { display: none; }
+.studio-page .portal-intro { font-size: 11px; margin: 0 0 8px; line-height: 1.4; }
+.studio-page .portal-toolbar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.studio-page .portal-fields-table .portal-label-input { width: 100%; font-size: 11px; box-sizing: border-box; }
+.studio-page .portal-fields-table tr.portal-row-hidden { opacity: 0.6; background: #f2f2f2; }
+.studio-page .portal-row-btn { padding: 1px 5px; font-size: 11px; min-width: 0; }
+.studio-page .portal-field-modal { width: 640px; max-width: 95vw; }
+.studio-page .portal-field-form { padding: 12px; background: var(--w98-gray); max-height: 80vh; overflow-y: auto; }
+.studio-page .portal-key-info { font-size: 11px; color: #333; margin-bottom: 8px; }
+.studio-page .portal-field-form .form-group[hidden] { display: none; }
+.studio-page .portal-options-input { font-family: monospace; font-size: 11px; resize: vertical; }
+.studio-page .portal-hint { font-size: 10px; color: #555; }
+.studio-page .portal-check-row { display: flex; gap: 16px; margin: 10px 0; padding: 6px 10px; background: #e8e8e8; border: 1px solid #808080; }
+.studio-page .portal-modal-actions { display: flex; align-items: center; gap: 6px; border-top: 1px solid #808080; padding-top: 8px; }
+.studio-page .portal-modal-spacer { flex: 1; }
+.studio-page .portal-remove-btn { color: #a00; font-weight: bold; }
+.studio-page .portal-remove-btn[hidden] { display: none; }
+
 /* Mobile Layout (Issue #82) – pouze <= 900px, desktop zůstává 1:1 */
 /* Pozn.: #email-subtab-compose (L1453) si díky ID specificitě drží vlastní
    overflow-y; height: auto níže zajistí, že se jeho scroll neaktivuje. */
