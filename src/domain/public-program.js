@@ -40,7 +40,7 @@ export function buildPublicProgram(catalogs, { baseUrl = '' } = {}) {
       day: text(block.data?.day),
       part: text(block.data?.part),
       time: text(block.data?.time),
-      room: text(room?.data?.name),
+      room: text(room?.data?.name) || text(room?.data?.code),
       roomLocation: text(room?.data?.location),
       _rank: [dayRank(block.data?.day), blockOrder.get(block.id) ?? 0],
     });

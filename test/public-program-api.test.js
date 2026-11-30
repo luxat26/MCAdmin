@@ -48,6 +48,24 @@ test('buildPublicProgram vrací jen povolená pole a vynechává archivované ř
   }
 });
 
+test('buildPublicProgram řadí termíny podle dne a bloku, místnost bez názvu nahradí označením', () => {
+  const catalogs = {
+    blocks: { rows: [
+      { id: 1, data: { day: 'Sobota', time: '16:00' } },
+      { id: 2, data: { day: 'Neděle', time: '09:00' } },
+      { id: 3, data: { day: 'Pátek', time: '18:00' } },
+      { id: 4, data: { day: 'Sobota', time: '10:00' } },
+      { id: 5, archived: true, data: { day: 'Pátek', time: '08:00' } },
+    ] },
+    rooms: { rows: [{ id: 9, data: { code: 'R9' } }] },
+    workshops: { rows: [{ id: 7, data: { name: 'W' } }] },
+    workshop_terms: { rows: [1, 2, 3, 4, 5].map((block) => ({ id: 20 + block, data: { block, workshop: 7, room: 9 } })) },
+  };
+  const [ws] = buildPublicProgram(catalogs).workshops;
+  assert.deepEqual(ws.terms.map((t) => `${t.day} ${t.time}`), ['Pátek 18:00', 'Sobota 16:00', 'Sobota 10:00', 'Neděle 09:00']);
+  assert.equal(ws.terms[0].room, 'R9');
+});
+
 test('GET /api/program: 401 bez tokenu, 200 jen s povolenými poli', async () => {
   const token = process.env.PROGRAM_API_TOKEN;
   assert.ok(token && token.length >= 16, 'Test runner musí nastavit PROGRAM_API_TOKEN');
