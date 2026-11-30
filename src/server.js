@@ -6,6 +6,7 @@ import { DB_FILE, db } from './db.js';
 import { authRouter, loadUser, permissions } from './auth.js';
 import { publicRouter } from './routes/public.js';
 import { lecturerRouter } from './routes/lecturer.js';
+import { programRouter } from './routes/program.js';
 import { adminRouter } from './routes/admin.js';
 import { seedDemoParticipantsIfEmpty } from './db/repos/kiosk.repo.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
@@ -110,6 +111,7 @@ app.use((req, res, next) => {
 app.use(authRouter);
 app.use(publicRouter);
 app.use(lecturerRouter);
+app.use(programRouter);
 app.use('/api/admin', adminRouter);
 
 const pub = path.join(ROOT, 'public');

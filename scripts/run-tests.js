@@ -10,6 +10,7 @@ const DB_PATH = path.join(ROOT, 'data', `test-runner-${PID}.db`);
 const BACKUP_DIR = path.join(ROOT, 'data', `test-backups-${PID}`);
 const REPORTER_URL = pathToFileURL(path.join(ROOT, 'scripts', 'compact-test-reporter.js')).href;
 const TICKETS_API_TOKEN = 'test-tickets-api-token-0123456789abcdef';
+const PROGRAM_API_TOKEN = 'test-program-api-token-0123456789abcdef';
 
 /**
  * Checks whether a process with the given PID is still running.
@@ -223,6 +224,7 @@ async function main() {
       DISABLE_SHEETS_SYNC: '1',
       ALLOW_DEV_LOGIN: '1',
       TICKETS_API_TOKEN,
+      PROGRAM_API_TOKEN,
       TEST_BASE_URL: testBaseUrl,
       NODE_ENV: 'test',
     };
@@ -233,6 +235,7 @@ async function main() {
       DISABLE_SHEETS_SYNC: '1',
       ALLOW_DEV_LOGIN: '1',
       TICKETS_API_TOKEN,
+      PROGRAM_API_TOKEN,
       TEST_BASE_URL: testBaseUrl,
       NODE_ENV: 'test',
     });
