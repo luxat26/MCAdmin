@@ -1,32 +1,11 @@
 // ==========================================================================
-//  Lecturer Portal (/lektori) – Bilingual Dictionary (CZ / EN) & Pure Helpers
+//  Lecturer Portal (/lektori) – Bilingual page-frame texts (CZ / EN) & Pure Helpers
+//  Field labels, help texts and options come from the portal schema (issue #172).
 // ==========================================================================
 
-export const MAX_BRIEF_WORDS = 250;
 export const MAX_IMAGE_SIDE = 1200;
 export const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
 export const MAX_WORKSHOP_ATTACHMENTS = 5;
-
-export const CATEGORIES = [
-  { value: 'Lifestyle', cs: 'Lifestyle', en: 'Lifestyle', descCs: 'Praktický křesťanský život, vztahy, návyky, psychická odolnost a každodenní výzvy.', descEn: 'Practical Christian living, relationships, habits, mental wellbeing, and everyday challenges.' },
-  { value: 'Testimonies', cs: 'Testimonies (Svědectví)', en: 'Testimonies', descCs: 'Osobní příběhy víry, Božího jednání v životě, služby nebo misie.', descEn: 'Personal stories of faith, how God works in life, ministry, or mission.' },
-  { value: 'Bible gems', cs: 'Bible gems (Biblické poklady)', en: 'Bible gems', descCs: 'Hlubší pohled do Písma, výklad konkrétních pasáží, souvislosti a teologické vhledy.', descEn: 'Deeper dive into Scripture, exploring passages, historical context, and biblical insights.' },
-  { value: 'Hands on', cs: 'Hands on (Praktická dílna)', en: 'Hands on', descCs: 'Akční dílna zaměřená na konkrétní dovednost, tvorbu nebo praktický nácvik.', descEn: 'Action-oriented workshop focused on a concrete skill, craft, or hands-on practice.' },
-];
-
-export const INTERACTION_RATES = [
-  { value: 'Low', cs: 'Nízká (Low)', en: 'Low', descCs: 'Přednáška s prostorem pro dotazy v závěru.', descEn: 'Mostly lecture/talk with optional Q&A at the end.' },
-  { value: 'Moderate', cs: 'Střední (Moderate)', en: 'Moderate', descCs: 'Výklad kombinovaný s diskuzí či krátkými otázkami.', descEn: 'Talk combined with discussion or short interactive moments.' },
-  { value: 'High', cs: 'Vysoká (High)', en: 'High', descCs: 'Výrazně interaktivní práce ve skupinách a cvičení.', descEn: 'Highly interactive group work, dialogue, and exercises.' },
-];
-
-export const TIME_SLOTS = [
-  { value: 'Pátek dopoledne', cs: 'Pátek dopoledne', en: 'Friday morning' }, { value: 'Pátek odpoledne', cs: 'Pátek odpoledne', en: 'Friday afternoon' },
-  { value: 'Sobota odpoledne', cs: 'Sobota odpoledne', en: 'Saturday afternoon' }, { value: 'Neděle dopoledne', cs: 'Neděle dopoledne', en: 'Sunday morning' },
-  { value: 'Neděle odpoledne', cs: 'Neděle odpoledne', en: 'Sunday afternoon' },
-];
-
-export const YES_NO_OPTIONS = [{ value: 'Ano', cs: 'Ano', en: 'Yes' }, { value: 'Ne', cs: 'Ne', en: 'No' }];
 
 export const I18N = {
   cs: {
@@ -63,18 +42,6 @@ export const I18N = {
     modeBadgeEdit: 'Režim úprav · {email}',
     requiredLegend: '* Povinné údaje',
     profileTitle: 'Profil lektora',
-    profNameLabel: 'Jméno a příjmení',
-    profNamePlaceholder: 'např. Jan Novák',
-    profStayLabel: 'Doba pobytu na MC',
-    profStayPlaceholder: 'např. Pátek večer – Neděle odpoledne',
-    profMealsLabel: 'Zájem o stravu na místě',
-    profLangLabel: 'Preferovaný jazyk komunikace',
-    profLangCs: 'Čeština (cs)',
-    profLangEn: 'Angličtina (en)',
-    profNoteLabel: 'Poznámka pro tým (ubytování, doprava…)',
-    profNotePlaceholder: 'Volitelná poznámka pro organizátory',
-    profPhotoLabel: 'Fotka lektora (max. 1 obrázek)',
-    profPhotoHint: 'Fotku před nahráním automaticky zmenšíme (max. 1200 px, do 2 MB).',
     profPhotoUploadBtn: 'Vybrat a nahrát fotku',
     profPhotoUploading: 'Zmenšuji a nahrávám fotku…',
     profPhotoRemoveBtn: 'Odebrat fotku',
@@ -86,34 +53,9 @@ export const I18N = {
     wsRestoreBtn: 'Obnovit workshop',
     wsRemoveBtn: 'Odstranit kartu',
     wsAddBtn: '+ Přidat další workshop',
-    wsNameLabel: 'Název workshopu',
-    wsNamePlaceholder: 'Stručný a výstižný název',
-    wsCategoryLabel: 'Kategorie workshopu',
-    wsBriefLabel: 'Krátká anotace pro účastníky',
-    wsBriefPlaceholder: 'Co se účastníci dozví a jaký praktický výstup si odnesou (max. 250 slov)',
     wsWordCounter: '{count} / {max} slov',
-    wsCapacityLabel: 'Požadovaná kapacita',
-    wsCapacityPlaceholder: 'např. 25–30 osob nebo neomezeně',
-    wsProgrammeLabel: 'Podrobný program pro organizační tým',
-    wsProgrammePlaceholder: 'Osnova, časové rozvržení a organizační požadavky',
-    wsInteractionLabel: 'Míra interakce s účastníky',
-    wsAudienceLabel: 'Pro koho je workshop vhodný',
-    wsAudiencePlaceholder: 'např. pro vedoucí mládeže, studenty, manželské páry…',
-    wsBringLabel: 'Co si mají účastníci vzít s sebou',
-    wsBringPlaceholder: 'např. Bibli, poznámkový blok, mobil…',
-    wsSlotsLabel: 'Preferované časy',
-    wsSlotsHint: 'Vyberte všechny vyhovující bloky, případně dopište poznámku.',
-    wsSlotsNotePlaceholder: 'Další časová poznámka (volitelné)',
-    wsEquipLabel: 'Technika & vybavení',
     wsEquipProjector: 'Projektor',
     wsEquipOtherLabel: 'Jiné vybavení / poznámka pro techniku',
-    wsEquipOtherPlaceholder: 'např. HDMI kabel, 2 mikrofony, flipchart…',
-    wsRecordingLabel: 'Souhlas s nahráváním',
-    wsRecordingHint: 'Souhlasíte s pořízením audio/video záznamu vašeho workshopu?',
-    wsLinksLabel: 'Odkazy / videa / materiály online',
-    wsLinksPlaceholder: 'https://… (každý odkaz na nový řádek)',
-    wsAttLabel: 'Přílohy k workshopu (max. 5 souborů)',
-    wsAttHint: 'Obrázky (WEBP, JPEG, PNG – automaticky zmenšíme) nebo PDF, max. 2 MB/soubor.',
     wsAttUploadBtn: 'Přidat přílohu',
     wsAttUploading: 'Nahrávám přílohu…',
     wsAttRemoveBtn: 'Odebrat',
@@ -124,12 +66,12 @@ export const I18N = {
     submitEditBtn: 'Uložit změny',
     submittingBtn: 'Ukládám…',
     errFixFields: 'Zkontrolujte prosím zvýrazněná pole níže.',
-    errLecturerNameRequired: 'Vyplňte prosím jméno lektora.',
-    errWorkshopNameRequired: 'Vyplňte prosím název workshopu.',
     errWorkshopNameDuplicate: 'Názvy workshopů musí být jedinečné.',
-    errRecordingConsentRequired: 'Zvolte prosím souhlas s nahráváním.',
-    errBriefWordsExceeded: 'Krátká anotace může mít nejvýš 250 slov.',
+    errRequired: 'Vyplňte prosím „{label}“.',
     errMaxLengthExceeded: 'Text přesahuje povolenou délku ({max} znaků).',
+    errMaxWordsExceeded: 'Text může mít nejvýš {max} slov.',
+    selectPlaceholder: '— vyberte —',
+    schemaLoadError: 'Formulář se nepodařilo načíst. Obnovte prosím stránku.',
     errGenericNetwork: 'Nepodařilo se spojit se serverem. Zkuste to prosím znovu.',
     successTitleNew: 'Podklady byly odeslány',
     successTitleEdit: 'Změny byly uloženy',
@@ -139,18 +81,8 @@ export const I18N = {
     successMailFallback: 'Záznam byl uložen, ale odeslání potvrzovacího e-mailu se nezdařilo. Uschovejte si prosím tuto stránku.',
     continueEditBtn: 'Pokračovat v úpravách',
     summaryEmail: 'E-mail',
-    summaryName: 'Lektor',
-    summaryStay: 'Doba pobytu',
-    summaryMeals: 'Strava',
-    summaryLang: 'Jazyk komunikace',
     summaryWorkshopsTitle: 'Workshopy ({count})',
-    summaryCategory: 'Kategorie',
-    summarySlots: 'Preferované časy',
-    summaryEquipment: 'Technika',
-    summaryRecording: 'Nahrávání',
     summaryArchivedTag: 'ZRUŠENO',
-    summaryYes: 'Ano',
-    summaryNo: 'Ne',
     summaryNone: '—',
   },
   en: {
@@ -187,18 +119,6 @@ export const I18N = {
     modeBadgeEdit: 'Edit mode · {email}',
     requiredLegend: '* Required fields',
     profileTitle: 'Lecturer profile',
-    profNameLabel: 'Full name',
-    profNamePlaceholder: 'e.g. John Doe',
-    profStayLabel: 'Stay duration at MC',
-    profStayPlaceholder: 'e.g. Friday evening – Sunday afternoon',
-    profMealsLabel: 'Meals on site',
-    profLangLabel: 'Preferred communication language',
-    profLangCs: 'Czech (cs)',
-    profLangEn: 'English (en)',
-    profNoteLabel: 'Note for the organizing team',
-    profNotePlaceholder: 'Optional note (accommodation, travel…)',
-    profPhotoLabel: 'Lecturer photo (max 1 image)',
-    profPhotoHint: 'Your photo is automatically resized before upload (max 1200 px, up to 2 MB).',
     profPhotoUploadBtn: 'Choose & upload photo',
     profPhotoUploading: 'Resizing and uploading photo…',
     profPhotoRemoveBtn: 'Remove photo',
@@ -210,34 +130,9 @@ export const I18N = {
     wsRestoreBtn: 'Restore workshop',
     wsRemoveBtn: 'Remove card',
     wsAddBtn: '+ Add another workshop',
-    wsNameLabel: 'Workshop title',
-    wsNamePlaceholder: 'Clear and concise title',
-    wsCategoryLabel: 'Workshop category',
-    wsBriefLabel: 'Short description for participants',
-    wsBriefPlaceholder: 'What participants will learn and the practical takeaway (max 250 words)',
     wsWordCounter: '{count} / {max} words',
-    wsCapacityLabel: 'Desired capacity',
-    wsCapacityPlaceholder: 'e.g. 25–30 people or unlimited',
-    wsProgrammeLabel: 'Detailed programme for the team',
-    wsProgrammePlaceholder: 'Outline, timing, and organizational notes',
-    wsInteractionLabel: 'Interaction rate',
-    wsAudienceLabel: 'Who is this workshop suitable for?',
-    wsAudiencePlaceholder: 'e.g. youth leaders, students, married couples…',
-    wsBringLabel: 'What participants should bring',
-    wsBringPlaceholder: 'e.g. Bible, notebook, smartphone…',
-    wsSlotsLabel: 'Preferred time slots',
-    wsSlotsHint: 'Select all suitable slots and optionally add a note.',
-    wsSlotsNotePlaceholder: 'Additional timing note (optional)',
-    wsEquipLabel: 'Equipment & technical needs',
     wsEquipProjector: 'Projector',
     wsEquipOtherLabel: 'Other equipment / technical note',
-    wsEquipOtherPlaceholder: 'e.g. HDMI cable, 2 microphones, flipchart…',
-    wsRecordingLabel: 'Recording consent',
-    wsRecordingHint: 'Do you agree to audio/video recording of your workshop?',
-    wsLinksLabel: 'External links / videos',
-    wsLinksPlaceholder: 'https://… (one link per line)',
-    wsAttLabel: 'Workshop attachments (max 5 files)',
-    wsAttHint: 'Images (WEBP, JPEG, PNG – automatically resized) or PDF, max 2 MB per file.',
     wsAttUploadBtn: 'Add attachment',
     wsAttUploading: 'Uploading attachment…',
     wsAttRemoveBtn: 'Remove',
@@ -248,12 +143,12 @@ export const I18N = {
     submitEditBtn: 'Save changes',
     submittingBtn: 'Saving…',
     errFixFields: 'Please review and fix the highlighted fields below.',
-    errLecturerNameRequired: 'Please enter your name.',
-    errWorkshopNameRequired: 'Please enter a workshop title.',
     errWorkshopNameDuplicate: 'Workshop titles must be unique.',
-    errRecordingConsentRequired: 'Please select a recording consent option.',
-    errBriefWordsExceeded: 'Short description can be at most 250 words.',
+    errRequired: 'Please fill in “{label}”.',
     errMaxLengthExceeded: 'Text exceeds maximum allowed length ({max} characters).',
+    errMaxWordsExceeded: 'Text can be at most {max} words.',
+    selectPlaceholder: '— select —',
+    schemaLoadError: 'The form could not be loaded. Please refresh the page.',
     errGenericNetwork: 'Could not reach the server. Please try again.',
     successTitleNew: 'Submission received',
     successTitleEdit: 'Changes saved',
@@ -263,18 +158,8 @@ export const I18N = {
     successMailFallback: 'Your submission was saved, but sending the confirmation email failed. Please keep this page open.',
     continueEditBtn: 'Continue editing',
     summaryEmail: 'Email',
-    summaryName: 'Lecturer',
-    summaryStay: 'Stay duration',
-    summaryMeals: 'Meals',
-    summaryLang: 'Communication language',
     summaryWorkshopsTitle: 'Workshops ({count})',
-    summaryCategory: 'Category',
-    summarySlots: 'Preferred slots',
-    summaryEquipment: 'Equipment',
-    summaryRecording: 'Recording consent',
     summaryArchivedTag: 'CANCELLED',
-    summaryYes: 'Yes',
-    summaryNo: 'No',
     summaryNone: '—',
   },
 };
@@ -290,51 +175,6 @@ export function t(lang, key, vars = {}) {
 
 /** Counts whitespace-separated words consistently with backend. @param {unknown} text @returns {number} */
 export function countWords(text) { return String(text ?? '').trim().split(/\s+/).filter(Boolean).length; }
-
-/** Serializes projector flag and custom note into canonical workshop.note. @param {{ hasProjector?: boolean, otherText?: string }} [options={}] @returns {string} */
-export function serializeEquipmentNote({ hasProjector = false, otherText = '' } = {}) {
-  const other = String(otherText ?? '').trim();
-  return hasProjector && other ? `Projektor; ${other}` : hasProjector ? 'Projektor' : other;
-}
-
-/** Parses workshop.note bidirectionally for Projektor/Projector and remaining note. @param {unknown} raw @returns {{ hasProjector: boolean, otherText: string }} */
-export function parseEquipmentNote(raw) {
-  const text = String(raw ?? '').trim();
-  if (!text) return { hasProjector: false, otherText: '' };
-  let hasProjector = false;
-  const rest = [];
-  for (const part of text.split(';').map((s) => s.trim()).filter(Boolean)) {
-    if (/^(?:projektor|projector)$/i.test(part)) hasProjector = true;
-    else rest.push(part);
-  }
-  if (!hasProjector && /\b(?:projektor|projector)\b/i.test(text)) {
-    const cleaned = text.replace(/\b(?:projektor|projector)\b\s*[,;:\-]?\s*/gi, '').replace(/^[,;\s]+|[,;\s]+$/g, '').trim();
-    return { hasProjector: true, otherText: cleaned };
-  }
-  return { hasProjector, otherText: rest.join('; ') };
-}
-
-/** Serializes selected canonical time slots and optional note into comma-separated string. @param {{ selectedSlots?: string[], extraNote?: string }} [options={}] @returns {string} */
-export function serializePreferredSlots({ selectedSlots = [], extraNote = '' } = {}) {
-  const set = new Set(Array.isArray(selectedSlots) ? selectedSlots : []);
-  const canonical = TIME_SLOTS.map((s) => s.value).filter((v) => set.has(v));
-  const extra = String(extraNote ?? '').trim();
-  return extra ? [...canonical, extra].join(', ') : canonical.join(', ');
-}
-
-/** Parses CZ or EN preferred slots case-insensitively while preserving trailing note. @param {unknown} raw @returns {{ selectedSlots: string[], extraNote: string }} */
-export function parsePreferredSlots(raw) {
-  const text = String(raw ?? '').trim();
-  if (!text) return { selectedSlots: [], extraNote: '' };
-  const lookup = new Map(TIME_SLOTS.flatMap((s) => [[s.cs.toLowerCase(), s.value], [s.en.toLowerCase(), s.value]]));
-  const matched = new Set(), extraParts = [];
-  for (const token of text.split(',').map((p) => p.trim()).filter(Boolean)) {
-    const canon = lookup.get(token.toLowerCase());
-    if (canon) matched.add(canon);
-    else extraParts.push(token);
-  }
-  return { selectedSlots: TIME_SLOTS.map((s) => s.value).filter((v) => matched.has(v)), extraNote: extraParts.join(', ') };
-}
 
 /** Formats byte count into B / KB / MB string. @param {number} bytes @returns {string} */
 export function formatFileSize(bytes) {

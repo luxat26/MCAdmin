@@ -2,37 +2,37 @@
 //  Lecturer Portal UI (/lektori) – Isolated Vanilla ES6 Module
 // ==========================================================================
 
+import { MAX_IMAGE_SIDE, MAX_ATTACHMENT_BYTES, MAX_WORKSHOP_ATTACHMENTS, normalizeLang, t, countWords } from './lecturer/i18n.js';
 import {
-  MAX_BRIEF_WORDS, MAX_IMAGE_SIDE, MAX_ATTACHMENT_BYTES, MAX_WORKSHOP_ATTACHMENTS,
-  CATEGORIES, INTERACTION_RATES, TIME_SLOTS, YES_NO_OPTIONS,
-  normalizeLang, t, countWords, serializeEquipmentNote, parseEquipmentNote,
-  serializePreferredSlots, parsePreferredSlots, formatFileSize,
-} from './lecturer/i18n.js';
+  escapeHtml, loc, emptyFieldValue, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue,
+  formatFieldForSummary, renderPortalField, readFieldFromDom,
+} from './lecturer/schema-fields.js';
+
+export { escapeHtml };
 
 const THEME_STORAGE_KEY = 'mc_public_theme';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHOTO_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png']);
 const WS_ATT_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png', 'application/pdf']);
-const WS_FIELD_MAP = [
-  ['Name', 'name'], ['Brief', 'brief_description'], ['Cap', 'desired_capacity'],
-  ['Prog', 'programme_detail'], ['Audience', 'target_audience'], ['Bring', 'what_to_bring'],
-  ['SlotsNote', 'preferredSlotsNote'], ['EquipOther', 'equipmentNote'], ['Links', 'external_links'],
-];
+// Fixed columns of the special field types (see src/domain/lecturer-portal-schema.js).
+const PHOTO_KEY = 'photo_attachment_id';
+const ATT_KEY = 'attachment_ids';
+const FILE_TYPES = new Set(['photo', 'attachments']);
 
-const createEmptyLecturer = (lang = 'cs') => ({
-  name: '', stay_duration: '', meals_wanted: '', lang: normalizeLang(lang), note: '', photo_attachment_id: null,
-});
+const valuesFor = (fields, entity, pick) => Object.fromEntries(fields.filter((f) => f.entity === entity).map((f) => [f.key, pick(f)]));
 
-const createEmptyWorkshop = () => ({
-  id: null, archived: false, name: '', category: '', brief_description: '', desired_capacity: '',
-  programme_detail: '', interaction_rate: '', target_audience: '', what_to_bring: '',
-  preferredSlots: [], preferredSlotsNote: '', hasProjector: false, equipmentNote: '',
-  recording_consent: '', external_links: '', attachmentIds: [],
-});
+const createEmptyLecturer = (fields, lang = 'cs') => {
+  const values = valuesFor(fields, 'lecturer', emptyFieldValue);
+  if ('lang' in values) values.lang = normalizeLang(lang);
+  return values;
+};
 
-const createInitialState = (lang = 'cs') => ({
-  lang: normalizeLang(lang), mode: 'lookup', isEditMode: false, token: '', editUrl: '', email: '', emailSent: false,
-  lecturer: createEmptyLecturer(lang), workshops: [createEmptyWorkshop()], attachmentsById: new Map(),
+// Answers live in `values` so a schema key can never clash with `id` / `archived`.
+const createEmptyWorkshop = (fields) => ({ id: null, archived: false, values: valuesFor(fields, 'workshop', emptyFieldValue) });
+
+const createInitialState = (lang = 'cs', fields = []) => ({
+  lang: normalizeLang(lang), fields, schemaError: false, mode: 'lookup', isEditMode: false, token: '', editUrl: '', email: '', emailSent: false,
+  lecturer: createEmptyLecturer(fields, lang), workshops: [createEmptyWorkshop(fields)], attachmentsById: new Map(),
   lookupError: '', recoveryError: '', formError: '', fieldErrors: {},
   isSubmitting: false, isLookingUp: false, isUploadingPhoto: false, uploadingWsIndex: null,
 });
@@ -40,15 +40,12 @@ const createInitialState = (lang = 'cs') => ({
 export const portalState = createInitialState('cs');
 portalState.mode = 'loading';
 
-/** Resets portalState for isolated tests. @param {'cs'|'en'} [lang='cs'] */
-export function resetPortalStateForTest(lang = 'cs') { Object.assign(portalState, createInitialState(lang)); }
+/** Resets portalState for isolated tests. @param {'cs'|'en'} [lang='cs'] @param {object[]} [fields=[]] Visible schema fields. */
+export function resetPortalStateForTest(lang = 'cs', fields = []) { Object.assign(portalState, createInitialState(lang, fields)); }
 
-/** Escapes HTML special characters to prevent XSS. @param {unknown} str @returns {string} */
-export function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
+const fieldsOf = (entity) => portalState.fields.filter((f) => f.entity === entity);
+const fieldDomId = (wsIndex, key) => `lec-${wsIndex === null ? 'lecturer' : `ws${wsIndex}`}-${key}`;
+const fieldErrKey = (wsIndex, key) => (wsIndex === null ? `lecturer.${key}` : `ws.${wsIndex}.${key}`);
 
 /** Sends JSON HTTP request to `/api/lecturer-portal/*` with required CSRF header. @param {string} url @param {{ method?: string, body?: unknown }} [options={}] @returns {Promise<any>} */
 export async function portalFetch(url, { method = 'GET', body = undefined } = {}) {
@@ -119,7 +116,7 @@ export async function uploadAttachmentFile(file, { ownerSlug, wsIndex = null } =
   if (ownerSlug === 'workshops') {
     const ws = portalState.workshops[wsIndex];
     if (!ws) throw new Error(t(lang, 'errGenericNetwork'));
-    if (ws.attachmentIds.length >= MAX_WORKSHOP_ATTACHMENTS) throw new Error(t(lang, 'wsAttLimitError'));
+    if ((ws.values[ATT_KEY] || []).length >= MAX_WORKSHOP_ATTACHMENTS) throw new Error(t(lang, 'wsAttLimitError'));
     if (!WS_ATT_MIMES.has(rawMime)) throw new Error(t(lang, 'wsAttTypeError'));
   }
   let payload, previewDataUrl = '';
@@ -137,9 +134,10 @@ export async function uploadAttachmentFile(file, { ownerSlug, wsIndex = null } =
   const res = await portalFetch('/api/lecturer-portal/attachments', { method: 'POST', body: payload });
   const att = res.attachment;
   portalState.attachmentsById.set(att.id, { ...att, previewDataUrl });
-  if (ownerSlug === 'lecturers') portalState.lecturer.photo_attachment_id = att.id;
-  else if (portalState.workshops[wsIndex] && !portalState.workshops[wsIndex].attachmentIds.includes(att.id)) {
-    portalState.workshops[wsIndex].attachmentIds.push(att.id);
+  if (ownerSlug === 'lecturers') portalState.lecturer[PHOTO_KEY] = att.id;
+  else if (portalState.workshops[wsIndex]) {
+    const values = portalState.workshops[wsIndex].values;
+    values[ATT_KEY] = [...new Set([...(values[ATT_KEY] || []), att.id])];
   }
   return att;
 }
@@ -172,51 +170,37 @@ export function syncDomToState() {
   if (typeof document === 'undefined') return;
   const lookupInput = byId('lecLookupEmailInput');
   if (lookupInput && portalState.mode === 'lookup') portalState.email = lookupInput.value.trim();
-  for (const [id, key] of [['lecProfName', 'name'], ['lecProfStay', 'stay_duration'], ['lecProfNote', 'note']]) {
-    const el = byId(id);
-    if (el) portalState.lecturer[key] = el.value;
-  }
-  const profLang = byId('lecProfLang');
-  if (profLang?.value) portalState.lecturer.lang = normalizeLang(profLang.value);
-  const meals = document.querySelectorAll?.('input[name="lecProfMeals"]:checked');
-  if (meals?.length) portalState.lecturer.meals_wanted = meals[0].value;
-  portalState.workshops.forEach((ws, idx) => {
-    for (const [suffix, key] of WS_FIELD_MAP) { const el = byId(`lecWs${suffix}_${idx}`); if (el) ws[key] = el.value; }
-    const projEl = byId(`lecWsProj_${idx}`);
-    if (projEl) ws.hasProjector = Boolean(projEl.checked);
-    const slots = document.querySelectorAll?.(`input[data-ws-slot="${idx}"]`);
-    if (slots?.length) ws.preferredSlots = [...slots].filter((el) => el.checked).map((el) => el.value);
-    const rec = document.querySelectorAll?.(`input[name="lecWsRec_${idx}"]:checked`);
-    if (rec?.length) ws.recording_consent = rec[0].value;
-  });
+  const read = (values, wsIndex, fields) => {
+    for (const f of fields) { const v = readFieldFromDom(f, fieldDomId(wsIndex, f.key), document); if (v !== undefined) values[f.key] = v; }
+  };
+  read(portalState.lecturer, null, fieldsOf('lecturer'));
+  portalState.workshops.forEach((ws, idx) => read(ws.values, idx, fieldsOf('workshop')));
 }
 
 function hydrateSessionPayload(data, { adoptLecturerLang = false } = {}) {
   portalState.email = data.email || portalState.email;
-  const l = data.lecturer?.data || {};
-  portalState.lecturer = {
-    name: l.name || '', stay_duration: l.stay_duration || '', meals_wanted: l.meals_wanted || '',
-    lang: l.lang === 'en' ? 'en' : 'cs', note: l.note || '', photo_attachment_id: Number(l.photo_attachment_id) || null,
-  };
+  const l = data.lecturer?.data || {}, fields = portalState.fields;
+  portalState.lecturer = valuesFor(fields, 'lecturer', (f) => fieldValueFromCatalog(f, l[f.key]));
+  if ('lang' in portalState.lecturer) portalState.lecturer.lang = l.lang === 'en' ? 'en' : 'cs';
   if (adoptLecturerLang && (l.lang === 'cs' || l.lang === 'en')) portalState.lang = l.lang;
   for (const att of data.attachments || []) {
     const prev = portalState.attachmentsById.get(att.id);
     portalState.attachmentsById.set(att.id, { ...att, previewDataUrl: prev?.previewDataUrl || '' });
   }
-  const rows = Array.isArray(data.workshops) && data.workshops.length ? data.workshops : [];
-  portalState.workshops = rows.length ? rows.map((row) => {
-    const d = row.data || {}, slots = parsePreferredSlots(d.preferred_slots), equip = parseEquipmentNote(d.note);
-    return {
-      id: row.id || null, archived: Boolean(row.archived), name: d.name || '', category: d.category || '',
-      brief_description: d.brief_description || '', desired_capacity: d.desired_capacity || '',
-      programme_detail: d.programme_detail || '', interaction_rate: d.interaction_rate || '',
-      target_audience: d.target_audience || '', what_to_bring: d.what_to_bring || '',
-      preferredSlots: slots.selectedSlots, preferredSlotsNote: slots.extraNote,
-      hasProjector: equip.hasProjector, equipmentNote: equip.otherText,
-      recording_consent: d.recording_consent || '', external_links: d.external_links || '',
-      attachmentIds: String(d.attachment_ids || '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0),
-    };
-  }) : [createEmptyWorkshop()];
+  const rows = Array.isArray(data.workshops) ? data.workshops : [];
+  portalState.workshops = rows.length ? rows.map((row) => ({
+    id: row.id || null, archived: Boolean(row.archived), values: valuesFor(fields, 'workshop', (f) => fieldValueFromCatalog(f, row.data?.[f.key])),
+  })) : [createEmptyWorkshop(fields)];
+}
+
+/** Loads visible portal fields from GET /api/lecturer-portal/schema. @returns {Promise<boolean>} true when the schema is usable. */
+export async function loadPortalSchema() {
+  try {
+    const res = await portalFetch('/api/lecturer-portal/schema');
+    portalState.fields = Array.isArray(res.fields) ? res.fields : [];
+  } catch { portalState.fields = []; }
+  portalState.schemaError = portalState.fields.length === 0;
+  return !portalState.schemaError;
 }
 
 /** Switches active language ('cs' | 'en') while preserving form inputs. @param {'cs'|'en'} lang */
@@ -241,7 +225,7 @@ export async function handleLookupSubmit(event) {
     const res = await portalFetch('/api/lecturer-portal/lookup', { method: 'POST', body: { email, lang, website } });
     portalState.email = email;
     if (res.exists) portalState.mode = 'magicSent';
-    else { portalState.isEditMode = false; portalState.token = ''; portalState.lecturer = createEmptyLecturer(lang); portalState.workshops = [createEmptyWorkshop()]; portalState.mode = 'form'; }
+    else { portalState.isEditMode = false; portalState.token = ''; portalState.lecturer = createEmptyLecturer(portalState.fields, lang); portalState.workshops = [createEmptyWorkshop(portalState.fields)]; portalState.mode = 'form'; }
   } catch (err) { portalState.lookupError = err.message || t(lang, 'errGenericNetwork'); }
   finally { portalState.isLookingUp = false; renderCurrentView(); }
 }
@@ -273,7 +257,7 @@ export async function loadSessionByToken(token, { adoptLecturerLang = false } = 
 }
 
 /** Appends a new workshop card. */
-export function addWorkshopCard() { syncDomToState(); portalState.workshops.push(createEmptyWorkshop()); renderFormSections(); }
+export function addWorkshopCard() { syncDomToState(); portalState.workshops.push(createEmptyWorkshop(portalState.fields)); renderFormSections(); }
 
 /** Removes an unsaved workshop card without blocking dialog when > 1 exists. @param {number} index */
 export function removeWorkshopCard(index) {
@@ -302,22 +286,23 @@ export async function toggleWorkshopArchived(index) {
 
 function validatePortalForm() {
   const lang = portalState.lang, errors = {}, seenNames = new Set();
-  if (!String(portalState.lecturer.name || '').trim()) errors['lecturer.name'] = t(lang, 'errLecturerNameRequired');
-  for (const k of ['stay_duration', 'note']) { if (String(portalState.lecturer[k] || '').trim().length > 500) errors[`lecturer.${k}`] = t(lang, 'errMaxLengthExceeded', { max: 500 }); }
+  const check = (values, wsIndex, fields) => {
+    for (const f of fields) { const msg = validateFieldValue(f, values[f.key], lang); if (msg) errors[fieldErrKey(wsIndex, f.key)] = msg; }
+  };
+  check(portalState.lecturer, null, fieldsOf('lecturer'));
   portalState.workshops.forEach((ws, i) => {
-    const cleanName = String(ws.name || '').trim();
-    if (!cleanName) errors[`ws.${i}.name`] = t(lang, 'errWorkshopNameRequired');
-    else if (seenNames.has(cleanName.toLowerCase())) errors[`ws.${i}.name`] = t(lang, 'errWorkshopNameDuplicate');
-    else seenNames.add(cleanName.toLowerCase());
-    if (countWords(ws.brief_description) > MAX_BRIEF_WORDS) errors[`ws.${i}.brief`] = t(lang, 'errBriefWordsExceeded');
-    if (ws.recording_consent !== 'Ano' && ws.recording_consent !== 'Ne') errors[`ws.${i}.rec`] = t(lang, 'errRecordingConsentRequired');
-    for (const k of ['desired_capacity', 'what_to_bring']) { if (String(ws[k] || '').trim().length > 500) errors[`ws.${i}.${k}`] = t(lang, 'errMaxLengthExceeded', { max: 500 }); }
-    for (const k of ['brief_description', 'programme_detail', 'target_audience', 'external_links']) { if (String(ws[k] || '').trim().length > 4000) errors[`ws.${i}.${k}`] = t(lang, 'errMaxLengthExceeded', { max: 4000 }); }
+    check(ws.values, i, fieldsOf('workshop'));
+    const cleanName = String(ws.values.name || '').trim().toLowerCase();
+    if (!cleanName || errors[`ws.${i}.name`]) return;
+    if (seenNames.has(cleanName)) errors[`ws.${i}.name`] = t(lang, 'errWorkshopNameDuplicate');
+    seenNames.add(cleanName);
   });
   portalState.fieldErrors = errors;
   portalState.formError = Object.keys(errors).length ? t(lang, 'errFixFields') : '';
   return Object.keys(errors).length === 0;
 }
+
+const toPayload = (fields, values) => Object.fromEntries(fields.map((f) => [f.key, fieldValueToCatalog(f, values[f.key])]));
 
 /** Validates and submits POST /submit or PUT /session, then opens confirmation summary. @param {Event} [event] */
 export async function handlePortalSubmit(event) {
@@ -326,15 +311,10 @@ export async function handlePortalSubmit(event) {
   syncDomToState();
   if (!validatePortalForm()) { renderFormSections(); if (typeof window !== 'undefined') window.scrollTo?.({ top: 0, behavior: 'smooth' }); return; }
   portalState.isSubmitting = true; renderFormSections();
-  const { name, stay_duration, meals_wanted, lang, note, photo_attachment_id } = portalState.lecturer;
-  const lecturerPayload = { name, stay_duration, meals_wanted, lang, note, photo_attachment_id };
+  const lecturerPayload = toPayload(fieldsOf('lecturer'), portalState.lecturer);
   const workshopsPayload = portalState.workshops.map((ws) => ({
+    ...toPayload(fieldsOf('workshop'), ws.values),
     ...(ws.id ? { id: ws.id } : {}), ...(portalState.isEditMode ? { archived: Boolean(ws.archived) } : {}),
-    name: ws.name, category: ws.category, brief_description: ws.brief_description, desired_capacity: ws.desired_capacity,
-    programme_detail: ws.programme_detail, interaction_rate: ws.interaction_rate, target_audience: ws.target_audience,
-    what_to_bring: ws.what_to_bring, preferred_slots: serializePreferredSlots({ selectedSlots: ws.preferredSlots, extraNote: ws.preferredSlotsNote }),
-    note: serializeEquipmentNote({ hasProjector: ws.hasProjector, otherText: ws.equipmentNote }),
-    recording_consent: ws.recording_consent, external_links: ws.external_links, attachment_ids: ws.attachmentIds.join(','),
   }));
   try {
     if (portalState.isEditMode) {
@@ -345,7 +325,14 @@ export async function handlePortalSubmit(event) {
       portalState.token = res.token || ''; portalState.editUrl = res.editUrl || ''; portalState.emailSent = Boolean(res.emailSent); portalState.isEditMode = true; hydrateSessionPayload(res);
     }
     portalState.mode = 'success';
-  } catch (err) { portalState.formError = err.message || t(portalState.lang, 'errGenericNetwork'); }
+  } catch (err) {
+    portalState.formError = err.message || t(portalState.lang, 'errGenericNetwork');
+    // Server is the authority: show its per-field errors (`workshops.<i>.<key>` -> `ws.<i>.<key>`) inline.
+    const serverErrors = err.payload?.errors;
+    if (serverErrors && typeof serverErrors === 'object') {
+      portalState.fieldErrors = Object.fromEntries(Object.entries(serverErrors).map(([k, v]) => [k.replace(/^workshops\./, 'ws.'), String(v)]));
+    }
+  }
   finally { portalState.isSubmitting = false; renderCurrentView(); }
 }
 
@@ -353,30 +340,30 @@ export async function handlePortalSubmit(event) {
 export function continueEditing() { portalState.mode = 'form'; portalState.formError = ''; portalState.fieldErrors = {}; renderCurrentView(); }
 
 const attPreviewSrc = (att) => att?.previewDataUrl || (att?.id ? `/api/public/catalog-attachments/${att.id}` : '');
-const errHtml = (key) => {
-  const msg = portalState.fieldErrors[key];
-  return `<div class="field-error-msg${msg ? ' visible' : ''}" id="err-${escapeHtml(key)}">${escapeHtml(msg || '')}</div>`;
-};
-const inputField = ({ id, label, val, ph = '', errKey = '', full = false, req = false }) => `<div class="field-item${full ? ' full-width' : ''}"><label class="field-label" for="${id}">${escapeHtml(label)}${req ? '<span class="required-star">*</span>' : ''}</label><input class="field-input${errKey && portalState.fieldErrors[errKey] ? ' has-error' : ''}" id="${id}" type="text" maxlength="500" value="${escapeHtml(val)}" placeholder="${escapeHtml(ph)}">${errKey ? errHtml(errKey) : ''}</div>`;
-const areaField = ({ id, label, val, ph = '', errKey = '' }) => `<div class="field-item full-width"><label class="field-label" for="${id}">${escapeHtml(label)}</label><textarea class="field-textarea${errKey && portalState.fieldErrors[errKey] ? ' has-error' : ''}" id="${id}" maxlength="4000" placeholder="${escapeHtml(ph)}">${escapeHtml(val)}</textarea>${errKey ? errHtml(errKey) : ''}</div>`;
-const radioPills = (name, val, lang) => YES_NO_OPTIONS.map((o) => `<label class="lec-radio-pill${val === o.value ? ' is-selected' : ''}"><input type="radio" name="${name}" value="${o.value}"${val === o.value ? ' checked' : ''}><span>${escapeHtml(o[lang])}</span></label>`).join('');
-const choiceCards = (items, attr, name, val, lang) => items.map((c) => `<label class="lec-choice-card${val === c.value ? ' is-selected' : ''}"><input type="radio" name="${name}" ${attr} value="${escapeHtml(c.value)}"${val === c.value ? ' checked' : ''}><span class="lec-choice-title">${escapeHtml(c[lang])}</span><span class="lec-choice-desc">${escapeHtml(lang === 'en' ? c.descEn : c.descCs)}</span></label>`).join('');
+const attView = (id) => { const a = portalState.attachmentsById.get(id); return a ? { ...a, src: attPreviewSrc(a) } : null; };
+
+function renderEntityFields(fields, values, wsIndex) {
+  return fields.map((f) => {
+    const errKey = fieldErrKey(wsIndex, f.key);
+    const ids = f.type === 'photo' ? [values[f.key]] : f.type === 'attachments' ? values[f.key] || [] : [];
+    const isUploading = f.type === 'photo' ? portalState.isUploadingPhoto : f.type === 'attachments' && portalState.uploadingWsIndex === wsIndex;
+    return renderPortalField(f, values[f.key], {
+      id: fieldDomId(wsIndex, f.key), errKey, lang: portalState.lang, error: portalState.fieldErrors[errKey],
+      wsIndex, attachments: ids.map(attView).filter(Boolean), isUploading,
+    });
+  }).join('');
+}
 
 function renderProfileSection() {
   const container = byId('lecProfileContainer');
   if (!container) return;
-  const l = portalState.lecturer, lang = portalState.lang;
-  const photo = l.photo_attachment_id ? portalState.attachmentsById.get(l.photo_attachment_id) : null;
-  const photoPreview = photo ? `<div class="lec-photo-preview"><img src="${escapeHtml(attPreviewSrc(photo))}" alt="${escapeHtml(photo.filename)}"><span>${escapeHtml(photo.filename)}</span><button type="button" class="lec-btn-mini" data-action="remove-photo">${escapeHtml(t(lang, 'profPhotoRemoveBtn'))}</button></div>` : '';
-  container.innerHTML = `<section class="form-section"><h2 class="section-title">${escapeHtml(t(lang, 'profileTitle'))}</h2><div class="fields-grid">${inputField({ id: 'lecProfName', label: t(lang, 'profNameLabel'), val: l.name, ph: t(lang, 'profNamePlaceholder'), errKey: 'lecturer.name', req: true })}${inputField({ id: 'lecProfStay', label: t(lang, 'profStayLabel'), val: l.stay_duration, ph: t(lang, 'profStayPlaceholder'), errKey: 'lecturer.stay_duration' })}<div class="field-item"><span class="field-label">${escapeHtml(t(lang, 'profMealsLabel'))}</span><div class="lec-radio-row">${radioPills('lecProfMeals', l.meals_wanted, lang)}</div></div><div class="field-item"><label class="field-label" for="lecProfLang">${escapeHtml(t(lang, 'profLangLabel'))}</label><select class="field-select" id="lecProfLang"><option value="cs"${l.lang === 'cs' ? ' selected' : ''}>${escapeHtml(t(lang, 'profLangCs'))}</option><option value="en"${l.lang === 'en' ? ' selected' : ''}>${escapeHtml(t(lang, 'profLangEn'))}</option></select></div>${inputField({ id: 'lecProfNote', label: t(lang, 'profNoteLabel'), val: l.note, ph: t(lang, 'profNotePlaceholder'), errKey: 'lecturer.note', full: true })}<div class="field-item full-width"><span class="field-label">${escapeHtml(t(lang, 'profPhotoLabel'))}</span><p class="lec-field-hint">${escapeHtml(t(lang, 'profPhotoHint'))}</p><div class="lec-upload-box"><div class="lec-upload-controls"><label class="lec-upload-btn" for="lecProfPhotoInput">📷 ${escapeHtml(portalState.isUploadingPhoto ? t(lang, 'profPhotoUploading') : t(lang, 'profPhotoUploadBtn'))}</label><input class="lec-upload-input" id="lecProfPhotoInput" type="file" accept="image/webp,image/jpeg,image/png"></div>${photoPreview}</div>${errHtml('lecturer.photo')}</div></div></section>`;
+  container.innerHTML = `<section class="form-section"><h2 class="section-title">${escapeHtml(t(portalState.lang, 'profileTitle'))}</h2><div class="fields-grid">${renderEntityFields(fieldsOf('lecturer'), portalState.lecturer, null)}</div></section>`;
 }
 
 function renderSingleWorkshopHtml(ws, i) {
-  const lang = portalState.lang, words = countWords(ws.brief_description);
-  const atts = ws.attachmentIds.map((id) => portalState.attachmentsById.get(id)).filter(Boolean);
-  const slotsHtml = TIME_SLOTS.map((s) => `<label class="lec-slot-pill${ws.preferredSlots.includes(s.value) ? ' is-selected' : ''}"><input type="checkbox" data-ws-slot="${i}" value="${escapeHtml(s.value)}"${ws.preferredSlots.includes(s.value) ? ' checked' : ''}><span>${escapeHtml(s[lang])}</span></label>`).join('');
-  const attHtml = atts.map((a) => `<div class="lec-att-item"><div class="lec-att-info">${a.mimeType === 'application/pdf' ? '<span>📄</span>' : `<img class="lec-att-thumb" src="${escapeHtml(attPreviewSrc(a))}" alt="${escapeHtml(a.filename)}">`}<span class="lec-att-name">${escapeHtml(a.filename)}</span><span class="lec-att-size">${escapeHtml(formatFileSize(a.sizeBytes))}</span></div><button type="button" class="lec-btn-mini" data-action="remove-ws-att" data-ws="${i}" data-att-id="${a.id}">${escapeHtml(t(lang, 'wsAttRemoveBtn'))}</button></div>`).join('');
-  return `<section class="form-section lec-ws-card${ws.archived ? ' is-archived' : ''}" data-ws-index="${i}"><div class="lec-ws-header"><div class="lec-ws-title-wrap"><h2 class="lec-ws-title">${escapeHtml(t(lang, 'wsTitlePrefix'))} #${i + 1}${ws.name ? `: ${escapeHtml(ws.name)}` : ''}</h2>${ws.archived ? `<span class="lec-badge-archived">${escapeHtml(t(lang, 'wsBadgeArchived'))}</span>` : ''}</div><div class="lec-ws-actions">${portalState.isEditMode && ws.id ? `<button type="button" class="lec-btn-warn-ghost" data-action="toggle-archive" data-ws="${i}">${escapeHtml(t(lang, ws.archived ? 'wsRestoreBtn' : 'wsCancelBtn'))}</button>` : ''}${!ws.id && portalState.workshops.length > 1 ? `<button type="button" class="lec-btn-danger-ghost" data-action="remove-ws" data-ws="${i}">${escapeHtml(t(lang, 'wsRemoveBtn'))}</button>` : ''}</div></div>${ws.archived ? `<div class="lec-archived-notice">${escapeHtml(t(lang, 'wsArchivedNotice'))}</div>` : ''}<div class="fields-grid">${inputField({ id: `lecWsName_${i}`, label: t(lang, 'wsNameLabel'), val: ws.name, ph: t(lang, 'wsNamePlaceholder'), errKey: `ws.${i}.name`, full: true, req: true })}<div class="field-item full-width"><span class="field-label">${escapeHtml(t(lang, 'wsCategoryLabel'))}</span><div class="lec-choice-grid">${choiceCards(CATEGORIES, `data-ws-cat="${i}"`, `lecWsCat_${i}`, ws.category, lang)}</div></div><div class="field-item full-width"><label class="field-label" for="lecWsBrief_${i}">${escapeHtml(t(lang, 'wsBriefLabel'))}</label><textarea class="field-textarea${portalState.fieldErrors[`ws.${i}.brief`] || words > MAX_BRIEF_WORDS ? ' has-error' : ''}" id="lecWsBrief_${i}" data-ws-brief="${i}" maxlength="4000" placeholder="${escapeHtml(t(lang, 'wsBriefPlaceholder'))}">${escapeHtml(ws.brief_description)}</textarea><div class="lec-field-meta"><span>${errHtml(`ws.${i}.brief`)}</span><span class="lec-word-counter${words > MAX_BRIEF_WORDS ? ' is-over-limit' : ''}" id="lecWsBriefCounter_${i}">${escapeHtml(t(lang, 'wsWordCounter', { count: words, max: MAX_BRIEF_WORDS }))}</span></div></div><div class="field-item full-width"><span class="field-label">${escapeHtml(t(lang, 'wsInteractionLabel'))}</span><div class="lec-choice-grid is-cols-3">${choiceCards(INTERACTION_RATES, `data-ws-inter="${i}"`, `lecWsInter_${i}`, ws.interaction_rate, lang)}</div></div>${inputField({ id: `lecWsCap_${i}`, label: t(lang, 'wsCapacityLabel'), val: ws.desired_capacity, ph: t(lang, 'wsCapacityPlaceholder'), errKey: `ws.${i}.desired_capacity` })}${inputField({ id: `lecWsBring_${i}`, label: t(lang, 'wsBringLabel'), val: ws.what_to_bring, ph: t(lang, 'wsBringPlaceholder'), errKey: `ws.${i}.what_to_bring` })}${areaField({ id: `lecWsAudience_${i}`, label: t(lang, 'wsAudienceLabel'), val: ws.target_audience, ph: t(lang, 'wsAudiencePlaceholder'), errKey: `ws.${i}.target_audience` })}${areaField({ id: `lecWsProg_${i}`, label: t(lang, 'wsProgrammeLabel'), val: ws.programme_detail, ph: t(lang, 'wsProgrammePlaceholder'), errKey: `ws.${i}.programme_detail` })}<div class="field-item full-width"><span class="field-label">${escapeHtml(t(lang, 'wsSlotsLabel'))}</span><p class="lec-field-hint">${escapeHtml(t(lang, 'wsSlotsHint'))}</p><div class="lec-slots-grid">${slotsHtml}</div><input class="field-input" id="lecWsSlotsNote_${i}" type="text" maxlength="500" value="${escapeHtml(ws.preferredSlotsNote)}" placeholder="${escapeHtml(t(lang, 'wsSlotsNotePlaceholder'))}"></div><div class="field-item full-width"><span class="field-label">${escapeHtml(t(lang, 'wsEquipLabel'))}</span><div class="lec-equip-box"><label class="checkbox-card" for="lecWsProj_${i}"><input type="checkbox" id="lecWsProj_${i}"${ws.hasProjector ? ' checked' : ''}><span class="checkbox-card-text">${escapeHtml(t(lang, 'wsEquipProjector'))}</span></label><label class="field-label" for="lecWsEquipOther_${i}">${escapeHtml(t(lang, 'wsEquipOtherLabel'))}</label><input class="field-input" id="lecWsEquipOther_${i}" type="text" maxlength="500" value="${escapeHtml(ws.equipmentNote)}" placeholder="${escapeHtml(t(lang, 'wsEquipOtherPlaceholder'))}"></div></div><div class="field-item full-width"><span class="field-label">${escapeHtml(t(lang, 'wsRecordingLabel'))}<span class="required-star">*</span></span><p class="lec-field-hint">${escapeHtml(t(lang, 'wsRecordingHint'))}</p><div class="lec-radio-row${portalState.fieldErrors[`ws.${i}.rec`] ? ' has-error' : ''}">${radioPills(`lecWsRec_${i}`, ws.recording_consent, lang)}</div>${errHtml(`ws.${i}.rec`)}</div>${areaField({ id: `lecWsLinks_${i}`, label: t(lang, 'wsLinksLabel'), val: ws.external_links, ph: t(lang, 'wsLinksPlaceholder'), errKey: `ws.${i}.external_links` })}<div class="field-item full-width"><span class="field-label">${escapeHtml(t(lang, 'wsAttLabel'))}</span><p class="lec-field-hint">${escapeHtml(t(lang, 'wsAttHint'))}</p><div class="lec-upload-box"><div class="lec-upload-controls"><label class="lec-upload-btn" for="lecWsAttInput_${i}">📎 ${escapeHtml(portalState.uploadingWsIndex === i ? t(lang, 'wsAttUploading') : t(lang, 'wsAttUploadBtn'))}</label><input class="lec-upload-input" id="lecWsAttInput_${i}" data-ws-att="${i}" type="file" accept="image/webp,image/jpeg,image/png,application/pdf" multiple></div>${attHtml ? `<div class="lec-att-list">${attHtml}</div>` : ''}</div>${errHtml(`ws.${i}.att`)}</div></div></section>`;
+  const lang = portalState.lang, name = ws.values.name;
+  const actions = `${portalState.isEditMode && ws.id ? `<button type="button" class="lec-btn-warn-ghost" data-action="toggle-archive" data-ws="${i}">${escapeHtml(t(lang, ws.archived ? 'wsRestoreBtn' : 'wsCancelBtn'))}</button>` : ''}${!ws.id && portalState.workshops.length > 1 ? `<button type="button" class="lec-btn-danger-ghost" data-action="remove-ws" data-ws="${i}">${escapeHtml(t(lang, 'wsRemoveBtn'))}</button>` : ''}`;
+  return `<section class="form-section lec-ws-card${ws.archived ? ' is-archived' : ''}" data-ws-index="${i}"><div class="lec-ws-header"><div class="lec-ws-title-wrap"><h2 class="lec-ws-title">${escapeHtml(t(lang, 'wsTitlePrefix'))} #${i + 1}${name ? `: ${escapeHtml(name)}` : ''}</h2>${ws.archived ? `<span class="lec-badge-archived">${escapeHtml(t(lang, 'wsBadgeArchived'))}</span>` : ''}</div><div class="lec-ws-actions">${actions}</div></div>${ws.archived ? `<div class="lec-archived-notice">${escapeHtml(t(lang, 'wsArchivedNotice'))}</div>` : ''}<div class="fields-grid">${renderEntityFields(fieldsOf('workshop'), ws.values, i)}</div></section>`;
 }
 
 function renderFormSections() {
@@ -400,18 +387,18 @@ function renderFormSections() {
 }
 
 function renderSuccessSummary() {
-  const lang = portalState.lang, l = portalState.lecturer, box = byId('lecSummaryBox');
+  const lang = portalState.lang, box = byId('lecSummaryBox');
   if (!box) return;
-  const yn = (v) => (v === 'Ano' ? t(lang, 'summaryYes') : v === 'Ne' ? t(lang, 'summaryNo') : t(lang, 'summaryNone'));
-  const rows = [
-    [t(lang, 'summaryEmail'), portalState.email], [t(lang, 'summaryName'), l.name],
-    [t(lang, 'summaryStay'), l.stay_duration || t(lang, 'summaryNone')], [t(lang, 'summaryMeals'), yn(l.meals_wanted)], [t(lang, 'summaryLang'), l.lang],
-  ];
+  const rows = [[t(lang, 'summaryEmail'), portalState.email]];
+  for (const f of fieldsOf('lecturer')) {
+    if (!FILE_TYPES.has(f.type)) rows.push([loc(f.label, lang), formatFieldForSummary(f, portalState.lecturer[f.key], lang) || t(lang, 'summaryNone')]);
+  }
   const rowsHtml = rows.map(([k, v]) => `<div class="reg-summary-row"><span class="reg-summary-label">${escapeHtml(k)}</span><span class="reg-summary-val">${escapeHtml(v)}</span></div>`).join('');
+  const metaFields = fieldsOf('workshop').filter((f) => f.key !== 'name' && f.type !== 'textarea' && !FILE_TYPES.has(f.type));
   const wsHtml = portalState.workshops.map((ws) => {
-    const slots = serializePreferredSlots({ selectedSlots: ws.preferredSlots, extraNote: ws.preferredSlotsNote });
-    const equip = serializeEquipmentNote({ hasProjector: ws.hasProjector, otherText: ws.equipmentNote });
-    return `<div class="lec-ws-summary-card${ws.archived ? ' is-archived' : ''}"><div class="lec-ws-summary-title"><span>${escapeHtml(ws.name)}</span>${ws.archived ? `<span class="lec-badge-archived">${escapeHtml(t(lang, 'summaryArchivedTag'))}</span>` : ''}</div><div class="lec-ws-summary-meta">${ws.category ? `${escapeHtml(t(lang, 'summaryCategory'))}: ${escapeHtml(ws.category)} · ` : ''}${escapeHtml(t(lang, 'summaryRecording'))}: ${escapeHtml(yn(ws.recording_consent))}${slots ? `<br>${escapeHtml(t(lang, 'summarySlots'))}: ${escapeHtml(slots)}` : ''}${equip ? `<br>${escapeHtml(t(lang, 'summaryEquipment'))}: ${escapeHtml(equip)}` : ''}</div></div>`;
+    const meta = metaFields.map((f) => [loc(f.label, lang), formatFieldForSummary(f, ws.values[f.key], lang)]).filter(([, v]) => v)
+      .map(([k, v]) => `${escapeHtml(k)}: ${escapeHtml(v)}`).join('<br>');
+    return `<div class="lec-ws-summary-card${ws.archived ? ' is-archived' : ''}"><div class="lec-ws-summary-title"><span>${escapeHtml(ws.values.name)}</span>${ws.archived ? `<span class="lec-badge-archived">${escapeHtml(t(lang, 'summaryArchivedTag'))}</span>` : ''}</div>${meta ? `<div class="lec-ws-summary-meta">${meta}</div>` : ''}</div>`;
   }).join('');
   box.innerHTML = `${rowsHtml}<div class="lec-summary-heading">${escapeHtml(t(lang, 'summaryWorkshopsTitle', { count: portalState.workshops.length }))}</div>${wsHtml}`;
 }
@@ -427,7 +414,7 @@ export function renderCurrentView() {
   const views = { loading: 'lecLoadingCard', tokenError: 'lecTokenErrorCard', lookup: 'lecLookupView', magicSent: 'lecMagicSentCard', form: 'lecFormView', success: 'lecSuccessCard' };
   for (const [m, id] of Object.entries(views)) { const el = byId(id); if (el) el.style.display = portalState.mode === m ? 'block' : 'none'; }
   for (const [id, key] of [
-    ['lecLoadingText', 'loadingText'], ['lecIntroEyebrow', 'introEyebrow'], ['lecIntroTitle', 'introTitle'], ['lecIntroBody', 'introBody'],
+    ['lecLoadingText', portalState.schemaError ? 'schemaLoadError' : 'loadingText'], ['lecIntroEyebrow', 'introEyebrow'], ['lecIntroTitle', 'introTitle'], ['lecIntroBody', 'introBody'],
     ['lecLookupTitle', 'lookupTitle'], ['lecLookupSubtitle', 'lookupSubtitle'], ['lecLookupEmailLabel', 'lookupEmailLabel'],
     ['lecMagicSentTitle', 'magicSentTitle'], ['lecTryAnotherEmailBtn', 'tryAnotherEmailBtn'], ['lecTokenErrorTitle', 'tokenErrorTitle'],
     ['lecTokenErrorText', 'tokenErrorText'], ['lecRecoveryEmailLabel', 'recoveryEmailLabel'], ['lecRecoverySubmitBtn', 'recoverySubmitBtn'], ['lecRecoveryBackBtn', 'recoveryBackBtn'],
@@ -464,62 +451,57 @@ function bindDomEvents() {
     ['lecTryAnotherEmailBtn', 'click', () => { portalState.mode = 'lookup'; portalState.lookupError = ''; renderCurrentView(); }],
   ]) byId(id)?.addEventListener(ev, fn);
 
-  const profBox = byId('lecProfileContainer');
-  profBox?.addEventListener('click', (e) => {
-    if (e.target.closest?.('[data-action="remove-photo"]')) { syncDomToState(); portalState.lecturer.photo_attachment_id = null; renderProfileSection(); }
-  });
-  profBox?.addEventListener('change', async (e) => {
-    const tgt = e.target;
-    if (tgt.name === 'lecProfMeals') {
-      portalState.lecturer.meals_wanted = tgt.value;
-      tgt.closest('.lec-radio-row')?.querySelectorAll('.lec-radio-pill').forEach((p) => p.classList.toggle('is-selected', p.querySelector('input')?.checked));
-    } else if (tgt.id === 'lecProfPhotoInput' && tgt.files?.[0]) {
-      syncDomToState(); portalState.isUploadingPhoto = true; delete portalState.fieldErrors['lecturer.photo']; renderProfileSection();
-      try { await uploadAttachmentFile(tgt.files[0], { ownerSlug: 'lecturers' }); }
-      catch (err) { portalState.fieldErrors['lecturer.photo'] = err.message; }
-      finally { portalState.isUploadingPhoto = false; renderProfileSection(); }
-    }
-  });
-
-  const wsBox = byId('lecWorkshopsContainer');
-  wsBox?.addEventListener('input', (e) => {
-    const idxStr = e.target.getAttribute?.('data-ws-brief');
-    if (idxStr == null) return;
-    const idx = Number(idxStr), ws = portalState.workshops[idx];
-    if (!ws) return;
-    ws.brief_description = e.target.value;
-    const words = countWords(ws.brief_description), counter = byId(`lecWsBriefCounter_${idx}`);
-    if (counter) { counter.textContent = t(portalState.lang, 'wsWordCounter', { count: words, max: MAX_BRIEF_WORDS }); counter.classList.toggle('is-over-limit', words > MAX_BRIEF_WORDS); }
-    e.target.classList.toggle('has-error', words > MAX_BRIEF_WORDS);
-  });
-  wsBox?.addEventListener('click', (e) => {
+  const onInput = (e) => {
+    const max = Number(e.target.getAttribute?.('data-word-max'));
+    if (!max) return;
+    const words = countWords(e.target.value), counter = byId(`${e.target.id}-counter`);
+    if (counter) { counter.textContent = t(portalState.lang, 'wsWordCounter', { count: words, max }); counter.classList.toggle('is-over-limit', words > max); }
+    e.target.classList.toggle('has-error', words > max);
+  };
+  const onClick = (e) => {
     const btn = e.target.closest?.('[data-action]');
     if (!btn) return;
-    const action = btn.getAttribute('data-action'), idx = Number(btn.getAttribute('data-ws'));
-    if (action === 'remove-ws') removeWorkshopCard(idx);
+    const action = btn.getAttribute('data-action'), idx = Number(btn.getAttribute('data-ws')), ws = portalState.workshops[idx];
+    if (action === 'remove-photo') { syncDomToState(); portalState.lecturer[PHOTO_KEY] = null; renderProfileSection(); }
+    else if (action === 'remove-ws') removeWorkshopCard(idx);
     else if (action === 'toggle-archive') toggleWorkshopArchived(idx);
-    else if (action === 'remove-ws-att' && portalState.workshops[idx]) {
+    else if (action === 'remove-ws-att' && ws) {
       syncDomToState();
       const attId = Number(btn.getAttribute('data-att-id'));
-      portalState.workshops[idx].attachmentIds = portalState.workshops[idx].attachmentIds.filter((id) => id !== attId);
+      ws.values[ATT_KEY] = (ws.values[ATT_KEY] || []).filter((id) => id !== attId);
       renderFormSections();
     }
-  });
-  wsBox?.addEventListener('change', async (e) => {
-    const tEl = e.target;
-    const syncCls = (wrap, sel) => tEl.closest(wrap)?.querySelectorAll(sel).forEach((c) => c.classList.toggle('is-selected', c.querySelector('input')?.checked));
-    if (tEl.hasAttribute?.('data-ws-cat')) { portalState.workshops[Number(tEl.getAttribute('data-ws-cat'))].category = tEl.value; syncCls('.lec-choice-grid', '.lec-choice-card'); }
-    else if (tEl.hasAttribute?.('data-ws-inter')) { portalState.workshops[Number(tEl.getAttribute('data-ws-inter'))].interaction_rate = tEl.value; syncCls('.lec-choice-grid', '.lec-choice-card'); }
-    else if (tEl.hasAttribute?.('data-ws-slot')) tEl.closest('.lec-slot-pill')?.classList.toggle('is-selected', Boolean(tEl.checked));
-    else if (tEl.name?.startsWith('lecWsRec_')) { const idx = Number(tEl.name.split('_')[1]); if (portalState.workshops[idx]) portalState.workshops[idx].recording_consent = tEl.value; syncCls('.lec-radio-row', '.lec-radio-pill'); }
-    else if (tEl.hasAttribute?.('data-ws-att') && tEl.files?.length) {
-      const idx = Number(tEl.getAttribute('data-ws-att'));
-      syncDomToState(); portalState.uploadingWsIndex = idx; delete portalState.fieldErrors[`ws.${idx}.att`]; renderFormSections();
-      try { for (const f of [...tEl.files]) await uploadAttachmentFile(f, { ownerSlug: 'workshops', wsIndex: idx }); }
-      catch (err) { portalState.fieldErrors[`ws.${idx}.att`] = err.message; }
-      finally { portalState.uploadingWsIndex = null; renderFormSections(); }
+  };
+  const onChange = async (e) => {
+    const el = e.target;
+    if (el.type === 'radio' || el.type === 'checkbox') {
+      syncDomToState();
+      el.closest?.('.lec-radio-row, .lec-choice-grid, .lec-slots-grid')?.querySelectorAll('label')
+        .forEach((p) => p.classList.toggle('is-selected', Boolean(p.querySelector('input')?.checked)));
+      return;
     }
-  });
+    const slug = el.getAttribute?.('data-upload'), files = [...(el.files || [])];
+    if (!slug || !files.length) return;
+    syncDomToState();
+    if (slug === 'lecturers') {
+      const errKey = fieldErrKey(null, PHOTO_KEY);
+      portalState.isUploadingPhoto = true; delete portalState.fieldErrors[errKey]; renderProfileSection();
+      try { await uploadAttachmentFile(files[0], { ownerSlug: 'lecturers' }); }
+      catch (err) { portalState.fieldErrors[errKey] = err.message; }
+      finally { portalState.isUploadingPhoto = false; renderProfileSection(); }
+      return;
+    }
+    const idx = Number(el.getAttribute('data-ws')), errKey = fieldErrKey(idx, ATT_KEY);
+    portalState.uploadingWsIndex = idx; delete portalState.fieldErrors[errKey]; renderFormSections();
+    try { for (const f of files) await uploadAttachmentFile(f, { ownerSlug: 'workshops', wsIndex: idx }); }
+    catch (err) { portalState.fieldErrors[errKey] = err.message; }
+    finally { portalState.uploadingWsIndex = null; renderFormSections(); }
+  };
+  for (const box of [byId('lecProfileContainer'), byId('lecWorkshopsContainer')]) {
+    box?.addEventListener('input', onInput);
+    box?.addEventListener('click', onClick);
+    box?.addEventListener('change', onChange);
+  }
 }
 
 /** Initializes theme, language from ?lang=, listeners, and initial view. */
@@ -532,9 +514,10 @@ export async function initLecturerPortal() {
   portalState.lang = normalizeLang(params.get('lang'));
   document.documentElement.lang = portalState.lang;
   bindDomEvents();
+  if (!(await loadPortalSchema())) { portalState.mode = 'loading'; renderCurrentView(); return; }
   const token = (params.get('token') || '').trim();
   if (token) { portalState.mode = 'loading'; renderCurrentView(); await loadSessionByToken(token, { adoptLecturerLang: !hasExplicitLang }); }
-  else { portalState.mode = 'lookup'; portalState.lecturer = createEmptyLecturer(portalState.lang); renderCurrentView(); }
+  else { portalState.mode = 'lookup'; portalState.lecturer = createEmptyLecturer(portalState.fields, portalState.lang); portalState.workshops = [createEmptyWorkshop(portalState.fields)]; renderCurrentView(); }
 }
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initLecturerPortal);

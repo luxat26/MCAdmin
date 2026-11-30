@@ -1,0 +1,218 @@
+// ==========================================================================
+//  Lecturer Portal (/lektori) – Schema-driven fields (issue #172)
+//  Values, HTML rendering, client validation and summary of the fields
+//  served by GET /api/lecturer-portal/schema. The server stays the authority.
+// ==========================================================================
+
+import { t, countWords, formatFileSize } from './i18n.js';
+
+const OPTION_TYPES = new Set(['select', 'yes_no', 'choice_cards']);
+const FILE_TYPES = new Set(['photo', 'attachments']);
+const WIDE_TYPES = new Set(['textarea', 'choice_cards', 'slots', 'equipment', 'photo', 'attachments']);
+// Keeps the pre-schema layout of the default fields; new simple fields are half width.
+const WIDE_KEYS = new Set(['lecturer.note', 'workshop.name', 'workshop.recording_consent']);
+const PROJECTOR_RE = /\b(?:projektor|projector)\b/i;
+
+/** Escapes HTML special characters to prevent XSS. @param {unknown} str @returns {string} */
+export function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/** Picks the cs/en text of a localized schema object (falls back to cs). @param {{ cs?: string, en?: string }} obj @param {'cs'|'en'} lang @returns {string} */
+export const loc = (obj, lang) => (lang === 'en' && obj?.en) || obj?.cs || '';
+
+/** Serializes projector flag and custom note into canonical workshop.note. @param {{ hasProjector?: boolean, otherText?: string }} [options={}] @returns {string} */
+export function serializeEquipmentNote({ hasProjector = false, otherText = '' } = {}) {
+  const other = String(otherText ?? '').trim();
+  return hasProjector && other ? `Projektor; ${other}` : hasProjector ? 'Projektor' : other;
+}
+
+/** Parses workshop.note bidirectionally for Projektor/Projector and remaining note. @param {unknown} raw @returns {{ hasProjector: boolean, otherText: string }} */
+export function parseEquipmentNote(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return { hasProjector: false, otherText: '' };
+  let hasProjector = false;
+  const rest = [];
+  for (const part of text.split(';').map((s) => s.trim()).filter(Boolean)) {
+    if (/^(?:projektor|projector)$/i.test(part)) hasProjector = true;
+    else rest.push(part);
+  }
+  if (!hasProjector && PROJECTOR_RE.test(text)) {
+    const cleaned = text.replace(/\b(?:projektor|projector)\b\s*[,;:\-]?\s*/gi, '').replace(/^[,;\s]+|[,;\s]+$/g, '').trim();
+    return { hasProjector: true, otherText: cleaned };
+  }
+  return { hasProjector, otherText: rest.join('; ') };
+}
+
+/** Serializes selected slot values (in schema option order) and an optional note. @param {{ selectedSlots?: string[], extraNote?: string, options?: object[] }} [input={}] @returns {string} */
+export function serializePreferredSlots({ selectedSlots = [], extraNote = '', options = [] } = {}) {
+  const set = new Set(Array.isArray(selectedSlots) ? selectedSlots : []);
+  const canonical = options.map((o) => o.value).filter((v) => set.has(v));
+  const extra = String(extraNote ?? '').trim();
+  return extra ? [...canonical, extra].join(', ') : canonical.join(', ');
+}
+
+/** Parses stored slots (value, CS or EN label, case-insensitive) keeping unknown parts as note. @param {unknown} raw @param {object[]} [options=[]] @returns {{ selectedSlots: string[], extraNote: string }} */
+export function parsePreferredSlots(raw, options = []) {
+  const text = String(raw ?? '').trim();
+  if (!text) return { selectedSlots: [], extraNote: '' };
+  const lookup = new Map(options.flatMap((o) => [o.value, o.label?.cs, o.label?.en].filter(Boolean).map((s) => [s.toLowerCase(), o.value])));
+  const matched = new Set(), extraParts = [];
+  for (const token of text.split(',').map((p) => p.trim()).filter(Boolean)) {
+    const canon = lookup.get(token.toLowerCase());
+    if (canon) matched.add(canon);
+    else extraParts.push(token);
+  }
+  return { selectedSlots: options.map((o) => o.value).filter((v) => matched.has(v)), extraNote: extraParts.join(', ') };
+}
+
+/** Empty UI value of a field. @param {object} field @returns {unknown} */
+export function emptyFieldValue(field) {
+  if (field.type === 'slots') return { selectedSlots: [], extraNote: '' };
+  if (field.type === 'equipment') return { hasProjector: false, otherText: '' };
+  if (field.type === 'photo') return null;
+  if (field.type === 'attachments') return [];
+  return '';
+}
+
+/** Converts a stored catalog value into the UI value of a field. @param {object} field @param {unknown} raw @returns {unknown} */
+export function fieldValueFromCatalog(field, raw) {
+  if (field.type === 'slots') return parsePreferredSlots(raw, field.options);
+  if (field.type === 'equipment') return parseEquipmentNote(raw);
+  if (field.type === 'photo') return Number(raw) || null;
+  if (field.type === 'attachments') return String(raw ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
+  return raw === null || raw === undefined ? '' : String(raw);
+}
+
+/** Converts a UI value into the payload value sent to the server. @param {object} field @param {unknown} value @returns {unknown} */
+export function fieldValueToCatalog(field, value) {
+  if (field.type === 'slots') return serializePreferredSlots({ ...value, options: field.options });
+  if (field.type === 'equipment') return serializeEquipmentNote(value);
+  if (field.type === 'photo') return value || null;
+  if (field.type === 'attachments') return (Array.isArray(value) ? value : []).join(',');
+  return value ?? '';
+}
+
+/**
+ * Validates one UI value against the schema (required, max length, max words).
+ * @param {object} field @param {unknown} value @param {'cs'|'en'} lang
+ * @returns {string} Localized error or ''.
+ */
+export function validateFieldValue(field, value, lang) {
+  const out = fieldValueToCatalog(field, value);
+  const text = typeof out === 'string' ? out.trim() : '';
+  if (field.required && (out === null || (typeof out === 'string' && !text))) return t(lang, 'errRequired', { label: loc(field.label, lang) });
+  if (field.maxLength && text.length > field.maxLength) return t(lang, 'errMaxLengthExceeded', { max: field.maxLength });
+  if (field.maxWords && countWords(text) > field.maxWords) return t(lang, 'errMaxWordsExceeded', { max: field.maxWords });
+  return '';
+}
+
+/** Text of a value for the confirmation summary ('' = nothing to show). @param {object} field @param {unknown} value @param {'cs'|'en'} lang @returns {string} */
+export function formatFieldForSummary(field, value, lang) {
+  if (FILE_TYPES.has(field.type)) return '';
+  if (OPTION_TYPES.has(field.type)) {
+    const hit = field.options.find((o) => o.value === value);
+    return hit ? loc(hit.label, lang) : String(value ?? '');
+  }
+  if (field.type === 'slots') {
+    const labels = field.options.filter((o) => value?.selectedSlots?.includes(o.value)).map((o) => loc(o.label, lang));
+    return [...labels, String(value?.extraNote ?? '').trim()].filter(Boolean).join(', ');
+  }
+  if (field.type === 'equipment') {
+    const other = String(value?.otherText ?? '').trim();
+    return [value?.hasProjector ? t(lang, 'wsEquipProjector') : '', other].filter(Boolean).join('; ');
+  }
+  return String(value ?? '').trim();
+}
+
+const errHtml = (key, msg) => `<div class="field-error-msg${msg ? ' visible' : ''}" id="err-${escapeHtml(key)}">${escapeHtml(msg || '')}</div>`;
+const checked = (on) => (on ? ' checked' : '');
+const selectedCls = (on) => (on ? ' is-selected' : '');
+
+function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading }) {
+  const errCls = error ? ' has-error' : '';
+  const ph = escapeHtml(loc(field.placeholder, lang));
+  const maxLen = field.maxLength ? ` maxlength="${field.maxLength}"` : '';
+  const opts = field.options || [];
+  switch (field.type) {
+    case 'textarea': {
+      const words = countWords(value), over = field.maxWords && words > field.maxWords;
+      const area = `<textarea class="field-textarea${errCls || (over ? ' has-error' : '')}" id="${id}"${maxLen}${field.maxWords ? ` data-word-max="${field.maxWords}"` : ''} placeholder="${ph}">${escapeHtml(value)}</textarea>`;
+      if (!field.maxWords) return area;
+      return `${area}<div class="lec-field-meta"><span>${errBlock}</span><span class="lec-word-counter${over ? ' is-over-limit' : ''}" id="${id}-counter">${escapeHtml(t(lang, 'wsWordCounter', { count: words, max: field.maxWords }))}</span></div>`;
+    }
+    case 'number':
+      return `<input class="field-input${errCls}" id="${id}" type="number" step="any" value="${escapeHtml(value)}" placeholder="${ph}">`;
+    case 'select': {
+      const blank = field.entity === 'lecturer' && field.key === 'lang' ? '' : `<option value="">${escapeHtml(t(lang, 'selectPlaceholder'))}</option>`;
+      return `<select class="field-select${errCls}" id="${id}">${blank}${opts.map((o) => `<option value="${escapeHtml(o.value)}"${o.value === value ? ' selected' : ''}>${escapeHtml(loc(o.label, lang))}</option>`).join('')}</select>`;
+    }
+    case 'yes_no':
+      return `<div class="lec-radio-row${errCls}">${opts.map((o) => `<label class="lec-radio-pill${selectedCls(value === o.value)}"><input type="radio" name="${id}" value="${escapeHtml(o.value)}"${checked(value === o.value)}><span>${escapeHtml(loc(o.label, lang))}</span></label>`).join('')}</div>`;
+    case 'choice_cards':
+      return `<div class="lec-choice-grid${opts.length === 3 ? ' is-cols-3' : ''}${errCls}">${opts.map((o) => `<label class="lec-choice-card${selectedCls(value === o.value)}"><input type="radio" name="${id}" value="${escapeHtml(o.value)}"${checked(value === o.value)}><span class="lec-choice-title">${escapeHtml(loc(o.label, lang))}</span><span class="lec-choice-desc">${escapeHtml(loc(o.desc, lang))}</span></label>`).join('')}</div>`;
+    case 'slots': {
+      const sel = value?.selectedSlots || [];
+      return `<div class="lec-slots-grid">${opts.map((o) => `<label class="lec-slot-pill${selectedCls(sel.includes(o.value))}"><input type="checkbox" data-slot-of="${id}" value="${escapeHtml(o.value)}"${checked(sel.includes(o.value))}><span>${escapeHtml(loc(o.label, lang))}</span></label>`).join('')}</div><input class="field-input${errCls}" id="${id}-note" type="text"${maxLen} value="${escapeHtml(value?.extraNote)}" placeholder="${ph}">`;
+    }
+    case 'equipment':
+      return `<div class="lec-equip-box"><label class="checkbox-card" for="${id}-proj"><input type="checkbox" id="${id}-proj"${checked(value?.hasProjector)}><span class="checkbox-card-text">${escapeHtml(t(lang, 'wsEquipProjector'))}</span></label><label class="field-label" for="${id}-other">${escapeHtml(t(lang, 'wsEquipOtherLabel'))}</label><input class="field-input${errCls}" id="${id}-other" type="text"${maxLen} value="${escapeHtml(value?.otherText)}" placeholder="${ph}"></div>`;
+    case 'photo': {
+      const photo = attachments[0];
+      const preview = photo ? `<div class="lec-photo-preview"><img src="${escapeHtml(photo.src)}" alt="${escapeHtml(photo.filename)}"><span>${escapeHtml(photo.filename)}</span><button type="button" class="lec-btn-mini" data-action="remove-photo">${escapeHtml(t(lang, 'profPhotoRemoveBtn'))}</button></div>` : '';
+      return `<div class="lec-upload-box"><div class="lec-upload-controls"><label class="lec-upload-btn" for="${id}-file">📷 ${escapeHtml(t(lang, isUploading ? 'profPhotoUploading' : 'profPhotoUploadBtn'))}</label><input class="lec-upload-input" id="${id}-file" data-upload="lecturers" type="file" accept="image/webp,image/jpeg,image/png"></div>${preview}</div>`;
+    }
+    case 'attachments': {
+      const list = attachments.map((a) => `<div class="lec-att-item"><div class="lec-att-info">${a.mimeType === 'application/pdf' ? '<span>📄</span>' : `<img class="lec-att-thumb" src="${escapeHtml(a.src)}" alt="${escapeHtml(a.filename)}">`}<span class="lec-att-name">${escapeHtml(a.filename)}</span><span class="lec-att-size">${escapeHtml(formatFileSize(a.sizeBytes))}</span></div><button type="button" class="lec-btn-mini" data-action="remove-ws-att" data-ws="${wsIndex}" data-att-id="${Number(a.id)}">${escapeHtml(t(lang, 'wsAttRemoveBtn'))}</button></div>`).join('');
+      return `<div class="lec-upload-box"><div class="lec-upload-controls"><label class="lec-upload-btn" for="${id}-file">📎 ${escapeHtml(t(lang, isUploading ? 'wsAttUploading' : 'wsAttUploadBtn'))}</label><input class="lec-upload-input" id="${id}-file" data-upload="workshops" data-ws="${wsIndex}" type="file" accept="image/webp,image/jpeg,image/png,application/pdf" multiple></div>${list ? `<div class="lec-att-list">${list}</div>` : ''}</div>`;
+    }
+    default:
+      return `<input class="field-input${errCls}" id="${id}" type="text"${maxLen} value="${escapeHtml(value)}" placeholder="${ph}">`;
+  }
+}
+
+/**
+ * Renders one schema field (label, star, help, control, error) as an HTML string.
+ * @param {object} field Schema field.
+ * @param {unknown} value UI value.
+ * @param {{ id: string, errKey: string, lang: 'cs'|'en', error?: string, wsIndex?: number|null, attachments?: object[], isUploading?: boolean }} ctx
+ * @returns {string}
+ */
+export function renderPortalField(field, value, { id, errKey, lang, error = '', wsIndex = null, attachments = [], isUploading = false }) {
+  const wide = WIDE_TYPES.has(field.type) || WIDE_KEYS.has(`${field.entity}.${field.key}`);
+  const labelText = `${escapeHtml(loc(field.label, lang))}${field.required ? '<span class="required-star">*</span>' : ''}`;
+  const isSingle = ['text', 'textarea', 'number', 'select'].includes(field.type);
+  const label = isSingle ? `<label class="field-label" for="${id}">${labelText}</label>` : `<span class="field-label">${labelText}</span>`;
+  const help = loc(field.help, lang);
+  const errBlock = errHtml(errKey, error);
+  const control = renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading });
+  const body = field.type === 'textarea' && field.maxWords ? control : `${control}${errBlock}`;
+  return `<div class="field-item${wide ? ' full-width' : ''}">${label}${help ? `<p class="lec-field-hint">${escapeHtml(help)}</p>` : ''}${body}</div>`;
+}
+
+/**
+ * Reads the current UI value of a field from the DOM; returns `undefined` when the DOM has no control.
+ * @param {object} field @param {string} id @param {Document} doc
+ * @returns {unknown}
+ */
+export function readFieldFromDom(field, id, doc) {
+  const el = doc.getElementById(id);
+  if (['text', 'textarea', 'number', 'select'].includes(field.type)) return el ? el.value : undefined;
+  if (field.type === 'yes_no' || field.type === 'choice_cards') {
+    const picked = doc.querySelectorAll?.(`input[name="${id}"]:checked`);
+    return picked?.length ? picked[0].value : undefined;
+  }
+  if (field.type === 'slots') {
+    const boxes = doc.querySelectorAll?.(`input[data-slot-of="${id}"]`), note = doc.getElementById(`${id}-note`);
+    if (!boxes?.length && !note) return undefined;
+    return { selectedSlots: [...(boxes || [])].filter((b) => b.checked).map((b) => b.value), extraNote: note ? note.value : '' };
+  }
+  if (field.type === 'equipment') {
+    const proj = doc.getElementById(`${id}-proj`), other = doc.getElementById(`${id}-other`);
+    if (!proj && !other) return undefined;
+    return { hasProjector: Boolean(proj?.checked), otherText: other ? other.value : '' };
+  }
+  return undefined;
+}
