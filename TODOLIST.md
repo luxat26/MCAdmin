@@ -13,7 +13,7 @@
 
 ## ⏳ Aktivní fronta & Backlog
 
-> **Fronta produkčních ticketů (schváleno 2026-11-29), pořadí:** ~~#13~~ ✅ → ~~#16~~ ✅ → ~~#14~~ ✅ → ~~#15~~ ✅ (kód hotový v PR #180/#182/#184). Ticket #15 je na Railway pořád `in_progress` – po nasazení a kontrole organizátorkou ho uzavřít. Přepis hovoru: `scratch/workshopcall.md` (mimo Git).
+> **Fronta produkčních ticketů (schváleno 2026-11-29), pořadí:** ~~#13~~ ✅ → ~~#16~~ ✅ → ~~#14~~ ✅ → ~~#15~~ ✅ (kód hotový v PR #180/#182/#184). Ticket #15 je na Railway pořád `in_progress` – po nasazení a kontrole organizátorkou ho uzavřít. Přepisy porad: `porady/` (mimo Git), např. `porady/workshopcall.md`, `porady/porada3011.md`.
 
 ### P1 – Nejvyšší priorita (produkční opravy)
 1. **Epic [#174](https://github.com/luxat26/MCAdmin/issues/174) – Lektorský portál jako upravitelný formulář (ticket #15)** – všechny 3 kroky sloučené (#171/PR #180, #172/PR #182, #173/PR #184); epic na GitHubu zatím otevřený. ⏰ Rozeslat lektorům **do ~15. 12. 2026**: organizátorka dodá seznam otázek → nastavit ve studiu (🎤 Lektorský portál), ověřit na `/lektori`, ticket #15 uzavřít.

@@ -29,5 +29,6 @@ Thumbs.db
 *.swp
 *.tmp
 scratch/
+porady/
 realq.txt
 .claude/settings.local.json
