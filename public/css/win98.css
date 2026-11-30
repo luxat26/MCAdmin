@@ -2524,6 +2524,7 @@ tr.selected .catalog-full { color: #fff; }
 .studio-page .form-group { display: flex; flex-direction: column; gap: 3px; }
 .studio-page .form-group.full-width { grid-column: 1 / -1; }
 .studio-page .form-label { font-size: 11px; font-weight: bold; color: #000; }
+.studio-page .form-label .req { color: #b00; margin-left: 2px; }
 .studio-page .studio-form-badge { font-weight: bold; color: #000080; }
 .studio-page .form-actions {
   display: flex;
