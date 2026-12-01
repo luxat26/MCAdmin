@@ -42,7 +42,7 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
-| [#192](https://github.com/luxat26/MCAdmin/issues/192) / [PR #193](https://github.com/luxat26/MCAdmin/pull/193) | **Záložka 💰 Platby: import výpisu, párování podle jména, Nedoplatek/Přeplatek, schránka, Pošta, upomínky, dluh v kiosku** | 🔄 PR otevřen |
+| [#192](https://github.com/luxat26/MCAdmin/issues/192) / [PR #193](https://github.com/luxat26/MCAdmin/pull/193) | **Záložka 💰 Platby: import výpisu, párování podle jména, Nedoplatek/Přeplatek, schránka, Pošta, upomínky, dluh v kiosku** | ✅ Merged |
 | [#187](https://github.com/luxat26/MCAdmin/issues/187) | **Read-only `GET /api/program` s `PROGRAM_API_TOKEN` – přehled workshopů pro externí web akce (jen povolená pole)** | ✅ Merged |
 | Ticket #15 / [#173](https://github.com/luxat26/MCAdmin/issues/173) / [PR #184](https://github.com/luxat26/MCAdmin/pull/184) | **Editor schématu lektorského portálu ve Form Studiu, nová otázka = sloupec číselníku, stav otevřeno/uzavřeno portálu** | ✅ Merged |
 | Ticket #15 / [#172](https://github.com/luxat26/MCAdmin/issues/172) / [PR #182](https://github.com/luxat26/MCAdmin/pull/182) | **`/lektori` vykreslený ze schématu portálu (CS/EN, skrytá i vlastní pole, klientská validace a souhrn ze schématu)** | ✅ Merged |
