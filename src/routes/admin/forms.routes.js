@@ -12,12 +12,15 @@ import {
   updateCustomField,
   deleteCustomField,
   kvGet,
-  kvSet
+  kvSet,
+  getCurrentEditionFormId,
+  setCurrentEditionFormId
 } from '../../db.js';
 import { FIELDS, COLUMNS } from '../../fields.js';
 import { actorOf } from '../../auth.js';
+import { requireSuperadmin } from './middleware.js';
 import { requestSync, ensureCustomTab, removeSyncedViewByViewId } from '../../sheets.js';
-import { refreshCatalogOptions } from '../../services/catalog-options.service.js';
+import { invalidateCatalogState } from '../../services/catalog-options.service.js';
 import { listViews, saveView, deleteView } from '../../db/repos/views.repo.js';
 import { getFormRules, saveFormRules } from '../../db/repos/form-rules.repo.js';
 import { normalizeRules, RuleError } from '../../domain/form-rules.js';
@@ -26,7 +29,8 @@ export const formsRouter = express.Router();
 
 // ----------------------------------------------------------- formuláře ----
 formsRouter.get('/forms', (_req, res) => {
-  res.json(allForms());
+  const currentId = getCurrentEditionFormId();
+  res.json(allForms().map((f) => ({ ...f, is_current_edition: f.id === currentId })));
 });
 
 formsRouter.post('/forms', async (req, res) => {
@@ -47,8 +51,18 @@ formsRouter.post('/forms', async (req, res) => {
   const sheetTab = String(req.body?.sheetTab || req.body?.sheet_tab || title).trim().slice(0, 30);
   const layoutMode = 'steps';
   const fieldsConfig = req.body?.fieldsConfig || {};
+  const cloneCatalogsFrom = req.body?.cloneCatalogsFrom ?? null;
 
-  const formId = createForm({ slug, title, description, sheetTab, layoutMode, fieldsConfig });
+  const formId = createForm({
+    slug,
+    title,
+    description,
+    sheetTab,
+    layoutMode,
+    fieldsConfig,
+    cloneCatalogsFrom,
+    actor: actorOf(req.user),
+  });
   const created = getForm(formId);
   audit({ actor: actorOf(req.user), action: 'form_create', note: `Nový formulář #${formId}: ${created.title} (List: ${created.sheet_tab})` });
 
@@ -81,6 +95,7 @@ formsRouter.patch('/forms/:id', async (req, res) => {
       layoutMode: 'steps',
       fieldsConfig: body.fieldsConfig ?? body.fields_config,
     });
+    invalidateCatalogState(id);
     if (f.sheet_tab && f.sheet_tab !== prev.sheet_tab) {
       try {
         await ensureCustomTab(f.sheet_tab);
@@ -127,13 +142,23 @@ formsRouter.delete('/forms/:id', (req, res) => {
   if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canDelete) {
     return res.status(403).json({ error: 'Nemáte oprávnění mazat databáze a formuláře.' });
   }
+  const id = Number(req.params.id);
   try {
-    const deleted = deleteForm(Number(req.params.id));
+    const deleted = deleteForm(id);
+    invalidateCatalogState(id);
     audit({ actor: actorOf(req.user), action: 'form_delete', note: `Smazána databáze/formulář #${deleted.id}: ${deleted.title} (${deleted.reg_count || 0} záznamů)` });
     res.json({ ok: true, deleted, forms: allForms() });
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
+});
+
+formsRouter.put('/forms/:id/current-edition', requireSuperadmin, (req, res) => {
+  const id = Number(req.params.id);
+  const form = Number.isInteger(id) && id > 0 ? getForm(id) : null;
+  if (!form) return res.status(404).json({ error: 'Databáze/formulář neexistuje.' });
+  setCurrentEditionFormId(id, actorOf(req.user));
+  res.json({ ok: true, currentEditionFormId: id });
 });
 
 // -------------------------------------------------------- vlastní pole ----
@@ -146,8 +171,9 @@ formsRouter.post('/custom-fields', (req, res) => {
     return res.status(403).json({ error: 'Nemáte oprávnění přidávat vlastní otázky.' });
   }
   try {
-    const key = createCustomField(req.body || {});
-    refreshCatalogOptions();
+    const formId = Number(req.query.formId || req.body?.formId || getCurrentEditionFormId());
+    const key = createCustomField({ ...(req.body || {}), formId });
+    invalidateCatalogState();
     audit({ actor: actorOf(req.user), action: 'custom_field_create', field: key, note: `Přidána vlastní otázka: ${req.body?.label || key} (${req.body?.type || 'text'})` });
     requestSync();
     res.json({ ok: true, key, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
@@ -161,8 +187,9 @@ formsRouter.patch('/custom-fields/:key', (req, res) => {
     return res.status(403).json({ error: 'Nemáte oprávnění upravovat vlastní otázky.' });
   }
   try {
-    const updated = updateCustomField(req.params.key, req.body || {});
-    refreshCatalogOptions();
+    const formId = Number(req.query.formId || req.body?.formId || getCurrentEditionFormId());
+    const updated = updateCustomField(req.params.key, { ...(req.body || {}), formId });
+    invalidateCatalogState();
     audit({ actor: actorOf(req.user), action: 'custom_field_update', field: req.params.key, note: `Upraveno vlastní pole: ${req.params.key}` });
     requestSync();
     res.json({ ok: true, customField: updated, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
@@ -177,7 +204,7 @@ formsRouter.delete('/custom-fields/:key', (req, res) => {
   }
   try {
     deleteCustomField(req.params.key);
-    refreshCatalogOptions();
+    invalidateCatalogState();
     audit({ actor: actorOf(req.user), action: 'custom_field_delete', field: req.params.key, note: `Smazána vlastní otázka: ${req.params.key}` });
     res.json({ ok: true, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
   } catch (e) {

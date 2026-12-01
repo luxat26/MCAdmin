@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { db, createForm, deleteForm, insertRegistration, getRegistration } from '../src/db.js';
+import { db, getCurrentEditionFormId, getForm, insertRegistration, getRegistration, deleteRegistration } from '../src/db.js';
 import { WORKSHOPS } from '../src/fields.js';
 import { normalizeValue } from '../src/validate.js';
 import { withAliases } from '../src/domain/catalog-values.js';
@@ -57,8 +57,8 @@ function register(slug, data) {
 
 test('PR4: kaskáda přejmenování, aliasy a Time-Travel (bez průvodce migrace, #169)', async (t) => {
   const stamp = Date.now();
-  const slug = `catalogs-pr4-${stamp}`;
-  const formId = createForm({ slug, title: `Číselníky PR4 ${stamp}` });
+  const formId = getCurrentEditionFormId();
+  const slug = getForm(formId).slug;
   const admin = await devLogin('superadmin@test.local');
   const wasLive = (await (await api(admin, 'GET', '/api/admin/catalogs/live')).json()).enabled;
   assert.equal((await api(admin, 'PUT', '/api/admin/catalogs/live', { enabled: true })).status, 200);
@@ -135,7 +135,9 @@ test('PR4: kaskáda přejmenování, aliasy a Time-Travel (bez průvodce migrace
   } finally {
     if (renamedActive) await api(admin, 'PATCH', `/api/admin/catalogs/workshops/rows/${workshopA.id}`, { data: { name: titleA } });
     await api(admin, 'PUT', '/api/admin/catalogs/live', { enabled: wasLive });
-    deleteForm(formId);
+    for (const r of db.prepare('SELECT id FROM registrations WHERE form_id = ? AND email LIKE ?').all(formId, `pr4.%.${stamp}@test.local`)) {
+      try { deleteRegistration(r.id); } catch {}
+    }
   }
 });
 

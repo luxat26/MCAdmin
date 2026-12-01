@@ -6,8 +6,8 @@ import {
   tx,
   runMigrations,
   getAppliedMigrations,
-  createForm,
-  deleteForm,
+  getCurrentEditionFormId,
+  getForm,
   deleteRegistration,
   kvGet,
   kvSet
@@ -122,8 +122,9 @@ test('Napojení vlastních číselníků na vlastní pole & živá SSE obnova ka
   const roUserId = createTempAdmin(roEmail, {});
   const roCookie = await devLogin(roEmail);
 
-  const formSlug = `cf-catalogs-${stamp}`;
-  const formId = createForm({ slug: formSlug, title: `Vlastní číselník ${stamp}` });
+  const formId = getCurrentEditionFormId();
+  const origForm = getForm(formId);
+  const formSlug = origForm.slug;
 
   let customCatalogId = null;
   let customCatalogSlug = null;
@@ -462,7 +463,9 @@ test('Napojení vlastních číselníků na vlastní pole & živá SSE obnova ka
     for (const id of createdRegIds) {
       try { deleteRegistration(id); } catch {}
     }
-    try { deleteForm(formId); } catch {}
+    try {
+      await api(superCookie, 'PATCH', `/api/admin/forms/${formId}`, { fieldsConfig: origForm.fieldsConfig || {} });
+    } catch {}
     try { db.prepare('DELETE FROM users WHERE id = ?').run(roUserId); } catch {}
     try {
       await api(superCookie, 'PUT', '/api/admin/catalogs/live', { enabled: initialLive === true });

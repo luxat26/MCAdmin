@@ -123,3 +123,24 @@ export function rewriteRoomBedValues(houseName, oldRoomName, newRoomName, { form
   }
   return ids;
 }
+
+/**
+ * Vrátí mapu `{ id, formId }` pro zadaná ID registrací (seskupení podle ročníku).
+ * @param {number[]} registrationIds
+ * @returns {Array<{ id: number, formId: number }>}
+ */
+export function listRegistrationFormIds(registrationIds) {
+  const ids = [...new Set((registrationIds || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!ids.length) return [];
+  const out = [];
+  const chunkSize = 500;
+  for (let i = 0; i < ids.length; i += chunkSize) {
+    const chunk = ids.slice(i, i + chunkSize);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const rows = db.prepare(`SELECT id, form_id FROM registrations WHERE id IN (${placeholders})`).all(...chunk);
+    for (const r of rows) {
+      out.push({ id: Number(r.id), formId: Number(r.form_id) || 1 });
+    }
+  }
+  return out;
+}

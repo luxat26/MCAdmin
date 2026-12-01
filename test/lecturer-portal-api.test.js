@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { db, tx, createForm, deleteForm, getCurrentEditionFormId } from '../src/db.js';
+import { db, tx, createForm, deleteForm, getForm, getCurrentEditionFormId, deleteRegistration } from '../src/db.js';
 import { config } from '../src/config.js';
 import { createRow, deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import {
@@ -413,47 +413,55 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       // Refresh přes admin API nebo PUT session
       await adminApi(superadmin, 'PUT', '/api/admin/catalogs/live', { enabled: true });
 
-      const formBefore = await (await fetch(`${BASE}/api/forms/${formSlug}`)).json();
+      const editionSlug = getForm(EDITION_FORM_ID).slug;
+      const formBefore = await (await fetch(`${BASE}/api/forms/${editionSlug}`)).json();
       const blockFieldBefore = formBefore.fields.find((f) => f.key === 'ws_block1');
       assert.ok(blockFieldBefore.optionsMeta.some((m) => m.value === oldTitle));
 
       const regRes = await portalApi('POST', '/api/register', {
-        slug: formSlug, gdpr_consent: true, first_name: 'Účastník', last_name: 'Kaskáda',
+        slug: editionSlug, gdpr_consent: true, first_name: 'Účastník', last_name: 'Kaskáda',
         email: `ucastnik.${stamp}@test.local`, ws_block1: oldTitle,
       }, { ajax: false });
       assert.equal(regRes.status, 200);
+      const regBody = await regRes.json();
 
-      // Přejmenování workshopu přes PUT /api/lecturer-portal/session
-      const renameRes = await portalApi('PUT', '/api/lecturer-portal/session', {
-        token: liveToken,
-        workshops: [{ id: liveWsId, name: newTitle }],
-      });
-      assert.equal(renameRes.status, 200);
+      try {
+        // Přejmenování workshopu přes PUT /api/lecturer-portal/session
+        const renameRes = await portalApi('PUT', '/api/lecturer-portal/session', {
+          token: liveToken,
+          workshops: [{ id: liveWsId, name: newTitle }],
+        });
+        assert.equal(renameRes.status, 200);
 
-      const cascadedReg = db.prepare('SELECT ws_block1 FROM registrations WHERE form_id = ? AND email = ?').get(formId, `ucastnik.${stamp}@test.local`);
-      assert.equal(cascadedReg.ws_block1, newTitle);
+        const cascadedReg = db.prepare('SELECT ws_block1 FROM registrations WHERE form_id = ? AND email = ?').get(EDITION_FORM_ID, `ucastnik.${stamp}@test.local`);
+        assert.equal(cascadedReg.ws_block1, newTitle);
 
-      const formAfterRename = await (await fetch(`${BASE}/api/forms/${formSlug}`)).json();
-      const blockFieldRenamed = formAfterRename.fields.find((f) => f.key === 'ws_block1');
-      assert.ok(blockFieldRenamed.optionsMeta.some((m) => m.value === newTitle));
+        const formAfterRename = await (await fetch(`${BASE}/api/forms/${editionSlug}`)).json();
+        const blockFieldRenamed = formAfterRename.fields.find((f) => f.key === 'ws_block1');
+        assert.ok(blockFieldRenamed.optionsMeta.some((m) => m.value === newTitle));
 
-      // Zrušení (archivace) workshopu -> ihned zmizí z GET /api/forms/:slug a POST /api/register vrátí 409
-      const archiveRes = await portalApi('PUT', '/api/lecturer-portal/session', {
-        token: liveToken,
-        workshops: [{ id: liveWsId, archived: true }],
-      });
-      assert.equal(archiveRes.status, 200);
-      assert.equal((await archiveRes.json()).workshops[0].archived, true);
+        // Zrušení (archivace) workshopu -> ihned zmizí z GET /api/forms/:slug a POST /api/register vrátí 409
+        const archiveRes = await portalApi('PUT', '/api/lecturer-portal/session', {
+          token: liveToken,
+          workshops: [{ id: liveWsId, archived: true }],
+        });
+        assert.equal(archiveRes.status, 200);
+        assert.equal((await archiveRes.json()).workshops[0].archived, true);
 
-      const formAfterArchive = await (await fetch(`${BASE}/api/forms/${formSlug}`)).json();
-      const blockFieldArchived = formAfterArchive.fields.find((f) => f.key === 'ws_block1');
-      assert.equal(blockFieldArchived.optionsMeta.some((m) => m.value === newTitle), false);
+        const formAfterArchive = await (await fetch(`${BASE}/api/forms/${editionSlug}`)).json();
+        const blockFieldArchived = formAfterArchive.fields.find((f) => f.key === 'ws_block1');
+        assert.equal(blockFieldArchived.optionsMeta.some((m) => m.value === newTitle), false);
 
-      const regArchived = await portalApi('POST', '/api/register', {
-        slug: formSlug, gdpr_consent: true, first_name: 'Pozdní', last_name: 'Účastník',
-        email: `pozdni.${stamp}@test.local`, ws_block1: newTitle,
-      }, { ajax: false });
-      assert.equal(regArchived.status, 409);
+        const regArchived = await portalApi('POST', '/api/register', {
+          slug: editionSlug, gdpr_consent: true, first_name: 'Pozdní', last_name: 'Účastník',
+          email: `pozdni.${stamp}@test.local`, ws_block1: newTitle,
+        }, { ajax: false });
+        assert.equal(regArchived.status, 409);
+      } finally {
+        if (regBody?.internalId) {
+          try { deleteRegistration(regBody.internalId); } catch {}
+        }
+      }
     });
 
     await t.test('ADR-003: GET /api/admin/catalogs/lecturers vrací e-maily jen pro canCatalogs / superadmin', async () => {

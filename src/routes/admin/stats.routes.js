@@ -17,7 +17,7 @@ statsRouter.get('/stats', requirePermission('canStats', 'Nemáte oprávnění k 
   const stats = computeStats({
     records,
     allowedColumns: req.perms.columns,
-    catalogMeta: getCatalogStatsMeta(),
+    catalogMeta: getCatalogStatsMeta(formId),
     customQuery: {
       groupBy: req.query.groupBy,
       ageMin: req.query.ageMin,

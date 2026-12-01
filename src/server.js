@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { config, googleLoginConfigured, ROOT } from './config.js';
-import { DB_FILE, db } from './db.js';
+import { DB_FILE, db, getCurrentEditionFormId } from './db.js';
 import { authRouter, loadUser, permissions } from './auth.js';
 import { publicRouter } from './routes/public.js';
 import { lecturerRouter } from './routes/lecturer.js';
@@ -14,9 +14,9 @@ import { seedParticipants } from './services/seed.service.js';
 import { closeAllSseClients } from './services/kiosk-events.service.js';
 import { startSyncScheduler, stopSyncScheduler, sheetsStatus, requestSync } from './sheets.js';
 import { scheduleDailyBackup } from './backup.js';
-import { refreshCatalogOptions } from './services/catalog-options.service.js';
+import { getCatalogState } from './services/catalog-options.service.js';
 
-refreshCatalogOptions();
+getCatalogState(getCurrentEditionFormId());
 
 const app = express();
 app.disable('x-powered-by');

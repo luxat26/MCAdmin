@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import { config, googleLoginConfigured } from './config.js';
-import { db, audit } from './db.js';
+import { db, audit, getCurrentEditionFormId } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { saveDriveBackupTokens } from './services/drive-backup.service.js';
 import { COLUMNS, COLUMN_KEYS, GROUPS } from './fields.js';
@@ -578,5 +578,6 @@ authRouter.get('/api/me', (req, res) => {
     devLogin: devLoginEnabled(req),
     columns: COLUMNS,
     groups: GROUPS,
+    currentEditionFormId: getCurrentEditionFormId(),
   });
 });

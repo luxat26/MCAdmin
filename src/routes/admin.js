@@ -12,7 +12,7 @@ import {
   getForm,
   allEmailTemplates
 } from '../db.js';
-import { COLUMNS, COLUMN_BY_KEY, resolveFieldOptions } from '../fields.js';
+import { COLUMNS, COLUMN_BY_KEY, buildEffectiveField, resolveFieldOptions } from '../fields.js';
 import { computePaymentColor, PAYMENT_COLOR_VALUES } from '../domain/payment-status.js';
 import { buildColumnFilterMetadata } from '../domain/column-filters.js';
 import { normalizeValue, validateRegistration, nowLocal } from '../validate.js';
@@ -34,7 +34,7 @@ import { usersRouter } from './admin/users.routes.js';
 import { syncRouter } from './admin/sync.routes.js';
 import { catalogsRouter } from './admin/catalogs.routes.js';
 import { lecturerPortalAdminRouter } from './admin/lecturer-portal.routes.js';
-import { findCapacityWarnings } from '../services/catalog-options.service.js';
+import { findCapacityWarnings, getCatalogState } from '../services/catalog-options.service.js';
 import { queryRegistrations, projectRegistrations } from '../services/registrations-query.service.js';
 import { broadcastPublicCardUpdate } from '../services/kiosk-events.service.js';
 
@@ -100,6 +100,9 @@ adminRouter.get('/export', async (req, res) => {
 
 adminRouter.get('/column-values', (req, res) => {
   const formId = req.query.formId || req.query.form_id;
+  const isSpecificForm = Boolean(formId && formId !== 'all' && Number(formId) > 0);
+  const form = isSpecificForm ? getForm(Number(formId)) : null;
+  const catalogState = form ? getCatalogState(form.id, form.fieldsConfig) : null;
   const rows = allRegistrations(formId);
   const coll = new Intl.Collator('cs', { numeric: true, sensitivity: 'base' });
   const result = {};
@@ -109,13 +112,23 @@ adminRouter.get('/column-values', (req, res) => {
     if (!col) continue;
     const counts = new Map();
 
-    // Předdefinované možnosti pro select / bool, aby šly vybrat i když v DB zatím nejsou
+    // Předdefinované možnosti pro select / bool jen pro konkrétní formulář (při 'all' jen reálné hodnoty z DB)
+    let hasPresetOptions = false;
     if (col.type === 'bool') {
       counts.set('Ano', 0);
       counts.set('Ne', 0);
-    } else if (Array.isArray(col.options)) {
-      for (const opt of col.options) {
-        counts.set(String(opt), 0);
+      hasPresetOptions = true;
+    } else if (form) {
+      const ov = form.fieldsConfig?.[key] || null;
+      const effType = ov?.type && String(ov.type).trim() ? String(ov.type).trim() : col.type;
+      if (effType === 'select') {
+        const opts = resolveFieldOptions(col, ov, catalogState);
+        if (Array.isArray(opts) && opts.length) {
+          hasPresetOptions = true;
+          for (const opt of opts) {
+            counts.set(String(opt), 0);
+          }
+        }
       }
     }
 
@@ -126,7 +139,7 @@ adminRouter.get('/column-values', (req, res) => {
     }
 
     let entries = Array.from(counts.entries()).map(([value, count]) => ({ value, count }));
-    if (!col.options && col.type !== 'bool') {
+    if (!hasPresetOptions && col.type !== 'bool') {
       // U textových sloupců (např. město, organizace) seřadíme podle četnosti sestupně a abecedně
       entries.sort((a, b) => b.count - a.count || coll.compare(a.value, b.value));
       entries = entries.slice(0, 120);
@@ -240,7 +253,8 @@ adminRouter.post('/registrations', (req, res) => {
   const input = req.body?.data || req.body || {};
   const formId = Number(req.body?.formId || req.body?.form_id || input.form_id || 1);
   const form = getForm(formId) || getForm(1);
-  const v = validateRegistration(input, form?.fieldsConfig);
+  const catalogState = getCatalogState(form.id, form?.fieldsConfig);
+  const v = validateRegistration(input, form?.fieldsConfig, { catalogState });
   if (!v.ok) return res.status(400).json({ error: 'Formulář obsahuje chyby', errors: v.errors });
   const warnings = findCapacityWarnings(form.id, v.data, null, form.fieldsConfig);
   const { id, reg, seqId } = tx(() => {
@@ -295,14 +309,15 @@ adminRouter.patch('/registrations/:id', (req, res) => {
 
   const errors = {};
   const normalized = {};
-  const recForm = getForm(rec.form_id || 1);
+  const formId = rec.form_id || 1;
+  const recForm = getForm(formId);
   const fCfg = recForm?.fieldsConfig || {};
+  const catalogState = getCatalogState(formId, fCfg);
   for (const [key, val] of Object.entries(updates)) {
     const col = COLUMN_BY_KEY[key];
     if (!col || col.readonly) continue;
     const ov = fCfg[key];
-    const baseCol = col.optionsFromCatalog ? { ...col, options: resolveFieldOptions(col, ov) } : col;
-    const effectiveCol = ov && ov.required !== undefined ? { ...baseCol, required: !!ov.required } : baseCol;
+    const effectiveCol = buildEffectiveField(col, ov, catalogState);
     const n = normalizeValue(effectiveCol, val);
     if (!n.ok) errors[key] = n.error;
     else normalized[key] = n.value;
@@ -387,6 +402,20 @@ adminRouter.post('/registrations/batch-delete', (req, res) => {
 
   requestSync();
   res.json({ ok: true, count: deletedCount });
+});
+
+adminRouter.get('/forms/:id/field-options', (req, res) => {
+  const form = getForm(Number(req.params.id));
+  if (!form) return res.status(404).json({ error: 'Formulář nenalezen.' });
+  const catalogState = getCatalogState(form.id, form.fieldsConfig);
+  const fieldOptions = {};
+  for (const key of req.perms.columns) {
+    const col = COLUMN_BY_KEY[key];
+    if (!col) continue;
+    const eff = buildEffectiveField(col, form.fieldsConfig?.[key] || null, catalogState);
+    fieldOptions[key] = { options: eff.options, optionsFromCatalog: eff.optionsFromCatalog };
+  }
+  res.json({ formId: form.id, fieldOptions });
 });
 
 adminRouter.use('/', formsRouter);

@@ -19,7 +19,7 @@ import {
 import { updateRowWithCascade } from '../../services/catalog-migration.service.js';
 import { requestSync } from '../../sheets.js';
 import {
-  isCatalogsLive, setCatalogsLive, refreshCatalogOptions, getCatalogOccupancy, getProgramRowImpact, getProgramSchedule,
+  isCatalogsLive, setCatalogsLive, invalidateCatalogState, getCatalogOccupancy, getProgramRowImpact, getProgramSchedule,
 } from '../../services/catalog-options.service.js';
 import { listLecturerEmailsByRowIds } from '../../db/repos/lecturer-portal.repo.js';
 import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
@@ -38,11 +38,11 @@ function respond(res, action) {
   }
 }
 
-/** Zápis do číselníku: po úspěchu přepočítá možnosti formuláře (resolver). */
+/** Zápis do číselníku: po úspěchu zneplatní cache možností formuláře (resolver). */
 function respondWrite(res, action) {
   return respond(res, () => {
     const result = action();
-    refreshCatalogOptions();
+    invalidateCatalogState(result?.formId ?? null);
     broadcastAllPublicCardsUpdate();
     return result;
   });
@@ -60,7 +60,7 @@ catalogsRouter.put('/live', requireSuperadmin, (req, res) => {
 
 // Rozpis místností & přípravy (issue #146): smí každý aktivní admin, jen programová data
 // a počty bez kontaktů a účastníků (ADR-003). Musí být před /:catalogId.
-catalogsRouter.get('/program-schedule', (req, res) => respond(res, () => getProgramSchedule(Number(req.query.formId) || 1)));
+catalogsRouter.get('/program-schedule', (req, res) => respond(res, () => getProgramSchedule(Number(req.query.formId) || getCurrentEditionFormId())));
 
 /** Obohatí detail číselníku `lecturers` o e-maily pouze pro oprávněné role (ADR-003). */
 function enrichCatalogDetail(detail, perms) {
@@ -78,7 +78,7 @@ catalogsRouter.get('/:catalogId', (req, res) => respond(res, () => enrichCatalog
 
 catalogsRouter.get('/:catalogId/occupancy', (req, res) => respond(res, () => {
   const catalog = getCatalogDetail(req.params.catalogId, { formId: getCurrentEditionFormId() });
-  const formId = Number(req.query.formId) || 1;
+  const formId = Number(req.query.formId) || getCurrentEditionFormId();
   return { formId, counts: getCatalogOccupancy(catalog.slug, formId) };
 }));
 
@@ -117,7 +117,7 @@ catalogsRouter.delete('/:catalogId/rows/:rowId', canWrite, (req, res) => respond
 // Hlídač dopadu zrušení workshopu (issue #145): jen počty po blocích, bez PII (ADR-003).
 catalogsRouter.get('/:catalogId/rows/:rowId/impact', canWrite, (req, res) => respond(res, () => {
   const catalog = getCatalogDetail(req.params.catalogId, { formId: getCurrentEditionFormId() });
-  return getProgramRowImpact(catalog.slug, req.params.rowId, Number(req.query.formId) || 1);
+  return getProgramRowImpact(catalog.slug, req.params.rowId, Number(req.query.formId) || getCurrentEditionFormId());
 }));
 
 catalogsRouter.get('/:catalogId/rows/:rowId/usage', (req, res) => respond(res, () => getRowUsage(req.params.catalogId, req.params.rowId, { formId: getCurrentEditionFormId() })));

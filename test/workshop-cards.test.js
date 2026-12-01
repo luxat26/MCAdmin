@@ -21,8 +21,7 @@ import {
   db,
   kvGet,
   kvSet,
-  createForm,
-  deleteForm,
+  getForm,
   getCurrentEditionFormId,
   insertRegistration,
   deleteRegistration,
@@ -65,8 +64,8 @@ function api(cookie, method, url, body) {
 test('Issue #144: veřejné karty workshopů (optionsMeta, fotka, ADR-003, co_s_sebou & kiosk)', async (t) => {
   const stamp = Date.now();
   const admin = await devLogin('superadmin@test.local');
-  const formSlug = `ws-cards-${stamp}`;
-  const formId = createForm({ slug: formSlug, title: `Workshop Cards ${stamp}` });
+  const formId = EDITION_FORM_ID;
+  const formSlug = getForm(EDITION_FORM_ID).slug;
 
   const prevLive = (await (await api(admin, 'GET', '/api/admin/catalogs/live')).json()).enabled;
   const prevInProc = kvGet('catalogs_live', false);
@@ -264,7 +263,6 @@ test('Issue #144: veřejné karty workshopů (optionsMeta, fotka, ADR-003, co_s_
     if (regId) {
       try { deleteRegistration(regId); } catch {}
     }
-    try { deleteForm(formId); } catch {}
     for (const termId of createdTermIds) {
       try { await api(admin, 'DELETE', `/api/admin/catalogs/workshop_terms/rows/${termId}`); } catch {}
       try { deleteRow('workshop_terms', termId, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {}

@@ -1,19 +1,19 @@
 // =============================================================================
 //  Layer 2 Service: kaskáda přejmenování a Time-Travel pro číselníky (epic #102, PR4).
 //  - Přejmenování položky číselníku přepíše registrace v tx() (`catalog_cascade`)
-//    a starý název uloží jako alias.
-//  - Time-Travel: po vrácení auditu se staré názvy přeloží na aktuální.
+//    a starý název uloží jako alias (vždy jen v rámci daného ročníku `formId`).
+//  - Time-Travel: po vrácení auditu se staré názvy přeloží na aktuální per `form_id`.
 //  Jednorázový průvodce „Migrace hodnot“ byl odebrán (issue #169).
 // =============================================================================
 
-import { tx, audit, revertAuditAction, rollbackAuditTo } from '../db.js';
-import { FIELDS } from '../fields.js';
+import { tx, audit, getForm, revertAuditAction, rollbackAuditTo } from '../db.js';
+import { FIELDS, buildEffectiveField } from '../fields.js';
 import { findCatalog, requireCatalog, listRows } from '../db/repos/catalogs.repo.js';
 import { updateRow } from '../db/repos/catalog-rows.repo.js';
 import {
-  distinctFieldValues, rewriteFieldValue, appendRowAliases, rewriteRoomBedValues,
+  distinctFieldValues, rewriteFieldValue, appendRowAliases, rewriteRoomBedValues, listRegistrationFormIds,
 } from '../db/repos/catalog-migration.repo.js';
-import { isCatalogsLive } from './catalog-options.service.js';
+import { isCatalogsLive, getCatalogState, invalidateCatalogState } from './catalog-options.service.js';
 
 const lower = (v) => String(v ?? '').trim().toLowerCase();
 
@@ -28,13 +28,15 @@ function fieldsForColumn(slug, column) {
 }
 
 /**
- * Upraví řádek číselníku a přejmenování propíše do registrací (jedna tx()).
+ * Upraví řádek číselníku a přejmenování propíše do registrací daného formuláře (jedna tx()).
  * Kaskáda běží jen při zapnutém catalogs_live; starý název se vždy uloží jako alias.
  * @returns {object} řádek, případně s `cascade: [{ field, from, to, count }]`
  */
 export function updateRowWithCascade(catalogId, rowId, input, actor, { formId } = {}) {
-  return tx(() => {
+  let targetFormId = null;
+  const result = tx(() => {
     const catalog = requireCatalog(catalogId, { formId });
+    targetFormId = catalog.formId;
     const before = listRows(catalog.id).find((r) => r.id === Number(rowId));
     const row = updateRow(catalog.id, rowId, input, actor);
     const live = isCatalogsLive();
@@ -50,7 +52,7 @@ export function updateRowWithCascade(catalogId, rowId, input, actor, { formId } 
       appendRowAliases(row.id, column, [from]);
       if (!live) continue;
       for (const f of fields) {
-        const ids = rewriteFieldValue(f.key, from, to);
+        const ids = rewriteFieldValue(f.key, from, to, { formId: catalog.formId });
         if (ids.length) cascade.push({ field: f.key, from, to, count: ids.length, ids });
       }
     }
@@ -65,7 +67,7 @@ export function updateRowWithCascade(catalogId, rowId, input, actor, { formId } 
           const houseRow = housesCatalog ? listRows(housesCatalog.id).find((h) => h.id === houseId) : null;
           const houseName = String(houseRow?.data?.name ?? '').trim();
           if (houseName) {
-            const ids = rewriteRoomBedValues(houseName, from, to);
+            const ids = rewriteRoomBedValues(houseName, from, to, { formId: catalog.formId });
             if (ids.length) cascade.push({ field: 'accommodation_bed', from, to, count: ids.length, ids });
           }
         }
@@ -85,12 +87,13 @@ export function updateRowWithCascade(catalogId, rowId, input, actor, { formId } 
     const fresh = listRows(catalog.id).find((r) => r.id === row.id) || row;
     return cascade.length ? { ...fresh, cascade: cascade.map(({ ids, ...c }) => c) } : fresh;
   });
+  if (targetFormId) invalidateCatalogState(targetFormId);
+  return result;
 }
 
 /**
- * Přeloží staré názvy (aliasy) v registracích na aktuální hodnoty. Volá se po
- * Time-Travel, aby vrácená hodnota nezůstala sirotkem. Běží jen s catalogs_live
- * a jen pro registrace, kterých se vrácení týkalo.
+ * Přeloží staré názvy (aliasy) v registracích na aktuální hodnoty per `form_id`.
+ * Volá se po Time-Travel, aby vrácená hodnota nezůstala sirotkem.
  * @param {string} actor
  * @param {string} reason
  * @param {number[]} registrationIds
@@ -99,14 +102,27 @@ export function updateRowWithCascade(catalogId, rowId, input, actor, { formId } 
 function canonicalizeAliasedValues(actor, reason, registrationIds) {
   const only = [...new Set((registrationIds || []).map(Number).filter(Boolean))];
   if (!isCatalogsLive() || !only.length) return 0;
+
+  const byForm = new Map();
+  for (const { id, formId } of listRegistrationFormIds(only)) {
+    if (!byForm.has(formId)) byForm.set(formId, []);
+    byForm.get(formId).push(id);
+  }
+
   const cascade = [];
-  for (const f of FIELDS) {
-    if (!f.optionsFromCatalog || !f.optionAliases) continue;
-    for (const { value } of distinctFieldValues(f.key)) {
-      const target = f.optionAliases[lower(value)];
-      if (!target || f.options.some((o) => lower(o) === lower(value))) continue;
-      const ids = rewriteFieldValue(f.key, value, target, only);
-      if (ids.length) cascade.push({ field: f.key, from: value, to: target, count: ids.length, ids });
+  for (const [formId, formRegIds] of byForm.entries()) {
+    const form = getForm(formId);
+    const state = getCatalogState(formId, form?.fieldsConfig || null);
+    if (!state.live) continue;
+    for (const f of FIELDS) {
+      const eff = buildEffectiveField(f, form?.fieldsConfig?.[f.key] || null, state);
+      if (!eff.optionsFromCatalog || !eff.optionAliases) continue;
+      for (const { value } of distinctFieldValues(f.key, { formId })) {
+        const target = eff.optionAliases[lower(value)];
+        if (!target || eff.options.some((o) => lower(o) === lower(value))) continue;
+        const ids = rewriteFieldValue(f.key, value, target, { formId, onlyIds: formRegIds });
+        if (ids.length) cascade.push({ field: f.key, from: value, to: target, count: ids.length, ids });
+      }
     }
   }
   if (!cascade.length) return 0;

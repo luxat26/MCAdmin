@@ -4,8 +4,7 @@ import {
   db,
   kvGet,
   kvSet,
-  createForm,
-  deleteForm,
+  getCurrentEditionFormId,
   insertRegistration,
   deleteRegistration,
 } from '../src/db.js';
@@ -318,7 +317,7 @@ test('PR6 service: compileLiveMessage rozbalí ws_block1_* a zablokuje nepovolen
 
 test('PR6 API: /api/kiosk/lookup a /api/admin/stats s číselníky (catalogs_live true i false)', async (t) => {
   const stamp = Date.now();
-  const formId = createForm({ slug: `pr6-api-${stamp}`, title: `PR6 Test ${stamp}` });
+  const formId = getCurrentEditionFormId();
   const admin = await devLogin('superadmin@test.local');
   const limited = await devLogin('pepik@test.local');
 
@@ -523,7 +522,6 @@ test('PR6 API: /api/kiosk/lookup a /api/admin/stats s číselníky (catalogs_liv
     if (regId) {
       try { deleteRegistration(regId); } catch {}
     }
-    try { deleteForm(formId); } catch {}
     if (editedTermId && origTermData) {
       try { await api(admin, 'PATCH', `/api/admin/catalogs/workshop_terms/rows/${editedTermId}`, { data: origTermData }); } catch {}
     }
