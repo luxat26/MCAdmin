@@ -23,6 +23,7 @@ import {
   kvSet,
   createForm,
   deleteForm,
+  getCurrentEditionFormId,
   insertRegistration,
   deleteRegistration,
 } from '../src/db.js';
@@ -37,6 +38,7 @@ import { compileLiveMessage } from '../src/services/live-mail.service.js';
 import { refreshCatalogOptions } from '../src/services/catalog-options.service.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
+const EDITION_FORM_ID = getCurrentEditionFormId();
 
 async function devLogin(email) {
   const res = await fetch(`${BASE}/auth/dev/login`, {
@@ -143,7 +145,7 @@ test('Issue #144: veřejné karty workshopů (optionsMeta, fotka, ADR-003, co_s_
     const workshopId = submitBody.workshops[0].id;
     createdLecturerIds.push(lecturerId);
     createdWorkshopIds.push(workshopId);
-    const acc = findLecturerAccountByEmail(lecturerEmail);
+    const acc = findLecturerAccountByEmail(lecturerEmail, { formId: EDITION_FORM_ID });
     assert.ok(acc);
     createdAccountIds.push(acc.id);
 
@@ -265,21 +267,21 @@ test('Issue #144: veřejné karty workshopů (optionsMeta, fotka, ADR-003, co_s_
     try { deleteForm(formId); } catch {}
     for (const termId of createdTermIds) {
       try { await api(admin, 'DELETE', `/api/admin/catalogs/workshop_terms/rows/${termId}`); } catch {}
-      try { deleteRow('workshop_terms', termId, 'Test cleanup'); } catch {}
+      try { deleteRow('workshop_terms', termId, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {}
     }
     for (const attId of createdAttachmentIds) {
       try { deleteCatalogAttachment(attId); } catch {}
     }
     for (const wsId of createdWorkshopIds) {
       try { await api(admin, 'DELETE', `/api/admin/catalogs/workshops/rows/${wsId}`); } catch {}
-      try { deleteRow('workshops', wsId, 'Test cleanup'); } catch {}
+      try { deleteRow('workshops', wsId, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {}
     }
     for (const accId of createdAccountIds) {
       try { deleteLecturerAccount(accId, { actor: 'Test cleanup' }); } catch {}
     }
     for (const lecId of createdLecturerIds) {
       try { await api(admin, 'DELETE', `/api/admin/catalogs/lecturers/rows/${lecId}`); } catch {}
-      try { deleteRow('lecturers', lecId, 'Test cleanup'); } catch {}
+      try { deleteRow('lecturers', lecId, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {}
     }
     try { await api(admin, 'PUT', '/api/admin/catalogs/live', { enabled: prevLive }); } catch {}
     kvSet('catalogs_live', prevInProc);

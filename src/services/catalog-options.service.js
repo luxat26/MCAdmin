@@ -9,6 +9,7 @@
 import { tx, audit, kvGet, kvSet } from '../db.js';
 import { FIELDS, STATIC_OPTIONS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { findCatalog, listColumns, listRows } from '../db/repos/catalogs.repo.js';
+import { getCurrentEditionFormId } from '../db/repos/forms.repo.js';
 import { countFieldValues, countShirtOrders, listOccupiedBeds, listFieldValueCounts, loadProgramCatalogs } from '../db/repos/catalog-usage.repo.js';
 import { buildProgramSchedule } from '../domain/workshop-logistics.js';
 import {
@@ -44,9 +45,10 @@ function ensureOptionSetsLoaded() {
  */
 export function refreshCatalogOptions() {
   const live = isCatalogsLive();
+  const editionFormId = getCurrentEditionFormId();
   const catalogs = {};
   for (const slug of requiredCatalogSlugs(FIELDS)) {
-    const catalog = findCatalog(slug);
+    const catalog = findCatalog(slug, { formId: editionFormId });
     if (catalog) catalogs[slug] = { ...catalog, columns: listColumns(catalog.id), rows: listRows(catalog.id) };
   }
   optionSets = buildFieldOptionSets(FIELDS, catalogs);
@@ -267,7 +269,7 @@ export function getProgramRowImpact(slug, rowId, formId) {
  */
 export function getProgramSchedule(formId) {
   ensureOptionSetsLoaded();
-  return { formId, ...buildProgramSchedule(loadProgramCatalogs(), getCatalogOccupancy('workshop_terms', formId)) };
+  return { formId, ...buildProgramSchedule(loadProgramCatalogs(getCurrentEditionFormId()), getCatalogOccupancy('workshop_terms', formId)) };
 }
 
 /** Konfigurace ubytování pro daný formulář (číselník při catalogs_live, jinak ruční). */

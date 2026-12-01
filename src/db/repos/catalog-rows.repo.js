@@ -57,10 +57,11 @@ function prepareData(catalog, columns, input, previous, exceptRowId) {
  * @param {number|string} catalogId
  * @param {Record<string, unknown>} input
  * @param {string} actor
+ * @param {{ formId?: number }} [options={}]
  */
-export function createRow(catalogId, input, actor) {
+export function createRow(catalogId, input, actor, { formId } = {}) {
   return tx(() => {
-    const catalog = requireCatalog(catalogId);
+    const catalog = requireCatalog(catalogId, { formId });
     const columns = listColumns(catalog.id);
     const data = prepareData(catalog, columns, input, null, 0);
     const now = nowLocal();
@@ -74,9 +75,9 @@ export function createRow(catalogId, input, actor) {
 }
 
 /** Upraví řádek; nevyplněné sloupce zůstanou beze změny. */
-export function updateRow(catalogId, rowId, input, actor) {
+export function updateRow(catalogId, rowId, input, actor, { formId } = {}) {
   return tx(() => {
-    const catalog = requireCatalog(catalogId);
+    const catalog = requireCatalog(catalogId, { formId });
     const columns = listColumns(catalog.id);
     const before = requireRow(catalog.id, rowId);
     const data = prepareData(catalog, columns, input, before.data, before.id);
@@ -88,9 +89,9 @@ export function updateRow(catalogId, rowId, input, actor) {
 }
 
 /** Archivuje nebo obnoví řádek (archivovaný zmizí z nabídek, data zůstanou). */
-export function setRowArchived(catalogId, rowId, archived, actor) {
+export function setRowArchived(catalogId, rowId, archived, actor, { formId } = {}) {
   return tx(() => {
-    const catalog = requireCatalog(catalogId);
+    const catalog = requireCatalog(catalogId, { formId });
     const columns = listColumns(catalog.id);
     const before = requireRow(catalog.id, rowId);
     const stamp = archived ? (before.archivedAt || nowLocal()) : '';
@@ -105,8 +106,8 @@ export function setRowArchived(catalogId, rowId, archived, actor) {
  * Vrací jen počty, žádná jména účastníků (ADR-003).
  * @returns {Array<{ catalogId: number, catalogName: string, columnLabel: string, count: number }>}
  */
-export function getRowUsage(catalogId, rowId) {
-  const catalog = requireCatalog(catalogId);
+export function getRowUsage(catalogId, rowId, { formId } = {}) {
+  const catalog = requireCatalog(catalogId, { formId });
   const row = requireRow(catalog.id, rowId);
   const linkCols = db.prepare(`
     SELECT k.key, k.label, k.link_multi, c.id AS catalog_id, c.name AS catalog_name
@@ -125,9 +126,9 @@ export function getRowUsage(catalogId, rowId) {
 }
 
 /** Smaže nepoužívaný řádek; použitý je potřeba archivovat. Snapshot jde do auditu. */
-export function deleteRow(catalogId, rowId, actor) {
+export function deleteRow(catalogId, rowId, actor, { formId } = {}) {
   return tx(() => {
-    const catalog = requireCatalog(catalogId);
+    const catalog = requireCatalog(catalogId, { formId });
     const columns = listColumns(catalog.id);
     const row = requireRow(catalog.id, rowId);
     const usage = getRowUsage(catalog.id, row.id);

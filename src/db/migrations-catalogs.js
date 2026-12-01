@@ -4,6 +4,7 @@
 // =============================================================================
 
 import { buildSystemCatalogSeed } from '../domain/catalog-seed.js';
+import { buildDefaultLecturerPortalSchema } from '../domain/lecturer-portal-schema.js';
 import { nowLocal } from '../validate.js';
 
 /**
@@ -115,4 +116,170 @@ export function seedSystemCatalogs(db) {
     });
   });
   return inserted;
+}
+
+/**
+ * Založí pro daný formulář čistou systémovou strukturu číselníků (9 tabulek + sloupce,
+ * kostru 9 bloků BLOK1–BLOK9 v `blocks`, ostatní tabulky s 0 řádky) a uzavřené
+ * výchozí schéma lektorského portálu v `kv`. Běží nad předanou instancí `db`.
+ * @param {import('node:sqlite').DatabaseSync} db
+ * @param {number} targetFormId
+ */
+export function seedFormCatalogStructureOnDb(db, targetFormId) {
+  const numFormId = Number(targetFormId);
+  if (!Number.isInteger(numFormId) || numFormId <= 0) {
+    throw new Error('seedFormCatalogStructure vyžaduje platné formId.');
+  }
+
+  const now = nowLocal();
+  const seed = buildSystemCatalogSeed();
+  const slugToId = new Map();
+
+  const insCatalog = db.prepare(`
+    INSERT INTO catalogs (form_id, slug, name, group_name, is_system, unique_keys, sort_order, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
+  `);
+  const insColumn = db.prepare(`
+    INSERT INTO catalog_columns (catalog_id, key, label, type, options, link_catalog_id, link_multi, is_locked, is_required, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insRow = db.prepare(`
+    INSERT INTO catalog_rows (catalog_id, data, sort_order, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+
+  seed.forEach((cat, catIndex) => {
+    const catalogId = Number(insCatalog.run(
+      numFormId,
+      cat.slug,
+      cat.name,
+      cat.group,
+      JSON.stringify(cat.uniqueKeys || []),
+      (catIndex + 1) * 10,
+      now,
+      now,
+    ).lastInsertRowid);
+    slugToId.set(cat.slug, catalogId);
+
+    cat.columns.forEach((c, i) => {
+      const linkId = c.type === 'link' ? (slugToId.get(c.link) ?? null) : null;
+      insColumn.run(
+        catalogId,
+        c.key,
+        c.label,
+        c.type,
+        JSON.stringify(c.options || []),
+        linkId,
+        c.multi ? 1 : 0,
+        c.locked ? 1 : 0,
+        c.required ? 1 : 0,
+        (i + 1) * 10,
+      );
+    });
+
+    if (cat.slug === 'blocks') {
+      cat.rows.forEach((row, i) => {
+        const data = { ...row.data, time: '' };
+        insRow.run(catalogId, JSON.stringify(data), (i + 1) * 10, now, now);
+      });
+    }
+  });
+
+  const closedSchema = { ...buildDefaultLecturerPortalSchema(), isOpen: false };
+  db.prepare('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)')
+    .run(`lecturer_portal_schema:${numFormId}`, JSON.stringify(closedSchema));
+}
+
+/**
+ * Migrace 017: naváže číselníky, účty lektorů a schéma portálu na `forms(id)` (ADR-010).
+ * Přestavuje tabulky `catalogs` a `lecturer_accounts` bez `RENAME _old`, vyžaduje `txForeignKeysOff`.
+ * Plně idempotentní: pokud `catalogs` už má `form_id`, jen zajistí `current_edition_form_id`.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function migrateCatalogsPerForm(db) {
+  const defaultFormId = Number(db.prepare('SELECT MIN(id) AS id FROM forms').get()?.id) || 1;
+  const catalogCols = new Set(db.prepare('PRAGMA table_info(catalogs)').all().map((c) => c.name));
+  if (catalogCols.has('form_id')) {
+    db.prepare('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)').run('current_edition_form_id', String(defaultFormId));
+    return;
+  }
+
+  db.exec(`
+    CREATE TABLE catalogs_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      form_id INTEGER NOT NULL DEFAULT 1 REFERENCES forms(id),
+      slug TEXT NOT NULL,
+      name TEXT NOT NULL,
+      group_name TEXT NOT NULL DEFAULT '',
+      is_system INTEGER NOT NULL DEFAULT 0,
+      unique_keys TEXT NOT NULL DEFAULT '[]',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE (form_id, slug)
+    );
+  `);
+  db.prepare(`
+    INSERT INTO catalogs_new (id, form_id, slug, name, group_name, is_system, unique_keys, sort_order, created_at, updated_at)
+    SELECT id, ?, slug, name, group_name, is_system, unique_keys, sort_order, created_at, updated_at FROM catalogs
+  `).run(defaultFormId);
+  db.exec(`
+    DROP TABLE catalogs;
+    ALTER TABLE catalogs_new RENAME TO catalogs;
+    CREATE INDEX IF NOT EXISTS idx_catalogs_form_sort ON catalogs(form_id, sort_order, id);
+  `);
+
+  db.exec(`
+    CREATE TABLE lecturer_accounts_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      form_id INTEGER NOT NULL DEFAULT 1 REFERENCES forms(id),
+      lecturer_row_id INTEGER NOT NULL UNIQUE REFERENCES catalog_rows(id) ON DELETE CASCADE,
+      email TEXT NOT NULL COLLATE NOCASE,
+      token_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE (form_id, email COLLATE NOCASE)
+    );
+  `);
+  db.prepare(`
+    INSERT INTO lecturer_accounts_new (id, form_id, lecturer_row_id, email, token_hash, created_at, updated_at)
+    SELECT
+      la.id,
+      COALESCE(
+        (SELECT c.form_id FROM catalog_rows r JOIN catalogs c ON c.id = r.catalog_id WHERE r.id = la.lecturer_row_id),
+        ?
+      ),
+      la.lecturer_row_id,
+      la.email,
+      la.token_hash,
+      la.created_at,
+      la.updated_at
+    FROM lecturer_accounts la
+  `).run(defaultFormId);
+  db.exec(`
+    DROP TABLE lecturer_accounts;
+    ALTER TABLE lecturer_accounts_new RENAME TO lecturer_accounts;
+    CREATE INDEX IF NOT EXISTS idx_lecturer_accounts_token_hash ON lecturer_accounts(token_hash);
+  `);
+
+  const legacyKey = 'lecturer_portal_schema';
+  const targetKey = `${legacyKey}:${defaultFormId}`;
+  const legacySchema = db.prepare('SELECT value FROM kv WHERE key = ?').get(legacyKey);
+  if (legacySchema) {
+    const hasTarget = db.prepare('SELECT 1 FROM kv WHERE key = ?').get(targetKey);
+    if (!hasTarget) {
+      db.prepare('INSERT INTO kv (key, value) VALUES (?, ?)').run(targetKey, legacySchema.value);
+    }
+    db.prepare('DELETE FROM kv WHERE key = ?').run(legacyKey);
+  }
+  db.prepare('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)').run('current_edition_form_id', String(defaultFormId));
+
+  const extraForms = db.prepare(`
+    SELECT f.id FROM forms f
+    WHERE f.id != ?
+      AND NOT EXISTS (SELECT 1 FROM catalogs c WHERE c.form_id = f.id)
+  `).all(defaultFormId);
+  for (const f of extraForms) {
+    seedFormCatalogStructureOnDb(db, f.id);
+  }
 }

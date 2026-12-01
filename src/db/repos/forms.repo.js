@@ -2,8 +2,9 @@
 //  Layer 1 Data Repository: Forms / Databases (formuláře a databáze)
 // =============================================================================
 
-import { db, tx, bumpSheetsSyncRevision } from '../../db.js';
+import { db, tx, audit, kvGet, kvSet, bumpSheetsSyncRevision } from '../../db.js';
 import { nowLocal } from '../../validate.js';
+import { cloneCatalogStructure, seedFormCatalogStructure } from './catalog-clone.repo.js';
 
 function hydrateForm(f) {
   if (!f) return null;
@@ -75,7 +76,53 @@ export function findFormBySlug(slug) {
 }
 
 /**
+ * Vrátí ID aktuálního ročníku (pro lektorský portál a /api/program) z kv `current_edition_form_id`.
+ * Ověří, že formulář existuje, jinak vrátí MIN(id) nebo 1.
+ * @returns {number}
+ */
+export function getCurrentEditionFormId() {
+  const raw = Number(kvGet('current_edition_form_id', 1));
+  if (Number.isInteger(raw) && raw > 0) {
+    const row = db.prepare('SELECT id FROM forms WHERE id = ?').get(raw);
+    if (row) return Number(row.id);
+  }
+  const fallback = db.prepare('SELECT MIN(id) AS id FROM forms').get()?.id;
+  return Number(fallback) || 1;
+}
+
+/**
+ * Nastaví aktuální ročník (`current_edition_form_id`) v tx() a zapíše audit.
+ * @param {number|string} formId
+ * @param {string} [actor='Systém']
+ * @returns {number}
+ */
+export function setCurrentEditionFormId(formId, actor = 'Systém') {
+  const numId = Number(formId);
+  if (!Number.isInteger(numId) || numId <= 0) {
+    throw new Error('Neplatné ID formuláře.');
+  }
+  const target = findFormById(numId);
+  if (!target) {
+    throw new Error('Databáze/formulář neexistuje.');
+  }
+  return tx(() => {
+    const prevId = getCurrentEditionFormId();
+    kvSet('current_edition_form_id', numId);
+    audit({
+      actor,
+      action: 'current_edition_change',
+      field: 'current_edition_form_id',
+      oldValue: String(prevId),
+      newValue: String(numId),
+      note: `Aktuální ročník nastaven na #${numId}: ${target.title}`,
+    });
+    return numId;
+  });
+}
+
+/**
  * Vytvoří nový formulář (databázi) s unikátním slugem a názvem listu Google Sheets.
+ * Současně v tx() založí čistou strukturu číselníků nebo ji naklonuje ze `cloneCatalogsFrom`.
  * @param {object} [opts={}]
  * @param {string} [opts.slug]
  * @param {string} opts.title
@@ -83,9 +130,14 @@ export function findFormBySlug(slug) {
  * @param {string} [opts.sheetTab='']
  * @param {string} [opts.layoutMode='steps']
  * @param {object|string} [opts.fieldsConfig={}]
+ * @param {number|null} [opts.cloneCatalogsFrom=null]
+ * @param {string} [opts.actor='Systém']
  * @returns {number} ID nově vytvořeného formuláře
  */
-export function createForm({ slug, title, description = '', sheetTab = '', layoutMode = 'steps', fieldsConfig = {} } = {}) {
+export function createForm({
+  slug, title, description = '', sheetTab = '', layoutMode = 'steps', fieldsConfig = {},
+  cloneCatalogsFrom = null, actor = 'Systém',
+} = {}) {
   return tx(() => {
     const baseSlug = makeSlug(slug || title) || `form-${Date.now()}`;
     let finalSlug = baseSlug;
@@ -107,8 +159,18 @@ export function createForm({ slug, title, description = '', sheetTab = '', layou
       INSERT INTO forms (slug, title, description, sheet_tab, is_active, layout_mode, fields_config, created_at)
       VALUES (?, ?, ?, ?, 1, ?, ?, ?)
     `).run(finalSlug, title, description, finalTab, finalLayout, finalCfg, nowLocal());
+    const newId = Number(r.lastInsertRowid);
+
+    const sourceId = Number(cloneCatalogsFrom);
+    const hasSource = Number.isInteger(sourceId) && sourceId > 0 && !!db.prepare('SELECT 1 FROM forms WHERE id = ?').get(sourceId);
+    if (hasSource) {
+      cloneCatalogStructure({ sourceFormId: sourceId, targetFormId: newId, actor });
+    } else {
+      seedFormCatalogStructure(newId, actor);
+    }
+
     bumpSheetsSyncRevision();
-    return Number(r.lastInsertRowid);
+    return newId;
   });
 }
 
@@ -174,7 +236,8 @@ export function updateForm(id, { title, description, slug, sheetTab, isActive, l
 }
 
 /**
- * Smaže formulář (kromě výchozí databáze #1) včetně všech jeho registrací.
+ * Smaže formulář (kromě výchozí databáze #1 a aktuálního ročníku) včetně všech jeho registrací,
+ * číselníků, příloh řádků a schématu lektorského portálu v kv.
  * @param {number|string} id
  * @returns {object} Smazaný záznam formuláře
  */
@@ -185,7 +248,22 @@ export function deleteForm(id) {
   }
   const f = findFormById(numId);
   if (!f) throw new Error('Databáze/formulář neexistuje.');
+  if (numId === getCurrentEditionFormId()) {
+    throw new Error('Aktuální ročník nelze smazat — nejdřív přepněte aktuální ročník na jinou databázi.');
+  }
   tx(() => {
+    db.prepare(`
+      DELETE FROM catalog_attachments
+      WHERE owner_row_id IN (
+        SELECT r.id FROM catalog_rows r
+        JOIN catalogs c ON c.id = r.catalog_id
+        WHERE c.form_id = ?
+      )
+    `).run(numId);
+    db.prepare('DELETE FROM lecturer_accounts WHERE form_id = ?').run(numId);
+    db.prepare('DELETE FROM catalog_columns WHERE catalog_id IN (SELECT id FROM catalogs WHERE form_id = ?)').run(numId);
+    db.prepare('DELETE FROM catalogs WHERE form_id = ?').run(numId);
+    db.prepare('DELETE FROM kv WHERE key = ?').run(`lecturer_portal_schema:${numId}`);
     db.prepare('DELETE FROM registrations WHERE form_id = ?').run(numId);
     db.prepare('DELETE FROM forms WHERE id = ?').run(numId);
     bumpSheetsSyncRevision();

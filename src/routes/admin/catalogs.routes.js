@@ -12,6 +12,7 @@ import {
   listCatalogs, getCatalogDetail, createCatalog, updateCatalog, deleteCatalog,
   createColumn, updateColumn, deleteColumn,
 } from '../../db/repos/catalogs.repo.js';
+import { getCurrentEditionFormId } from '../../db/repos/forms.repo.js';
 import {
   createRow, setRowArchived, deleteRow, getRowUsage,
 } from '../../db/repos/catalog-rows.repo.js';
@@ -47,7 +48,7 @@ function respondWrite(res, action) {
   });
 }
 
-catalogsRouter.get('/', (req, res) => respond(res, () => listCatalogs()));
+catalogsRouter.get('/', (req, res) => respond(res, () => listCatalogs(getCurrentEditionFormId())));
 
 catalogsRouter.get('/live', (req, res) => res.json({ enabled: isCatalogsLive() }));
 
@@ -73,50 +74,50 @@ function enrichCatalogDetail(detail, perms) {
   };
 }
 
-catalogsRouter.get('/:catalogId', (req, res) => respond(res, () => enrichCatalogDetail(getCatalogDetail(req.params.catalogId), req.perms)));
+catalogsRouter.get('/:catalogId', (req, res) => respond(res, () => enrichCatalogDetail(getCatalogDetail(req.params.catalogId, { formId: getCurrentEditionFormId() }), req.perms)));
 
 catalogsRouter.get('/:catalogId/occupancy', (req, res) => respond(res, () => {
-  const catalog = getCatalogDetail(req.params.catalogId);
+  const catalog = getCatalogDetail(req.params.catalogId, { formId: getCurrentEditionFormId() });
   const formId = Number(req.query.formId) || 1;
   return { formId, counts: getCatalogOccupancy(catalog.slug, formId) };
 }));
 
-catalogsRouter.post('/', canWrite, (req, res) => respondWrite(res, () => createCatalog(req.body, actorOf(req.user))));
+catalogsRouter.post('/', canWrite, (req, res) => respondWrite(res, () => createCatalog(req.body, actorOf(req.user), { formId: getCurrentEditionFormId() })));
 
-catalogsRouter.patch('/:catalogId', canWrite, (req, res) => respondWrite(res, () => updateCatalog(req.params.catalogId, req.body, actorOf(req.user))));
+catalogsRouter.patch('/:catalogId', canWrite, (req, res) => respondWrite(res, () => updateCatalog(req.params.catalogId, req.body, actorOf(req.user), { formId: getCurrentEditionFormId() })));
 
-catalogsRouter.delete('/:catalogId', canWrite, (req, res) => respondWrite(res, () => deleteCatalog(req.params.catalogId, actorOf(req.user))));
+catalogsRouter.delete('/:catalogId', canWrite, (req, res) => respondWrite(res, () => deleteCatalog(req.params.catalogId, actorOf(req.user), { formId: getCurrentEditionFormId() })));
 
-catalogsRouter.post('/:catalogId/columns', canWrite, (req, res) => respondWrite(res, () => createColumn(req.params.catalogId, req.body, actorOf(req.user))));
+catalogsRouter.post('/:catalogId/columns', canWrite, (req, res) => respondWrite(res, () => createColumn(req.params.catalogId, req.body, actorOf(req.user), { formId: getCurrentEditionFormId() })));
 
 catalogsRouter.patch('/:catalogId/columns/:columnId', canWrite, (req, res) => respondWrite(res, () => (
-  updateColumn(req.params.catalogId, req.params.columnId, req.body, actorOf(req.user))
+  updateColumn(req.params.catalogId, req.params.columnId, req.body, actorOf(req.user), { formId: getCurrentEditionFormId() })
 )));
 
 catalogsRouter.delete('/:catalogId/columns/:columnId', canWrite, (req, res) => respondWrite(res, () => (
-  deleteColumn(req.params.catalogId, req.params.columnId, actorOf(req.user))
+  deleteColumn(req.params.catalogId, req.params.columnId, actorOf(req.user), { formId: getCurrentEditionFormId() })
 )));
 
-catalogsRouter.post('/:catalogId/rows', canWrite, (req, res) => respondWrite(res, () => createRow(req.params.catalogId, req.body?.data ?? req.body, actorOf(req.user))));
+catalogsRouter.post('/:catalogId/rows', canWrite, (req, res) => respondWrite(res, () => createRow(req.params.catalogId, req.body?.data ?? req.body, actorOf(req.user), { formId: getCurrentEditionFormId() })));
 
 catalogsRouter.patch('/:catalogId/rows/:rowId', canWrite, (req, res) => respondWrite(res, () => {
-  const row = updateRowWithCascade(req.params.catalogId, req.params.rowId, req.body?.data ?? req.body, actorOf(req.user));
+  const row = updateRowWithCascade(req.params.catalogId, req.params.rowId, req.body?.data ?? req.body, actorOf(req.user), { formId: getCurrentEditionFormId() });
   if (row.cascade) requestSync();
   return row;
 }));
 
 catalogsRouter.post('/:catalogId/rows/:rowId/archive', canWrite, (req, res) => respondWrite(res, () => (
-  setRowArchived(req.params.catalogId, req.params.rowId, req.body?.archived !== false, actorOf(req.user))
+  setRowArchived(req.params.catalogId, req.params.rowId, req.body?.archived !== false, actorOf(req.user), { formId: getCurrentEditionFormId() })
 )));
 
 catalogsRouter.delete('/:catalogId/rows/:rowId', canWrite, (req, res) => respondWrite(res, () => (
-  deleteRow(req.params.catalogId, req.params.rowId, actorOf(req.user))
+  deleteRow(req.params.catalogId, req.params.rowId, actorOf(req.user), { formId: getCurrentEditionFormId() })
 )));
 
 // Hlídač dopadu zrušení workshopu (issue #145): jen počty po blocích, bez PII (ADR-003).
 catalogsRouter.get('/:catalogId/rows/:rowId/impact', canWrite, (req, res) => respond(res, () => {
-  const catalog = getCatalogDetail(req.params.catalogId);
+  const catalog = getCatalogDetail(req.params.catalogId, { formId: getCurrentEditionFormId() });
   return getProgramRowImpact(catalog.slug, req.params.rowId, Number(req.query.formId) || 1);
 }));
 
-catalogsRouter.get('/:catalogId/rows/:rowId/usage', (req, res) => respond(res, () => getRowUsage(req.params.catalogId, req.params.rowId)));
+catalogsRouter.get('/:catalogId/rows/:rowId/usage', (req, res) => respond(res, () => getRowUsage(req.params.catalogId, req.params.rowId, { formId: getCurrentEditionFormId() })));

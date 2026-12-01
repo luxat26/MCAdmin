@@ -16,24 +16,43 @@ function columnOf(fieldKey) {
 }
 
 /**
- * Různé neprázdné hodnoty pole ve všech registracích (jen počty, ADR-003).
+ * Různé neprázdné hodnoty pole v registracích (volitelně omezené na `formId`, ADR-003).
  * @param {string} fieldKey
+ * @param {{ formId?: number }} [options={}]
  * @returns {Array<{ value: string, count: number }>}
  */
-export function distinctFieldValues(fieldKey) {
+export function distinctFieldValues(fieldKey, { formId } = {}) {
   const c = columnOf(fieldKey);
+  const numFormId = Number(formId);
+  if (Number.isInteger(numFormId) && numFormId > 0) {
+    return db.prepare(`SELECT ${c} AS v, COUNT(*) AS n FROM registrations WHERE form_id = ? AND ${c} != '' GROUP BY ${c} ORDER BY n DESC`)
+      .all(numFormId).map((r) => ({ value: String(r.v), count: Number(r.n) }));
+  }
   return db.prepare(`SELECT ${c} AS v, COUNT(*) AS n FROM registrations WHERE ${c} != '' GROUP BY ${c} ORDER BY n DESC`)
     .all().map((r) => ({ value: String(r.v), count: Number(r.n) }));
 }
 
 /**
- * Přepíše přesnou hodnotu pole ve všech registracích (nebo jen v zadaných).
- * @param {number[]} [onlyIds] omezení na tyto registrace
+ * Přepíše přesnou hodnotu pole v registracích (volitelně omezené na `formId` a/nebo `onlyIds`).
+ * Zpětně kompatibilní: 4. argument může být pole `onlyIds` nebo objekt `{ formId, onlyIds }`.
+ * @param {string} fieldKey
+ * @param {string} from
+ * @param {string} to
+ * @param {number[]|{ formId?: number, onlyIds?: number[]|null }|null} [onlyIdsOrOpts=null]
  * @returns {number[]} ID dotčených registrací
  */
-export function rewriteFieldValue(fieldKey, from, to, onlyIds = null) {
+export function rewriteFieldValue(fieldKey, from, to, onlyIdsOrOpts = null) {
   const c = columnOf(fieldKey);
-  let ids = db.prepare(`SELECT id FROM registrations WHERE ${c} = ?`).all(from).map((r) => Number(r.id));
+  const opts = Array.isArray(onlyIdsOrOpts)
+    ? { onlyIds: onlyIdsOrOpts, formId: null }
+    : (onlyIdsOrOpts && typeof onlyIdsOrOpts === 'object' ? onlyIdsOrOpts : {});
+  const onlyIds = Array.isArray(opts.onlyIds) ? opts.onlyIds : null;
+  const numFormId = Number(opts.formId);
+  const hasFormId = Number.isInteger(numFormId) && numFormId > 0;
+
+  let ids = hasFormId
+    ? db.prepare(`SELECT id FROM registrations WHERE form_id = ? AND ${c} = ?`).all(numFormId, from).map((r) => Number(r.id))
+    : db.prepare(`SELECT id FROM registrations WHERE ${c} = ?`).all(from).map((r) => Number(r.id));
   if (onlyIds) ids = ids.filter((id) => onlyIds.includes(id));
   const update = db.prepare(`UPDATE registrations SET ${c} = ?, updated_at = ? WHERE id = ?`);
   const now = nowLocal();
@@ -52,21 +71,28 @@ export function appendRowAliases(rowId, column, oldValues) {
 
 /**
  * Kaskádově přepíše `accommodation_bed` při přejmenování pokoje v `rooms_accommodation`.
- * Volat uvnitř tx().
+ * Volat uvnitř tx(). Při zadaném `formId` omezí přepis jen na tento ročník.
  * @returns {number[]} ID dotčených registrací
  */
-export function rewriteRoomBedValues(houseName, oldRoomName, newRoomName) {
+export function rewriteRoomBedValues(houseName, oldRoomName, newRoomName, { formId } = {}) {
   const house = String(houseName ?? '').trim();
   const oldRaw = String(oldRoomName ?? '').trim();
   const oldClean = cleanRoomName(oldRaw);
   const newClean = cleanRoomName(newRoomName);
   if (!house || !oldRaw || !newClean) return [];
 
-  const rows = db.prepare(`
-    SELECT id, accommodation_bed
-    FROM registrations
-    WHERE LOWER(accommodation_house) = LOWER(?) AND accommodation_bed != ''
-  `).all(house);
+  const numFormId = Number(formId);
+  const rows = Number.isInteger(numFormId) && numFormId > 0
+    ? db.prepare(`
+        SELECT id, accommodation_bed
+        FROM registrations
+        WHERE form_id = ? AND LOWER(accommodation_house) = LOWER(?) AND accommodation_bed != ''
+      `).all(numFormId, house)
+    : db.prepare(`
+        SELECT id, accommodation_bed
+        FROM registrations
+        WHERE LOWER(accommodation_house) = LOWER(?) AND accommodation_bed != ''
+      `).all(house);
 
   const candidates = [...new Set([oldClean, oldRaw].filter(Boolean))].sort((a, b) => b.length - a.length);
   const update = db.prepare('UPDATE registrations SET accommodation_bed = ?, updated_at = ? WHERE id = ?');

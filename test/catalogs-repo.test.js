@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { db, tx, runMigrations } from '../src/db.js';
+import { db, tx, runMigrations, getCurrentEditionFormId } from '../src/db.js';
 import { seedSystemCatalogs } from '../src/db/migrations-catalogs.js';
 import {
   listCatalogs, getCatalogDetail, createCatalog, updateCatalog, deleteCatalog,
@@ -12,6 +12,7 @@ import {
 import { CatalogError } from '../src/domain/catalog-values.js';
 
 const ACTOR = 'Test (catalogs-repo)';
+const FORM_ID = getCurrentEditionFormId();
 
 // ADR-001: každý DB zápis musí běžet v tx() (BEGIN IMMEDIATE).
 function countBegins(fn) {
@@ -33,7 +34,7 @@ function countBegins(fn) {
 const lastCatalogAudit = () => db.prepare("SELECT * FROM audit_log WHERE action = 'catalog_change' ORDER BY id DESC LIMIT 1").get();
 
 test('catalogs: migrace naplnila systémové číselníky a opakovaný seed nic nezdvojí', () => {
-  const slugs = listCatalogs().map((c) => c.slug);
+  const slugs = listCatalogs(FORM_ID).map((c) => c.slug);
   for (const s of ['blocks', 'lecturers', 'rooms', 'workshops', 'workshop_terms', 'diets', 'tshirts', 'houses', 'rooms_accommodation']) {
     assert.ok(slugs.includes(s), s);
   }
@@ -50,20 +51,21 @@ test('catalogs: vlastní tabulka, sloupce a řádky (vše v tx() a v auditu)', a
   let cat;
   try {
     await t.test('createCatalog', () => {
-      const { begins, result } = countBegins(() => createCatalog({ name: `Požadavky ${stamp}`, group: 'Program' }, ACTOR));
+      const { begins, result } = countBegins(() => createCatalog({ name: `Požadavky ${stamp}`, group: 'Program' }, ACTOR, { formId: FORM_ID }));
       cat = result;
       assert.equal(begins, 1);
       assert.equal(cat.isSystem, false);
+      assert.equal(cat.formId, FORM_ID);
       assert.deepEqual(cat.columns.map((c) => [c.key, c.locked, c.required]), [['name', true, true]]);
       assert.match(lastCatalogAudit().note, /vytvořena tabulka/);
-      assert.throws(() => createCatalog({ name: `požadavky ${stamp}` }, ACTOR), (e) => e instanceof CatalogError && e.status === 409);
+      assert.throws(() => createCatalog({ name: `požadavky ${stamp}` }, ACTOR, { formId: FORM_ID }), (e) => e instanceof CatalogError && e.status === 409);
     });
 
     await t.test('createColumn + updateColumn', () => {
       const { begins } = countBegins(() => createColumn(cat.id, { label: 'Projektor', type: 'bool' }, ACTOR));
       assert.equal(begins, 1);
       createColumn(cat.id, { label: 'Úroveň', type: 'select', options: 'Nízká, Vysoká' }, ACTOR);
-      cat = createColumn(cat.id, { label: 'Workshop', type: 'link', linkCatalogId: getCatalogDetail('workshops').id }, ACTOR);
+      cat = createColumn(cat.id, { label: 'Workshop', type: 'link', linkCatalogId: getCatalogDetail('workshops', { formId: FORM_ID }).id }, ACTOR);
       assert.deepEqual(cat.columns.map((c) => c.key), ['name', 'projektor', 'uroven', 'workshop']);
       assert.throws(() => createColumn(cat.id, { label: 'Výběr', type: 'select', options: '' }, ACTOR), CatalogError);
       cat = updateColumn(cat.id, cat.columns[2].id, { label: 'Náročnost' }, ACTOR);
@@ -74,7 +76,7 @@ test('catalogs: vlastní tabulka, sloupce a řádky (vše v tx() a v auditu)', a
 
     let row;
     await t.test('createRow validuje typy, odkazy a unikátnost', () => {
-      const workshopId = getCatalogDetail('workshops').rows[0].id;
+      const workshopId = getCatalogDetail('workshops', { formId: FORM_ID }).rows[0].id;
       const { begins, result } = countBegins(() => createRow(cat.id, { name: 'Plátno', projektor: 'ano', uroven: 'vysoká', workshop: workshopId }, ACTOR));
       row = result;
       assert.equal(begins, 1);
@@ -121,7 +123,7 @@ test('catalogs: vlastní tabulka, sloupce a řádky (vše v tx() a v auditu)', a
     await t.test('updateCatalog + deleteCatalog', () => {
       assert.equal(updateCatalog(cat.id, { name: `Technika ${stamp}` }, ACTOR).name, `Technika ${stamp}`);
       assert.deepEqual(deleteCatalog(cat.id, ACTOR), { ok: true });
-      assert.equal(listCatalogs().some((c) => c.id === cat.id), false);
+      assert.equal(listCatalogs(FORM_ID).some((c) => c.id === cat.id), false);
       assert.equal(db.prepare('SELECT COUNT(*) AS n FROM catalog_columns WHERE catalog_id = ?').get(cat.id).n, 0);
       cat = null;
     });
@@ -131,7 +133,7 @@ test('catalogs: vlastní tabulka, sloupce a řádky (vše v tx() a v auditu)', a
 });
 
 test('catalogs: použitý řádek nejde smazat, systémovou tabulku taky ne', () => {
-  const lecturers = getCatalogDetail('lecturers');
+  const lecturers = getCatalogDetail('lecturers', { formId: FORM_ID });
   const used = lecturers.rows.find((r) => getRowUsage(lecturers.id, r.id).length);
   assert.ok(used, 'seed obsahuje lektora s workshopem');
   const usage = getRowUsage(lecturers.id, used.id);
@@ -141,7 +143,7 @@ test('catalogs: použitý řádek nejde smazat, systémovou tabulku taky ne', ()
 });
 
 test('catalogs: termín nesmí mít stejný workshop dvakrát v jednom bloku', () => {
-  const terms = getCatalogDetail('workshop_terms');
+  const terms = getCatalogDetail('workshop_terms', { formId: FORM_ID });
   const first = terms.rows[0];
   assert.throws(() => createRow(terms.id, { block: first.data.block, workshop: first.data.workshop }, ACTOR), (e) => e.status === 409);
 });

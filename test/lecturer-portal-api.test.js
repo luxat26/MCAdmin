@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { db, tx, createForm, deleteForm } from '../src/db.js';
+import { db, tx, createForm, deleteForm, getCurrentEditionFormId } from '../src/db.js';
 import { config } from '../src/config.js';
 import { createRow, deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import {
@@ -18,6 +18,7 @@ import {
 } from '../src/services/lecturer-email.service.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
+const EDITION_FORM_ID = getCurrentEditionFormId();
 
 let ipCounter = 1;
 const nextIp = () => `10.88.${Math.floor(ipCounter / 250)}.${(ipCounter++ % 250) + 1}`;
@@ -299,7 +300,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       activeToken = subBody.token;
       lecturerRowId = subBody.lecturer.id;
       workshop1Id = subBody.workshops[0].id;
-      const acc = findLecturerAccountByEmail(lecturerEmail);
+      const acc = findLecturerAccountByEmail(lecturerEmail, { formId: EDITION_FORM_ID });
       createdAccountIds.push(acc.id);
       createdLecturerIds.push(lecturerRowId);
       createdWorkshopIds.push(workshop1Id);
@@ -320,7 +321,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       assert.equal(subOther.status, 200);
       const otherBody = await subOther.json();
       otherWorkshopId = otherBody.workshops[0].id;
-      createdAccountIds.push(findLecturerAccountByEmail(otherEmail).id);
+      createdAccountIds.push(findLecturerAccountByEmail(otherEmail, { formId: EDITION_FORM_ID }).id);
       createdLecturerIds.push(otherBody.lecturer.id);
       createdWorkshopIds.push(otherWorkshopId);
     });
@@ -399,7 +400,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       const liveBody = await subLive.json();
       const liveToken = liveBody.token;
       const liveWsId = liveBody.workshops[0].id;
-      createdAccountIds.push(findLecturerAccountByEmail(liveEmail).id);
+      createdAccountIds.push(findLecturerAccountByEmail(liveEmail, { formId: EDITION_FORM_ID }).id);
       createdLecturerIds.push(liveBody.lecturer.id);
       createdWorkshopIds.push(liveWsId);
 
@@ -407,7 +408,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       assert.equal((await adminApi(superadmin, 'PUT', '/api/admin/catalogs/live', { enabled: true })).status, 200);
       const blocks = await (await adminApi(superadmin, 'GET', '/api/admin/catalogs/blocks')).json();
       const block1 = blocks.rows.find((r) => r.data.code === 'BLOK1');
-      const termRow = createRow('workshop_terms', { block: block1.id, workshop: liveWsId }, 'Test');
+      const termRow = createRow('workshop_terms', { block: block1.id, workshop: liveWsId }, 'Test', { formId: EDITION_FORM_ID });
       createdTermIds.push(termRow.id);
       // Refresh přes admin API nebo PUT session
       await adminApi(superadmin, 'PUT', '/api/admin/catalogs/live', { enabled: true });
@@ -502,19 +503,19 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
     await adminApi(superadmin, 'PUT', '/api/admin/catalogs/live', { enabled: initialLive });
     try { deleteForm(formId); } catch {}
     for (const termId of createdTermIds) {
-      try { deleteRow('workshop_terms', termId, 'Test cleanup'); } catch {}
+      try { deleteRow('workshop_terms', termId, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {}
     }
     for (const attId of createdAttachmentIds) {
       try { deleteCatalogAttachment(attId); } catch {}
     }
     for (const wsId of createdWorkshopIds) {
-      try { deleteRow('workshops', wsId, 'Test cleanup'); } catch {}
+      try { deleteRow('workshops', wsId, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {}
     }
     for (const accId of createdAccountIds) {
       try { deleteLecturerAccount(accId, { actor: 'Test cleanup' }); } catch {}
     }
     for (const lecId of createdLecturerIds) {
-      try { deleteRow('lecturers', lecId, 'Test cleanup'); } catch {}
+      try { deleteRow('lecturers', lecId, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {}
     }
     try { removeUser(readerId); } catch {}
     try { removeUser(editorId); } catch {}

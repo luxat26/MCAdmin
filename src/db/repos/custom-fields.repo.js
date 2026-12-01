@@ -7,6 +7,7 @@ import { COLUMN_KEYS } from '../../fields.js';
 import { nowLocal } from '../../validate.js';
 import { syncRegistrationColumns } from '../migrations.js';
 import { findCatalog, listColumns } from './catalogs.repo.js';
+import { getCurrentEditionFormId } from './forms.repo.js';
 
 const VALID_CUSTOM_TYPES = ['text', 'textarea', 'select', 'bool', 'number', 'date', 'email', 'tel'];
 const VALID_CUSTOM_GROUPS = ['personal', 'address', 'event', 'logistics', 'emergency', 'other'];
@@ -28,7 +29,7 @@ function parseStoredCatalogSource(raw) {
 function normalizeCustomCatalogSource(raw) {
   if (raw === null || raw === undefined || raw === '' || raw === false) return null;
   if (typeof raw !== 'object') throw new Error('Zvolená tabulka číselníku neexistuje.');
-  const cat = findCatalog(String(raw.catalog || '').trim());
+  const cat = findCatalog(String(raw.catalog || '').trim(), { formId: getCurrentEditionFormId() });
   if (!cat) throw new Error('Zvolená tabulka číselníku neexistuje.');
   const textCols = listColumns(cat.id).filter((c) => c.type === 'text' || c.type === 'select');
   if (!textCols.length) {

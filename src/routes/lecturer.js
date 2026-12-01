@@ -10,6 +10,7 @@ import { requireAjax } from '../auth.js';
 import { CatalogError } from '../domain/catalog-values.js';
 import { listVisibleLecturerPortalFields, validateLecturerPortalAnswer } from '../domain/lecturer-portal-schema.js';
 import { findLecturerPortalSchema } from '../db/repos/lecturer-portal-schema.repo.js';
+import { getCurrentEditionFormId } from '../db/repos/forms.repo.js';
 import {
   findLecturerAccountByEmail, findLecturerSessionByToken, rotateLecturerToken,
   createLecturerSubmission, updateLecturerSubmission, createCatalogAttachment,
@@ -70,8 +71,8 @@ const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArr
  * Při úpravě (`isUpdate`) se povinnost u lektora a existujících workshopů hlídá jen u poslaných klíčů.
  * Neobjektové vstupy nechá beze změny – jejich tvar odmítne následná validace.
  */
-function applyPortalSchema({ lecturer, workshops = [], isUpdate = false }) {
-  const schema = findLecturerPortalSchema();
+function applyPortalSchema({ lecturer, workshops = [], isUpdate = false, formId = getCurrentEditionFormId() }) {
+  const schema = findLecturerPortalSchema(formId);
   const errors = {};
   const pick = (entity, input, { path, prefix = '', isPartial }) => {
     const result = validateLecturerPortalAnswer({ schema, entity, input, isPartial });
@@ -190,13 +191,13 @@ lecturerRouter.use('/api/lecturer-portal', requireAjax);
 
 // Uzavřený portál (issue #173) nepřijímá zápisy ani žádosti o odkaz; čtení schématu a session zůstává.
 const PORTAL_CLOSED_MSG = 'Lektorský portál je uzavřený.';
-const isPortalClosed = () => findLecturerPortalSchema().isOpen === false;
+const isPortalClosed = () => findLecturerPortalSchema(getCurrentEditionFormId()).isOpen === false;
 lecturerRouter.use('/api/lecturer-portal', (req, res, next) => (
   req.method !== 'GET' && isPortalClosed() ? res.status(403).json({ error: PORTAL_CLOSED_MSG }) : next()
 ));
 
 lecturerRouter.get('/api/lecturer-portal/schema', (req, res) => {
-  const schema = findLecturerPortalSchema();
+  const schema = findLecturerPortalSchema(getCurrentEditionFormId());
   res.json({ ok: true, isOpen: schema.isOpen !== false, fields: listVisibleLecturerPortalFields(schema) });
 });
 
@@ -207,7 +208,7 @@ lecturerRouter.post('/api/lecturer-portal/lookup', express.json({ limit: '16kb' 
 
   const email = String(body.email ?? '').trim().toLowerCase();
   if (!email || !EMAIL_RE.test(email)) return res.status(400).json({ error: 'Zadejte platný e-mail.' });
-  const account = findLecturerAccountByEmail(email);
+  const account = findLecturerAccountByEmail(email, { formId: getCurrentEditionFormId() });
   if (!account) return res.json({ ok: true, exists: false });
 
   try {
@@ -243,13 +244,14 @@ lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb'
     if (!email || !EMAIL_RE.test(email)) throw new CatalogError('Zadejte platný e-mail.', 400);
     if (!Array.isArray(body.workshops) || body.workshops.length < 1) throw new CatalogError('Přidejte alespoň jeden workshop.', 400);
 
-    const schemaClean = applyPortalSchema({ lecturer: body.lecturer, workshops: body.workshops });
+    const formId = getCurrentEditionFormId();
+    const schemaClean = applyPortalSchema({ lecturer: body.lecturer, workshops: body.workshops, formId });
     const claimed = new Set();
     const validLecturer = validateLecturerPayload(schemaClean.lecturer, null, claimed);
     if (!validLecturer.lang && (body.lang === 'cs' || body.lang === 'en')) validLecturer.lang = body.lang;
     const validWorkshops = schemaClean.workshops.map((ws) => validateWorkshopItem(ws, null, claimed));
 
-    const created = createLecturerSubmission({ email, lecturer: validLecturer, workshops: validWorkshops, actor: `Lektor (${email})` });
+    const created = createLecturerSubmission({ email, formId, lecturer: validLecturer, workshops: validWorkshops, actor: `Lektor (${email})` });
     syncCatalogState();
 
     const lang = created.lecturer?.data?.lang === 'en' ? 'en' : 'cs';
@@ -283,7 +285,12 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
       throw new CatalogError('Neplatný formát seznamu workshopů.', 400);
     }
     const hasLecturer = body.lecturer !== undefined && body.lecturer !== null;
-    const schemaClean = applyPortalSchema({ lecturer: hasLecturer ? body.lecturer : null, workshops: body.workshops || [], isUpdate: true });
+    const schemaClean = applyPortalSchema({
+      lecturer: hasLecturer ? body.lecturer : null,
+      workshops: body.workshops || [],
+      isUpdate: true,
+      formId: session.account.formId,
+    });
     const claimed = new Set();
     const validLecturer = hasLecturer
       ? validateLecturerPayload(schemaClean.lecturer, session.account.lecturerRowId, claimed)
@@ -307,6 +314,7 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
       }
 
       const updated = updateLecturerSubmission({
+        formId: session.account.formId,
         lecturerRowId: session.account.lecturerRowId,
         lecturer: validLecturer,
         workshops: validWorkshops,

@@ -8,6 +8,7 @@ import { db, tx, audit, insertRegistration, kvGet } from '../../db.js';
 import { FIELDS } from '../../fields.js';
 import { buildFieldOptionSets, resolveWorkshopBlockDetails } from '../../domain/catalog-options.js';
 import { loadProgramCatalogs } from './catalog-usage.repo.js';
+import { getCurrentEditionFormId } from './forms.repo.js';
 import {
   getPublicLiveMessagesForRegistration,
   getRegistrationLiveMailSummaries,
@@ -144,7 +145,7 @@ export function findParticipantCardByUid(uid) {
     card.kiosk_message = liveMessages[0].body || liveMessages[0].subject || '';
   }
   if (kvGet('catalogs_live', false) === true) {
-    const optionSets = buildFieldOptionSets(FIELDS, loadProgramCatalogs());
+    const optionSets = buildFieldOptionSets(FIELDS, loadProgramCatalogs(getCurrentEditionFormId()));
     card.workshop_details = resolveWorkshopBlockDetails(card, optionSets, { live: true }).kioskBlocks;
   }
   return card;

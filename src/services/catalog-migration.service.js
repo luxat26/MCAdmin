@@ -32,9 +32,9 @@ function fieldsForColumn(slug, column) {
  * Kaskáda běží jen při zapnutém catalogs_live; starý název se vždy uloží jako alias.
  * @returns {object} řádek, případně s `cascade: [{ field, from, to, count }]`
  */
-export function updateRowWithCascade(catalogId, rowId, input, actor) {
+export function updateRowWithCascade(catalogId, rowId, input, actor, { formId } = {}) {
   return tx(() => {
-    const catalog = requireCatalog(catalogId);
+    const catalog = requireCatalog(catalogId, { formId });
     const before = listRows(catalog.id).find((r) => r.id === Number(rowId));
     const row = updateRow(catalog.id, rowId, input, actor);
     const live = isCatalogsLive();
@@ -61,7 +61,7 @@ export function updateRowWithCascade(catalogId, rowId, input, actor) {
         appendRowAliases(row.id, 'name', [from]);
         if (live) {
           const houseId = Number(before?.data?.house ?? row?.data?.house);
-          const housesCatalog = findCatalog('houses');
+          const housesCatalog = findCatalog('houses', { formId: catalog.formId });
           const houseRow = housesCatalog ? listRows(housesCatalog.id).find((h) => h.id === houseId) : null;
           const houseName = String(houseRow?.data?.name ?? '').trim();
           if (houseName) {

@@ -37,12 +37,47 @@ export function tx(fn) {
   }
 }
 
+/**
+ * Spustí migrační funkci s dočasně vypnutými cizími klíči uvnitř BEGIN IMMEDIATE (ADR-010).
+ * Nelze volat uvnitř běžné transakce tx(); před COMMIT ověří PRAGMA foreign_key_check.
+ * @template T
+ * @param {() => T} fn
+ * @param {import('node:sqlite').DatabaseSync} [targetDb=db]
+ * @returns {T}
+ */
+export function txForeignKeysOff(fn, targetDb = db) {
+  if (txDepth > 0) throw new Error('txForeignKeysOff nelze volat uvnitř běžné transakce.');
+  targetDb.exec('PRAGMA foreign_keys = OFF');
+  txDepth++;
+  try {
+    targetDb.exec('BEGIN IMMEDIATE');
+    const r = fn();
+    const fkErrors = targetDb.prepare('PRAGMA foreign_key_check').all();
+    if (fkErrors.length) {
+      throw new Error(`Porušení cizích klíčů po migraci: ${JSON.stringify(fkErrors.slice(0, 3))}`);
+    }
+    targetDb.exec('COMMIT');
+    return r;
+  } catch (e) {
+    try { targetDb.exec('ROLLBACK'); } catch {}
+    throw e;
+  } finally {
+    txDepth--;
+    try { targetDb.exec('PRAGMA foreign_keys = ON'); } catch {}
+  }
+}
+
 const reloadCustomFields = (targetDb = db) => syncRegistrationColumns(targetDb);
 export const getAppliedMigrations = (targetDb = db) => getDbAppliedMigrations(targetDb);
-export const runMigrations = (targetDb = db, txFn = tx, migrations = MIGRATIONS) => runDbMigrations(targetDb, txFn, migrations);
+export const runMigrations = (
+  targetDb = db,
+  txFn = tx,
+  migrations = MIGRATIONS,
+  txFkOffFn = txForeignKeysOff,
+) => runDbMigrations(targetDb, txFn, migrations, txFkOffFn);
 
 // ------------------------------------------------------ schéma a migrace ----
-runMigrations(db, tx);
+runMigrations(db, tx, MIGRATIONS, txForeignKeysOff);
 reloadCustomFields(db);
 
 /**
@@ -98,7 +133,9 @@ export {
   findFormBySlug as getFormBySlug,
   createForm,
   updateForm,
-  deleteForm
+  deleteForm,
+  getCurrentEditionFormId,
+  setCurrentEditionFormId
 } from './db/repos/forms.repo.js';
 
 export {

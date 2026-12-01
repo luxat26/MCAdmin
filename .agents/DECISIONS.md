@@ -72,3 +72,12 @@
   2. `.agents/CONTEXT_MAP.md` se generuje strojově příkazem `npm.cmd run map` (`scripts/gen-context-map.js`) včetně `file:line` kotev uvnitř monolitů a jeho aktuálnost vynucuje `npm.cmd run check`.
   3. Každý úkol končí **Handover Gate**: čistý `main` po pullu, aktuální mapa i `TODOLIST.md`, jednorázový restart lokálního portu `3000` (jen při změně aplikačního kódu; nikdy nezabíjet tunnel `task-1463`) a závěrečné potvrzení připravenosti pro nový chat.
 * **Proč**: Nový chat okamžitě ví, kde přesně v kódu zasáhnout a jaký je stav `main`, bez čtení desítek KB zastaralých popisů a historie.
+
+---
+
+## ADR-010: Přestavba tabulek s `PRAGMA foreign_keys = OFF` (`txForeignKeysOff`)
+* **Rozhodnutí**:
+  1. Migrace vyžadující `PRAGMA foreign_keys = OFF` používají výhradně helper `txForeignKeysOff(fn, targetDb)` přímo v `src/db.js` (nikoliv `BEGIN` mimo `src/db.js`) a v registru `MIGRATIONS` nesou příznak `foreignKeysOff: true`.
+  2. `txForeignKeysOff` nesmí být volán uvnitř běžné transakce (`txDepth > 0`), před `COMMIT` povinně spouští `PRAGMA foreign_key_check` a ve `finally` vždy vrací `PRAGMA foreign_keys = ON`.
+  3. Pořadí přestavby tabulky v SQLite 3.26+: vždy `CREATE TABLE <t>_new` $\rightarrow$ `INSERT` $\rightarrow$ `DROP TABLE <t>` $\rightarrow$ `ALTER TABLE <t>_new RENAME TO <t>` $\rightarrow$ obnovit indexy. Výslovně se zakazuje `ALTER TABLE <t> RENAME TO <t>_old`.
+* **Proč**: SQLite 3.26+ při `ALTER TABLE <t> RENAME TO <t>_old` přepisuje cizí klíče v dětských tabulkách na `<t>_old` i při `foreign_keys = OFF`, a `DROP TABLE <t>` při `foreign_keys = ON` by přes `ON DELETE CASCADE` smazal dětská data. `txForeignKeysOff` zachovává `BEGIN IMMEDIATE`, `txDepth` (`ADR-001`) a hlídání referenční integrity.

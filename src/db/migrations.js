@@ -4,7 +4,7 @@
 
 import { nowLocal } from '../validate.js';
 import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
-import { migrateCatalogs, migrateCatalogAliases } from './migrations-catalogs.js';
+import { migrateCatalogs, migrateCatalogAliases, migrateCatalogsPerForm } from './migrations-catalogs.js';
 import { migrateLecturerPortal, seedLecturerPortalSchema } from './migrations-lecturer.js';
 
 export { syncRegistrationColumns };
@@ -48,6 +48,12 @@ export const MIGRATIONS = [
     // Upravitelné schéma lektorského portálu v kv (issue #171)
     name: '016_lecturer_portal_schema',
     up: seedLecturerPortalSchema
+  },
+  {
+    // Číselníky, účty lektorů a schéma portálu vázané na konkrétní ročník (forms.id)
+    name: '017_catalogs_per_form',
+    foreignKeysOff: true,
+    up: migrateCatalogsPerForm
   }
 ];
 
@@ -72,14 +78,16 @@ export function getAppliedMigrations(db) {
 }
 
 /**
- * Spustí všechny dosud neaplikované migrace atomicky uvnitř transakčního helperu tx().
+ * Spustí všechny dosud neaplikované migrace atomicky uvnitř transakčního helperu tx()
+ * (migrace s `foreignKeysOff: true` běží přes `txFkOff`, ADR-010).
  * Opakované volání je plně idempotentní (bezpečný no-op pro již aplikované migrace).
  * @param {import('node:sqlite').DatabaseSync} db
  * @param {(fn: () => any) => any} tx
- * @param {Array<{ name: string, up: (db: import('node:sqlite').DatabaseSync) => void }>} [migrations=MIGRATIONS]
+ * @param {Array<{ name: string, foreignKeysOff?: boolean, up: (db: import('node:sqlite').DatabaseSync) => void }>} [migrations=MIGRATIONS]
+ * @param {((fn: () => any, targetDb?: import('node:sqlite').DatabaseSync) => any) | null} [txFkOff=null]
  * @returns {Array<{ name: string, applied_at: string }>}
  */
-export function runMigrations(db, tx, migrations = MIGRATIONS) {
+export function runMigrations(db, tx, migrations = MIGRATIONS, txFkOff = null) {
   if (typeof tx !== 'function') {
     throw new Error('runMigrations vyžaduje platný transakční helper tx(fn).');
   }
@@ -87,21 +95,49 @@ export function runMigrations(db, tx, migrations = MIGRATIONS) {
   const newlyApplied = [];
   tx(() => {
     ensureMigrationsTable(db);
-    const appliedSet = new Set(
-      db.prepare('SELECT name FROM schema_migrations ORDER BY id ASC').all().map((r) => r.name)
-    );
-    const insertStmt = db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)');
+  });
+  const appliedSet = new Set(
+    db.prepare('SELECT name FROM schema_migrations ORDER BY id ASC').all().map((r) => r.name)
+  );
 
-    for (const migration of migrations) {
-      if (appliedSet.has(migration.name)) continue;
+  for (const migration of migrations) {
+    if (appliedSet.has(migration.name)) continue;
+    if (migration.foreignKeysOff && typeof txFkOff === 'function') {
+      txFkOff(() => {
+        migration.up(db);
+        const appliedAt = nowLocal();
+        db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(migration.name, appliedAt);
+        newlyApplied.push({ name: migration.name, applied_at: appliedAt });
+      }, db);
+    } else if (migration.foreignKeysOff) {
+      const prevFk = db.prepare('PRAGMA foreign_keys').get()?.foreign_keys === 1;
+      if (prevFk) db.exec('PRAGMA foreign_keys = OFF');
+      try {
+        tx(() => {
+          migration.up(db);
+          const fkErrors = db.prepare('PRAGMA foreign_key_check').all();
+          if (fkErrors.length) {
+            throw new Error(`Porušení cizích klíčů po migraci: ${JSON.stringify(fkErrors.slice(0, 3))}`);
+          }
+          const appliedAt = nowLocal();
+          db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(migration.name, appliedAt);
+          newlyApplied.push({ name: migration.name, applied_at: appliedAt });
+        });
+      } finally {
+        if (prevFk) {
+          try { db.exec('PRAGMA foreign_keys = ON'); } catch {}
+        }
+      }
+    } else {
       tx(() => {
         migration.up(db);
         const appliedAt = nowLocal();
-        insertStmt.run(migration.name, appliedAt);
+        db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(migration.name, appliedAt);
         newlyApplied.push({ name: migration.name, applied_at: appliedAt });
       });
     }
-  });
+    appliedSet.add(migration.name);
+  }
 
   return newlyApplied;
 }
