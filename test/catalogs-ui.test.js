@@ -115,10 +115,13 @@ test('Číselníky UI – napojení: ikona na ploše dle canCatalogs, okno, pře
 
 test('Číselníky UI – dialogy jdou přes openModal/closeModal (mobilní Zpět) a bez blokujícího confirm()', () => {
   const src = read('public/js/admin/windows/catalogs.js');
+  const dialogsSrc = read('public/js/admin/windows/catalog-dialogs.js');
   assert.match(src, /openModal\('catalogsModalBackdrop'\)/);
-  assert.match(src, /openModal\('catalogDialogBackdrop'\)/);
+  assert.match(dialogsSrc, /openModal\('catalogDialogBackdrop'\)/);
   assert.doesNotMatch(src, /\bconfirm\(|\balert\(|\bprompt\(/);
-  assert.ok(src.split('\n').length <= 600, 'modul musí mít max 600 řádků');
+  assert.doesNotMatch(dialogsSrc, /\bconfirm\(|\balert\(|\bprompt\(/);
+  assert.ok(src.split('\n').length <= 600, 'catalogs.js musí mít max 600 řádků');
+  assert.ok(dialogsSrc.split('\n').length <= 600, 'catalog-dialogs.js musí mít max 600 řádků');
 });
 
 test('Číselníky UI – mobilní pravidla okna jsou jen v @media (<= 900px)', () => {
@@ -144,6 +147,8 @@ test('Číselníky UI – podpora typu textarea (štítek, buňka s náhledem i 
   assert.match(xssHtml, /^<span title="Řádek 1\n&lt;script&gt;alert\(1\)&lt;\/script&gt;">Řádek 1 &lt;script&gt;alert\(1\)&lt;\/script&gt;<\/span>$/);
 
   const src = read('public/js/admin/windows/catalogs.js');
-  assert.match(src, /<textarea class="win-input" rows="4" maxlength="4000"/);
+  const dialogsSrc = read('public/js/admin/windows/catalog-dialogs.js');
+  assert.match(dialogsSrc, /<textarea class="win-input" rows="4" maxlength="4000"/);
   assert.ok(src.split('\n').length <= 600, 'catalogs.js musí mít max 600 řádků');
+  assert.ok(dialogsSrc.split('\n').length <= 600, 'catalog-dialogs.js musí mít max 600 řádků');
 });

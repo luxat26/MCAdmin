@@ -47,6 +47,7 @@ import {
   closeRenameFormBox,
   submitRenameForm,
   deleteAdminForm,
+  setCurrentEdition,
   selectFormFromManager
 } from './admin/windows/forms-manager.js';
 import {
@@ -335,6 +336,7 @@ window.openRenameFormBox = openRenameFormBox;
 window.closeRenameFormBox = closeRenameFormBox;
 window.submitRenameForm = submitRenameForm;
 window.deleteAdminForm = deleteAdminForm;
+window.setCurrentEdition = setCurrentEdition;
 window.removeSingleColumnFilter = removeSingleColumnFilter;
 window.clearAllColumnFilters = clearAllColumnFilters;
 window.clearAllDraftColumnFilters = clearAllDraftColumnFilters;

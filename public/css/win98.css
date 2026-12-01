@@ -2494,6 +2494,9 @@ tr.selected .catalog-full { color: #fff; }
 }
 .studio-page .studio-topbar-label { font-weight: bold; }
 .studio-page .studio-form-select { font-size: 11px; max-width: 240px; }
+.studio-page .studio-mode-switch { display: inline-flex; align-items: center; gap: 2px; }
+.studio-page .studio-mode-switch .win-btn { padding: 1px 8px; font-size: 11px; }
+.studio-page .studio-mode-switch [hidden] { display: none; }
 .studio-page .share-url-box {
   font-family: monospace;
   font-size: 11px;

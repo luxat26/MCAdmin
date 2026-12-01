@@ -4,7 +4,7 @@
 
 import { escapeHtml } from '../admin/core/api.js';
 import { showActionToast } from '../admin/core/toast.js';
-import { setupCatalogSource, onEditFieldSourceChange, getSelectedOptionsSource, getManualOptionsList, getSelectedFullMode, getSelectedCustomCatalogSource } from './catalog-source.js';
+import { setupCatalogSource, onEditFieldSourceChange, getSelectedOptionsSource, getManualOptionsList, getSelectedFullMode, getSelectedCustomCatalogSource, clearCatalogSourceCache } from './catalog-source.js';
 import { renderRulesEditor } from './rules-editor.js';
 import { getEffectiveFieldsForCurrentForm, hasStudioManagePerm, studio } from './studio-state.js';
 import { loadPublicForms } from './studio-shell.js';
@@ -286,7 +286,20 @@ export function openEditFieldModal(key) {
     optsEl.value = (f.options || []).join('\n');
     updateOptionsCounter(optsEl.value);
   }
-  setupCatalogSource(studio.allSystemFields.find((x) => x.key === key), studio.currentForm?.fieldsConfig?.[key], { formSlug: studio.currentForm?.slug || '', staticOptions: studio.staticOptions });
+  const rawBase = studio.allSystemFields.find((x) => x.key === key);
+  const perForm = studio.currentFormFieldsByKey?.[key];
+  const mergedBase = rawBase && perForm
+    ? {
+        ...rawBase,
+        options: Array.isArray(perForm.options) ? perForm.options : rawBase.options,
+        optionsFromCatalog: perForm.optionsFromCatalog !== undefined ? Boolean(perForm.optionsFromCatalog) : rawBase.optionsFromCatalog,
+      }
+    : rawBase;
+  setupCatalogSource(mergedBase, studio.currentForm?.fieldsConfig?.[key], {
+    formId: studio.currentForm?.id || null,
+    formSlug: studio.currentForm?.slug || '',
+    staticOptions: studio.staticOptions,
+  });
 
   const phInput = document.getElementById('editFieldPlaceholder');
   if (phInput) phInput.value = f.placeholder || '';
@@ -374,34 +387,14 @@ export async function submitEditFieldModal(e) {
   }
 
   const baseField = studio.allSystemFields.find((x) => x.key === key);
+  let customCatalogPatch = {};
   if (baseField?.isCustom) {
     const catalogSource = (type === 'select' && fromCatalog) ? getSelectedCustomCatalogSource() : null;
     if (type === 'select' && fromCatalog && !catalogSource?.catalog) {
       showActionToast('Vyberte prosím tabulku číselníku', 'error');
       return;
     }
-    try {
-      const res = await fetch(`/api/admin/custom-fields/${encodeURIComponent(key)}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'fetch',
-        },
-        body: JSON.stringify({
-          type,
-          options,
-          catalogSource: (type === 'select' && fromCatalog) ? catalogSource : null,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showActionToast(data.error || 'Chyba při ukládání vlastní otázky', 'error');
-        return;
-      }
-    } catch (err) {
-      showActionToast(err.message || 'Chyba při ukládání vlastní otázky', 'error');
-      return;
-    }
+    customCatalogPatch = { catalogSource: (type === 'select' && fromCatalog) ? catalogSource : null };
   }
 
   if (!studio.currentForm.fieldsConfig) studio.currentForm.fieldsConfig = {};
@@ -413,6 +406,7 @@ export async function submitEditFieldModal(e) {
     type,
     options,
     ...(optionsSource ? { optionsSource, fullMode: getSelectedFullMode() } : {}),
+    ...customCatalogPatch,
     placeholder,
     enabled,
     required,
@@ -422,6 +416,7 @@ export async function submitEditFieldModal(e) {
   closeEditFieldModal();
   renderFormBuilder();
   await saveFormBuilderConfig();
+  clearCatalogSourceCache(studio.currentForm?.id);
   showActionToast(`Otázka „${label}“ byla upravena.`);
 }
 
