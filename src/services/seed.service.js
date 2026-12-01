@@ -282,7 +282,7 @@ function buildPersonGenerator(rng) {
       discounts: discountsStr,
       promoter_name: promoterName,
       total_price: String(price),
-      payment_status: weighted([['Zaplaceno', 80], ['Čeká na platbu', 16], ['Částečně uhrazeno', 4]]),
+      payment_status: weighted([['Zaplaceno', 78], ['Čeká na platbu', 14], ['Nedoplatek', 5], ['Přeplatek', 3]]),
       variable_symbol: `2902026${pad(index + 1, 4)}`,
       emergency_name: parentPhone ? `${female ? pick(MALE) : pick(FEMALE)} ${last}` : `${pick(MALE)} ${last}`,
       emergency_phone: phone(phonePrefix),

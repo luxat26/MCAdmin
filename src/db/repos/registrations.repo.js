@@ -75,7 +75,8 @@ export function updateRegistrationField(id, key, value) {
     throw new Error('Neznámý sloupec');
   }
   tx(() => {
-    db.prepare(`UPDATE registrations SET "${key}" = ?, updated_at = ? WHERE id = ?`).run(value, nowLocal(), id);
+    const autoReset = key === 'payment_status' ? ', payment_status_auto = 0' : '';
+    db.prepare(`UPDATE registrations SET "${key}" = ?${autoReset}, updated_at = ? WHERE id = ?`).run(value, nowLocal(), id);
     bumpSheetsSyncRevision();
   });
 }

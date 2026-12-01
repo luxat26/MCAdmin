@@ -289,9 +289,10 @@ function renderKioskScanResultCard(data) {
     card.innerHTML = '<div style="font-size:28px;">📡</div><div style="font-size:14px;font-weight:bold;">Připraveno</div><div style="font-size:11px;color:#555;">Přilož kartu.</div>';
     return;
   }
-  const paidBadge = data.paid
-    ? `<span class="badge-tag badge-green">💰 Zaplaceno (${escapeHtml(data.paymentStatus || 'OK')})</span>`
-    : `<span class="badge-tag badge-red">⚠️ Platba: ${escapeHtml(data.paymentStatus || 'Nezaplaceno')}</span>`;
+  const dueText = Number(data.amountDue) > 0
+    ? `Doplatit ${Number(data.amountDue).toLocaleString('cs-CZ')} Kč`
+    : `Platba: ${escapeHtml(data.paymentStatus || 'Nezaplaceno')}`;
+  const paidBadge = data.paid ? '' : `<span class="badge-tag badge-red">⚠️ ${dueText}</span>`;
   const tshirt = data.modeSlug === 'tshirt' && (data.tshirtSize || data.tshirtColor)
     ? `<div class="kiosk-tshirt-callout">👕 ${escapeHtml(data.tshirtSize || '?')} ${data.tshirtColor ? `— ${escapeHtml(data.tshirtColor)}` : ''}</div>` : '';
   const badgesWrap = (inner) => `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:4px;">${inner}</div>`;

@@ -67,11 +67,12 @@ export async function loadUsers(isManual = false) {
               ${hasAdminMod && u.canStats ? '<span class="badge-tag" title="Statistika">📈 Stat</span> ' : ''}
               ${hasAdminMod && u.canEmail ? '<span class="badge-tag" title="Pošta">✉️ Pošta</span> ' : ''}
               ${hasAdminMod && u.canLiveMail ? '<span class="badge-tag" title="Pošta Live">📡 Live</span> ' : ''}
+              ${hasAdminMod && u.canPayments ? '<span class="badge-tag" title="Platby">💰 Platby</span> ' : ''}
               ${hasKioskMod && canEditKiosk ? '<span class="badge-tag" title="Párování NFC a Check-in">🪪 Edit Kiosek</span> ' : ''}
               ${hasDbMod && canManageDb ? '<span class="badge-tag" title="Zakládání a mazání databází">📁 Správa DB</span> ' : ''}
               ${hasStudioMod && canManageStudio ? '<span class="badge-tag" title="Úprava otázek ve studiu">📝 Edit Studio</span>' : ''}
               ${canCatalogs ? '<span class="badge-tag" title="Správa číselníků">📚 Číselníky</span>' : ''}
-              ${(!hasAdminMod || (!u.canCreate && !u.canEdit && !u.canDelete && !u.canExport && !u.canStats && !u.canEmail && !u.canLiveMail)) && !(hasKioskMod && canEditKiosk) && !(hasDbMod && canManageDb) && !(hasStudioMod && canManageStudio) && !canCatalogs ? '<span style="color:#888;">Pouze čtení</span>' : ''}
+              ${(!hasAdminMod || (!u.canCreate && !u.canEdit && !u.canDelete && !u.canExport && !u.canStats && !u.canEmail && !u.canLiveMail && !u.canPayments)) && !(hasKioskMod && canEditKiosk) && !(hasDbMod && canManageDb) && !(hasStudioMod && canManageStudio) && !canCatalogs ? '<span style="color:#888;">Pouze čtení</span>' : ''}
             `}
           </td>
           <td style="font-size: 11px;">
@@ -197,6 +198,7 @@ export async function openUserPermModal(userId, isApproving = false) {
     setChk('permUserCanStats', isApproving ? true : !!u.canStats);
     setChk('permUserCanEmail', isApproving ? true : !!u.canEmail);
     setChk('permUserCanLiveMail', isApproving ? true : !!u.canLiveMail);
+    setChk('permUserCanPayments', isApproving ? true : !!u.canPayments);
     setChk('permUserCanService', !!u.canService);
     setChk('permUserCanCatalogs', !!u.canCatalogs);
 
@@ -272,6 +274,7 @@ export async function saveUserPermChanges() {
     canStats: accessAdmin && !!document.getElementById('permUserCanStats')?.checked,
     canEmail: accessAdmin && !!document.getElementById('permUserCanEmail')?.checked,
     canLiveMail: accessAdmin && !!document.getElementById('permUserCanLiveMail')?.checked,
+    canPayments: accessAdmin && !!document.getElementById('permUserCanPayments')?.checked,
     canService,
     canSync: canService,
     canBackups: canService,

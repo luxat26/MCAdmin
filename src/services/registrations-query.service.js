@@ -5,6 +5,7 @@
 import { allRegistrations } from '../db.js';
 import { COLUMN_BY_KEY } from '../fields.js';
 import { computePaymentColor } from '../domain/payment-status.js';
+import { getPaymentSettings } from '../db/repos/payments.repo.js';
 import { matchesColumnFilter } from '../domain/column-filters.js';
 import { fold } from '../validate.js';
 import { getRegistrationEmailSummaries, filterRowsByEmailHistory } from '../db/repos/email-history.repo.js';
@@ -45,7 +46,9 @@ export function queryRegistrations(perms, params) {
       const vals = Array.isArray(f) ? f : (Array.isArray(f.values) ? f.values : []);
       if (vals.length) {
         const colorSet = new Set(vals.map((v) => String(v ?? '').trim().toLowerCase()));
-        rows = rows.filter((r) => colorSet.has(computePaymentColor(r)));
+        const { dueDays } = getPaymentSettings();
+        const nowMs = Date.now();
+        rows = rows.filter((r) => colorSet.has(computePaymentColor(r, nowMs, dueDays)));
       }
       continue;
     }
@@ -209,6 +212,7 @@ export const projectRegistrations = (rows, cols, perms) => {
   const canSeePaymentColor = Boolean(perms?.columns?.includes('payment_status'));
   const canSeeEmailHistory = Boolean(perms?.canEmail || perms?.superadmin);
   const canSeeLiveMail = Boolean(perms?.canLiveMail || perms?.superadmin);
+  const paymentDueDays = canSeePaymentColor ? getPaymentSettings().dueDays : 14;
   const emailSummaries = canSeeEmailHistory ? getRegistrationEmailSummaries() : null;
   const liveMailSummaries = canSeeLiveMail ? getRegistrationLiveMailSummaries() : null;
   return rows.map((r) => {
@@ -219,7 +223,7 @@ export const projectRegistrations = (rows, cols, perms) => {
       ['seq_id', r.seq_id || r.id],
       ['form_id', r.form_id || 1],
       ['internal_note', r.internal_note ?? ''],
-      ...(canSeePaymentColor ? [['payment_color', computePaymentColor(r)]] : []),
+      ...(canSeePaymentColor ? [['payment_color', computePaymentColor(r, Date.now(), paymentDueDays)]] : []),
       ...(canSeeEmailHistory ? [
         ['email_count', emailInfo?.count || 0],
         ['email_preview', emailInfo?.preview || []],

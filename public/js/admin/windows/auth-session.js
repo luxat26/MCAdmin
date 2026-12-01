@@ -48,6 +48,7 @@ export function getUserPermissionsFlags(user = adminState.currentUser) {
     canStats: isSuper || !!perms.canStats,
     canEmail: isSuper || !!perms.canEmail,
     canLiveMail: isSuper || !!perms.canLiveMail,
+    canPayments: isSuper || !!perms.canPayments,
     canCatalogs: isSuper || !!perms.canCatalogs
   };
 }
@@ -241,6 +242,8 @@ export async function checkAuth() {
     if (tabEmail) tabEmail.style.display = flags.canEmail ? 'inline-block' : 'none';
     const tabLiveMail = document.querySelector('#adminTabs [data-view="live-mail"]');
     if (tabLiveMail) tabLiveMail.style.display = flags.canLiveMail ? 'inline-block' : 'none';
+    const tabPayments = document.querySelector('#adminTabs [data-view="payments"]');
+    if (tabPayments) tabPayments.style.display = flags.canPayments ? 'inline-block' : 'none';
     populateTableVariableSelects();
     initVariableFieldFocusTracking();
     syncTableSwitchesUI();

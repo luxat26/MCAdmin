@@ -384,3 +384,18 @@ export function filterRowsByEmailHistory(rows, filterObj) {
     return mode === 'sent' ? hasEmailSent : !hasEmailSent;
   });
 }
+
+/**
+ * Last real (non-simulated) successful send time per registration for one template.
+ * @param {string} templateKey
+ * @returns {Map<number, string>} registrationId -> sent_at
+ */
+export function getLastSentAtByTemplate(templateKey) {
+  const rows = db.prepare(`
+    SELECT registration_id AS id, MAX(sent_at) AS sentAt
+    FROM email_logs
+    WHERE status = 'sent' AND simulated = 0 AND registration_id IS NOT NULL AND template_key = ?
+    GROUP BY registration_id
+  `).all(String(templateKey || ''));
+  return new Map(rows.map((r) => [Number(r.id), String(r.sentAt || '')]));
+}

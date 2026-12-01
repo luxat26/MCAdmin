@@ -153,6 +153,8 @@ app.get('/kiosk', (_req, res) => res.sendFile(path.join(pub, 'kiosk.html')));
 app.get('/js/shared/form-rules.js', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'src', 'domain', 'form-rules.js')));
 // Jádro ceníku (L0, bez závislostí) sdílené s prohlížečem – jeden zdroj pravdy (issue #122).
 app.get('/js/shared/pricing.js', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'src', 'domain', 'pricing.js')));
+// Párování plateb (L0, bez závislostí) sdílené s prohlížečem – formátování a rozdělení částek (issue #190).
+app.get('/js/shared/payment-matching.js', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'src', 'domain', 'payment-matching.js')));
 app.use(express.static(pub, { index: false, extensions: ['html'] }));
 
 app.use((err, req, res, _next) => {

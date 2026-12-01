@@ -19,12 +19,13 @@ import {
   computePaymentColor,
   parsePriceNumber,
   parseTimestampMs,
-  PAYMENT_OVERDUE_MS,
 } from '../src/domain/payment-status.js';
 import {
   buildNoteHoverTooltipHtml,
   buildEmailHoverTooltipHtml,
 } from '../public/js/admin/core/toast.js';
+
+const PAYMENT_OVERDUE_MS = 14 * 24 * 60 * 60 * 1000; // default dueDays = 14
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
@@ -91,7 +92,7 @@ test('Domain: computePaymentColor & parsePriceNumber', async (t) => {
       'orange'
     );
     assert.equal(
-      computePaymentColor({ payment_status: 'Částečně uhrazeno', total_price: '1700', created_at: twoDaysAgo }, nowMs),
+      computePaymentColor({ payment_status: 'Nedoplatek', total_price: '1700', created_at: twoDaysAgo }, nowMs),
       'orange'
     );
     assert.equal(
@@ -115,7 +116,7 @@ test('Domain: computePaymentColor & parsePriceNumber', async (t) => {
       'red'
     );
     assert.equal(
-      computePaymentColor({ payment_status: 'Částečně uhrazeno', total_price: '1700', created_at: overSevenDays }, nowMs),
+      computePaymentColor({ payment_status: 'Nedoplatek', total_price: '1700', created_at: overSevenDays }, nowMs),
       'red'
     );
     assert.equal(
@@ -183,7 +184,7 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
 
   const redId = insertRegistration(
     { first_name: 'ColorRed', last_name: 'Overdue', email: 'red.overdue@example.com', payment_status: 'Čeká na platbu', total_price: '1700' },
-    { createdAt: fmtSql(now - 12 * 24 * 60 * 60 * 1000) }
+    { createdAt: fmtSql(now - 20 * 24 * 60 * 60 * 1000) }
   );
   createdIds.push(redId);
 
@@ -534,7 +535,7 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     assert.ok(adminJs.includes('data-win-tooltip="note"'));
     assert.ok(adminJs.includes('data-win-tooltip="email"'));
     assert.equal(adminJs.includes('smtpPassHint'), false, 'Orphaned smtpPassHint reference must be removed from admin.js');
-    for (const lbl of ['🟢 Zaplaceno', '🟠 Do 7 dnů', '🔴 Nad 7 dnů']) {
+    for (const lbl of ['🟢 Zaplaceno', '🟠 Nezaplaceno (do splatnosti)', '🔴 Nezaplaceno (po splatnosti)']) {
       assert.ok(adminJs.includes(lbl), `admin.js PAYMENT_COLOR_OPTIONS must include ${lbl}`);
     }
     assert.equal(adminJs.includes('Zaškrtněte konkrétní hodnoty, které chcete v pohledu zobrazit'), false, 'Checklist instructional hint must be removed');

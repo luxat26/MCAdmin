@@ -93,9 +93,10 @@ function renderStaffScanResult(data) {
   setVisible('kioskTopStatusBar', 'none');
   view.style.display = 'flex';
 
-  const paidBadge = data.paid
-    ? `<span class="kiosk-badge kiosk-badge-present">💰 ${escapeHtml(data.paymentStatus || 'Zaplaceno')}</span>`
-    : `<span class="kiosk-badge kiosk-badge-unpaid">⚠️ ${escapeHtml(data.paymentStatus || 'Nezaplaceno')}</span>`;
+  const dueText = Number(data.amountDue) > 0
+    ? `Doplatit ${Number(data.amountDue).toLocaleString('cs-CZ')} Kč`
+    : escapeHtml(data.paymentStatus || 'Nezaplaceno');
+  const paidBadge = data.paid ? '' : `<span class="kiosk-badge kiosk-badge-unpaid">⚠️ ${dueText}</span>`;
 
   const tshirt = data.modeSlug === 'tshirt' && (data.tshirtSize || data.tshirtColor)
     ? `<div class="kiosk-staff-tshirt">👕 ${escapeHtml(data.tshirtSize || '?')}${data.tshirtColor ? ` — ${escapeHtml(data.tshirtColor)}` : ''}</div>`

@@ -307,7 +307,7 @@ export const BASE_FIELDS = [
 
   // --- Finance a platby ---
   { key: 'total_price', label: 'Celková částka (Kč)', type: 'text', required: false, group: 'finance' },
-  { key: 'payment_status', label: 'Stav platby', type: 'select', required: false, group: 'finance', options: ['Zaplaceno', 'Čeká na platbu', 'Částečně uhrazeno'] },
+  { key: 'payment_status', label: 'Stav platby', type: 'select', required: false, group: 'finance', options: ['Zaplaceno', 'Čeká na platbu', 'Nedoplatek', 'Přeplatek'] },
   { key: 'variable_symbol', label: 'Variabilní symbol', type: 'text', required: false, group: 'finance' },
 
   // --- Doplňková pole pro kompatibilitu ---
