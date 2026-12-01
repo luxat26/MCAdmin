@@ -15,8 +15,8 @@ import { loadRegistrations } from './registrations-grid.js';
 
 const PAYMENT_COLOR_OPTIONS = [
   { value: 'green', label: '🟢 Zaplaceno' },
-  { value: 'orange', label: '🟠 Do 7 dnů' },
-  { value: 'red', label: '🔴 Nad 7 dnů' },
+  { value: 'orange', label: '🟠 Nezaplaceno (do splatnosti)' },
+  { value: 'red', label: '🔴 Nezaplaceno (po splatnosti)' },
 ];
 const PAYMENT_COLOR_LABEL_MAP = Object.fromEntries(PAYMENT_COLOR_OPTIONS.map((o) => [o.value, o.label]));
 

@@ -6,6 +6,7 @@ import { nowLocal } from '../validate.js';
 import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
 import { migrateCatalogs, migrateCatalogAliases } from './migrations-catalogs.js';
 import { migrateLecturerPortal, seedLecturerPortalSchema } from './migrations-lecturer.js';
+import { migratePayments } from './migrations-payments.js';
 
 export { syncRegistrationColumns };
 
@@ -48,6 +49,11 @@ export const MIGRATIONS = [
     // Upravitelné schéma lektorského portálu v kv (issue #171)
     name: '016_lecturer_portal_schema',
     up: seedLecturerPortalSchema
+  },
+  {
+    // Import bankovních výpisů a párování plateb (issue #189)
+    name: '017_payments',
+    up: migratePayments
   }
 ];
 

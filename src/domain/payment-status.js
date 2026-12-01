@@ -1,17 +1,16 @@
 /**
  * Pure domain helpers for computing payment status color categories
- * (green = paid or 0 CZK, orange = unpaid within 7 days, red = unpaid > 7 days).
+ * (green = paid/overpaid or 0 CZK, orange = unpaid within the due period, red = unpaid past it).
  */
 
-const PAYMENT_OVERDUE_DAYS = 7;
-export const PAYMENT_OVERDUE_MS = PAYMENT_OVERDUE_DAYS * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const PAYMENT_COLOR_VALUES = ['green', 'orange', 'red'];
 
 const PAYMENT_COLOR_LABELS = {
   green: '🟢 Zaplaceno',
-  orange: '🟠 Nezaplaceno (do 7 dnů)',
-  red: '🔴 Nezaplaceno (déle než 7 dnů)',
+  orange: '🟠 Nezaplaceno (do splatnosti)',
+  red: '🔴 Nezaplaceno (po splatnosti)',
 };
 
 /**
@@ -44,23 +43,24 @@ export function parseTimestampMs(raw) {
 
 /**
  * Computes the payment highlight color for a registration record.
- * - 'green': payment_status is 'Zaplaceno' (case-insensitive) OR explicit total_price === 0
- * - 'red': unpaid AND created_at is strictly older than 7 days from nowMs
- * - 'orange': unpaid within 7 days (or missing/unparseable created_at)
+ * - 'green': payment_status is 'Zaplaceno' or 'Přeplatek' (case-insensitive) OR explicit total_price === 0
+ * - 'red': unpaid AND created_at is strictly older than dueDays from nowMs
+ * - 'orange': unpaid within dueDays (or missing/unparseable created_at)
  *
  * @param {{ payment_status?: string, total_price?: string | number, created_at?: string }} record
  * @param {number} [nowMs=Date.now()]
+ * @param {number} [dueDays=14]
  * @returns {'green' | 'orange' | 'red'}
  */
-export function computePaymentColor(record, nowMs = Date.now()) {
+export function computePaymentColor(record, nowMs = Date.now(), dueDays = 14) {
   const status = String(record?.payment_status ?? '').trim().toLowerCase();
-  if (status === 'zaplaceno') return 'green';
+  if (status === 'zaplaceno' || status === 'přeplatek') return 'green';
 
   const price = parsePriceNumber(record?.total_price);
   if (price === 0) return 'green';
 
   const createdMs = parseTimestampMs(record?.created_at);
-  if (createdMs !== null && (nowMs - createdMs) > PAYMENT_OVERDUE_MS) {
+  if (createdMs !== null && (nowMs - createdMs) > dueDays * DAY_MS) {
     return 'red';
   }
   return 'orange';

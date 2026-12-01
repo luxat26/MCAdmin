@@ -59,7 +59,8 @@ function normalizeScannedUid(rawUid) {
 function isParticipantPaid(row) {
   const status = fold(String(row?.payment_status ?? '').trim());
   if (!status) return false;
-  if (status.includes('nezaplac') || status.includes('ceka') || status.includes('castec')) return false;
+  if (status.includes('preplat')) return true;
+  if (status.includes('nezaplac') || status.includes('ceka') || status.includes('nedoplat')) return false;
   return status.includes('zaplac') || status.includes('uhraz') || status === 'paid' || status === 'ano';
 }
 

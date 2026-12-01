@@ -250,8 +250,8 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
       const p = parsePriceNumber(r.total_price) ?? 0;
       totalExpected += p;
       const status = (r.payment_status || '').trim();
-      if (status === 'Zaplaceno') totalPaid += p;
-      else if (status === 'Částečně uhrazeno') totalPartial += p;
+      if (status === 'Zaplaceno' || status === 'Přeplatek') totalPaid += p;
+      else if (status === 'Nedoplatek') totalPartial += p;
       else totalPending += p;
 
       const hall = (r.hall_donation || '').trim();
@@ -270,7 +270,7 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
       totalPaid,
       totalPending,
       totalPartial,
-      paymentStatuses: allowed.has('payment_status') ? aggregateField(records, 'payment_status', total, ['Zaplaceno', 'Čeká na platbu', 'Částečně uhrazeno']) : null,
+      paymentStatuses: allowed.has('payment_status') ? aggregateField(records, 'payment_status', total, ['Zaplaceno', 'Čeká na platbu', 'Nedoplatek', 'Přeplatek']) : null,
       hallDonationsTotal,
       hallDonorsCount,
       sponsorsCount,

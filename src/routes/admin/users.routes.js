@@ -63,6 +63,7 @@ usersRouter.patch('/:id', (req, res) => {
     can_live_mail: b.canLiveMail === undefined ? (u.can_live_mail || 0) : (b.canLiveMail ? 1 : 0),
     can_service: nextService,
     can_catalogs: b.canCatalogs === undefined ? (u.can_catalogs || 0) : (b.canCatalogs ? 1 : 0),
+    can_payments: b.canPayments === undefined ? (u.can_payments || 0) : (b.canPayments ? 1 : 0),
   };
   tx(() => {
     updateUserPermissions(id, next);
@@ -113,6 +114,7 @@ usersRouter.post('/:id/approve', (req, res) => {
     can_live_mail: b.canLiveMail ? 1 : 0,
     can_service: canService,
     can_catalogs: b.canCatalogs ? 1 : 0,
+    can_payments: b.canPayments ? 1 : 0,
   };
 
   tx(() => {
