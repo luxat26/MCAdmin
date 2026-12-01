@@ -2,6 +2,8 @@
 //  Layer 1 Data: migrace 017_payments – import bankovních výpisů a párování plateb
 // =============================================================================
 
+import { nowLocal } from '../validate.js';
+
 const OLD_STATUS = 'Částečně uhrazeno';
 const NEW_STATUS = 'Nedoplatek';
 
@@ -66,4 +68,41 @@ export function migratePayments(db) {
   const rev = db.prepare("SELECT value FROM kv WHERE key = 'sheets_sync_rev'").get();
   const next = (Number(rev ? JSON.parse(rev.value) : 1) || 1) + 1;
   db.prepare("INSERT INTO kv (key, value) VALUES ('sheets_sync_rev', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(next));
+}
+
+const PAYMENT_TEMPLATES = [
+  {
+    key: 'payment_underpaid',
+    name: 'Nedoplatek – doplatek registrace',
+    subject: 'Doplatek za registraci na {{event_name}} – {{first_name}} {{last_name}}',
+    body: 'Ahoj {{first_name}},\n\ndíky za platbu za registraci na {{event_name}} (#{{seq_id}}). Podle výpisu k {{payments_as_of}} nám od tebe dorazilo {{paid_amount}} Kč, cena registrace je {{amount}} Kč.\n\nZbývá doplatit {{amount_due}} Kč:\n- číslo účtu: {{account_number}}\n- variabilní symbol: {{variable_symbol}}\n- zpráva pro příjemce: {{first_name}} {{last_name}}\n\nQR kód je nastavený přesně na zbývající částku:\n{{qr_code}}\n\nPokud jsi už doplatil/a, nebo za tebe platil někdo jiný, stačí odpovědět na tento e-mail a dáme to do pořádku.\n\nDíky a těšíme se na tebe!\nTým organizátorů {{event_name}}',
+  },
+  {
+    key: 'payment_overpaid',
+    name: 'Přeplatek za registraci',
+    subject: 'Přeplatek za registraci na {{event_name}} – {{first_name}} {{last_name}}',
+    body: 'Ahoj {{first_name}},\n\ndíky za platbu za registraci na {{event_name}} (#{{seq_id}}). Podle výpisu k {{payments_as_of}} nám od tebe dorazilo {{paid_amount}} Kč, cena registrace je {{amount}} Kč, takže máš přeplatek {{overpayment}} Kč.\n\nOdpověz nám prosím na tento e-mail, co s ním máme udělat:\n- vrátit – pošli číslo účtu,\n- nechat jako dar na podporu účastníků, kteří si plnou cenu nemůžou dovolit,\n- rozdělit – pokud jsi platil/a i za někoho dalšího, napiš za koho.\n\nDíky!\nTým organizátorů {{event_name}}',
+  },
+  {
+    key: 'payment_overdue',
+    name: 'Urgence – neuhrazená registrace',
+    subject: 'Připomínka platby za registraci na {{event_name}} – {{first_name}} {{last_name}}',
+    body: 'Ahoj {{first_name}},\n\nregistraci na {{event_name}} (#{{seq_id}}) máš hotovou, ale ve výpisu k {{payments_as_of}} jsme od tebe zatím platbu nenašli.\n\nProsíme o úhradu co nejdřív:\n- částka: {{amount_due}} Kč\n- číslo účtu: {{account_number}}\n- variabilní symbol: {{variable_symbol}}\n- zpráva pro příjemce: {{first_name}} {{last_name}}\n\n{{qr_code}}\n\nPokud jsi zaplatil/a v posledních dnech, nebo za tebe platil někdo jiný (rodič, partner), dej nám prosím vědět odpovědí na tento e-mail.\n\nDíky!\nTým organizátorů {{event_name}}',
+  },
+];
+
+/**
+ * Vloží systémové e-mailové šablony plateb, pokud ještě neexistují (issue #191).
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function seedPaymentTemplates(db) {
+  const now = nowLocal();
+  const exists = db.prepare('SELECT 1 FROM email_templates WHERE key = ?');
+  const insert = db.prepare(`
+    INSERT INTO email_templates (key, name, subject, body, is_system, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 1, ?, ?)
+  `);
+  for (const t of PAYMENT_TEMPLATES) {
+    if (!exists.get(t.key)) insert.run(t.key, t.name, t.subject, t.body, now, now);
+  }
 }

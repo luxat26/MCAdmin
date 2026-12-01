@@ -6,6 +6,8 @@ import { fold, nowLocal } from '../../validate.js';
 import { FIELDS } from '../../fields.js';
 import { db, tx, audit } from '../../db.js';
 import { filterKioskParticipantRow } from './kiosk.repo.js';
+import { getPaidTotal } from './payments.repo.js';
+import { parsePriceNumber } from '../../domain/payment-status.js';
 
 const SYSTEM_KIOSK_MODES = [
   {
@@ -348,6 +350,8 @@ export function scanKioskMode({
 
     const paid = isParticipantPaid(row);
     const paymentStatus = String(row.payment_status || '').trim() || 'Nezadáno';
+    const price = parsePriceNumber(row.total_price);
+    const amountDue = paid || price === null ? 0 : Math.max(0, price - getPaidTotal(row.id));
     const fullName = `${row.first_name || ''} ${row.last_name || ''}`.trim() || `Účastník #${row.seq_id || row.id}`;
     const now = nowLocal();
 
@@ -357,6 +361,7 @@ export function scanKioskMode({
       fullName,
       paid,
       paymentStatus,
+      amountDue,
       tshirtWanted: String(row.tshirt_wanted || '').trim(),
       tshirtSize: String(row.tshirt_size || '').trim(),
       tshirtColor: String(row.tshirt_color || '').trim(),

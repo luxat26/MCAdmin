@@ -8,6 +8,7 @@ import { requestSync } from '../sheets.js';
 import { foldText, matchStatementRow, parseStatementSheet, splitAmount, computePaymentState, paymentNoteLine, formatCzDate, isOverdue, PAYMENT_STATUSES } from '../domain/payment-matching.js';
 import { parsePriceNumber } from '../domain/payment-status.js';
 import * as repo from '../db/repos/payments.repo.js';
+import { getLastSentAtByTemplate } from '../db/repos/email-history.repo.js';
 
 /** Chyba s HTTP stavem pro routu. */
 export class PaymentsError extends Error {
@@ -339,6 +340,20 @@ function personItem(reg) {
   };
 }
 
+const TEMPLATE_KEYS = { underpaid: 'payment_underpaid', overpaid: 'payment_overpaid', overdue: 'payment_overdue' };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Doplní do položek poslední odeslaný e-mail sekce a příznak, zda už lze upomínku poslat znovu. */
+function withMailInfo(items, templateKey, dueDays) {
+  const lastSent = getLastSentAtByTemplate(templateKey);
+  const threshold = Date.now() - dueDays * DAY_MS;
+  return items.map((item) => {
+    const lastMailAt = lastSent.get(Number(item.id)) || '';
+    const ts = lastMailAt ? new Date(lastMailAt.replace(' ', 'T')).getTime() : NaN;
+    return { ...item, lastMailAt, mailEligible: !lastMailAt || Number.isNaN(ts) || ts < threshold };
+  });
+}
+
 /** Přehled plateb pro záložku Platby. */
 export function getPaymentsOverview({ formId = null } = {}) {
   const { dueDays } = repo.getPaymentSettings();
@@ -371,7 +386,11 @@ export function getPaymentsOverview({ formId = null } = {}) {
   }));
   return {
     asOf: repo.getLastStatementDate(), lastImportAt: repo.getLastImportAt(), dueDays,
-    underpaid, overpaid, overdue, unmatched, manualWarnings, imports,
+    underpaid: withMailInfo(underpaid, TEMPLATE_KEYS.underpaid, dueDays),
+    overpaid: withMailInfo(overpaid, TEMPLATE_KEYS.overpaid, dueDays),
+    overdue: withMailInfo(overdue, TEMPLATE_KEYS.overdue, dueDays),
+    templateKeys: { ...TEMPLATE_KEYS },
+    unmatched, manualWarnings, imports,
   };
 }
 

@@ -216,6 +216,7 @@
         <button class="win-tab super-only" data-view="stats" id="tabStats" style="display: none;">📈 Statistika</button>
         <button class="win-tab super-only" data-view="email" id="tabEmail" style="display: none;">✉️ Pošta</button>
         <button class="win-tab super-only" data-view="live-mail" id="tabLiveMail" style="display: none;">📡 Pošta Live</button>
+        <button class="win-tab super-only" data-view="payments" id="tabPayments" style="display:none;">💰 Platby</button>
       </div>
 
       <!-- Content Area -->
@@ -681,6 +682,10 @@
                 <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('last_name')" title="Příjmení účastníka">👥 Příjmení</button>
                 <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('variable_symbol')" title="Variabilní symbol platby (ID přihlášky)">🔢 VS</button>
                 <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('amount')" title="Částka k úhradě v Kč">💰 Částka</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('paid_amount')" title="Již zaplacená částka">💵 Zaplaceno</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('amount_due')" title="Zbývající doplatek v Kč">➖ Doplatek</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('overpayment')" title="Přeplatek v Kč">➕ Přeplatek</button>
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('payments_as_of')" title="Datum výpisu plateb">📅 Výpis k</button>
                 <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('bank_account')" title="Číslo bankovního účtu">🏦 Účet</button>
                 <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px; font-weight: bold; color: #000080;" onclick="insertEmailVariable('qr_code')" title="Vloží platební QR kód pro české bankovnictví">📷 QR kód</button>
                 <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px;" onclick="insertEmailVariable('ticket_type')" title="Typ vstupenky">🎫 Vstupenka</button>
@@ -940,6 +945,11 @@
             </div>
 
           </div>
+        </div>
+
+        <!-- ================= VIEW 9: PLATBY (IMPORT VÝPISŮ, PÁROVÁNÍ) ================= -->
+        <div id="view-payments" class="view-panel" style="display:none; flex-direction: column; height: 100%; overflow: hidden;">
+          <div id="payRoot" class="pay-root"></div>
         </div>
 
         <!-- ================= VIEW 8: POŠTA LIVE (OSOBNÍ KARTY ÚČASTNÍKŮ) ================= -->
@@ -1558,6 +1568,30 @@
         <div style="display: flex; gap: 6px;">
           <button class="win-btn" onclick="closeColumnSelectorModal()">Storno</button>
           <button class="win-btn btn-default" onclick="applyColumnSelection()">✔ Použít</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: PŘIŘADIT PLATBU ================= -->
+  <div class="win-modal-backdrop" id="paymentAssignModalBackdrop" style="display: none; z-index: 1100;">
+    <div class="win-window modal-content-window pay-assign-window">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">💰 Přiřadit platbu</div>
+        <div class="win-titlebar-controls">
+          <button class="win-btn-control" id="payAssignCloseBtn" type="button">×</button>
+        </div>
+      </div>
+      <div class="pay-assign-body">
+        <div id="payAssignInfo" class="border-sunken pay-assign-info"></div>
+        <label for="payAssignSearch" style="font-weight: bold; display: block; margin-bottom: 4px;">Hledat registraci:</label>
+        <input type="text" id="payAssignSearch" class="win-input" placeholder="Jméno, příjmení nebo číslo…" style="width: 100%; margin-bottom: 6px;" autocomplete="off">
+        <div id="payAssignList" class="win-table-container pay-assign-list"></div>
+        <div id="payAssignAmounts" class="pay-assign-amounts"></div>
+        <div id="payAssignError" class="pay-assign-error" role="alert"></div>
+        <div style="display: flex; justify-content: flex-end; gap: 6px;">
+          <button class="win-btn" id="payAssignCancelBtn" type="button">Zrušit</button>
+          <button class="win-btn btn-default" id="payAssignSubmitBtn" type="button">Přiřadit</button>
         </div>
       </div>
     </div>
