@@ -16,6 +16,8 @@ export const adminState = {
   selectedColumns: [],
   currentRegistrations: [],
   currentFormId: null,
+  currentEditionFormId: 1,
+  fieldOptionsByForm: {},
   adminForms: [],
   currentPage: 1,
   totalPages: 1,
@@ -84,4 +86,27 @@ export function resetViewSelectionState() {
   adminState.onlySelectedFilterActive = false;
   adminState.columnFilters = {};
   adminState.kioskSelectedId = null;
+}
+
+/**
+ * Returns column metadata with per-form `options` and `optionsFromCatalog` overrides applied
+ * without mutating `adminState.allMetaColumns` in place.
+ * @param {number|string|null} [formId=adminState.currentFormId]
+ * @returns {Array<object>}
+ */
+export function getColumnsForForm(formId = adminState.currentFormId) {
+  const cols = Array.isArray(adminState.allMetaColumns) ? adminState.allMetaColumns : [];
+  const numId = Number(formId);
+  const byKey = Number.isInteger(numId) && numId > 0
+    ? (adminState.fieldOptionsByForm?.[numId] || null)
+    : null;
+  return cols.map((col) => {
+    const ov = byKey?.[col.key];
+    if (!ov) return { ...col };
+    return {
+      ...col,
+      options: Array.isArray(ov.options) ? [...ov.options] : col.options,
+      optionsFromCatalog: ov.optionsFromCatalog !== undefined ? Boolean(ov.optionsFromCatalog) : col.optionsFromCatalog,
+    };
+  });
 }

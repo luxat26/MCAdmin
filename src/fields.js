@@ -326,24 +326,71 @@ export const BASE_FIELDS = [
 export const FIELDS = [...BASE_FIELDS];
 
 /**
- * Původní ruční seznamy polí napojených na číselník (catalogSource). Resolver
- * číselníků přepisuje živé `options`, tady zůstává výchozí stav z kódu.
+ * Původní ruční seznamy polí napojených na číselník (catalogSource).
+ * FIELDS se nemutuje; živé možnosti se počítají per formulář přes catalogState.
  */
 export const STATIC_OPTIONS = Object.freeze(Object.fromEntries(
   BASE_FIELDS.filter((f) => f.catalogSource).map((f) => [f.key, Object.freeze([...f.options])]),
 ));
 
 /**
- * Možnosti pole pro konkrétní formulář. Když resolver napojil pole na číselník
- * (`optionsFromCatalog`), platí číselník, pokud formulář nepřepnul zdroj na ruční seznam.
- * @param {{ key: string, options?: string[], optionsFromCatalog?: boolean }} field
- * @param {{ options?: string[], optionsSource?: string } | null} [override] položka fieldsConfig
+ * Vrátí efektivní zdroj číselníku pro pole a formulářový přepis.
+ * @param {{ catalogSource?: { catalog: string, column?: string, filter?: object } | null }} field
+ * @param {{ catalogSource?: { catalog: string, column?: string, filter?: object } | null, optionsSource?: string } | null} [override]
  */
-export function resolveFieldOptions(field, override = null) {
+function resolveActiveCatalogSource(field, override = null) {
+  if (override?.optionsSource === 'manual') return null;
+  return override?.catalogSource !== undefined ? (override.catalogSource || null) : (field?.catalogSource || null);
+}
+
+/**
+ * Možnosti pole pro konkrétní formulář. Pokud je předán `catalogState` se zapnutým
+ * `live` režimem a pole má aktivní `catalogSource` (a není přepnuto na `manual`),
+ * vrací možnosti z `catalogState.fieldOptions[field.key]`.
+ * @param {{ key: string, options?: string[], manualOptions?: string[], catalogSource?: object|null, optionsFromCatalog?: boolean }} field
+ * @param {{ options?: string[], optionsSource?: string, catalogSource?: object|null } | null} [override] položka fieldsConfig
+ * @param {{ live?: boolean, fieldOptions?: Record<string, { options: string[], aliases: Record<string, string>|null }> } | null} [catalogState]
+ */
+export function resolveFieldOptions(field, override = null, catalogState = null) {
   const manual = override?.optionsSource === 'manual';
+  const activeCatalogSource = resolveActiveCatalogSource(field, override);
+  if (catalogState) {
+    if (catalogState.live && activeCatalogSource && !manual && catalogState.fieldOptions?.[field.key]) {
+      return catalogState.fieldOptions[field.key].options;
+    }
+    if (Array.isArray(override?.options)) return override.options;
+    return [...(STATIC_OPTIONS[field.key] || field.manualOptions || field.options || [])];
+  }
   if (field.optionsFromCatalog && !manual) return field.options || [];
   if (Array.isArray(override?.options)) return override.options;
   return field.optionsFromCatalog ? [...(STATIC_OPTIONS[field.key] || field.manualOptions || [])] : (field.options || []);
+}
+
+/**
+ * Sestaví efektivní definici pole pro konkrétní formulář (`required`, `type`, `options`,
+ * `optionsFromCatalog`, `optionAliases`, `catalogSource`) bez mutace globálního `FIELDS`.
+ * @param {object} field
+ * @param {object|null} [override=null]
+ * @param {object|null} [catalogState=null]
+ */
+export function buildEffectiveField(field, override = null, catalogState = null) {
+  const manual = override?.optionsSource === 'manual';
+  const activeCatalogSource = resolveActiveCatalogSource(field, override);
+  const entry = catalogState?.live && activeCatalogSource && !manual
+    ? (catalogState.fieldOptions?.[field.key] || null)
+    : null;
+  const optionsFromCatalog = catalogState
+    ? !!entry
+    : (!!field.optionsFromCatalog && !manual);
+  return {
+    ...field,
+    required: override && override.required !== undefined ? !!override.required : !!field.required,
+    type: override && override.type && String(override.type).trim() ? String(override.type).trim() : field.type,
+    options: resolveFieldOptions(field, override, catalogState),
+    optionsFromCatalog,
+    optionAliases: entry ? entry.aliases : (catalogState ? null : (field.optionAliases || null)),
+    catalogSource: activeCatalogSource,
+  };
 }
 
 /** Systémové sloupce (nejsou ve formuláři jako běžná pole). */

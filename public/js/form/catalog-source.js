@@ -18,37 +18,56 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const parseList = (raw) => (String(raw).includes('\n') ? String(raw).split('\n') : String(raw).split(',')).map((x) => x.trim()).filter(Boolean);
 
 /** Pole právě otevřené v editoru a jeho ruční seznam (pro přepnutí zpět). */
-const sourceState = { field: null, manualList: [], formSlug: '', lastSource: null };
-let usableCatalogsCache = null;
-let usableCatalogsPromise = null;
+const sourceState = { field: null, override: null, manualList: [], formId: null, formSlug: '', lastSource: null };
+const usableCatalogsCache = new Map();
+const usableCatalogsPromises = new Map();
 const catalogDetailsCache = new Map();
+
+const resolveFormId = (id = sourceState.formId) => (Number.isInteger(Number(id)) && Number(id) > 0 ? Number(id) : 1);
+
+export function setCatalogSourceFormId(formId) {
+  const n = Number(formId);
+  sourceState.formId = Number.isInteger(n) && n > 0 ? n : null;
+}
+
+export function clearCatalogSourceCache(formId = null) {
+  if (formId == null) { usableCatalogsCache.clear(); catalogDetailsCache.clear(); return; }
+  const fid = resolveFormId(formId);
+  usableCatalogsCache.delete(fid);
+  for (const k of [...catalogDetailsCache.keys()]) if (k.startsWith(`${fid}:`)) catalogDetailsCache.delete(k);
+}
 
 const usableColumns = (detail) => (detail?.columns || []).filter((c) => c.type === 'text' || c.type === 'select');
 
-async function fetchCatalogDetail(idOrSlug) {
+export async function fetchCatalogDetail(idOrSlug, formId = sourceState.formId) {
   const key = String(idOrSlug || '');
   if (!key) return null;
-  if (catalogDetailsCache.has(key)) return catalogDetailsCache.get(key);
-  const res = await fetch(`/api/admin/catalogs/${encodeURIComponent(key)}?_t=${Date.now()}`, { headers: { 'X-Requested-With': 'fetch' } });
+  const fid = resolveFormId(formId);
+  const cacheKey = `${fid}:${key}`;
+  if (catalogDetailsCache.has(cacheKey)) return catalogDetailsCache.get(cacheKey);
+  const res = await fetch(`/api/admin/catalogs/${encodeURIComponent(key)}?formId=${fid}&_t=${Date.now()}`, { headers: { 'X-Requested-With': 'fetch' } });
   if (!res.ok) throw new Error('Číselník se nepodařilo načíst.');
   const detail = await res.json();
-  if (detail?.slug) catalogDetailsCache.set(detail.slug, detail);
-  if (detail?.id != null) catalogDetailsCache.set(String(detail.id), detail);
+  if (detail?.slug) catalogDetailsCache.set(`${fid}:${detail.slug}`, detail);
+  if (detail?.id != null) catalogDetailsCache.set(`${fid}:${detail.id}`, detail);
   return detail;
 }
 
-async function loadUsableCatalogs() {
-  if (usableCatalogsCache) return usableCatalogsCache;
-  if (usableCatalogsPromise) return usableCatalogsPromise;
-  usableCatalogsPromise = (async () => {
-    const res = await fetch(`/api/admin/catalogs?_t=${Date.now()}`, { headers: { 'X-Requested-With': 'fetch' } });
+export async function loadUsableCatalogs(formId = sourceState.formId) {
+  const fid = resolveFormId(formId);
+  if (usableCatalogsCache.has(fid)) return usableCatalogsCache.get(fid);
+  if (usableCatalogsPromises.has(fid)) return usableCatalogsPromises.get(fid);
+  const p = (async () => {
+    const res = await fetch(`/api/admin/catalogs?formId=${fid}&_t=${Date.now()}`, { headers: { 'X-Requested-With': 'fetch' } });
     if (!res.ok) throw new Error('Seznam číselníků se nepodařilo načíst.');
     const list = await res.json();
-    const details = await Promise.all((Array.isArray(list) ? list : []).map((c) => fetchCatalogDetail(c.slug || c.id).catch(() => null)));
-    usableCatalogsCache = details.filter((d) => d && usableColumns(d).length > 0);
-    return usableCatalogsCache;
+    const details = await Promise.all((Array.isArray(list) ? list : []).map((c) => fetchCatalogDetail(c.slug || c.id, fid).catch(() => null)));
+    const usable = details.filter((d) => d && usableColumns(d).length > 0);
+    usableCatalogsCache.set(fid, usable);
+    return usable;
   })();
-  try { return await usableCatalogsPromise; } finally { usableCatalogsPromise = null; }
+  usableCatalogsPromises.set(fid, p);
+  try { return await p; } finally { usableCatalogsPromises.delete(fid); }
 }
 
 function fillColumnSelect(colEl, detail, preferredCol) {
@@ -66,11 +85,7 @@ async function populateCatalogSelectPair(catEl, colEl, preferredCatalog, preferr
   catEl.innerHTML = '<option value="">Načítám číselníky…</option>';
   colEl.innerHTML = '<option value="">—</option>';
   const catalogs = await loadUsableCatalogs();
-  if (!catalogs.length) {
-    catEl.innerHTML = '<option value="">Žádná vhodná tabulka</option>';
-    colEl.innerHTML = '<option value="">—</option>';
-    return null;
-  }
+  if (!catalogs.length) { catEl.innerHTML = '<option value="">Žádná vhodná tabulka</option>'; colEl.innerHTML = '<option value="">—</option>'; return null; }
   catEl.innerHTML = catalogs.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join('');
   const chosen = catalogs.find((c) => c.slug === preferredCatalog) || catalogs[0];
   catEl.value = chosen.slug;
@@ -118,11 +133,7 @@ async function renderCustomCatalogPreview() {
   if (!box || !field?.isCustom) return;
   const slug = $('editFieldCatalogSelect')?.value || '';
   const colKey = $('editFieldCatalogColumn')?.value || '';
-  if (!slug || !colKey) {
-    updateCustomCatalogHeader(null, '');
-    box.innerHTML = '<div style="color:#555;">Vyberte tabulku a sloupec číselníku.</div>';
-    return;
-  }
+  if (!slug || !colKey) { updateCustomCatalogHeader(null, ''); box.innerHTML = '<div style="color:#555;">Vyberte tabulku a sloupec číselníku.</div>'; return; }
   box.textContent = 'Načítám náhled…';
   try {
     const detail = await fetchCatalogDetail(slug);
@@ -130,20 +141,17 @@ async function renderCustomCatalogPreview() {
     if ($('editFieldCatalogSelect')?.value !== slug || $('editFieldCatalogColumn')?.value !== colKey) return;
     updateCustomCatalogHeader(detail, colKey);
     const values = uniqueActiveColumnValues(detail, colKey);
-    box.innerHTML = values.length
-      ? values.map((v) => `<div>${esc(v)}</div>`).join('')
-      : '<div>Číselník zatím nemá žádné aktivní položky v tomto sloupci.</div>';
-  } catch {
-    if (sourceState.field?.key === field.key) box.textContent = 'Náhled se nepodařilo načíst.';
-  }
+    box.innerHTML = values.length ? values.map((v) => `<div>${esc(v)}</div>`).join('') : '<div>Číselník zatím nemá žádné aktivní položky v tomto sloupci.</div>';
+  } catch { if (sourceState.field?.key === field.key) box.textContent = 'Náhled se nepodařilo načíst.'; }
 }
 
-async function initEditCustomCatalog(field) {
+async function initEditCustomCatalog(field, override = null) {
   const catEl = $('editFieldCatalogSelect');
   const colEl = $('editFieldCatalogColumn');
   if (!catEl || !colEl) return;
   try {
-    const chosen = await populateCatalogSelectPair(catEl, colEl, field.catalogSource?.catalog || '', field.catalogSource?.column || 'name');
+    const src = override?.catalogSource !== undefined ? override.catalogSource : field.catalogSource;
+    const chosen = await populateCatalogSelectPair(catEl, colEl, src?.catalog || '', src?.column || 'name');
     if (sourceState.field?.key !== field.key) return;
     if (!chosen) {
       updateCustomCatalogHeader(null, '');
@@ -152,9 +160,7 @@ async function initEditCustomCatalog(field) {
     }
     if (getSelectedOptionsSource() === 'catalog') await renderCustomCatalogPreview();
     else updateCustomCatalogHeader(null, '');
-  } catch {
-    if (sourceState.field?.key === field.key && $('editFieldCatalogPreview')) $('editFieldCatalogPreview').textContent = 'Seznam číselníků se nepodařilo načíst.';
-  }
+  } catch { if (sourceState.field?.key === field.key && $('editFieldCatalogPreview')) $('editFieldCatalogPreview').textContent = 'Seznam číselníků se nepodařilo načíst.'; }
 }
 
 /** Možnosti pole pro formulář – stejné pravidlo jako resolveFieldOptions() na serveru. @param {object} field @param {object} override @param {Record<string, string[]>} [staticOptions] @returns {string[]} */
@@ -188,26 +194,28 @@ export function getSelectedCustomCatalogSource() {
   return readSelectPair('editFieldCatalogSelect', 'editFieldCatalogColumn');
 }
 
-/** Připraví sekci „Zdroj možností“ v editoru pole. @param {object} field @param {object} override @param {{ formSlug?: string, staticOptions?: Record<string, string[]> }} [ctx] */
-export function setupCatalogSource(field, override, { formSlug = '', staticOptions = {} } = {}) {
+/** Připraví sekci „Zdroj možností“ v editoru pole. @param {object} field @param {object} override @param {{ formId?: number|null, formSlug?: string, staticOptions?: Record<string, string[]> }} [ctx] */
+export function setupCatalogSource(field, override, { formId = null, formSlug = '', staticOptions = {} } = {}) {
   const group = $('editFieldSourceGroup');
   const customRow = $('editFieldCustomCatalogRow');
   sourceState.field = field || null;
+  sourceState.override = override || null;
+  if (formId != null) setCatalogSourceFormId(formId);
   sourceState.formSlug = formSlug;
   sourceState.lastSource = null;
-  sourceState.manualList = Array.isArray(override?.options)
-    ? override.options
+  sourceState.manualList = Array.isArray(override?.options) ? override.options
     : (field?.optionsFromCatalog ? [...(staticOptions[field.key] || field.manualOptions || [])] : (field?.manualOptions || field?.options || []));
   if (!group) return;
   if (customRow) customRow.style.display = 'none';
 
   if (field?.isCustom) {
-    const useCatalog = field.catalogSource ? override?.optionsSource !== 'manual' : override?.optionsSource === 'catalog';
+    const activeSrc = override?.catalogSource !== undefined ? override.catalogSource : field.catalogSource;
+    const useCatalog = activeSrc ? override?.optionsSource !== 'manual' : override?.optionsSource === 'catalog';
     document.querySelectorAll('input[name="editFieldSource"]').forEach((r) => { r.checked = r.value === (useCatalog ? 'catalog' : 'manual'); });
     if ($('editFieldFullModeRow')) $('editFieldFullModeRow').style.display = 'none';
     if ($('editFieldSourceCatalogName')) $('editFieldSourceCatalogName').textContent = '';
     onEditFieldSourceChange();
-    initEditCustomCatalog(field);
+    initEditCustomCatalog(field, override);
     return;
   }
 
@@ -219,8 +227,7 @@ export function setupCatalogSource(field, override, { formSlug = '', staticOptio
   $('editFieldFullModeRow').style.display = slug === 'workshop_terms' ? 'flex' : 'none';
   $('editFieldFullMode').value = override?.fullMode === 'hide' ? 'hide' : 'disable';
   $('editFieldSourceNote').textContent = field.optionsFromCatalog
-    ? 'Číselníky ve formuláři jsou zapnuté.'
-    : 'Číselníky ve formuláři zatím nejsou zapnuté (catalogs_live), do té doby platí ruční seznam.';
+    ? 'Číselníky ve formuláři jsou zapnuté.' : 'Číselníky ve formuláři zatím nejsou zapnuté (catalogs_live), do té doby platí ruční seznam.';
   onEditFieldSourceChange();
   loadCatalogPreview();
 }
@@ -277,12 +284,11 @@ export async function onEditFieldCatalogChange() {
 }
 
 /** Reaguje na změnu sloupce číselníku u vlastního pole a obnoví živý náhled. */
-export function onEditFieldCatalogColumnChange() {
-  renderCustomCatalogPreview();
-}
+export function onEditFieldCatalogColumnChange() { renderCustomCatalogPreview(); }
 
 /** Inicializuje UI pro volbu číselníku v modálu „Nová otázka“. */
-export function setupNewCustomFieldCatalogUI() {
+export function setupNewCustomFieldCatalogUI({ formId = null } = {}) {
+  if (formId != null) setCatalogSourceFormId(formId);
   if ($('cfCatalogSelect')) $('cfCatalogSelect').innerHTML = '';
   if ($('cfCatalogColumn')) $('cfCatalogColumn').innerHTML = '';
   onCustomFieldSourceChange();
@@ -321,21 +327,14 @@ async function loadCatalogPreview() {
   const box = $('editFieldCatalogPreview');
   const field = sourceState.field;
   if (!box || !field) return;
-  if (!field.optionsFromCatalog) {
-    box.innerHTML = '<div style="color:#555;">Náhled bude k dispozici po zapnutí číselníků.</div>';
-    return;
-  }
+  if (!field.optionsFromCatalog) { box.innerHTML = '<div style="color:#555;">Náhled bude k dispozici po zapnutí číselníků.</div>'; return; }
   box.textContent = 'Načítám náhled…';
   try {
     const res = await fetch(`/api/forms/${encodeURIComponent(sourceState.formSlug)}?_t=${Date.now()}`);
     const form = await res.json();
     const meta = (form.allFields || form.fields || []).find((f) => f.key === field.key)?.optionsMeta;
     const items = Array.isArray(meta) ? meta : (field.options || []).map((value) => ({ value, label: value }));
-    box.innerHTML = items.length
-      ? items.map((m) => `<div${m.full ? ' style="color:#808080;"' : ''}>${esc(catalogOptionText(m))}</div>`).join('')
-      : '<div>Číselník zatím nemá žádné aktivní položky.</div>';
+    box.innerHTML = items.length ? items.map((m) => `<div${m.full ? ' style="color:#808080;"' : ''}>${esc(catalogOptionText(m))}</div>`).join('') : '<div>Číselník zatím nemá žádné aktivní položky.</div>';
     if (!Array.isArray(meta)) box.insertAdjacentHTML('afterbegin', '<div style="color:#555;">Formulář má uložený ruční seznam; po uložení se zobrazí popisky z číselníku.</div>');
-  } catch {
-    box.textContent = 'Náhled se nepodařilo načíst.';
-  }
+  } catch { box.textContent = 'Náhled se nepodařilo načíst.'; }
 }

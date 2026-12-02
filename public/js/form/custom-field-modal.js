@@ -4,7 +4,7 @@
 
 import { showActionToast } from '../admin/core/toast.js';
 import { setupNewCustomFieldCatalogUI, getNewCustomFieldCatalogSource } from './catalog-source.js';
-import { hasStudioManagePerm } from './studio-state.js';
+import { hasStudioManagePerm, studio } from './studio-state.js';
 import { loadPublicForms } from './studio-shell.js';
 
 // ------------------------------------------------ Custom Fields Modal ----
@@ -21,7 +21,7 @@ export function openAddCustomFieldModal() {
   document.getElementById('cfRequired').checked = false;
   document.getElementById('cfSensitive').checked = false;
   document.querySelectorAll('input[name="cfOptionsSource"]').forEach((r) => { r.checked = r.value === 'manual'; });
-  setupNewCustomFieldCatalogUI();
+  setupNewCustomFieldCatalogUI({ formId: studio.currentForm?.id || null });
   document.getElementById('cfOptionsGroup').style.display = 'none';
   document.getElementById('addCustomFieldModalBackdrop').style.display = 'flex';
   document.getElementById('cfLabel').focus();
@@ -34,7 +34,7 @@ export function closeAddCustomFieldModal() {
 export function onCustomFieldTypeChange(type) {
   const grp = document.getElementById('cfOptionsGroup');
   if (grp) grp.style.display = type === 'select' ? 'flex' : 'none';
-  if (type === 'select') setupNewCustomFieldCatalogUI();
+  if (type === 'select') setupNewCustomFieldCatalogUI({ formId: studio.currentForm?.id || null });
 }
 
 export async function submitAddCustomField(e) {
@@ -80,6 +80,7 @@ export async function submitAddCustomField(e) {
         group,
         options: fromCatalog ? [] : options,
         ...(fromCatalog ? { catalogSource } : {}),
+        ...(studio.currentForm?.id ? { formId: studio.currentForm.id } : {}),
         placeholder,
         required,
         sensitive,

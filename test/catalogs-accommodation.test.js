@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { db, createForm, deleteForm, getRegistration } from '../src/db.js';
+import { db, getCurrentEditionFormId, getForm, getRegistration, deleteRegistration } from '../src/db.js';
 import { ACCOMMODATION_CONFIG } from '../src/fields.js';
 import {
   requiredCatalogSlugs,
@@ -139,8 +139,9 @@ function register(slug, data) {
 
 test('PR5 API: ubytování z číselníků, obsazenost, validace, kaskáda a náhled migrace', async (t) => {
   const stamp = Date.now();
-  const slug = `catalogs-pr5-${stamp}`;
-  const formId = createForm({ slug, title: `Ubytování PR5 ${stamp}` });
+  const formId = getCurrentEditionFormId();
+  const origForm = getForm(formId);
+  const slug = origForm.slug;
   const admin = await devLogin('superadmin@test.local');
   const email = (n) => `pr5.${n}.${stamp}@test.local`;
 
@@ -221,7 +222,7 @@ test('PR5 API: ubytování z číselníků, obsazenost, validace, kaskáda a ná
       const radaManual = manualRes.houses.find((h) => h.id === 'rada');
       assert.equal(radaManual.rooms.find((r) => r.name === 'Pokoj 01').bedsCount, 2);
       assert.ok(radaManual.rooms.some((r) => r.name === 'Pokoj 02'));
-      db.prepare('UPDATE forms SET fields_config = ? WHERE id = ?').run('{}', formId);
+      db.prepare('UPDATE forms SET fields_config = ? WHERE id = ?').run(JSON.stringify(origForm.fieldsConfig || {}), formId);
     });
 
     await t.test('POST /api/register: 409 pro archivovaný pokoj nebo neplatný index lůžka; neomezený objekt bez konfliktu', async () => {
@@ -341,7 +342,10 @@ test('PR5 API: ubytování z číselníků, obsazenost, validace, kaskáda a ná
       });
     }
     await api(admin, 'PUT', '/api/admin/catalogs/live', { enabled: false });
-    deleteForm(formId);
+    db.prepare('UPDATE forms SET fields_config = ? WHERE id = ?').run(JSON.stringify(origForm.fieldsConfig || {}), formId);
+    for (const r of db.prepare('SELECT id FROM registrations WHERE form_id = ? AND email LIKE ?').all(formId, `pr5.%.${stamp}@test.local`)) {
+      try { deleteRegistration(r.id); } catch {}
+    }
   }
 });
 

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=43">
+  <link rel="stylesheet" href="/css/win98.css?v=45">
 </head>
 <body>
 
@@ -1842,9 +1842,13 @@
           <label style="font-weight: bold; font-size: 11px;">List v Sheets:</label>
           <input type="text" id="newFormSheetTab" class="win-input" required placeholder="Letní kemp 2026" style="width: 100%;">
         </div>
-        <div class="form-group" style="margin-bottom: 12px;">
+        <div class="form-group" style="margin-bottom: 8px;">
           <label style="font-weight: bold; font-size: 11px;">Popis:</label>
           <textarea id="newFormDesc" class="win-textarea" rows="2" placeholder="Krátký popis akce…" style="width: 100%;"></textarea>
+        </div>
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="newFormCloneSource" style="font-weight: bold; font-size: 11px;">Struktura číselníků a portálu:</label>
+          <select id="newFormCloneSource" class="win-select" style="width: 100%;"></select>
         </div>
         <div style="display: flex; justify-content: flex-end; gap: 6px;">
           <button type="button" class="win-btn" onclick="closeCreateFormModal()">Storno</button>
@@ -1927,7 +1931,7 @@
       <div class="win-titlebar">
         <div class="win-titlebar-title">
           <span>📚</span>
-          <span>Číselníky</span>
+          <span id="catalogsWindowTitle">Číselníky</span>
         </div>
         <div class="win-titlebar-controls">
           <button type="button" class="win-btn-control" onclick="closeCatalogsWindow()" title="Zavřít okno">×</button>
@@ -1938,6 +1942,7 @@
         <div class="catalogs-main">
           <div class="catalogs-head"><h2 id="catalogTitle">Číselníky</h2><p id="catalogDesc"></p></div>
           <div class="catalogs-toolbar">
+            <select class="win-select" id="catalogsFormSelect" aria-label="Ročník / Databáze" onchange="onCatalogsFormChange(this.value)"></select>
             <button type="button" class="win-btn" id="catalogNewRowBtn" onclick="openCatalogRowEditor()">➕ Nový záznam</button>
             <button type="button" class="win-btn" id="catalogEditRowBtn" onclick="editSelectedCatalogRow()" disabled>✏️ Upravit</button>
             <button type="button" class="win-btn" id="catalogDeleteRowBtn" onclick="deleteOrArchiveCatalogRow()" disabled>🗑️ Smazat</button>
@@ -1970,6 +1975,7 @@
       </div>
       <div class="admin-content-area ws-log-layout">
         <div class="catalogs-toolbar ws-log-toolbar">
+          <select class="win-select" id="wsLogisticsFormSelect" aria-label="Ročník / Databáze" onchange="onWsLogisticsFormChange(this.value)"></select>
           <span class="win-range-mode-toggle" role="group" aria-label="Seskupení">
             <button type="button" class="win-btn active" data-ws-log-mode="rooms" aria-pressed="true" onclick="setWorkshopLogisticsMode('rooms')">🚪 Podle místností</button>
             <button type="button" class="win-btn" data-ws-log-mode="blocks" aria-pressed="false" onclick="setWorkshopLogisticsMode('blocks')">🕒 Podle bloků</button>
@@ -2367,7 +2373,7 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=41"></script>
+  <script type="module" src="/js/admin/core/index.js?v=42"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=32"></script>
   <script type="module" src="/js/admin/windows/nfc-scanner.js?v=30"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=29"></script>
@@ -2382,6 +2388,6 @@
   <script type="module" src="/js/admin/windows/backups.js?v=1"></script>
   <script type="module" src="/js/admin/windows/audit.js?v=1"></script>
   <script type="module" src="/js/admin/windows/stats.js?v=1"></script>
-  <script type="module" src="/js/admin.js?v=50"></script>
+  <script type="module" src="/js/admin.js?v=51"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { db, tx, runMigrations, getAppliedMigrations } from '../src/db.js';
+import { db, tx, runMigrations, getAppliedMigrations, getCurrentEditionFormId } from '../src/db.js';
 import { migrateLecturerPortal } from '../src/db/migrations-lecturer.js';
 import {
   CATALOG_COLUMN_TYPES,
@@ -28,6 +28,8 @@ import {
   rotateLecturerToken,
   updateLecturerSubmission,
 } from '../src/db/repos/lecturer-portal.repo.js';
+
+const FORM_ID = getCurrentEditionFormId();
 
 function countBegins(fn) {
   const original = db.exec;
@@ -85,12 +87,12 @@ test('migrace 015_lecturer_portal: tabulky, systémové sloupce a idempotence', 
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM catalog_rows').get().n, rowsBefore);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM catalog_columns').get().n, colsBefore);
 
-  const lecturerKeys = new Set(getCatalogDetail('lecturers').columns.map((c) => c.key));
+  const lecturerKeys = new Set(getCatalogDetail('lecturers', { formId: FORM_ID }).columns.map((c) => c.key));
   for (const col of LECTURER_PORTAL_COLUMNS.lecturers) {
     assert.ok(lecturerKeys.has(col.key), `lecturers.${col.key}`);
   }
 
-  const workshopKeys = new Set(getCatalogDetail('workshops').columns.map((c) => c.key));
+  const workshopKeys = new Set(getCatalogDetail('workshops', { formId: FORM_ID }).columns.map((c) => c.key));
   for (const col of LECTURER_PORTAL_COLUMNS.workshops) {
     assert.ok(workshopKeys.has(col.key), `workshops.${col.key}`);
   }
@@ -100,7 +102,7 @@ test('lecturer-portal.repo: submit, ADR-003 izolace, session, rotace tokenu, upd
   const stamp = Date.now();
   const rawEmail = `Lektor.${stamp}@Test.Local`;
   const expectedEmail = rawEmail.toLowerCase();
-  const otherWorkshop = createRow('workshops', { name: `Cizí workshop ${stamp}` }, 'Test');
+  const otherWorkshop = createRow('workshops', { name: `Cizí workshop ${stamp}` }, 'Test', { formId: FORM_ID });
 
   let accountId = null;
   let lecturerRowId = null;
@@ -124,6 +126,7 @@ test('lecturer-portal.repo: submit, ADR-003 izolace, session, rotace tokenu, upd
 
     const { begins, result: sub } = countBegins(() => createLecturerSubmission({
       email: rawEmail,
+      formId: FORM_ID,
       lecturer: {
         name: `Jan Lektor ${stamp}`,
         stay_duration: 'Pátek–Neděle',
@@ -177,7 +180,7 @@ test('lecturer-portal.repo: submit, ADR-003 izolace, session, rotace tokenu, upd
     }
 
     // Case-insensitive lookup + mapa e-mailů
-    const byEmail = findLecturerAccountByEmail(rawEmail.toUpperCase());
+    const byEmail = findLecturerAccountByEmail(rawEmail.toUpperCase(), { formId: FORM_ID });
     assert.equal(byEmail.id, accountId);
     assert.equal(findLecturerAccountByTokenHash(sub.account.tokenHash).id, accountId);
     const emailMap = listLecturerEmailsByRowIds([lecturerRowId]);
@@ -187,6 +190,7 @@ test('lecturer-portal.repo: submit, ADR-003 izolace, session, rotace tokenu, upd
     assert.throws(
       () => createLecturerSubmission({
         email: rawEmail.toUpperCase(),
+        formId: FORM_ID,
         lecturer: { name: `Jiný ${stamp}` },
         workshops: [{ name: `WS Dup ${stamp}` }],
       }),
@@ -237,27 +241,28 @@ test('lecturer-portal.repo: submit, ADR-003 izolace, session, rotace tokenu, upd
       try { deleteCatalogAttachment(attId); } catch {}
     }
     for (const wsId of createdWorkshopIds) {
-      try { deleteRow('workshops', wsId, 'Test cleanup'); } catch {}
+      try { deleteRow('workshops', wsId, 'Test cleanup', { formId: FORM_ID }); } catch {}
     }
-    try { deleteRow('workshops', otherWorkshop.id, 'Test cleanup'); } catch {}
+    try { deleteRow('workshops', otherWorkshop.id, 'Test cleanup', { formId: FORM_ID }); } catch {}
     if (accountId) {
       try { deleteLecturerAccount(accountId, { actor: 'Test cleanup' }); } catch {}
     }
     if (lecturerRowId) {
-      try { deleteRow('lecturers', lecturerRowId, 'Test cleanup'); } catch {}
+      try { deleteRow('lecturers', lecturerRowId, 'Test cleanup', { formId: FORM_ID }); } catch {}
     }
   }
 });
 
 test('lecturer-portal.repo: napojení na existujícího lektora bez účtu a 409 při kolizi', () => {
   const stamp = Date.now();
-  const existingLecturer = createRow('lecturers', { name: `Existující Lektor ${stamp}` }, 'Test');
+  const existingLecturer = createRow('lecturers', { name: `Existující Lektor ${stamp}` }, 'Test', { formId: FORM_ID });
   let accountId = null;
   let workshopId = null;
 
   try {
     const sub = createLecturerSubmission({
       email: `existing.${stamp}@test.local`,
+      formId: FORM_ID,
       lecturer: { name: `existujici lektor ${stamp}`, lang: 'en' },
       workshops: [{ name: `Existující WS ${stamp}` }],
     });
@@ -269,6 +274,7 @@ test('lecturer-portal.repo: napojení na existujícího lektora bez účtu a 409
     assert.throws(
       () => createLecturerSubmission({
         email: `other.${stamp}@test.local`,
+        formId: FORM_ID,
         lecturer: { name: `Existující Lektor ${stamp}` },
         workshops: [{ name: `Jiný WS ${stamp}` }],
       }),
@@ -276,12 +282,12 @@ test('lecturer-portal.repo: napojení na existujícího lektora bez účtu a 409
     );
   } finally {
     if (workshopId) {
-      try { deleteRow('workshops', workshopId, 'Test cleanup'); } catch {}
+      try { deleteRow('workshops', workshopId, 'Test cleanup', { formId: FORM_ID }); } catch {}
     }
     if (accountId) {
       try { deleteLecturerAccount(accountId, { actor: 'Test cleanup' }); } catch {}
     }
-    try { deleteRow('lecturers', existingLecturer.id, 'Test cleanup'); } catch {}
+    try { deleteRow('lecturers', existingLecturer.id, 'Test cleanup', { formId: FORM_ID }); } catch {}
   }
 });
 
@@ -327,11 +333,11 @@ test('lecturer-portal.repo: CRUD příloh v catalog_attachments', () => {
 test('lecturer-portal.repo: validace vstupů (400) a ochrana vlastnictví přílohy proti převzetí', () => {
   const stamp = Date.now();
   assert.throws(
-    () => createLecturerSubmission({ email: 'neplatny-email', lecturer: { name: 'A' }, workshops: [{ name: 'W' }] }),
+    () => createLecturerSubmission({ email: 'neplatny-email', formId: FORM_ID, lecturer: { name: 'A' }, workshops: [{ name: 'W' }] }),
     (e) => e instanceof CatalogError && e.status === 400,
   );
   assert.throws(
-    () => createLecturerSubmission({ email: `valid.${stamp}@test.local`, lecturer: { name: 'A' }, workshops: [] }),
+    () => createLecturerSubmission({ email: `valid.${stamp}@test.local`, formId: FORM_ID, lecturer: { name: 'A' }, workshops: [] }),
     (e) => e instanceof CatalogError && e.status === 400,
   );
   assert.throws(
@@ -355,6 +361,7 @@ test('lecturer-portal.repo: validace vstupů (400) a ochrana vlastnictví příl
 
     const sub = createLecturerSubmission({
       email: `guard.${stamp}@test.local`,
+      formId: FORM_ID,
       lecturer: { name: `Guard Lektor ${stamp}`, photo_attachment_id: attId },
       workshops: [{ name: `Guard WS ${stamp}` }],
     });
@@ -370,13 +377,13 @@ test('lecturer-portal.repo: validace vstupů (400) a ochrana vlastnictví příl
       try { deleteCatalogAttachment(attId); } catch {}
     }
     if (workshopId) {
-      try { deleteRow('workshops', workshopId, 'Test cleanup'); } catch {}
+      try { deleteRow('workshops', workshopId, 'Test cleanup', { formId: FORM_ID }); } catch {}
     }
     if (accountId) {
       try { deleteLecturerAccount(accountId, { actor: 'Test cleanup' }); } catch {}
     }
     if (lecturerRowId) {
-      try { deleteRow('lecturers', lecturerRowId, 'Test cleanup'); } catch {}
+      try { deleteRow('lecturers', lecturerRowId, 'Test cleanup', { formId: FORM_ID }); } catch {}
     }
   }
 });

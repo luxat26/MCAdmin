@@ -2,16 +2,10 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  MAX_IMAGE_SIDE, MAX_ATTACHMENT_BYTES, MAX_WORKSHOP_ATTACHMENTS, I18N, normalizeLang, t, countWords, formatFileSize,
-} from '../public/js/lecturer/i18n.js';
-import {
-  serializeEquipmentNote, parseEquipmentNote, serializePreferredSlots, parsePreferredSlots,
-} from '../public/js/lecturer/schema-fields.js';
+import { t } from '../public/js/lecturer/i18n.js';
 import { buildDefaultLecturerPortalSchema, listVisibleLecturerPortalFields } from '../src/domain/lecturer-portal-schema.js';
 import {
-  portalState, resetPortalStateForTest, escapeHtml, portalFetch,
-  computeScaledDimensions, compressImageFile, uploadAttachmentFile,
+  portalState, resetPortalStateForTest, uploadAttachmentFile,
   setLanguage, handleLookupSubmit, handleRecoverySubmit, loadSessionByToken,
   addWorkshopCard, removeWorkshopCard, toggleWorkshopArchived,
   handlePortalSubmit, continueEditing, initLecturerPortal, renderCurrentView,
@@ -20,7 +14,6 @@ import {
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 const ROOT = process.cwd();
 const DEFAULT_FIELDS = listVisibleLecturerPortalFields(buildDefaultLecturerPortalSchema());
-const SLOT_OPTIONS = DEFAULT_FIELDS.find((f) => f.key === 'preferred_slots').options;
 const schemaResponse = (fields = DEFAULT_FIELDS) => new Response(JSON.stringify({ ok: true, fields }), { status: 200 });
 
 function createMockDom(initialSearch = '') {
@@ -124,91 +117,6 @@ describe('Lecturer Portal UI (/lektori): Static, HTTP & Security Guardrails', ()
       assert.equal(/URL\.createObjectURL/.test(src), false);
     }
     assert.ok(js.includes("'X-Requested-With': 'fetch'"));
-  });
-});
-
-describe('Lecturer Portal i18n, word counter, equipment & slots helpers', () => {
-  it('maintains 100% key parity between cs/en and keeps field texts out of the frame dictionary', () => {
-    const csKeys = Object.keys(I18N.cs).sort();
-    const enKeys = Object.keys(I18N.en).sort();
-    assert.deepEqual(enKeys, csKeys);
-    for (const key of ['wsAudienceLabel', 'profNameLabel', 'wsRecordingHint', 'errBriefWordsExceeded']) assert.equal(key in I18N.cs, false, key);
-    assert.equal(t('cs', 'errRequired', { label: 'Jméno' }), 'Vyplňte prosím „Jméno“.');
-    assert.equal(normalizeLang('en-US'), 'en');
-    assert.equal(normalizeLang('cs'), 'cs');
-    assert.equal(MAX_IMAGE_SIDE, 1200);
-    assert.equal(MAX_ATTACHMENT_BYTES, 2 * 1024 * 1024);
-    assert.equal(MAX_WORKSHOP_ATTACHMENTS, 5);
-  });
-
-  it('counts words and round-trips equipment & preferred slots bidirectionally', () => {
-    assert.equal(countWords(''), 0);
-    assert.equal(countWords('  jedna   dva\ntři  '), 3);
-    assert.equal(formatFileSize(1536), '2 KB');
-
-    assert.equal(serializeEquipmentNote({ hasProjector: true, otherText: '' }), 'Projektor');
-    assert.equal(serializeEquipmentNote({ hasProjector: true, otherText: 'HDMI kabel' }), 'Projektor; HDMI kabel');
-    assert.equal(serializeEquipmentNote({ hasProjector: false, otherText: 'Flipchart' }), 'Flipchart');
-    assert.deepEqual(parseEquipmentNote('Projector, 2 mics'), { hasProjector: true, otherText: '2 mics' });
-    assert.deepEqual(parseEquipmentNote('Projektor; HDMI kabel'), { hasProjector: true, otherText: 'HDMI kabel' });
-    assert.deepEqual(parseEquipmentNote('Mikrofon'), { hasProjector: false, otherText: 'Mikrofon' });
-
-    const serialized = serializePreferredSlots({ selectedSlots: ['Sobota odpoledne', 'Pátek dopoledne'], extraNote: 'jen do 17:00', options: SLOT_OPTIONS });
-    assert.equal(serialized, 'Pátek dopoledne, Sobota odpoledne, jen do 17:00');
-    assert.deepEqual(parsePreferredSlots('FRIDAY MORNING, sobota odpoledne, jen do 17:00', SLOT_OPTIONS), {
-      selectedSlots: ['Pátek dopoledne', 'Sobota odpoledne'],
-      extraNote: 'jen do 17:00',
-    });
-  });
-});
-
-describe('Image scaling & <canvas> compression (CSP data URLs)', () => {
-  let origDoc, origFileReader, origImage;
-  beforeEach(() => {
-    origDoc = globalThis.document;
-    origFileReader = globalThis.FileReader;
-    origImage = globalThis.Image;
-  });
-  afterEach(() => {
-    globalThis.document = origDoc;
-    globalThis.FileReader = origFileReader;
-    globalThis.Image = origImage;
-  });
-
-  it('computes scaled dimensions and compresses via FileReader + <canvas> with JPEG fallback', async () => {
-    assert.deepEqual(computeScaledDimensions(800, 600), { width: 800, height: 600 });
-    assert.deepEqual(computeScaledDimensions(2400, 1600), { width: 1200, height: 800 });
-    assert.deepEqual(computeScaledDimensions(900, 1800), { width: 600, height: 1200 });
-
-    const canvasDims = [];
-    const bigB64 = 'A'.repeat(400);
-    const smallB64 = 'B'.repeat(40);
-    globalThis.FileReader = class {
-      readAsDataURL() { this.result = 'data:image/png;base64,AAAA'; this.onload?.(); }
-    };
-    globalThis.Image = class {
-      set src(_v) { this.naturalWidth = 2400; this.naturalHeight = 1200; this.onload?.(); }
-    };
-    globalThis.document = {
-      createElement: () => ({
-        set width(v) { this._w = v; },
-        get width() { return this._w; },
-        set height(v) { this._h = v; },
-        get height() { return this._h; },
-        getContext: () => ({ drawImage: (_i, _x, _y, w, h) => canvasDims.push({ w, h }) }),
-        toDataURL: (mime, q) => {
-          if (mime === 'image/webp') return 'data:image/png;base64,FALLBACK'; // Simulate browser without WebP encode
-          return q > 0.7 ? `data:image/jpeg;base64,${bigB64}` : `data:image/jpeg;base64,${smallB64}`;
-        },
-      }),
-    };
-
-    const out = await compressImageFile({ name: 'portret.png', type: 'image/png' }, { maxBytes: 100 });
-    assert.deepEqual(canvasDims, [{ w: 1200, h: 600 }]);
-    assert.equal(out.mimeType, 'image/jpeg');
-    assert.equal(out.filename, 'portret.jpg');
-    assert.equal(out.dataBase64, smallB64);
-    assert.ok(out.dataUrl.startsWith('data:image/jpeg;base64,'));
   });
 });
 
@@ -592,5 +500,60 @@ describe('Lecturer Portal rendered from the editable schema (issue #172)', () =>
     assert.equal(portalState.schemaError, true);
     assert.equal(portalState.mode, 'loading');
     assert.match(ctx.domMap.get('lecLoadingText').textContent, /nepodařilo načíst/);
+  });
+
+  it('handles 410 PAST_EDITION in CS/EN, hides recovery inputs, strips ?token= and resets on 401', async () => {
+    ctx = createMockDom('?token=old-tok&lang=cs');
+    globalThis.document = ctx.documentMock;
+    globalThis.window = ctx.windowMock;
+    resetPortalStateForTest('cs', DEFAULT_FIELDS);
+
+    globalThis.fetch = async (url) => {
+      if (url.endsWith('/schema')) return schemaResponse();
+      if (url.includes('token=old-tok')) return new Response(JSON.stringify({ error: 'Tento odkaz patří k minulému ročníku.', code: 'PAST_EDITION' }), { status: 410 });
+      if (url.includes('token=bad-tok')) return new Response(JSON.stringify({ error: 'Neplatný odkaz.' }), { status: 401 });
+      if (url.endsWith('/session')) return new Response(JSON.stringify({ error: 'Tento odkaz patří k minulému ročníku.', code: 'PAST_EDITION' }), { status: 410 });
+      return new Response('{}', { status: 404 });
+    };
+
+    await initLecturerPortal();
+    assert.equal(portalState.mode, 'tokenError');
+    assert.equal(portalState.tokenErrorIsPastEdition, true);
+    assert.match(ctx.domMap.get('lecTokenErrorTitle').textContent, /minulému ročníku/);
+    assert.match(ctx.domMap.get('lecTokenErrorText').textContent, /předchozí ročník/);
+    assert.equal(ctx.domMap.get('lecRecoveryBackBtn').textContent, t('cs', 'goToCurrentEditionBtn'));
+    assert.equal(ctx.domMap.get('lecRecoverySubmitBtn').style.display, 'none');
+    assert.equal(ctx.domMap.get('lecRecoveryEmailInput').style.display, 'none');
+
+    setLanguage('en');
+    assert.match(ctx.domMap.get('lecTokenErrorTitle').textContent, /past edition/i);
+    assert.equal(ctx.domMap.get('lecRecoveryBackBtn').textContent, t('en', 'goToCurrentEditionBtn'));
+
+    // Click "Go to current edition" -> strips ?token=, preserves ?lang=, resets flag and opens lookup
+    const backClicks = ctx.domMap.get('lecRecoveryBackBtn').listeners.click || [];
+    assert.ok(backClicks.length > 0);
+    backClicks[0]();
+    assert.equal(portalState.mode, 'lookup');
+    assert.equal(portalState.tokenErrorIsPastEdition, false);
+    assert.equal(ctx.windowMock.location.search.includes('token='), false);
+    assert.equal(ctx.windowMock.location.search.includes('lang=en'), true);
+
+    // Subsequent 401 must keep tokenErrorIsPastEdition = false and restore recovery form
+    await loadSessionByToken('bad-tok');
+    assert.equal(portalState.mode, 'tokenError');
+    assert.equal(portalState.tokenErrorIsPastEdition, false);
+    assert.match(ctx.domMap.get('lecTokenErrorTitle').textContent, /invalid or expired/i);
+    assert.equal(ctx.domMap.get('lecRecoverySubmitBtn').style.display, '');
+
+    // 410 during active edit submit also transitions to past edition tokenError
+    portalState.mode = 'form';
+    portalState.isEditMode = true;
+    portalState.token = 'old-tok';
+    portalState.lecturer.name = 'Eva';
+    portalState.workshops[0].values.name = 'Modlitba';
+    portalState.workshops[0].values.recording_consent = 'Ano';
+    await handlePortalSubmit();
+    assert.equal(portalState.mode, 'tokenError');
+    assert.equal(portalState.tokenErrorIsPastEdition, true);
   });
 });

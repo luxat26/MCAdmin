@@ -1,14 +1,15 @@
 // =============================================================================
 //  Layer 2 Service: resolver možností formuláře z číselníků (epic #102, PR3).
-//  Při zapnutém přepínači `catalogs_live` přepíše `options` polí s catalogSource
-//  v živé kolekci FIELDS (aktivní + archivované hodnoty pro validaci a admin)
-//  a pro veřejný formulář počítá `optionsMeta` (popisek, kapacita, PLNO).
-//  Při vypnutém přepínači platí ruční seznamy z src/fields.js (STATIC_OPTIONS).
+//  Možnosti z číselníků se počítají a cachují per `formId` (`stateCache`) bez
+//  mutace globálního `FIELDS`. Při zapnutém `catalogs_live` poskytuje možnosti
+//  pro validaci, admin i veřejný formulář (`optionsMeta`: popisek, kapacita, PLNO).
+//  Při vypnutém přepínači platí ruční seznamy z `src/fields.js` (`STATIC_OPTIONS`).
 // =============================================================================
 
 import { tx, audit, kvGet, kvSet } from '../db.js';
-import { FIELDS, STATIC_OPTIONS, ACCOMMODATION_CONFIG } from '../fields.js';
+import { FIELDS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { findCatalog, listColumns, listRows } from '../db/repos/catalogs.repo.js';
+import { getCurrentEditionFormId } from '../db/repos/forms.repo.js';
 import { countFieldValues, countShirtOrders, listOccupiedBeds, listFieldValueCounts, loadProgramCatalogs } from '../db/repos/catalog-usage.repo.js';
 import { buildProgramSchedule } from '../domain/workshop-logistics.js';
 import {
@@ -20,47 +21,135 @@ import { checkRoomAudience } from '../domain/room-audience.js';
 
 const CATALOGS_LIVE_KEY = 'catalogs_live';
 
-/** Položky výběru podle klíče pole (včetně archivovaných), naposledy spočítané. */
-let optionSets = {};
-/** Číselník Trička pro kontrolu skladu. */
-let tshirtCatalog = null;
-/** Číselníky ubytování (objekty + pokoje). */
-let housesCatalog = null;
-let roomsCatalog = null;
+/** Lazy per-form cache stavu číselníků: Map<number, CatalogState>. */
+const stateCache = new Map();
 
 export function isCatalogsLive() {
   return kvGet(CATALOGS_LIVE_KEY, false) === true;
 }
 
-function ensureOptionSetsLoaded() {
-  if (Object.keys(optionSets).length === 0) {
-    refreshCatalogOptions();
+function normalizeFormId(formId) {
+  const n = Number(formId);
+  return Number.isInteger(n) && n > 0 ? n : getCurrentEditionFormId();
+}
+
+function loadCatalogDetail(slug, formId) {
+  const catalog = findCatalog(slug, { formId });
+  if (!catalog) return null;
+  return { ...catalog, columns: listColumns(catalog.id), rows: listRows(catalog.id) };
+}
+
+function buildBaseCatalogState(formId) {
+  const catalogs = {};
+  for (const slug of requiredCatalogSlugs(FIELDS)) {
+    const detail = loadCatalogDetail(slug, formId);
+    if (detail) catalogs[slug] = detail;
+  }
+  const optionSets = buildFieldOptionSets(FIELDS, catalogs);
+  const fieldOptions = {};
+  for (const [key, items] of Object.entries(optionSets)) {
+    fieldOptions[key] = {
+      options: items.map((i) => i.value),
+      aliases: buildAliasMap(items),
+    };
+  }
+  return {
+    formId,
+    catalogs,
+    optionSets,
+    tshirts: catalogs.tshirts || null,
+    houses: catalogs.houses || null,
+    roomsAccommodation: catalogs.rooms_accommodation || null,
+    fieldOptions,
+  };
+}
+
+function sameCatalogSource(a, b) {
+  return JSON.stringify(a || null) === JSON.stringify(b || null);
+}
+
+/**
+ * Vrátí stav číselníků pro daný formulář (`formId`). Zohlední případné per-form
+ * přepisy `fieldsConfig[key].catalogSource` bez mutace sdílené cache ani `FIELDS`.
+ * @param {number|string|null} formId
+ * @param {Record<string, object>|null} [fieldsConfig=null]
+ */
+export function getCatalogState(formId, fieldsConfig = null) {
+  const targetFormId = normalizeFormId(formId);
+  let base = stateCache.get(targetFormId);
+  if (!base) {
+    base = buildBaseCatalogState(targetFormId);
+    stateCache.set(targetFormId, base);
+  }
+  const live = isCatalogsLive();
+  if (!fieldsConfig || typeof fieldsConfig !== 'object') {
+    return { ...base, live };
+  }
+
+  let optionSets = null;
+  let fieldOptions = null;
+  let extraCatalogs = null;
+
+  for (const f of FIELDS) {
+    const ov = fieldsConfig[f.key];
+    if (!ov || ov.optionsSource === 'manual' || ov.catalogSource === undefined) continue;
+    if (sameCatalogSource(ov.catalogSource, f.catalogSource)) continue;
+
+    if (!optionSets) {
+      optionSets = { ...base.optionSets };
+      fieldOptions = { ...base.fieldOptions };
+      extraCatalogs = { ...base.catalogs };
+    }
+
+    const src = ov.catalogSource;
+    if (!src || typeof src !== 'object' || !src.catalog) {
+      delete optionSets[f.key];
+      delete fieldOptions[f.key];
+      continue;
+    }
+
+    for (const slug of requiredCatalogSlugs([{ catalogSource: src }])) {
+      if (!(slug in extraCatalogs)) {
+        const detail = loadCatalogDetail(slug, targetFormId);
+        if (detail) extraCatalogs[slug] = detail;
+      }
+    }
+    const overrideSets = buildFieldOptionSets([{ ...f, catalogSource: src }], extraCatalogs);
+    const items = overrideSets[f.key];
+    if (items) {
+      optionSets[f.key] = items;
+      fieldOptions[f.key] = { options: items.map((i) => i.value), aliases: buildAliasMap(items) };
+    } else {
+      delete optionSets[f.key];
+      delete fieldOptions[f.key];
+    }
+  }
+
+  if (!optionSets) return { ...base, live };
+  return { ...base, live, optionSets, fieldOptions };
+}
+
+/**
+ * Zneplatní cache číselníků pro konkrétní formulář, nebo pro všechny formuláře.
+ * @param {number|string|null} [formId=null]
+ */
+export function invalidateCatalogState(formId = null) {
+  const n = Number(formId);
+  if (formId !== null && formId !== undefined && Number.isInteger(n) && n > 0) {
+    stateCache.delete(n);
+  } else {
+    stateCache.clear();
   }
 }
 
 /**
- * Znovu načte číselníky a propíše možnosti do FIELDS. Volat po startu
- * a po každém zápisu do číselníku nebo změně přepínače.
+ * Zpětně kompatibilní alias pro zneplatnění cache číselníků.
+ * @param {number|string|null} [formId=null]
+ * @returns {{ live: boolean }}
  */
-export function refreshCatalogOptions() {
-  const live = isCatalogsLive();
-  const catalogs = {};
-  for (const slug of requiredCatalogSlugs(FIELDS)) {
-    const catalog = findCatalog(slug);
-    if (catalog) catalogs[slug] = { ...catalog, columns: listColumns(catalog.id), rows: listRows(catalog.id) };
-  }
-  optionSets = buildFieldOptionSets(FIELDS, catalogs);
-  tshirtCatalog = catalogs.tshirts || null;
-  housesCatalog = catalogs.houses || null;
-  roomsCatalog = catalogs.rooms_accommodation || null;
-  for (const f of FIELDS) {
-    if (!f.catalogSource) continue;
-    const items = live ? optionSets[f.key] : null;
-    f.options = items ? items.map((i) => i.value) : [...(STATIC_OPTIONS[f.key] || f.manualOptions || [])];
-    f.optionsFromCatalog = !!items;
-    f.optionAliases = items ? buildAliasMap(items) : null;
-  }
-  return { live };
+export function refreshCatalogOptions(formId = null) {
+  invalidateCatalogState(formId);
+  return { live: isCatalogsLive() };
 }
 
 /**
@@ -84,27 +173,34 @@ export function setCatalogsLive(enabled, actor) {
       });
     }
   });
-  return refreshCatalogOptions();
+  invalidateCatalogState();
+  return { live: isCatalogsLive() };
 }
 
 /** Používá pole pro tento formulář číselník (a ne ruční seznam)? */
-function usesCatalog(field, override) {
-  return !!field?.optionsFromCatalog && override?.optionsSource !== 'manual' && !!optionSets[field.key];
+function usesCatalog(state, field, override = null) {
+  if (!state?.live || !field) return false;
+  if (override?.optionsSource === 'manual') return false;
+  const activeSource = override?.catalogSource !== undefined ? override.catalogSource : field.catalogSource;
+  return !!activeSource && !!state.optionSets?.[field.key];
 }
 
 /**
  * Možnosti pro veřejný formulář: jen aktivní položky s popiskem a obsazeností.
  * @param {number} formId
  * @param {object} field
- * @param {object|null} override položka fieldsConfig formuláře
+ * @param {object|null} [override=null] položka fieldsConfig formuláře
+ * @param {object|null} [catalogState=null]
  * @returns {Array<{ value: string, label: string, capacity: number|null, taken: number, left: number|null, full: boolean }> | null}
  */
-export function getFieldOptionsMeta(formId, field, override = null) {
-  if (!usesCatalog(field, override)) return null;
-  const active = optionSets[field.key].filter((i) => !i.archived);
+export function getFieldOptionsMeta(formId, field, override = null, catalogState = null) {
+  const state = catalogState || getCatalogState(formId, override ? { [field.key]: override } : null);
+  if (!usesCatalog(state, field, override)) return null;
+  const active = state.optionSets[field.key].filter((i) => !i.archived);
   const hasCapacity = active.some((i) => i.capacity !== null);
   const counts = hasCapacity ? countFieldValues(formId, field.key) : new Map();
-  const isWorkshopTerms = field.catalogSource?.catalog === 'workshop_terms';
+  const activeSource = override?.catalogSource !== undefined ? override.catalogSource : field.catalogSource;
+  const isWorkshopTerms = activeSource?.catalog === 'workshop_terms';
   return withOccupancy(active, counts).map((item) => {
     const base = { value: item.value, label: item.label, capacity: item.capacity, taken: item.taken, left: item.left, full: item.full };
     if (!isWorkshopTerms) return base;
@@ -138,10 +234,11 @@ function isFieldEnabled(override) {
 export function checkRegistrationLimits(formId, data, fieldsConfig = {}) {
   const errors = {};
   const cfg = fieldsConfig || {};
+  const state = getCatalogState(formId, cfg);
   for (const f of FIELDS) {
     const override = cfg[f.key] || null;
-    if (!data[f.key] || !isFieldEnabled(override) || !usesCatalog(f, override)) continue;
-    const item = findOptionItem(optionSets[f.key], data[f.key]);
+    if (!data[f.key] || !isFieldEnabled(override) || !usesCatalog(state, f, override)) continue;
+    const item = findOptionItem(state.optionSets[f.key], data[f.key]);
     if (!item) continue;
     if (item.archived) {
       errors[f.key] = `Možnost „${item.label}“ už není v nabídce. Vyberte prosím jinou.`;
@@ -154,9 +251,9 @@ export function checkRegistrationLimits(formId, data, fieldsConfig = {}) {
 
   const sizeField = FIELDS.find((f) => f.key === 'tshirt_size');
   const colorField = FIELDS.find((f) => f.key === 'tshirt_color');
-  const shirtFromCatalog = usesCatalog(sizeField, cfg.tshirt_size) && usesCatalog(colorField, cfg.tshirt_color);
+  const shirtFromCatalog = usesCatalog(state, sizeField, cfg.tshirt_size) && usesCatalog(state, colorField, cfg.tshirt_color);
   if (shirtFromCatalog && data.tshirt_wanted === 'Ano' && data.tshirt_size && data.tshirt_color && !errors.tshirt_size && !errors.tshirt_color) {
-    const variant = findShirtVariant(tshirtCatalog, data.tshirt_size, data.tshirt_color);
+    const variant = findShirtVariant(state.tshirts, data.tshirt_size, data.tshirt_color);
     const label = `${data.tshirt_size} – ${data.tshirt_color}`;
     if (variant?.archived) {
       errors.tshirt_size = `Tričko ${label} už není v nabídce. Vyberte prosím jinou variantu.`;
@@ -167,9 +264,9 @@ export function checkRegistrationLimits(formId, data, fieldsConfig = {}) {
   }
 
   const houseField = FIELDS.find((f) => f.key === 'accommodation_house');
-  if (data.accommodation_house && data.accommodation_bed && !errors.accommodation_house && usesCatalog(houseField, cfg.accommodation_house)) {
+  if (data.accommodation_house && data.accommodation_bed && !errors.accommodation_house && usesCatalog(state, houseField, cfg.accommodation_house)) {
     const check = checkAccommodationBedChoice(
-      buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, ACCOMMODATION_CONFIG),
+      buildCatalogAccommodationConfig(state.houses, state.roomsAccommodation, ACCOMMODATION_CONFIG),
       data.accommodation_house,
       data.accommodation_bed,
     );
@@ -177,7 +274,7 @@ export function checkRegistrationLimits(formId, data, fieldsConfig = {}) {
   }
   // Pokoj „Jen ženy“ / „Jen muži“ (issue #121) – jen veřejný formulář, admin smí výjimku.
   if (data.accommodation_house && data.accommodation_bed && !errors.accommodation_bed) {
-    const audience = checkRoomAudience(getAccommodationConfigs(cfg), data.accommodation_house, data.accommodation_bed, data.gender);
+    const audience = checkRoomAudience(getAccommodationConfigs(formId, cfg, state), data.accommodation_house, data.accommodation_bed, data.gender);
     if (!audience.ok) errors.accommodation_bed = audience.error;
   }
   return errors;
@@ -194,11 +291,12 @@ export function checkRegistrationLimits(formId, data, fieldsConfig = {}) {
  */
 export function findCapacityWarnings(formId, changes, previous = null, fieldsConfig = {}) {
   const warnings = [];
+  const state = getCatalogState(formId, fieldsConfig);
   for (const [key, value] of Object.entries(changes || {})) {
     const field = FIELDS.find((f) => f.key === key);
-    if (!value || !usesCatalog(field, fieldsConfig?.[key] || null)) continue;
+    if (!value || !usesCatalog(state, field, fieldsConfig?.[key] || null)) continue;
     if (previous && String(previous[key] ?? '').toLowerCase() === String(value).toLowerCase()) continue;
-    const item = findOptionItem(optionSets[key], value);
+    const item = findOptionItem(state.optionSets[key], value);
     if (!item || item.capacity === null) continue;
     const taken = countFieldValues(formId, key).get(item.value.toLowerCase()) || 0;
     if (taken >= item.capacity) {
@@ -212,22 +310,24 @@ export function findCapacityWarnings(formId, changes, previous = null, fieldsCon
  * Obsazenost řádků číselníku za formulář pro sloupec „Obsazeno“ / „Objednáno“.
  * @param {string} slug
  * @param {number} formId
- * @returns {Record<number, number>} počty podle ID řádku (jen Termíny workshopů a Trička)
+ * @returns {Record<number, number>} počty podle ID řádku (jen Termíny workshopů, Trička a Pokoje)
  */
 export function getCatalogOccupancy(slug, formId) {
+  const targetFormId = normalizeFormId(formId);
+  const state = getCatalogState(targetFormId);
   const counts = {};
   if (slug === 'workshop_terms') {
     for (const f of FIELDS) {
-      if (f.catalogSource?.catalog !== 'workshop_terms' || !optionSets[f.key]) continue;
-      const byValue = countFieldValues(formId, f.key);
-      for (const item of optionSets[f.key]) counts[item.rowId] = byValue.get(item.value.toLowerCase()) || 0;
+      if (f.catalogSource?.catalog !== 'workshop_terms' || !state.optionSets[f.key]) continue;
+      const byValue = countFieldValues(targetFormId, f.key);
+      for (const item of state.optionSets[f.key]) counts[item.rowId] = byValue.get(item.value.toLowerCase()) || 0;
     }
   } else if (slug === 'tshirts') {
-    const orders = countShirtOrders(formId);
-    for (const row of tshirtCatalog?.rows || []) counts[row.id] = orders.get(shirtKey(row.data?.size, row.data?.color)) || 0;
+    const orders = countShirtOrders(targetFormId);
+    for (const row of state.tshirts?.rows || []) counts[row.id] = orders.get(shirtKey(row.data?.size, row.data?.color)) || 0;
   } else if (slug === 'rooms_accommodation') {
-    const configs = buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, ACCOMMODATION_CONFIG);
-    Object.assign(counts, buildLiveAccommodationHouses(configs, listOccupiedBeds(formId)).roomCounts);
+    const configs = buildCatalogAccommodationConfig(state.houses, state.roomsAccommodation, ACCOMMODATION_CONFIG);
+    Object.assign(counts, buildLiveAccommodationHouses(configs, listOccupiedBeds(targetFormId)).roomCounts);
   }
   return counts;
 }
@@ -241,23 +341,24 @@ export function getCatalogOccupancy(slug, formId) {
  * @returns {{ formId: number, totalAffected: number, blocks: Array<{ fieldKey: string, blockCode: string, label: string, value: string, count: number, values: string[] }> }}
  */
 export function getProgramRowImpact(slug, rowId, formId) {
-  ensureOptionSetsLoaded();
+  const targetFormId = normalizeFormId(formId);
+  const state = getCatalogState(targetFormId);
   const id = Number(rowId);
   const blocks = [];
   if (slug === 'workshops' || slug === 'workshop_terms') {
     for (const f of FIELDS) {
-      const items = optionSets[f.key];
+      const items = state.optionSets[f.key];
       if (f.catalogSource?.catalog !== 'workshop_terms' || !items) continue;
       const target = items.find((i) => (slug === 'workshops' ? i.workshopRowId : i.rowId) === id);
       if (!target) continue;
-      const matched = listFieldValueCounts(formId, f.key).filter((r) => findWorkshopItem(items, r.value)?.workshopRowId === target.workshopRowId);
+      const matched = listFieldValueCounts(targetFormId, f.key).filter((r) => findWorkshopItem(items, r.value)?.workshopRowId === target.workshopRowId);
       const count = matched.reduce((sum, r) => sum + r.count, 0);
       if (count) {
         blocks.push({ fieldKey: f.key, blockCode: target.blockCode, label: f.label, value: target.value, count, values: matched.map((r) => r.value) });
       }
     }
   }
-  return { formId, totalAffected: blocks.reduce((sum, b) => sum + b.count, 0), blocks };
+  return { formId: targetFormId, totalAffected: blocks.reduce((sum, b) => sum + b.count, 0), blocks };
 }
 
 /**
@@ -266,37 +367,40 @@ export function getProgramRowImpact(slug, rowId, formId) {
  * @param {number} formId
  */
 export function getProgramSchedule(formId) {
-  ensureOptionSetsLoaded();
-  return { formId, ...buildProgramSchedule(loadProgramCatalogs(), getCatalogOccupancy('workshop_terms', formId)) };
+  const targetFormId = normalizeFormId(formId);
+  return { formId: targetFormId, ...buildProgramSchedule(loadProgramCatalogs(targetFormId), getCatalogOccupancy('workshop_terms', targetFormId)) };
 }
 
 /** Konfigurace ubytování pro daný formulář (číselník při catalogs_live, jinak ruční). */
-function getAccommodationConfigs(fieldsConfig = {}) {
+function getAccommodationConfigs(formId, fieldsConfig = {}, catalogState = null) {
+  const state = catalogState || getCatalogState(formId, fieldsConfig);
   const houseField = FIELDS.find((f) => f.key === 'accommodation_house');
-  return usesCatalog(houseField, fieldsConfig?.accommodation_house)
-    ? buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, ACCOMMODATION_CONFIG)
+  return usesCatalog(state, houseField, fieldsConfig?.accommodation_house)
+    ? buildCatalogAccommodationConfig(state.houses, state.roomsAccommodation, ACCOMMODATION_CONFIG)
     : ACCOMMODATION_CONFIG;
 }
 
 /** Živá obsazenost pokojů a lůžek pro veřejný formulář (`/api/forms/:slug/rooms`). */
 export function getAccommodationHouses(formId, fieldsConfig = {}) {
-  return buildLiveAccommodationHouses(getAccommodationConfigs(fieldsConfig), listOccupiedBeds(formId)).houses;
+  const targetFormId = normalizeFormId(formId);
+  return buildLiveAccommodationHouses(getAccommodationConfigs(targetFormId, fieldsConfig), listOccupiedBeds(targetFormId)).houses;
 }
 
 /**
  * Konfigurace ubytovacích objektů a pokojů pro serverový výpočet ceny (čistě z paměti bez DB dotazu).
+ * @param {number} formId
  * @param {Record<string, object>} [fieldsConfig={}]
  * @returns {Array<object>}
  */
-export function getAccommodationPricingHouses(fieldsConfig = {}) {
-  return getAccommodationConfigs(fieldsConfig);
+export function getAccommodationPricingHouses(formId, fieldsConfig = {}) {
+  return getAccommodationConfigs(normalizeFormId(formId), fieldsConfig);
 }
 
 /** Zda má ubytovací objekt neomezenou kapacitu (bez kolize lůžek). */
-export function isUnlimitedAccommodationHouse(houseName, fieldsConfig = {}) {
+export function isUnlimitedAccommodationHouse(formId, houseName, fieldsConfig = {}) {
   const name = String(houseName ?? '').trim().toLowerCase();
   if (!name) return false;
-  const house = getAccommodationConfigs(fieldsConfig).find((h) => h.name.toLowerCase() === name);
+  const house = getAccommodationConfigs(normalizeFormId(formId), fieldsConfig).find((h) => h.name.toLowerCase() === name);
   if (house) return !!house.unlimited;
   return name === 'vlastní ubytování' || name === 'nepotřebuji ubytování';
 }
@@ -308,30 +412,21 @@ export function isUnlimitedAccommodationHouse(houseName, fieldsConfig = {}) {
  * @param {string[]|null} [allowedColumns=null]
  */
 export function getWorkshopTemplateVars(registration, allowedColumns = null) {
-  ensureOptionSetsLoaded();
-  return resolveWorkshopBlockDetails(registration, optionSets, {
-    live: isCatalogsLive(),
+  const formId = Number(registration?.form_id) > 0 ? Number(registration.form_id) : getCurrentEditionFormId();
+  const state = getCatalogState(formId);
+  return resolveWorkshopBlockDetails(registration, state.optionSets, {
+    live: state.live,
     allowedColumns,
   }).templateVars;
 }
 
 /**
- * Strukturované detaily workshopů pro kartu účastníka na kiosku.
- * @param {Record<string, unknown>} registration
+ * Metadata číselníků pro statistiky (null při vypnutém `catalogs_live` nebo bez `formId`).
+ * @param {number|null} [formId=null]
  */
-function getKioskWorkshopDetails(registration) {
-  ensureOptionSetsLoaded();
-  return resolveWorkshopBlockDetails(registration, optionSets, {
-    live: isCatalogsLive(),
-    allowedColumns: null,
-  }).kioskBlocks;
-}
-
-/**
- * Metadata číselníků pro statistiky (null při vypnutém `catalogs_live`).
- */
-export function getCatalogStatsMeta() {
-  if (!isCatalogsLive()) return null;
-  ensureOptionSetsLoaded();
-  return buildCatalogStatsMeta(optionSets, { houses: housesCatalog, tshirts: tshirtCatalog });
+export function getCatalogStatsMeta(formId = null) {
+  const numId = Number(formId);
+  if (!Number.isInteger(numId) || numId <= 0 || !isCatalogsLive()) return null;
+  const state = getCatalogState(numId);
+  return buildCatalogStatsMeta(state.optionSets, { houses: state.houses, tshirts: state.tshirts });
 }

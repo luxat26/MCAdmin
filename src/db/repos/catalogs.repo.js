@@ -11,16 +11,25 @@ import {
   CATALOG_COLUMN_TYPES, CATALOG_TYPE_LABELS, CatalogError, makeColumnKey,
 } from '../../domain/catalog-values.js';
 import {
-  LECTURER_PORTAL_CATALOG_SLUGS, LECTURER_PORTAL_SCHEMA_KV_KEY, buildDefaultLecturerPortalSchema,
+  LECTURER_PORTAL_CATALOG_SLUGS, buildDefaultLecturerPortalSchema,
 } from '../../domain/lecturer-portal-schema.js';
 
 const parseJson = (text, fallback) => {
   try { return JSON.parse(text); } catch { return fallback; }
 };
 
+function requireValidFormId(formId, callerName) {
+  const numFormId = Number(formId);
+  if (!Number.isInteger(numFormId) || numFormId <= 0) {
+    throw new Error(`${callerName} vyžaduje platné formId.`);
+  }
+  return numFormId;
+}
+
 function mapCatalog(r) {
   return {
     id: r.id,
+    formId: r.form_id,
     slug: r.slug,
     name: r.name,
     group: r.group_name,
@@ -64,13 +73,13 @@ export function mapRow(r) {
 
 /**
  * Zapíše změnu číselníku do audit logu (volat uvnitř tx()).
- * @param {{ actor: string, catalog: { slug: string, name: string }, note: string, before?: unknown, after?: unknown }} entry
+ * @param {{ actor: string, catalog: { formId: number, slug: string, name: string }, note: string, before?: unknown, after?: unknown }} entry
  */
 export function auditCatalogChange({ actor, catalog, note, before = null, after = null }) {
   audit({
     actor,
     action: 'catalog_change',
-    field: `catalog:${catalog.slug}`,
+    field: `catalog:${catalog.formId}:${catalog.slug}`,
     oldValue: before === null ? null : JSON.stringify(before),
     newValue: after === null ? null : JSON.stringify(after),
     note: `Číselník „${catalog.name}“: ${note}`,
@@ -78,19 +87,32 @@ export function auditCatalogChange({ actor, catalog, note, before = null, after 
 }
 
 /**
+ * Vyhledá číselník podle ID (globálně) nebo podle slugu (vyžaduje platné formId).
  * @param {number|string} idOrSlug
+ * @param {{ formId?: number }} [options={}]
  * @returns {ReturnType<typeof mapCatalog> | null}
  */
-export function findCatalog(idOrSlug) {
+export function findCatalog(idOrSlug, { formId } = {}) {
   const byId = /^\d+$/.test(String(idOrSlug));
-  const r = byId
-    ? db.prepare('SELECT * FROM catalogs WHERE id = ?').get(Number(idOrSlug))
-    : db.prepare('SELECT * FROM catalogs WHERE slug = ?').get(String(idOrSlug));
+  if (byId) {
+    const r = db.prepare('SELECT * FROM catalogs WHERE id = ?').get(Number(idOrSlug));
+    return r ? mapCatalog(r) : null;
+  }
+  const numFormId = Number(formId);
+  if (!Number.isInteger(numFormId) || numFormId <= 0) {
+    throw new Error('findCatalog vyžaduje formId při hledání podle slugu.');
+  }
+  const r = db.prepare('SELECT * FROM catalogs WHERE form_id = ? AND slug = ?').get(numFormId, String(idOrSlug));
   return r ? mapCatalog(r) : null;
 }
 
-export function requireCatalog(idOrSlug) {
-  const c = findCatalog(idOrSlug);
+/**
+ * Načte číselník nebo vyhodí 404 CatalogError.
+ * @param {number|string} idOrSlug
+ * @param {{ formId?: number }} [opts={}]
+ */
+export function requireCatalog(idOrSlug, opts = {}) {
+  const c = findCatalog(idOrSlug, opts);
   if (!c) throw new CatalogError('Číselník nebyl nalezen.', 404);
   return c;
 }
@@ -106,15 +128,18 @@ export function listRows(catalogId, { includeArchived = true } = {}) {
   return db.prepare(sql).all(catalogId).map(mapRow);
 }
 
-/** Přehled všech číselníků s počty řádků. */
-export function listCatalogs() {
+/** Přehled všech číselníků daného ročníku s počty řádků. */
+export function listCatalogs(formId) {
+  const numFormId = requireValidFormId(formId, 'listCatalogs');
   return db.prepare(`
     SELECT c.*,
       (SELECT COUNT(*) FROM catalog_rows r WHERE r.catalog_id = c.id AND r.archived_at = '') AS active_rows,
       (SELECT COUNT(*) FROM catalog_rows r WHERE r.catalog_id = c.id AND r.archived_at != '') AS archived_rows,
       (SELECT COUNT(*) FROM catalog_columns k WHERE k.catalog_id = c.id) AS column_count
-    FROM catalogs c ORDER BY c.sort_order, c.id
-  `).all().map((r) => ({
+    FROM catalogs c
+    WHERE c.form_id = ?
+    ORDER BY c.sort_order, c.id
+  `).all(numFormId).map((r) => ({
     ...mapCatalog(r),
     activeRows: r.active_rows,
     archivedRows: r.archived_rows,
@@ -123,8 +148,8 @@ export function listCatalogs() {
 }
 
 /** Číselník včetně sloupců a řádků. */
-export function getCatalogDetail(idOrSlug, { includeArchived = true } = {}) {
-  const catalog = requireCatalog(idOrSlug);
+export function getCatalogDetail(idOrSlug, { includeArchived = true, formId } = {}) {
+  const catalog = requireCatalog(idOrSlug, { formId });
   return { ...catalog, columns: listColumns(catalog.id), rows: listRows(catalog.id, { includeArchived }) };
 }
 
@@ -134,28 +159,45 @@ function cleanName(value, what) {
   return name;
 }
 
-function assertNameFree(name, exceptId = 0) {
-  const dup = db.prepare('SELECT id FROM catalogs WHERE lower(name) = lower(?) AND id != ?').get(name, exceptId);
+function assertNameFree(name, formId, exceptId = 0) {
+  const dup = db.prepare('SELECT id FROM catalogs WHERE form_id = ? AND lower(name) = lower(?) AND id != ?').get(formId, name, exceptId);
   if (dup) throw new CatalogError(`Tabulka „${name}“ už existuje.`, 409);
 }
 
+function loadFormFieldsConfig(formId) {
+  const row = db.prepare('SELECT fields_config FROM forms WHERE id = ?').get(Number(formId));
+  if (!row?.fields_config) return {};
+  const parsed = parseJson(row.fields_config, {});
+  return parsed && typeof parsed === 'object' ? parsed : {};
+}
+
+function activeCatalogSourceForField(field, fieldsConfig) {
+  const ov = fieldsConfig?.[field.key];
+  if (ov?.deleted) return null;
+  if (ov?.optionsSource === 'manual') return null;
+  const src = ov?.catalogSource !== undefined ? ov.catalogSource : field.catalogSource;
+  return src && typeof src === 'object' && src.catalog ? src : null;
+}
+
 /**
- * Založí vlastní tabulku s jedním povinným sloupcem „Název“.
+ * Založí vlastní tabulku v daném ročníku s jedním povinným sloupcem „Název“.
  * @param {{ name: string, group?: string }} input
  * @param {string} actor
+ * @param {{ formId?: number }} [options={}]
  */
-export function createCatalog(input, actor) {
+export function createCatalog(input, actor, { formId } = {}) {
+  const numFormId = requireValidFormId(formId, 'createCatalog');
   const name = cleanName(input?.name, 'tabulky');
   const group = String(input?.group ?? '').trim().slice(0, 40) || 'Vlastní';
   return tx(() => {
-    assertNameFree(name);
+    assertNameFree(name, numFormId);
     const now = nowLocal();
-    const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM catalogs').get().m;
+    const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM catalogs WHERE form_id = ?').get(numFormId).m;
     const slug = `custom_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     const id = Number(db.prepare(`
-      INSERT INTO catalogs (slug, name, group_name, is_system, unique_keys, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, 0, '[["name"]]', ?, ?, ?)
-    `).run(slug, name, group, maxOrder + 10, now, now).lastInsertRowid);
+      INSERT INTO catalogs (form_id, slug, name, group_name, is_system, unique_keys, sort_order, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 0, '[["name"]]', ?, ?, ?)
+    `).run(numFormId, slug, name, group, maxOrder + 10, now, now).lastInsertRowid);
     db.prepare(`
       INSERT INTO catalog_columns (catalog_id, key, label, type, is_locked, is_required, sort_order)
       VALUES (?, 'name', 'Název', 'text', 1, 1, 10)
@@ -167,12 +209,12 @@ export function createCatalog(input, actor) {
 }
 
 /** Přejmenuje tabulku nebo změní její skupinu. */
-export function updateCatalog(id, input, actor) {
+export function updateCatalog(id, input, actor, { formId } = {}) {
   return tx(() => {
-    const catalog = requireCatalog(id);
+    const catalog = requireCatalog(id, { formId });
     const name = input?.name !== undefined ? cleanName(input.name, 'tabulky') : catalog.name;
     const group = input?.group !== undefined ? String(input.group).trim().slice(0, 40) : catalog.group;
-    assertNameFree(name, catalog.id);
+    assertNameFree(name, catalog.formId, catalog.id);
     db.prepare('UPDATE catalogs SET name = ?, group_name = ?, updated_at = ? WHERE id = ?').run(name, group, nowLocal(), catalog.id);
     auditCatalogChange({ actor, catalog: { ...catalog, name }, note: 'upravena tabulka', before: { name: catalog.name, group: catalog.group }, after: { name, group } });
     return getCatalogDetail(catalog.id);
@@ -180,9 +222,9 @@ export function updateCatalog(id, input, actor) {
 }
 
 /** Smaže vlastní tabulku; systémovou ani odkazovanou smazat nejde. Snapshot jde do auditu. */
-export function deleteCatalog(id, actor) {
+export function deleteCatalog(id, actor, { formId } = {}) {
   return tx(() => {
-    const detail = getCatalogDetail(id);
+    const detail = getCatalogDetail(id, { formId });
     if (detail.isSystem) throw new CatalogError('Systémovou tabulku nelze smazat.', 409);
     const linked = db.prepare(`
       SELECT c.name FROM catalog_columns k JOIN catalogs c ON c.id = k.catalog_id
@@ -191,7 +233,8 @@ export function deleteCatalog(id, actor) {
     if (linked.length) {
       throw new CatalogError(`Na tabulku odkazuje: ${[...new Set(linked.map((l) => l.name))].join(', ')}. Nejdřív odeberte ty sloupce.`, 409);
     }
-    const linkedFields = FIELDS.filter((f) => f.catalogSource?.catalog === detail.slug);
+    const fieldsConfig = loadFormFieldsConfig(detail.formId);
+    const linkedFields = FIELDS.filter((f) => activeCatalogSourceForField(f, fieldsConfig)?.catalog === detail.slug);
     if (linkedFields.length) {
       throw new CatalogError(`Na tabulku je napojená otázka formuláře (${linkedFields.map((f) => `„${f.label}“`).join(', ')}). Nejdřív u ní změňte zdroj možností.`, 409);
     }
@@ -207,9 +250,9 @@ function requireColumn(catalogId, columnId) {
   return mapColumn(r);
 }
 
-/** Pole lektorského portálu napojená na sloupec (schéma čte přímo z kv – repo schématu importuje tento modul). */
-function portalFieldsBoundTo(catalogSlug, columnKey) {
-  const stored = kvGet(LECTURER_PORTAL_SCHEMA_KV_KEY, null)?.fields;
+/** Pole lektorského portálu napojená na sloupec (schéma čte přímo z kv daného ročníku). */
+function portalFieldsBoundTo(formId, catalogSlug, columnKey) {
+  const stored = kvGet(`lecturer_portal_schema:${Number(formId)}`, null)?.fields;
   const fields = Array.isArray(stored) ? stored : buildDefaultLecturerPortalSchema().fields;
   return fields.filter((f) => LECTURER_PORTAL_CATALOG_SLUGS[f.entity] === catalogSlug && f.key === columnKey);
 }
@@ -226,10 +269,11 @@ function cleanOptions(options) {
  * @param {number|string} catalogId
  * @param {{ label: string, type: string, options?: string[]|string, linkCatalogId?: number, multi?: boolean }} input
  * @param {string} actor
+ * @param {{ formId?: number }} [options={}]
  */
-export function createColumn(catalogId, input, actor) {
+export function createColumn(catalogId, input, actor, { formId } = {}) {
   return tx(() => {
-    const catalog = requireCatalog(catalogId);
+    const catalog = requireCatalog(catalogId, { formId });
     const label = cleanName(input?.label, 'sloupce');
     const type = String(input?.type ?? 'text');
     if (!CATALOG_COLUMN_TYPES.includes(type)) throw new CatalogError('Neznámý typ sloupce.');
@@ -239,8 +283,13 @@ export function createColumn(catalogId, input, actor) {
     if (type === 'select' && !options.length) throw new CatalogError('Výběr potřebuje alespoň jednu možnost.');
     let linkId = null;
     if (type === 'link') {
-      const target = findCatalog(input?.linkCatalogId ?? '');
+      const rawLink = input?.linkCatalogId ?? '';
+      if (!rawLink) throw new CatalogError('Vyberte tabulku, na kterou má sloupec odkazovat.');
+      const target = findCatalog(rawLink, { formId: catalog.formId });
       if (!target) throw new CatalogError('Vyberte tabulku, na kterou má sloupec odkazovat.');
+      if (target.formId !== catalog.formId) {
+        throw new CatalogError('Sloupec může odkazovat jen na tabulku ze stejného ročníku.', 400);
+      }
       linkId = target.id;
     }
     const key = makeColumnKey(label, columns.map((c) => c.key));
@@ -259,9 +308,9 @@ export function createColumn(catalogId, input, actor) {
  * Přejmenuje sloupec nebo změní možnosti výběru (typ se měnit nedá).
  * Možnosti sloupce napojeného na lektorský portál mění jen schéma portálu (`fromPortalSchema`).
  */
-export function updateColumn(catalogId, columnId, input, actor, { fromPortalSchema = false } = {}) {
+export function updateColumn(catalogId, columnId, input, actor, { fromPortalSchema = false, formId } = {}) {
   return tx(() => {
-    const catalog = requireCatalog(catalogId);
+    const catalog = requireCatalog(catalogId, { formId });
     const column = requireColumn(catalog.id, columnId);
     const label = input?.label !== undefined ? cleanName(input.label, 'sloupce') : column.label;
     if (listColumns(catalog.id).some((c) => c.id !== column.id && c.label.toLowerCase() === label.toLowerCase())) {
@@ -272,7 +321,7 @@ export function updateColumn(catalogId, columnId, input, actor, { fromPortalSche
       options = cleanOptions(input.options);
       if (!options.length) throw new CatalogError('Výběr potřebuje alespoň jednu možnost.');
       const changed = options.length !== column.options.length || options.some((o, i) => o !== column.options[i]);
-      const portalFields = changed && !fromPortalSchema ? portalFieldsBoundTo(catalog.slug, column.key) : [];
+      const portalFields = changed && !fromPortalSchema ? portalFieldsBoundTo(catalog.formId, catalog.slug, column.key) : [];
       if (portalFields.length) {
         throw new CatalogError(`Možnosti sloupce používá lektorský portál (${portalFieldNames(portalFields)}). Upravte je ve Form Studiu.`, 409);
       }
@@ -287,16 +336,20 @@ export function updateColumn(catalogId, columnId, input, actor, { fromPortalSche
 }
 
 /** Odebere vlastní sloupec; hodnoty z řádků se uloží do auditu. */
-export function deleteColumn(catalogId, columnId, actor) {
+export function deleteColumn(catalogId, columnId, actor, { formId } = {}) {
   return tx(() => {
-    const catalog = requireCatalog(catalogId);
+    const catalog = requireCatalog(catalogId, { formId });
     const column = requireColumn(catalog.id, columnId);
     if (column.locked) throw new CatalogError('Systémový sloupec nelze odebrat.', 409);
-    const linkedFields = FIELDS.filter((f) => f.catalogSource?.catalog === catalog.slug && (f.catalogSource?.column || 'name') === column.key);
+    const fieldsConfig = loadFormFieldsConfig(catalog.formId);
+    const linkedFields = FIELDS.filter((f) => {
+      const src = activeCatalogSourceForField(f, fieldsConfig);
+      return src?.catalog === catalog.slug && (src?.column || 'name') === column.key;
+    });
     if (linkedFields.length) {
       throw new CatalogError(`Na sloupec je napojená otázka formuláře (${linkedFields.map((f) => `„${f.label}“`).join(', ')}). Nejdřív u ní změňte zdroj možností.`, 409);
     }
-    const portalFields = portalFieldsBoundTo(catalog.slug, column.key);
+    const portalFields = portalFieldsBoundTo(catalog.formId, catalog.slug, column.key);
     if (portalFields.length) {
       throw new CatalogError(`Sloupec používá lektorský portál (${portalFieldNames(portalFields)}). Nejdřív ho z portálu odeberte ve Form Studiu.`, 409);
     }

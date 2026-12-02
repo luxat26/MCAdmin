@@ -74,13 +74,18 @@ export function listOccupiedBeds(formId) {
 }
 
 /**
- * Načte programové číselníky pro rozbalení workshopů na veřejné kartě účastníka.
+ * Načte programové číselníky daného ročníku pro rozbalení workshopů na veřejné kartě účastníka.
+ * @param {number} formId
  * @returns {Record<string, { rows: Array<object> }>}
  */
-export function loadProgramCatalogs() {
+export function loadProgramCatalogs(formId) {
+  const numFormId = Number(formId);
+  if (!Number.isInteger(numFormId) || numFormId <= 0) {
+    throw new Error('loadProgramCatalogs vyžaduje platné formId.');
+  }
   const catalogs = {};
   for (const slug of ['blocks', 'workshops', 'lecturers', 'rooms', 'workshop_terms']) {
-    const cat = findCatalog(slug);
+    const cat = findCatalog(slug, { formId: numFormId });
     if (cat) catalogs[slug] = { ...cat, rows: listRows(cat.id) };
   }
   return catalogs;

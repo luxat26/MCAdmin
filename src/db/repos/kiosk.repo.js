@@ -144,7 +144,7 @@ export function findParticipantCardByUid(uid) {
     card.kiosk_message = liveMessages[0].body || liveMessages[0].subject || '';
   }
   if (kvGet('catalogs_live', false) === true) {
-    const optionSets = buildFieldOptionSets(FIELDS, loadProgramCatalogs());
+    const optionSets = buildFieldOptionSets(FIELDS, loadProgramCatalogs(card.form_id || 1));
     card.workshop_details = resolveWorkshopBlockDetails(card, optionSets, { live: true }).kioskBlocks;
   }
   return card;

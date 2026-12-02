@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { getCurrentEditionFormId } from '../src/db.js';
 import { createRow, deleteRow, setRowArchived } from '../src/db/repos/catalog-rows.repo.js';
 import { buildPublicProgram } from '../src/domain/public-program.js';
+
+const EDITION_FORM_ID = getCurrentEditionFormId();
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3456';
 const PRIVATE_KEYS = ['note', 'stay_duration', 'meals_wanted', 'programme_detail', 'recording_consent', 'desired_capacity', 'attachment_ids', 'email', 'token'];
@@ -72,7 +75,7 @@ test('GET /api/program: 401 bez tokenu, 200 jen s povolenými poli', async () =>
   const stamp = `${Date.now()}`;
   const created = [];
   const make = (slug, data) => {
-    const row = createRow(slug, data, 'Test');
+    const row = createRow(slug, data, 'Test', { formId: EDITION_FORM_ID });
     created.unshift([slug, row.id]);
     return row;
   };
@@ -86,7 +89,7 @@ test('GET /api/program: 401 bez tokenu, 200 jen s povolenými poli', async () =>
     });
     make('workshop_terms', { block: block.id, workshop: workshop.id });
     const archived = make('workshops', { name: `Archivovaný ${stamp}` });
-    setRowArchived('workshops', archived.id, true, 'Test');
+    setRowArchived('workshops', archived.id, true, 'Test', { formId: EDITION_FORM_ID });
 
     const noToken = await fetch(`${BASE}/api/program`);
     assert.equal(noToken.status, 401);
@@ -113,7 +116,7 @@ test('GET /api/program: 401 bez tokenu, 200 jen s povolenými poli', async () =>
     }
   } finally {
     for (const [slug, id] of created) {
-      try { deleteRow(slug, id, 'Test'); } catch { /* úklid je best-effort */ }
+      try { deleteRow(slug, id, 'Test', { formId: EDITION_FORM_ID }); } catch { /* úklid je best-effort */ }
     }
   }
 });

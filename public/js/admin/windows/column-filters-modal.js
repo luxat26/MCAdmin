@@ -2,7 +2,7 @@
 //  Win98 Admin Module: Modal Sloupce a filtry + lišta aktivních filtrů sloupců
 // =============================================================================
 
-import { escapeHtml, apiFetch, showActionToast, openModal, closeModal, adminState } from '../core/index.js';
+import { escapeHtml, apiFetch, showActionToast, openModal, closeModal, adminState, getColumnsForForm } from '../core/index.js';
 import {
   getClientFilterKind,
   normalizeClientFiltersState,
@@ -57,7 +57,7 @@ function formatLiveMailTargetLabel(val) {
 export function getColFilterSummary(key, filtersSource = adminState.columnFilters) {
   const f = filtersSource?.[key];
   if (!f) return '';
-  const colMeta = adminState.allMetaColumns.find((c) => c.key === key) || null;
+  const colMeta = getColumnsForForm(adminState.currentFormId).find((c) => c.key === key) || null;
   const filterMeta = adminState.columnFilterMeta[key] || null;
   return formatClientFilterSummary(key, f, {
     colMeta,
@@ -79,6 +79,7 @@ export function renderActiveColumnFiltersBar() {
     return;
   }
 
+  const colsForForm = getColumnsForForm(adminState.currentFormId);
   bar.style.display = 'flex';
   bar.innerHTML = `
     <span style="font-weight: bold; color: #000080;">🔍 Aktivní filtry sloupců:</span>
@@ -90,7 +91,7 @@ export function renderActiveColumnFiltersBar() {
           ? { key, label: '✉️ Pošta' }
           : key === '_live_mail_history'
             ? { key, label: '📡 Pošta Live' }
-            : (adminState.allMetaColumns.find((c) => c.key === key) || { key, label: key });
+            : (colsForForm.find((c) => c.key === key) || { key, label: key });
       const sum = getColFilterSummary(key, active);
       const isHiddenCol = !isSpecialVirtual && !adminState.selectedColumns.includes(key);
       return `
@@ -260,8 +261,9 @@ function renderColumnSelectorChecklist() {
     `;
   }
 
+  const colsForForm = getColumnsForForm(adminState.currentFormId);
   checklist.innerHTML = paymentColorSectionHtml + emailHistorySectionHtml + liveMailHistorySectionHtml + adminState.availableColumns.map((key) => {
-    const meta = adminState.allMetaColumns.find((c) => c.key === key) || { key, label: key };
+    const meta = colsForForm.find((c) => c.key === key) || { key, label: key };
     const checked = adminState.draftSelectedColumns.includes(key) ? 'checked' : '';
     const summary = getColFilterSummary(key, adminState.draftColumnFilters);
     const hasFilter = !!summary;
@@ -424,7 +426,7 @@ export function onDraftColTextChange(key, textVal) {
   if (!adminState.draftColumnFilters[key]) {
     adminState.draftColumnFilters[key] = { values: [], text: '' };
   }
-  const meta = adminState.allMetaColumns.find((c) => c.key === key) || null;
+  const meta = getColumnsForForm(adminState.currentFormId).find((c) => c.key === key) || null;
   const filterMeta = adminState.columnFilterMeta[key] || null;
   const kind = getClientFilterKind(key, meta, filterMeta);
 

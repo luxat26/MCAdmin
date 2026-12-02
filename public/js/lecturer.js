@@ -33,7 +33,7 @@ const createEmptyWorkshop = (fields) => ({ id: null, archived: false, values: va
 const createInitialState = (lang = 'cs', fields = []) => ({
   lang: normalizeLang(lang), fields, schemaError: false, isClosed: false, mode: 'lookup', isEditMode: false, token: '', editUrl: '', email: '', emailSent: false,
   lecturer: createEmptyLecturer(fields, lang), workshops: [createEmptyWorkshop(fields)], attachmentsById: new Map(),
-  lookupError: '', recoveryError: '', formError: '', fieldErrors: {},
+  lookupError: '', recoveryError: '', formError: '', fieldErrors: {}, tokenErrorIsPastEdition: false,
   isSubmitting: false, isLookingUp: false, isUploadingPhoto: false, uploadingWsIndex: null,
 });
 
@@ -144,6 +144,15 @@ export async function uploadAttachmentFile(file, { ownerSlug, wsIndex = null } =
 
 const byId = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const setElText = (id, txt) => { const el = byId(id); if (el) el.textContent = txt; };
+function stripTokenFromUrl() {
+  if (typeof window === 'undefined' || !window.history?.replaceState || !window.location) return;
+  try { const u = new URL(window.location.href); if (u.searchParams.has('token')) { u.searchParams.delete('token'); window.history.replaceState({}, '', u.toString()); } } catch {}
+}
+const setPastEditionTokenError = (err) => {
+  if (err?.status !== 410) return false;
+  portalState.isEditMode = false; portalState.token = ''; portalState.tokenErrorIsPastEdition = true; portalState.mode = 'tokenError';
+  return true;
+};
 
 /** Applies Light/Dark Liquid Glass theme using shared mc_public_theme key. @param {'light'|'dark'} theme */
 export function applyLecturerTheme(theme) {
@@ -249,11 +258,14 @@ export async function handleRecoverySubmit(event) {
 /** Loads lecturer session via Magic-Link token. @param {string} token @param {{ adoptLecturerLang?: boolean }} [options={}] */
 export async function loadSessionByToken(token, { adoptLecturerLang = false } = {}) {
   const cleanToken = String(token || '').trim();
+  portalState.tokenErrorIsPastEdition = false;
   if (!cleanToken) { portalState.mode = 'tokenError'; renderCurrentView(); return; }
   try {
     const data = await portalFetch(`/api/lecturer-portal/session?token=${encodeURIComponent(cleanToken)}`);
     portalState.isEditMode = true; portalState.token = cleanToken; hydrateSessionPayload(data, { adoptLecturerLang }); portalState.mode = 'form';
-  } catch { portalState.isEditMode = false; portalState.token = ''; portalState.mode = 'tokenError'; }
+  } catch (err) {
+    if (!setPastEditionTokenError(err)) { portalState.isEditMode = false; portalState.token = ''; portalState.tokenErrorIsPastEdition = false; portalState.mode = 'tokenError'; }
+  }
   renderCurrentView();
 }
 
@@ -280,7 +292,7 @@ export async function toggleWorkshopArchived(index) {
       const updated = (res.workshops || []).find((w) => w.id === ws.id);
       ws.archived = updated ? Boolean(updated.archived) : nextArchived;
       portalState.formError = '';
-    } catch (err) { portalState.formError = err.message || t(portalState.lang, 'errGenericNetwork'); }
+    } catch (err) { if (setPastEditionTokenError(err)) { renderCurrentView(); return; } portalState.formError = err.message || t(portalState.lang, 'errGenericNetwork'); }
   } else ws.archived = nextArchived;
   renderFormSections();
 }
@@ -327,6 +339,7 @@ export async function handlePortalSubmit(event) {
     }
     portalState.mode = 'success';
   } catch (err) {
+    if (setPastEditionTokenError(err)) return;
     portalState.formError = err.message || t(portalState.lang, 'errGenericNetwork');
     // Server is the authority: show its per-field errors (`workshops.<i>.<key>` -> `ws.<i>.<key>`) inline.
     const serverErrors = err.payload?.errors;
@@ -414,12 +427,19 @@ export function renderCurrentView() {
 
   const views = { loading: 'lecLoadingCard', tokenError: 'lecTokenErrorCard', lookup: 'lecLookupView', magicSent: 'lecMagicSentCard', form: 'lecFormView', success: 'lecSuccessCard' };
   for (const [m, id] of Object.entries(views)) { const el = byId(id); if (el) el.style.display = portalState.mode === m ? 'block' : 'none'; }
+  const isPast = Boolean(portalState.tokenErrorIsPastEdition);
   for (const [id, key] of [
     ['lecLoadingText', portalState.schemaError ? 'schemaLoadError' : (portalState.isClosed ? 'portalClosed' : 'loadingText')], ['lecIntroEyebrow', 'introEyebrow'], ['lecIntroTitle', 'introTitle'], ['lecIntroBody', 'introBody'],
     ['lecLookupTitle', 'lookupTitle'], ['lecLookupSubtitle', 'lookupSubtitle'], ['lecLookupEmailLabel', 'lookupEmailLabel'],
-    ['lecMagicSentTitle', 'magicSentTitle'], ['lecTryAnotherEmailBtn', 'tryAnotherEmailBtn'], ['lecTokenErrorTitle', 'tokenErrorTitle'],
-    ['lecTokenErrorText', 'tokenErrorText'], ['lecRecoveryEmailLabel', 'recoveryEmailLabel'], ['lecRecoverySubmitBtn', 'recoverySubmitBtn'], ['lecRecoveryBackBtn', 'recoveryBackBtn'],
+    ['lecMagicSentTitle', 'magicSentTitle'], ['lecTryAnotherEmailBtn', 'tryAnotherEmailBtn'],
+    ['lecTokenErrorTitle', isPast ? 'tokenPastEditionTitle' : 'tokenErrorTitle'],
+    ['lecTokenErrorText', isPast ? 'tokenPastEditionText' : 'tokenErrorText'],
+    ['lecRecoveryEmailLabel', 'recoveryEmailLabel'], ['lecRecoverySubmitBtn', 'recoverySubmitBtn'],
+    ['lecRecoveryBackBtn', isPast ? 'goToCurrentEditionBtn' : 'recoveryBackBtn'],
   ]) setElText(id, t(lang, key));
+  for (const id of ['lecRecoveryEmailLabel', 'lecRecoveryEmailInput', 'lecRecoveryError', 'lecRecoverySubmitBtn']) {
+    const el = byId(id); if (el) el.style.display = isPast ? 'none' : '';
+  }
 
   setElText('lecLookupSubmitBtn', t(lang, portalState.isLookingUp ? 'lookupLoadingBtn' : 'lookupSubmitBtn'));
   setElText('lecLookupError', portalState.lookupError || '');
@@ -448,8 +468,8 @@ function bindDomEvents() {
     ['lecThemeToggleBtn', 'click', toggleLecturerTheme], ['lecLookupForm', 'submit', handleLookupSubmit],
     ['lecRecoveryForm', 'submit', handleRecoverySubmit], ['lecAddWorkshopBtn', 'click', addWorkshopCard],
     ['lecPortalForm', 'submit', handlePortalSubmit], ['lecContinueEditBtn', 'click', continueEditing],
-    ['lecRecoveryBackBtn', 'click', () => { portalState.mode = 'lookup'; portalState.recoveryError = ''; renderCurrentView(); }],
-    ['lecTryAnotherEmailBtn', 'click', () => { portalState.mode = 'lookup'; portalState.lookupError = ''; renderCurrentView(); }],
+    ['lecRecoveryBackBtn', 'click', () => { portalState.tokenErrorIsPastEdition = false; stripTokenFromUrl(); portalState.mode = 'lookup'; portalState.recoveryError = ''; renderCurrentView(); }],
+    ['lecTryAnotherEmailBtn', 'click', () => { portalState.tokenErrorIsPastEdition = false; portalState.mode = 'lookup'; portalState.lookupError = ''; renderCurrentView(); }],
   ]) byId(id)?.addEventListener(ev, fn);
 
   const onInput = (e) => {

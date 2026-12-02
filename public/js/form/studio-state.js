@@ -10,6 +10,7 @@ export const studio = {
   allGroups: {},
   staticOptions: {},
   currentForm: null,
+  currentFormFieldsByKey: {},
   currentUser: null,
 };
 
@@ -33,7 +34,16 @@ const CATEGORY_ORDER = {
 
 export function getEffectiveFieldsForCurrentForm() {
   const cfg = studio.currentForm?.fieldsConfig || {};
-  const fields = studio.allSystemFields.map((f) => {
+  const perForm = studio.currentFormFieldsByKey || {};
+  const fields = studio.allSystemFields.map((baseField) => {
+    const pf = perForm[baseField.key];
+    const f = pf
+      ? {
+          ...baseField,
+          options: Array.isArray(pf.options) ? pf.options : baseField.options,
+          optionsFromCatalog: pf.optionsFromCatalog !== undefined ? Boolean(pf.optionsFromCatalog) : baseField.optionsFromCatalog,
+        }
+      : baseField;
     const ov = cfg[f.key] || {};
     const deleted = !!ov.deleted;
     const enabled = deleted ? false : (ov.enabled !== undefined ? !!ov.enabled : true);
@@ -45,6 +55,7 @@ export function getEffectiveFieldsForCurrentForm() {
     const placeholder = ov.placeholder !== undefined ? String(ov.placeholder) : (f.placeholder || '');
     const group = ov.group && String(ov.group).trim() ? String(ov.group).trim() : f.group;
     const type = ov.type && String(ov.type).trim() ? String(ov.type).trim() : f.type;
+    const catalogSource = ov.catalogSource !== undefined ? ov.catalogSource : f.catalogSource;
     const options = resolveStudioFieldOptions(f, ov, studio.staticOptions);
     return {
       ...f,
@@ -53,6 +64,7 @@ export function getEffectiveFieldsForCurrentForm() {
       placeholder,
       group,
       type,
+      catalogSource,
       options,
       required,
       enabled,

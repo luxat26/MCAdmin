@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Studio formulářů & Registrace - Windows 98</title>
-  <link rel="stylesheet" href="/css/win98.css?v=44">
+  <link rel="stylesheet" href="/css/win98.css?v=45">
 </head>
 <body class="studio-page">
 
@@ -68,12 +68,16 @@
         </div>
       </div>
 
-      <!-- Horní lišta: výběr formuláře, odkaz pro účastníky a stav (issue #170) -->
+      <!-- Horní lišta: výběr ročníku, přepínač režimu, odkaz a stav (issue #170) -->
       <div class="studio-topbar" id="participantShareStrip">
-        <label for="formSelector" class="studio-topbar-label">📁 Formulář:</label>
+        <label for="formSelector" class="studio-topbar-label">📁 Ročník:</label>
         <select id="formSelector" class="win-select studio-form-select" onchange="onSelectPublicForm(this.value)">
           <!-- Loaded dynamically from /api/forms -->
         </select>
+        <div class="win-range-mode-toggle studio-mode-switch" id="studioModeSwitch" role="group" aria-label="Režim studia">
+          <button type="button" class="win-btn active" id="studioModeFormBtn" data-studio-mode="form" aria-pressed="true" onclick="onSelectStudioMode('form')">📋 Účastnický formulář</button>
+          <button type="button" class="win-btn" id="studioModePortalBtn" data-studio-mode="portal" aria-pressed="false" onclick="onSelectStudioMode('portal')">🎤 Lektorský portál</button>
+        </div>
         <code class="share-url-box" id="participantShareUrl">/f/hlavni-2026</code>
         <button type="button" class="win-btn btn-default studio-topbar-btn" onclick="copyParticipantLink()">
           🔗 Kopírovat
@@ -193,6 +197,7 @@
             nová otázka = nový sloupec v číselníku. Změny popisků, zobrazení a povinnosti platí na <code>/lektori</code> po uložení.
           </p>
           <div class="portal-toolbar">
+            <span id="portalEditionBadge" class="studio-form-badge portal-edition-badge"></span>
             <button type="button" class="win-btn btn-default studio-add-question-btn" id="portalNewQuestionBtn">➕ Nová otázka</button>
           </div>
           <fieldset class="win-fieldset">
@@ -540,6 +545,6 @@
   <script type="module" src="/js/client-error-reporter.js?v=1"></script>
   <script type="module" src="/js/admin/core/table-sort.js?v=1"></script>
   <script type="module" src="/js/admin/core/keyboard-nav.js?v=2"></script>
-  <script type="module" src="/js/form.js?v=39"></script>
+  <script type="module" src="/js/form.js?v=41"></script>
 </body>
 </html>

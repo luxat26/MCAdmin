@@ -25,7 +25,7 @@ function stripSensitiveFields(input) {
 }
 
 const mapAccount = (r) => (r ? {
-  id: r.id, lecturerRowId: r.lecturer_row_id, email: r.email,
+  id: r.id, formId: r.form_id, lecturerRowId: r.lecturer_row_id, email: r.email,
   tokenHash: r.token_hash, createdAt: r.created_at, updatedAt: r.updated_at,
 } : null);
 
@@ -78,10 +78,16 @@ export function generateLecturerToken() {
   return { token, tokenHash: hashLecturerToken(token) };
 }
 
-/** Vyhledá lektorský účet podle e-mailu (case-insensitive). @param {string} email @returns {ReturnType<typeof mapAccount>} */
-export function findLecturerAccountByEmail(email) {
+/** Vyhledá lektorský účet podle e-mailu v rámci ročníku (case-insensitive). */
+export function findLecturerAccountByEmail(email, { formId } = {}) {
+  const numFormId = Number(formId);
+  if (!Number.isInteger(numFormId) || numFormId <= 0) {
+    throw new Error('findLecturerAccountByEmail vyžaduje platné formId.');
+  }
   const clean = normalizeEmail(email);
-  return clean ? mapAccount(db.prepare('SELECT * FROM lecturer_accounts WHERE lower(email) = lower(?)').get(clean)) : null;
+  return clean
+    ? mapAccount(db.prepare('SELECT * FROM lecturer_accounts WHERE form_id = ? AND lower(email) = lower(?)').get(numFormId, clean))
+    : null;
 }
 
 /** Vyhledá lektorský účet podle SHA-256 hashe tokenu. @param {string} tokenHash @returns {ReturnType<typeof mapAccount>} */
@@ -97,8 +103,9 @@ export function findLecturerSessionByToken(rawToken) {
   const account = findLecturerAccountByTokenHash(tokenHash);
   if (!account) return null;
 
-  const lecturersCatalog = requireCatalog('lecturers');
-  const workshopsCatalog = requireCatalog('workshops');
+  const formId = account.formId;
+  const lecturersCatalog = requireCatalog('lecturers', { formId });
+  const workshopsCatalog = requireCatalog('workshops', { formId });
   const lecturer = listRows(lecturersCatalog.id, { includeArchived: true }).find((r) => r.id === account.lecturerRowId) || null;
   if (!lecturer) return null;
 
@@ -145,21 +152,25 @@ export function rotateLecturerToken(accountId, { tokenHash = null, actor = 'Lekt
 
 /**
  * Atomicky založí lektorský účet, naváže/vytvoří lektora a 1..N workshopů v tx() (ADR-003).
- * @param {{ email: string, tokenHash?: string|null, lecturer?: object, workshops?: object[], actor?: string|null }} [options={}]
+ * @param {{ email: string, formId: number, tokenHash?: string|null, lecturer?: object, workshops?: object[], actor?: string|null }} [options={}]
  * @returns {{ account: object, token: string|null, tokenHash: string, lecturer: object, workshops: object[] }}
  */
-export function createLecturerSubmission({ email, tokenHash = null, lecturer = {}, workshops = [], actor = null } = {}) {
+export function createLecturerSubmission({ email, formId, tokenHash = null, lecturer = {}, workshops = [], actor = null } = {}) {
+  const numFormId = Number(formId);
+  if (!Number.isInteger(numFormId) || numFormId <= 0) {
+    throw new Error('createLecturerSubmission vyžaduje platné formId.');
+  }
   return tx(() => {
     const normalizedEmail = normalizeEmail(email);
     if (!normalizedEmail || !EMAIL_RE.test(normalizedEmail)) throw new CatalogError('Zadejte platný e-mail.', 400);
-    if (findLecturerAccountByEmail(normalizedEmail)) {
+    if (findLecturerAccountByEmail(normalizedEmail, { formId: numFormId })) {
       throw new CatalogError('Pro tento e-mail již registrace lektora existuje. Použijte odkaz pro úpravu.', 409);
     }
     if (!Array.isArray(workshops) || workshops.length < 1) throw new CatalogError('Přidejte alespoň jeden workshop.', 400);
 
     const cleanLecturer = stripSensitiveFields(lecturer);
     const effectiveActor = actor || `Lektor (${normalizedEmail})`;
-    const lecturersCatalog = requireCatalog('lecturers');
+    const lecturersCatalog = requireCatalog('lecturers', { formId: numFormId });
     const targetFold = fold(String(cleanLecturer.name ?? '').trim());
     const existingRow = targetFold
       ? listRows(lecturersCatalog.id, { includeArchived: true }).find((r) => fold(String(r.data?.name ?? '').trim()) === targetFold)
@@ -170,22 +181,22 @@ export function createLecturerSubmission({ email, tokenHash = null, lecturer = {
       if (db.prepare('SELECT id FROM lecturer_accounts WHERE lecturer_row_id = ?').get(existingRow.id)) {
         throw new CatalogError('Tento lektor již má zaregistrovaný účet.', 409);
       }
-      lecturerRow = updateRow('lecturers', existingRow.id, cleanLecturer, effectiveActor);
+      lecturerRow = updateRow('lecturers', existingRow.id, cleanLecturer, effectiveActor, { formId: numFormId });
     } else {
-      lecturerRow = createRow('lecturers', cleanLecturer, effectiveActor);
+      lecturerRow = createRow('lecturers', cleanLecturer, effectiveActor, { formId: numFormId });
     }
 
     const { token, tokenHash: finalTokenHash } = resolveTokenPair(tokenHash);
     const now = nowLocal();
     const accountId = Number(db.prepare(
-      'INSERT INTO lecturer_accounts (lecturer_row_id, email, token_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-    ).run(lecturerRow.id, normalizedEmail, finalTokenHash, now, now).lastInsertRowid);
+      'INSERT INTO lecturer_accounts (form_id, lecturer_row_id, email, token_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(numFormId, lecturerRow.id, normalizedEmail, finalTokenHash, now, now).lastInsertRowid);
     const account = mapAccount(db.prepare('SELECT * FROM lecturer_accounts WHERE id = ?').get(accountId));
 
     const workshopRows = [];
     for (const wsInput of workshops) {
       const cleanWs = stripSensitiveFields(wsInput);
-      const wsRow = createRow('workshops', { ...cleanWs, lecturers: mergeLecturerIds(cleanWs.lecturers, lecturerRow.id) }, effectiveActor);
+      const wsRow = createRow('workshops', { ...cleanWs, lecturers: mergeLecturerIds(cleanWs.lecturers, lecturerRow.id) }, effectiveActor, { formId: numFormId });
       bindWorkshopAttachments(wsRow.id, wsRow.data?.attachment_ids);
       workshopRows.push(wsRow);
     }
@@ -203,23 +214,29 @@ export function createLecturerSubmission({ email, tokenHash = null, lecturer = {
 
 /**
  * Atomicky upraví profil lektora a jeho workshopy (úprava, archivace, přidání nového) v tx().
- * @param {{ lecturerRowId: number, lecturer?: object|null, workshops?: object[], actor?: string, updateWorkshopRow?: Function }} [options={}]
+ * @param {{ formId?: number, lecturerRowId: number, lecturer?: object|null, workshops?: object[], actor?: string, updateWorkshopRow?: Function }} [options={}]
  * @returns {{ lecturer: object, workshops: object[] }}
  */
 export function updateLecturerSubmission({
-  lecturerRowId, lecturer = null, workshops = [], actor = 'Lektorský portál', updateWorkshopRow = updateRow,
+  formId, lecturerRowId, lecturer = null, workshops = [], actor = 'Lektorský portál', updateWorkshopRow = updateRow,
 } = {}) {
   return tx(() => {
     const numLecturerId = Number(lecturerRowId);
-    const lecturersCatalog = requireCatalog('lecturers');
-    const workshopsCatalog = requireCatalog('workshops');
+    const resolvedFormId = Number(formId) > 0
+      ? Number(formId)
+      : Number(db.prepare('SELECT c.form_id FROM catalog_rows r JOIN catalogs c ON c.id = r.catalog_id WHERE r.id = ?').get(numLecturerId)?.form_id);
+    if (!Number.isInteger(resolvedFormId) || resolvedFormId <= 0) {
+      throw new CatalogError('Lektor nebyl nalezen.', 404);
+    }
+    const lecturersCatalog = requireCatalog('lecturers', { formId: resolvedFormId });
+    const workshopsCatalog = requireCatalog('workshops', { formId: resolvedFormId });
     const existingLecturer = listRows(lecturersCatalog.id, { includeArchived: true }).find((r) => r.id === numLecturerId);
     if (!existingLecturer) throw new CatalogError('Lektor nebyl nalezen.', 404);
 
     let updatedLecturer = existingLecturer;
     if (lecturer && typeof lecturer === 'object') {
       const cleanLecturer = stripSensitiveFields(lecturer);
-      if (Object.keys(cleanLecturer).length > 0) updatedLecturer = updateRow('lecturers', numLecturerId, cleanLecturer, actor);
+      if (Object.keys(cleanLecturer).length > 0) updatedLecturer = updateRow('lecturers', numLecturerId, cleanLecturer, actor, { formId: resolvedFormId });
       bindLecturerAttachments(updatedLecturer.id, updatedLecturer.data?.photo_attachment_id);
     }
 
@@ -245,7 +262,7 @@ export function updateLecturerSubmission({
         bindWorkshopAttachments(wsRow.id, wsRow.data?.attachment_ids);
         updatedWorkshopsList.push(wsRow);
       } else {
-        let wsRow = createRow('workshops', { ...patch, lecturers: mergeLecturerIds(patch.lecturers, numLecturerId) }, actor);
+        let wsRow = createRow('workshops', { ...patch, lecturers: mergeLecturerIds(patch.lecturers, numLecturerId) }, actor, { formId: resolvedFormId });
         if (archivedFlag === true) wsRow = setRowArchived(workshopsCatalog.id, wsRow.id, true, actor);
         bindWorkshopAttachments(wsRow.id, wsRow.data?.attachment_ids);
         updatedWorkshopsList.push(wsRow);

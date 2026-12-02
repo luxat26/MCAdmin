@@ -24,7 +24,7 @@ import {
   moveWinHoverTooltip,
   hideWinHoverTooltip
 } from './toast.js';
-import { adminState, updateAdminState, resetViewSelectionState } from './state.js';
+import { adminState, updateAdminState, resetViewSelectionState, getColumnsForForm } from './state.js';
 import {
   isAdminMinimized,
   isAdminMaximized,
@@ -60,6 +60,7 @@ export const MCAdminCore = {
   adminState,
   updateAdminState,
   resetViewSelectionState,
+  getColumnsForForm,
   escapeHtml,
   apiFetch,
   api,
@@ -106,6 +107,7 @@ if (typeof window !== 'undefined') {
   window.adminState = adminState;
   window.updateAdminState = updateAdminState;
   window.resetViewSelectionState = resetViewSelectionState;
+  window.getColumnsForForm = getColumnsForForm;
   window.escapeHtml = escapeHtml;
   window.apiFetch = apiFetch;
   window.api = api;

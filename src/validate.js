@@ -1,4 +1,4 @@
-import { FIELDS, SYSTEM_COLUMNS, COLUMN_BY_KEY, resolveFieldOptions } from './fields.js';
+import { FIELDS, SYSTEM_COLUMNS, COLUMN_BY_KEY, buildEffectiveField } from './fields.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const TRUE_SET = new Set(['ano', 'a', 'yes', 'y', 'true', '1', 'x', '✓', '✔', 'pravda']);
@@ -163,7 +163,7 @@ export function normalizeValue(col, raw) {
  * Pokud je předán fieldsConfig daného formuláře, zohlední vypnutá pole a změněnou povinnost.
  * `hiddenKeys` (pole skrytá podmíněnou logikou, issue #121) se berou jako vypnutá: nejsou povinná a ukládají se prázdná.
  */
-export function validateRegistration(input, fieldsConfig = null, { hiddenKeys = null } = {}) {
+export function validateRegistration(input, fieldsConfig = null, { hiddenKeys = null, catalogState = null } = {}) {
   const data = {};
   const errors = {};
   for (const f of FIELDS) {
@@ -174,12 +174,7 @@ export function validateRegistration(input, fieldsConfig = null, { hiddenKeys = 
       data[f.key] = f.type === 'bool' ? 'Ne' : '';
       continue;
     }
-    const effectiveCol = {
-      ...f,
-      required: fc && fc.required !== undefined ? !!fc.required : !!f.required,
-      type: fc && fc.type ? fc.type : f.type,
-      options: resolveFieldOptions(f, fc),
-    };
+    const effectiveCol = buildEffectiveField(f, fc, catalogState);
     const r = normalizeValue(effectiveCol, input?.[f.key]);
     if (r.ok) data[f.key] = r.value;
     else errors[f.key] = r.error;

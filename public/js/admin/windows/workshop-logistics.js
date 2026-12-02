@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { apiFetch, escapeHtml, showActionToast, adminState, openModal, closeModal } from '../core/index.js';
+import { loadAdminForms, loadFormFieldOptions, syncFormSelectors } from './forms-manager.js';
 
 const BACKDROP_ID = 'workshopLogisticsBackdrop';
 const PRINT_AREA_ID = 'wsLogisticsPrintArea';
@@ -162,10 +163,12 @@ function renderLogistics() {
 
 export async function refreshWorkshopLogistics() {
   try {
-    const res = await apiFetch(`/api/admin/catalogs/program-schedule?formId=${adminState.currentFormId || 1}`);
+    const formId = Number(adminState.currentFormId) || Number(adminState.currentEditionFormId) || 1;
+    const res = await apiFetch(`/api/admin/catalogs/program-schedule?formId=${formId}`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error || `Chyba serveru (${res.status}).`);
     logisticsState.data = data;
+    syncFormSelectors();
     renderLogistics();
   } catch (err) {
     showActionToast('Rozpis místností se nepodařilo načíst: ' + err.message, 'error');
@@ -174,7 +177,29 @@ export async function refreshWorkshopLogistics() {
 
 export async function openWorkshopLogisticsWindow() {
   openModal(BACKDROP_ID);
+  if (!adminState.adminForms?.length) {
+    await loadAdminForms();
+  }
+  if (!adminState.currentFormId) {
+    adminState.currentFormId = adminState.currentEditionFormId || adminState.adminForms[0]?.id || 1;
+  }
+  syncFormSelectors();
   await refreshWorkshopLogistics();
+}
+
+/**
+ * Přepne ročník/databázi v okně Rozpis místností a znovu načte rozvrh.
+ * @param {number|string} formId
+ */
+export async function onWsLogisticsFormChange(formId) {
+  const nextId = Number(formId) || adminState.currentEditionFormId || 1;
+  adminState.currentFormId = nextId;
+  adminState.currentPage = 1;
+  syncFormSelectors();
+  await loadFormFieldOptions(nextId);
+  await refreshWorkshopLogistics();
+  const f = adminState.adminForms?.find((x) => x.id === nextId);
+  showActionToast(`Rozpis přepnut na „${f?.title || '#' + nextId}“`);
 }
 
 export function closeWorkshopLogisticsWindow() {
@@ -222,6 +247,7 @@ export function printWorkshopLogistics(kind = 'list') {
 if (typeof window !== 'undefined') {
   window.openWorkshopLogisticsWindow = openWorkshopLogisticsWindow;
   window.closeWorkshopLogisticsWindow = closeWorkshopLogisticsWindow;
+  window.onWsLogisticsFormChange = onWsLogisticsFormChange;
   window.refreshWorkshopLogistics = refreshWorkshopLogistics;
   window.setWorkshopLogisticsMode = setWorkshopLogisticsMode;
   window.setWorkshopLogisticsFilter = setWorkshopLogisticsFilter;

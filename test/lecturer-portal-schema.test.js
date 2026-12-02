@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { db, tx, kvGet, kvSet } from '../src/db.js';
+import { db, tx, kvGet, kvSet, getCurrentEditionFormId } from '../src/db.js';
 import {
   buildDefaultLecturerPortalSchema,
   listVisibleLecturerPortalFields,
@@ -10,11 +10,12 @@ import {
 import { deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import { deleteColumn, listColumns, requireCatalog } from '../src/db/repos/catalogs.repo.js';
 import { deleteLecturerAccount, findLecturerAccountByEmail } from '../src/db/repos/lecturer-portal.repo.js';
-import { findLecturerPortalSchema } from '../src/db/repos/lecturer-portal-schema.repo.js';
+import { findLecturerPortalSchema, schemaKeyForForm } from '../src/db/repos/lecturer-portal-schema.repo.js';
 import { seedLecturerPortalSchema } from '../src/db/migrations-lecturer.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
-const SCHEMA_KV_KEY = 'lecturer_portal_schema';
+const FORM_ID = getCurrentEditionFormId();
+const SCHEMA_KV_KEY = schemaKeyForForm(FORM_ID);
 
 let ipCounter = 1;
 const nextIp = () => `10.71.${Math.floor(ipCounter / 250)}.${(ipCounter++ % 250) + 1}`;
@@ -169,12 +170,12 @@ test('L0 validateLecturerPortalAnswer: viditelnost, povinnost, délky, slova a m
   assert.equal(listVisibleLecturerPortalFields(schema).length, schema.fields.length - 1);
 });
 
-test('Migrace 016: výchozí schéma je uložené v kv a čte se přes repo', () => {
+test('Migrace 016/017: výchozí schéma je uložené v kv pod formId a čte se přes repo', () => {
   const applied = db.prepare("SELECT name FROM schema_migrations WHERE name = '016_lecturer_portal_schema'").get();
   assert.ok(applied, 'Migrace 016_lecturer_portal_schema musí být aplikovaná');
   const stored = kvGet(SCHEMA_KV_KEY, null);
   assert.ok(stored && Array.isArray(stored.fields));
-  assert.equal(findLecturerPortalSchema().fields.length, stored.fields.length);
+  assert.equal(findLecturerPortalSchema(FORM_ID).fields.length, stored.fields.length);
 
   // Opakovaný seed je no-op a upravené schéma nepřepíše
   const custom = buildDefaultLecturerPortalSchema();
@@ -185,6 +186,7 @@ test('Migrace 016: výchozí schéma je uložené v kv a čte se přes repo', ()
     assert.equal(findField(kvGet(SCHEMA_KV_KEY, null), 'lecturer', 'note').visible, false);
   } finally {
     kvSet(SCHEMA_KV_KEY, stored);
+    tx(() => db.prepare("DELETE FROM kv WHERE key = 'lecturer_portal_schema'").run());
   }
 });
 
@@ -208,7 +210,7 @@ test('API schématu lektorského portálu: veřejné GET, admin GET/PUT, validac
   });
   const remember = async (res, email) => {
     const body = await res.json();
-    createdAccountIds.push(findLecturerAccountByEmail(email).id);
+    createdAccountIds.push(findLecturerAccountByEmail(email, { formId: FORM_ID }).id);
     createdLecturerIds.push(body.lecturer.id);
     createdWorkshopIds.push(...body.workshops.map((w) => w.id));
     return body;
@@ -303,7 +305,7 @@ test('API schématu lektorského portálu: veřejné GET, admin GET/PUT, validac
       const added = saved.fields.find((f) => f.label.cs === label);
       assert.match(added.key, /^[a-z][a-z0-9_]*$/);
       createdColumnKeys.push(added.key);
-      const column = listColumns(requireCatalog('lecturers').id).find((c) => c.key === added.key);
+      const column = listColumns(requireCatalog('lecturers', { formId: FORM_ID }).id).find((c) => c.key === added.key);
       assert.equal(column.type, 'select');
       assert.deepEqual(column.options, ['Vegan', 'Bez omezení']);
 
@@ -317,12 +319,12 @@ test('API schématu lektorského portálu: veřejné GET, admin GET/PUT, validac
     });
   } finally {
     if (originalSchema) kvSet(SCHEMA_KV_KEY, originalSchema);
-    for (const wsId of createdWorkshopIds) { try { deleteRow('workshops', wsId, 'Test cleanup'); } catch {} }
+    for (const wsId of createdWorkshopIds) { try { deleteRow('workshops', wsId, 'Test cleanup', { formId: FORM_ID }); } catch {} }
     for (const accId of createdAccountIds) { try { deleteLecturerAccount(accId, { actor: 'Test cleanup' }); } catch {} }
-    for (const lecId of createdLecturerIds) { try { deleteRow('lecturers', lecId, 'Test cleanup'); } catch {} }
+    for (const lecId of createdLecturerIds) { try { deleteRow('lecturers', lecId, 'Test cleanup', { formId: FORM_ID }); } catch {} }
     for (const key of createdColumnKeys) {
       try {
-        const catalog = requireCatalog('lecturers');
+        const catalog = requireCatalog('lecturers', { formId: FORM_ID });
         const col = listColumns(catalog.id).find((c) => c.key === key);
         if (col) deleteColumn(catalog.id, col.id, 'Test cleanup');
       } catch {}

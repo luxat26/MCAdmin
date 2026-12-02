@@ -1,15 +1,18 @@
 // Lecturer Portal UI (/lektori) ↔ real test server round trip for the schema-driven form (issue #172).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDefaultLecturerPortalSchema, LECTURER_PORTAL_SCHEMA_KV_KEY } from '../src/domain/lecturer-portal-schema.js';
-import { kvGet, kvSet } from '../src/db.js';
+import { buildDefaultLecturerPortalSchema } from '../src/domain/lecturer-portal-schema.js';
+import { kvGet, kvSet, getCurrentEditionFormId } from '../src/db.js';
 import { deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import { deleteLecturerAccount, findLecturerAccountByEmail } from '../src/db/repos/lecturer-portal.repo.js';
+import { schemaKeyForForm } from '../src/db/repos/lecturer-portal-schema.repo.js';
 import {
   portalState, resetPortalStateForTest, loadPortalSchema, loadSessionByToken, handlePortalSubmit,
 } from '../public/js/lecturer.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
+const FORM_ID = getCurrentEditionFormId();
+const SCHEMA_KV_KEY = schemaKeyForForm(FORM_ID);
 
 function createMockDom() {
   const domMap = new Map();
@@ -36,7 +39,7 @@ describe('Lecturer Portal UI ↔ real server round trip (issue #172)', () => {
     const ip = `10.72.${Date.now() % 250}.${(process.pid % 250) + 1}`;
     globalThis.fetch = (url, init = {}) => orig.fetch(`${BASE}${url}`, { ...init, headers: { ...init.headers, 'X-Forwarded-For': ip } });
     const email = `ui.roundtrip.${Date.now()}@test.local`;
-    const originalSchema = kvGet(LECTURER_PORTAL_SCHEMA_KV_KEY, null);
+    const originalSchema = kvGet(SCHEMA_KV_KEY, null);
     const readSession = async (token) => (await orig.fetch(`${BASE}/api/lecturer-portal/session?token=${encodeURIComponent(token)}`, {
       headers: { 'X-Requested-With': 'fetch' },
     })).json();
@@ -67,7 +70,7 @@ describe('Lecturer Portal UI ↔ real server round trip (issue #172)', () => {
 
       const hidden = buildDefaultLecturerPortalSchema();
       hidden.fields.find((f) => f.entity === 'lecturer' && f.key === 'stay_duration').visible = false;
-      kvSet(LECTURER_PORTAL_SCHEMA_KV_KEY, hidden);
+      kvSet(SCHEMA_KV_KEY, hidden);
       resetPortalStateForTest('cs');
       assert.equal(await loadPortalSchema(), true);
       await loadSessionByToken(token);
@@ -83,13 +86,13 @@ describe('Lecturer Portal UI ↔ real server round trip (issue #172)', () => {
       assert.equal(session.lecturer.data.stay_duration, 'Pátek – Neděle', 'hidden answer must not be wiped on update');
       assert.equal(session.workshops[0].data.note, 'Projektor; HDMI');
     } finally {
-      kvSet(LECTURER_PORTAL_SCHEMA_KV_KEY, originalSchema || buildDefaultLecturerPortalSchema());
+      kvSet(SCHEMA_KV_KEY, originalSchema || buildDefaultLecturerPortalSchema());
       Object.assign(globalThis, orig);
       resetPortalStateForTest('cs');
-      for (const w of session?.workshops || []) { try { deleteRow('workshops', w.id, 'Test cleanup'); } catch {} }
-      const account = findLecturerAccountByEmail(email);
+      for (const w of session?.workshops || []) { try { deleteRow('workshops', w.id, 'Test cleanup', { formId: FORM_ID }); } catch {} }
+      const account = findLecturerAccountByEmail(email, { formId: FORM_ID });
       if (account) { try { deleteLecturerAccount(account.id, { actor: 'Test cleanup' }); } catch {} }
-      if (session?.lecturer?.id) { try { deleteRow('lecturers', session.lecturer.id, 'Test cleanup'); } catch {} }
+      if (session?.lecturer?.id) { try { deleteRow('lecturers', session.lecturer.id, 'Test cleanup', { formId: FORM_ID }); } catch {} }
     }
   });
 });

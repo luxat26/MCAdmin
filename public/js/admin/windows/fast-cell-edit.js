@@ -2,7 +2,7 @@
 //  Win98 Admin Module: Rychlé úpravy buněk tabulky registrací a smazání řádku
 // =============================================================================
 
-import { escapeHtml, apiFetch, showActionToast, adminState } from '../core/index.js';
+import { escapeHtml, apiFetch, showActionToast, adminState, getColumnsForForm } from '../core/index.js';
 import { loadAdminForms } from './forms-manager.js';
 import { loadRegistrations, formatCellValue } from './registrations-grid.js';
 
@@ -56,7 +56,7 @@ export function startInlineEdit(id, field, tdElement) {
   const rec = adminState.currentRegistrations.find((r) => r.id === id);
   const currentVal = rec ? (rec[field] ?? '') : (tdElement.dataset.rawVal || tdElement.textContent.trim());
 
-  const meta = adminState.allMetaColumns.find((c) => c.key === field);
+  const meta = getColumnsForForm(rec?.form_id || adminState.currentFormId).find((c) => c.key === field);
 
   // If boolean field, provide quick select or toggle
   let input;

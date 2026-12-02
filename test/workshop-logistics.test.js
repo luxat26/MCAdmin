@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { db, createForm, deleteForm, insertRegistration } from '../src/db.js';
+import { db, getCurrentEditionFormId, insertRegistration, deleteRegistration } from '../src/db.js';
 import { buildProgramSchedule } from '../src/domain/workshop-logistics.js';
 import {
   filterSchedule,
@@ -91,10 +91,10 @@ test('Issue #146: GET /program-schedule – 401 bez přihlášení, čtení pro 
     INSERT INTO users (email, name, role, status, columns, can_catalogs, access_admin, is_test, created_at)
     VALUES (?, 'Schedule Test', 'admin', 'active', '["first_name"]', 0, 1, 1, datetime('now'))
   `).run(readerEmail).lastInsertRowid);
-  const formId = createForm({ slug: `ws-schedule-${stamp}`, title: `Schedule ${stamp}` });
+  const formId = getCurrentEditionFormId();
   const admin = await devLogin('superadmin@test.local');
   const wsName = `Workshop Rozpis ${stamp}`;
-  const created = { term: null, workshop: null, room: null };
+  const created = { term: null, workshop: null, room: null, regIds: [] };
   try {
     assert.equal((await api(null, 'GET', `/api/admin/catalogs/program-schedule?formId=${formId}`)).status, 401);
 
@@ -110,7 +110,7 @@ test('Issue #146: GET /program-schedule – 401 bez přihlášení, čtení pro 
     assert.equal(term.status, 200);
     created.term = (await term.json()).id;
     for (let i = 0; i < 2; i += 1) {
-      insertRegistration({ first_name: 'Tajne', last_name: `Jmeno${i}`, email: `rozpis.${i}.${stamp}@test.local`, ws_block1: wsName }, { formId });
+      created.regIds.push(insertRegistration({ first_name: 'Tajne', last_name: `Jmeno${i}`, email: `rozpis.${i}.${stamp}@test.local`, ws_block1: wsName }, { formId }));
     }
 
     const reader = await devLogin(readerEmail);
@@ -134,8 +134,9 @@ test('Issue #146: GET /program-schedule – 401 bez přihlášení, čtení pro 
     if (created.term) await api(admin, 'DELETE', `/api/admin/catalogs/workshop_terms/rows/${created.term}`);
     if (created.workshop) await api(admin, 'DELETE', `/api/admin/catalogs/workshops/rows/${created.workshop}`);
     if (created.room) await api(admin, 'DELETE', `/api/admin/catalogs/rooms/rows/${created.room}`);
-    db.prepare('DELETE FROM registrations WHERE form_id = ?').run(formId);
-    deleteForm(formId);
+    for (const id of created.regIds) {
+      try { deleteRegistration(id); } catch {}
+    }
     db.prepare('DELETE FROM users WHERE id = ?').run(readerId);
   }
 });

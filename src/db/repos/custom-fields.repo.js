@@ -7,6 +7,7 @@ import { COLUMN_KEYS } from '../../fields.js';
 import { nowLocal } from '../../validate.js';
 import { syncRegistrationColumns } from '../migrations.js';
 import { findCatalog, listColumns } from './catalogs.repo.js';
+import { getCurrentEditionFormId } from './forms.repo.js';
 
 const VALID_CUSTOM_TYPES = ['text', 'textarea', 'select', 'bool', 'number', 'date', 'email', 'tel'];
 const VALID_CUSTOM_GROUPS = ['personal', 'address', 'event', 'logistics', 'emergency', 'other'];
@@ -25,10 +26,11 @@ function parseStoredCatalogSource(raw) {
   return null;
 }
 
-function normalizeCustomCatalogSource(raw) {
+function normalizeCustomCatalogSource(raw, formId = null) {
   if (raw === null || raw === undefined || raw === '' || raw === false) return null;
   if (typeof raw !== 'object') throw new Error('Zvolená tabulka číselníku neexistuje.');
-  const cat = findCatalog(String(raw.catalog || '').trim());
+  const targetFormId = Number(formId) > 0 ? Number(formId) : getCurrentEditionFormId();
+  const cat = findCatalog(String(raw.catalog || '').trim(), { formId: targetFormId });
   if (!cat) throw new Error('Zvolená tabulka číselníku neexistuje.');
   const textCols = listColumns(cat.id).filter((c) => c.type === 'text' || c.type === 'select');
   if (!textCols.length) {
@@ -99,6 +101,7 @@ export function createCustomField({
   formLabel = '',
   sensitive = false,
   catalogSource = null,
+  formId = null,
 } = {}) {
   const cleanLabel = String(label || '').trim().slice(0, 80);
   if (!cleanLabel) throw new Error('Zadejte název otázky/pole.');
@@ -125,7 +128,7 @@ export function createCustomField({
     const finalType = VALID_CUSTOM_TYPES.includes(type) ? type : 'text';
     const finalGroup = VALID_CUSTOM_GROUPS.includes(group) ? group : 'other';
     const optsArray = normalizeOptionsList(options);
-    const normSource = finalType === 'select' ? normalizeCustomCatalogSource(catalogSource) : null;
+    const normSource = finalType === 'select' ? normalizeCustomCatalogSource(catalogSource, formId) : null;
 
     db.prepare(`
       INSERT INTO custom_fields (key, label, type, required, group_name, options, catalog_source, placeholder, form_label, sensitive, created_at)
@@ -170,7 +173,7 @@ export function createCustomField({
  * @param {{ type?: string, options?: string[]|string, catalogSource?: { catalog: string, column?: string }|null }} [updates={}]
  * @returns {object} Aktualizované hydratované vlastní pole
  */
-export function updateCustomField(key, { type, options, catalogSource } = {}) {
+export function updateCustomField(key, { type, options, catalogSource, formId = null } = {}) {
   return tx(() => {
     const existing = db.prepare('SELECT * FROM custom_fields WHERE key = ?').get(key);
     if (!existing) {
@@ -185,7 +188,7 @@ export function updateCustomField(key, { type, options, catalogSource } = {}) {
     const nextOptions = options !== undefined ? normalizeOptionsList(options) : existingOptions;
     const nextSource = nextType !== 'select'
       ? null
-      : (catalogSource !== undefined ? normalizeCustomCatalogSource(catalogSource) : parseStoredCatalogSource(existing.catalog_source));
+      : (catalogSource !== undefined ? normalizeCustomCatalogSource(catalogSource, formId) : parseStoredCatalogSource(existing.catalog_source));
 
     db.prepare('UPDATE custom_fields SET type = ?, options = ?, catalog_source = ? WHERE key = ?').run(
       nextType,

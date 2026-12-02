@@ -12,7 +12,8 @@ import {
   showWinHoverTooltip,
   moveWinHoverTooltip,
   updateAdminState,
-  adminState
+  adminState,
+  getColumnsForForm
 } from '../core/index.js';
 import { updateLiveMailRecipientTargets } from './live-mail.js';
 import { updateManualSelectionUI } from './registrations-selection.js';
@@ -216,7 +217,8 @@ export function moveRegistrationHoverTooltip(event) {
 export function renderTableHeaders(cols) {
   const thead = document.getElementById('tableHead');
   if (!thead) return;
-  const colsToShow = [{ key: 'id', label: 'ID' }, ...cols.map((k) => adminState.allMetaColumns.find((c) => c.key === k) || { key: k, label: k })];
+  const colsForForm = getColumnsForForm(adminState.currentFormId);
+  const colsToShow = [{ key: 'id', label: 'ID' }, ...cols.map((k) => colsForForm.find((c) => c.key === k) || { key: k, label: k })];
   const canEdit = !!adminState.currentUser?.permissions?.canEdit || !!adminState.currentUser?.permissions?.superadmin;
   const canDelete = !!adminState.currentUser?.permissions?.canDelete || !!adminState.currentUser?.permissions?.superadmin;
   const canSeeEmail = Boolean(adminState.currentUser?.permissions?.canEmail || adminState.currentUser?.permissions?.superadmin);
@@ -295,6 +297,7 @@ export function renderTableRows(rows, cols) {
     return;
   }
 
+  const colsForForm = getColumnsForForm(adminState.currentFormId);
   tbody.innerHTML = displayRows.map((r, idx) => {
     const isChecked = adminState.selectedRegistrationIds.has(r.id);
     const noteText = String(r.internal_note ?? '').trim();
@@ -356,7 +359,7 @@ export function renderTableRows(rows, cols) {
     };
 
     const dataCells = cols.map((key) => {
-      const meta = adminState.allMetaColumns.find((c) => c.key === key);
+      const meta = colsForForm.find((c) => c.key === key);
       const isReadonly = meta?.readonly;
       const isEditable = canEdit && !isReadonly;
       const val = r[key] ?? '';

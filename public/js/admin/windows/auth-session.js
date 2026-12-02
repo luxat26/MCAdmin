@@ -77,7 +77,7 @@ export async function openAdminWorkspace() {
 
 export async function reloadAdminDataIfLoaded() {
   const flags = getUserPermissionsFlags();
-  if (flags.accessAdmin || flags.accessDatabases) {
+  if (flags.accessAdmin || flags.accessDatabases || flags.canCatalogs) {
     await loadAdminForms();
   }
   if (flags.accessAdmin && adminWorkspaceLoaded) {
@@ -107,6 +107,7 @@ export async function checkAuth() {
     const data = await res.json();
     adminState.allMetaColumns = data.columns || [];
     adminState.metaGroups = data.groups || {};
+    adminState.currentEditionFormId = Number(data.currentEditionFormId) || 1;
 
     const deskIcons = document.getElementById('desktopIcons');
     const devLoginAvailable = Boolean(data.devLogin);
@@ -262,8 +263,10 @@ export async function checkAuth() {
     // Parallel non-blocking prefetch so Databáze / Administrativa open instantaneously
     const prefetchBaseData = () => {
       const tasks = [];
-      if (flags.accessAdmin || flags.accessDatabases) {
+      if (flags.accessAdmin || flags.accessDatabases || flags.canCatalogs) {
         tasks.push(loadAdminForms());
+      }
+      if (flags.accessAdmin || flags.accessDatabases) {
         tasks.push(loadSavedViews());
       }
       if (flags.accessAdmin && !adminWorkspaceLoaded) {

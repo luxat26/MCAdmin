@@ -4,13 +4,13 @@ import { findParticipantCardByUid } from '../db/repos/kiosk.repo.js';
 import { markLiveMessagesReadByUid } from '../db/repos/live-mail.repo.js';
 import { registerPublicCardSseClient, broadcastLiveMailChange } from '../services/kiosk-events.service.js';
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
-import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, resolveFieldOptions } from '../fields.js';
+import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, buildEffectiveField } from '../fields.js';
 import { validateRegistration } from '../validate.js';
 import { resolveRules, buildFieldGroups } from '../domain/form-rules.js';
 import { computePrice } from '../domain/pricing.js';
 import { getFormRules } from '../db/repos/form-rules.repo.js';
 import {
-  getFieldOptionsMeta, checkRegistrationLimits, getAccommodationHouses, getAccommodationPricingHouses, isUnlimitedAccommodationHouse,
+  getCatalogState, getFieldOptionsMeta, checkRegistrationLimits, getAccommodationHouses, getAccommodationPricingHouses, isUnlimitedAccommodationHouse,
 } from '../services/catalog-options.service.js';
 import { requestSync } from '../sheets.js';
 import { sendAutoConfirmEmail } from '../email.js';
@@ -105,20 +105,23 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
   if (!f) return res.status(404).json({ error: 'Formulář nenalezen.' });
 
   const cfg = f.fieldsConfig || {};
+  const isOrganizer = req.user?.status === 'active';
+  const catalogState = getCatalogState(f.id, cfg);
   const resolvedFields = FIELDS.map((field) => {
     const ov = cfg[field.key] || {};
     const deleted = !!ov.deleted;
     const enabled = deleted ? false : (ov.enabled !== undefined ? !!ov.enabled : true);
-    const required = ov.required !== undefined ? !!ov.required : !!field.required;
+    const eff = buildEffectiveField(field, ov, catalogState);
+    const required = eff.required;
     const label = ov.label && String(ov.label).trim() ? String(ov.label).trim() : field.label;
     const formLabel = ov.formLabel && String(ov.formLabel).trim()
       ? String(ov.formLabel).trim()
       : (ov.label && String(ov.label).trim() ? String(ov.label).trim() : (field.formLabel || field.label));
     const placeholder = ov.placeholder !== undefined ? String(ov.placeholder) : (field.placeholder || '');
     const group = ov.group && String(ov.group).trim() ? String(ov.group).trim() : field.group;
-    const type = ov.type && String(ov.type).trim() ? String(ov.type).trim() : field.type;
-    const options = resolveFieldOptions(field, ov);
-    const optionsMeta = type === 'select' ? getFieldOptionsMeta(f.id, field, ov) : null;
+    const type = eff.type;
+    const options = eff.options;
+    const optionsMeta = type === 'select' ? getFieldOptionsMeta(f.id, eff, ov, catalogState) : null;
     return {
       key: field.key,
       label,
@@ -126,6 +129,7 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
       type,
       group,
       options,
+      ...(isOrganizer ? { optionsFromCatalog: eff.optionsFromCatalog } : {}),
       ...(optionsMeta ? { optionsMeta, fullMode: ov.fullMode === 'hide' ? 'hide' : 'disable' } : {}),
       max: field.max,
       placeholder,
@@ -137,7 +141,6 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
   });
 
   // Veřejný endpoint pro účastníky nevrací interní detaily (jako sheet_tab nebo sensitive příznaky)
-  const isOrganizer = req.user?.status === 'active';
   const rules = getFormRules(f.id);
   res.json({
     id: f.id,
@@ -192,7 +195,8 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
   const formRules = getFormRules(form.id);
   const fieldGroups = buildFieldGroups(FIELDS, form.fieldsConfig);
   const ruled = resolveRules(formRules, body, fieldGroups);
-  const v = validateRegistration(ruled.values, form.fieldsConfig, { hiddenKeys: ruled.hiddenFields });
+  const catalogState = getCatalogState(form.id, form.fieldsConfig);
+  const v = validateRegistration(ruled.values, form.fieldsConfig, { hiddenKeys: ruled.hiddenFields, catalogState });
   const errors = { ...v.errors };
   if (body.gdpr_consent !== true && body.gdpr_consent !== 'Ano') {
     errors.gdpr_consent = 'Bez souhlasu se zpracováním osobních údajů se nelze registrovat.';
@@ -209,7 +213,7 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
     if (v.data.accommodation_house && v.data.accommodation_bed) {
       const h = String(v.data.accommodation_house).trim();
       const b = String(v.data.accommodation_bed).trim();
-      if (!isUnlimitedAccommodationHouse(h, form.fieldsConfig) && b !== 'Bez ubytování' && b !== 'Vlastní ubytování') {
+      if (!isUnlimitedAccommodationHouse(form.id, h, form.fieldsConfig) && b !== 'Bez ubytování' && b !== 'Vlastní ubytování') {
         const conflict = db.prepare(`
           SELECT id, first_name, last_name FROM registrations
           WHERE form_id = ? AND LOWER(accommodation_house) = LOWER(?) AND LOWER(accommodation_bed) = LOWER(?)
@@ -226,7 +230,7 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
 
     const ruleDiscounts = resolveRules(formRules, v.data, fieldGroups).discounts;
     const priceResult = computePrice(v.data, {
-      accommodationHouses: getAccommodationPricingHouses(form.fieldsConfig),
+      accommodationHouses: getAccommodationPricingHouses(form.id, form.fieldsConfig),
       discounts: ruleDiscounts,
     });
     v.data.total_price = String(priceResult.total);

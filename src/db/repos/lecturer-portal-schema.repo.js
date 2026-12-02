@@ -7,7 +7,7 @@
 import { tx, audit, kvGet, kvSet } from '../../db.js';
 import { CatalogError } from '../../domain/catalog-values.js';
 import {
-  CATALOG_TYPES_BY_FIELD_TYPE, LECTURER_PORTAL_CATALOG_SLUGS, LECTURER_PORTAL_SCHEMA_KV_KEY,
+  CATALOG_TYPES_BY_FIELD_TYPE, LECTURER_PORTAL_CATALOG_SLUGS,
   buildDefaultLecturerPortalSchema, validateLecturerPortalSchema,
 } from '../../domain/lecturer-portal-schema.js';
 import { createColumn, listColumns, requireCatalog, updateColumn } from './catalogs.repo.js';
@@ -15,11 +15,24 @@ import { createColumn, listColumns, requireCatalog, updateColumn } from './catal
 const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 /**
+ * Vrátí kv klíč schématu lektorského portálu pro daný ročník.
+ * @param {number} formId
+ * @returns {string}
+ */
+export function schemaKeyForForm(formId) {
+  const numFormId = Number(formId);
+  if (!Number.isInteger(numFormId) || numFormId <= 0) {
+    throw new Error('Vyžaduje platné formId.');
+  }
+  return `lecturer_portal_schema:${numFormId}`;
+}
+
+/**
  * Napojí pole na sloupec číselníku: nové pole (bez klíče) sloupec založí,
  * u existujícího ověří typ a srovná možnosti výběru. Běží uvnitř tx() volajícího.
  */
-function bindFieldColumn(field, { actor, changes }) {
-  const catalog = requireCatalog(LECTURER_PORTAL_CATALOG_SLUGS[field.entity]);
+function bindFieldColumn(field, { actor, changes, formId }) {
+  const catalog = requireCatalog(LECTURER_PORTAL_CATALOG_SLUGS[field.entity], { formId });
   const allowedTypes = CATALOG_TYPES_BY_FIELD_TYPE[field.type];
   const optionValues = field.options.map((o) => o.value);
   const columns = listColumns(catalog.id);
@@ -45,26 +58,28 @@ function bindFieldColumn(field, { actor, changes }) {
 }
 
 /**
- * Vrátí uložené schéma portálu; poškozené nebo chybějící nahradí výchozím.
+ * Vrátí uložené schéma portálu daného ročníku; poškozené nebo chybějící nahradí výchozím.
+ * @param {number} formId
  * @returns {{ fields: object[], isOpen: boolean }}
  */
-export function findLecturerPortalSchema() {
-  const stored = kvGet(LECTURER_PORTAL_SCHEMA_KV_KEY, null);
+export function findLecturerPortalSchema(formId) {
+  const stored = kvGet(schemaKeyForForm(formId), null);
   const result = stored ? validateLecturerPortalSchema(stored) : null;
   return result?.valid && result.data.fields.every((f) => f.key) ? result.data : buildDefaultLecturerPortalSchema();
 }
 
 /**
- * Uloží nové schéma portálu v jedné tx(): založí sloupce novým otázkám,
+ * Uloží nové schéma portálu daného ročníku v jedné tx(): založí sloupce novým otázkám,
  * srovná možnosti výběrů v číselnících a zapíše audit (ADR-001).
  * Bez platného `isOpen` (boolean) ve vstupu zůstane stav portálu beze změny.
  * @param {unknown} input `{ fields: [...], isOpen?: boolean }`
- * @param {{ actor?: string }} [options={}]
+ * @param {{ actor?: string, formId: number }} [options={}]
  * @returns {{ schema: { fields: object[], isOpen: boolean }, columnChanges: string[] }}
  */
-export function updateLecturerPortalSchema(input, { actor = 'Systém' } = {}) {
+export function updateLecturerPortalSchema(input, { actor = 'Systém', formId } = {}) {
+  const key = schemaKeyForForm(formId);
   return tx(() => {
-    const before = findLecturerPortalSchema();
+    const before = findLecturerPortalSchema(formId);
     const isOpen = typeof input?.isOpen === 'boolean' ? input.isOpen : before.isOpen;
     const fields = Array.isArray(input) ? input : input?.fields;
     const result = validateLecturerPortalSchema({ fields, isOpen });
@@ -72,12 +87,12 @@ export function updateLecturerPortalSchema(input, { actor = 'Systém' } = {}) {
 
     const changes = [];
     const schema = {
-      fields: result.data.fields.map((field) => bindFieldColumn(field, { actor, changes })),
+      fields: result.data.fields.map((field) => bindFieldColumn(field, { actor, changes, formId })),
       isOpen: result.data.isOpen,
     };
-    kvSet(LECTURER_PORTAL_SCHEMA_KV_KEY, schema);
+    kvSet(key, schema);
     audit({
-      actor, action: 'lecturer_portal_schema', field: LECTURER_PORTAL_SCHEMA_KV_KEY,
+      actor, action: 'lecturer_portal_schema', field: key,
       oldValue: JSON.stringify(before), newValue: JSON.stringify(schema),
       note: `Úprava schématu lektorského portálu (${schema.fields.length} polí${changes.length ? `; ${changes.join(', ')}` : ''})`,
     });
@@ -86,16 +101,17 @@ export function updateLecturerPortalSchema(input, { actor = 'Systém' } = {}) {
 }
 
 /**
- * Otevře / uzavře lektorský portál pro lektory (issue #173). Pole schématu nemění.
+ * Otevře / uzavře lektorský portál daného ročníku pro lektory (issue #173). Pole schématu nemění.
  * @param {boolean} isOpen
- * @param {{ actor?: string }} [options={}]
+ * @param {{ actor?: string, formId: number }} [options={}]
  * @returns {{ fields: object[], isOpen: boolean }}
  */
-export function setLecturerPortalOpen(isOpen, { actor = 'Systém' } = {}) {
+export function setLecturerPortalOpen(isOpen, { actor = 'Systém', formId } = {}) {
+  const key = schemaKeyForForm(formId);
   return tx(() => {
-    const before = findLecturerPortalSchema();
+    const before = findLecturerPortalSchema(formId);
     const schema = { ...before, isOpen: Boolean(isOpen) };
-    kvSet(LECTURER_PORTAL_SCHEMA_KV_KEY, schema);
+    kvSet(key, schema);
     audit({
       actor, action: 'lecturer_portal_schema', field: 'isOpen',
       oldValue: String(before.isOpen), newValue: String(schema.isOpen),

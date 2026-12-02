@@ -2,7 +2,8 @@
 //  Win98 Admin Module: Formulář registrace (úprava a nová registrace)
 // =============================================================================
 
-import { apiFetch, showActionToast, openModal, closeModal, hideWinHoverTooltip, adminState } from '../core/index.js';
+import { apiFetch, showActionToast, openModal, closeModal, hideWinHoverTooltip, adminState, getColumnsForForm } from '../core/index.js';
+import { loadFormFieldOptions } from './forms-manager.js';
 import { renderParticipantEmailHistory } from './email-history.js';
 import { renderParticipantLiveMailHistory } from './live-mail-history.js';
 import { renderRecordForm, diffRecordValues, recordInputId } from './record-form-builder.js';
@@ -27,10 +28,10 @@ function readFieldValues() {
 }
 
 /** Renders tabs 1–6 of the record modal from the live SSOT columns (issue #164). */
-function renderRecordFields(record, { canEdit }) {
+function renderRecordFields(record, { canEdit, formId = adminState.currentFormId }) {
   document.querySelectorAll('#recordEditForm .modal-form-data-tab, #recordEditForm .modal-form-data-panel').forEach((el) => el.remove());
   const { tabsHtml, panelsHtml, fieldKeys } = renderRecordForm({
-    columns: adminState.allMetaColumns || [],
+    columns: getColumnsForForm(formId),
     allowedKeys: adminState.availableColumns || [],
     groupLabels: adminState.metaGroups || {},
     record,
@@ -58,18 +59,22 @@ export function initModalFormTabs() {
   });
 }
 
-export function openNewRegistrationModal() {
+export async function openNewRegistrationModal() {
   const form = document.getElementById('recordEditForm');
   if (form) form.reset();
 
   const curForm = getCurrentAdminFormObj();
+  const targetFormId = Number(adminState.currentFormId || curForm?.id || adminState.currentEditionFormId || 1);
+  if (!adminState.fieldOptionsByForm?.[targetFormId]) {
+    await loadFormFieldOptions(targetFormId);
+  }
   document.getElementById('editRecordId').value = '';
   document.getElementById('formModalTitle').textContent = `Formulář – Nová registrace účastníka [${curForm?.title || 'Hlavní registrace'}]`;
   document.getElementById('saveRecordBtn').innerHTML = '<span>➕ Vytvořit registraci</span>';
   const saveBtn = document.getElementById('saveRecordBtn');
   if (saveBtn) saveBtn.disabled = false;
 
-  renderRecordFields({}, { canEdit: true });
+  renderRecordFields({}, { canEdit: true, formId: targetFormId });
   const noteInput = document.getElementById('m_internal_note');
   if (noteInput) noteInput.disabled = false;
 
@@ -96,7 +101,11 @@ export async function openRecordEditModal(recordId, initialTabId = null, options
     document.getElementById('saveRecordBtn').innerHTML = '<span>💾 Uložit změny do DB a Sheets</span>';
 
     const canEdit = Boolean(adminState.currentUser?.permissions?.canEdit || adminState.currentUser?.permissions?.superadmin);
-    renderRecordFields(rec, { canEdit });
+    const targetFormId = Number(rec.form_id || adminState.currentFormId || adminState.currentEditionFormId || 1);
+    if (!adminState.fieldOptionsByForm?.[targetFormId]) {
+      await loadFormFieldOptions(targetFormId);
+    }
+    renderRecordFields(rec, { canEdit, formId: targetFormId });
     const noteInput = document.getElementById('m_internal_note');
     if (noteInput) {
       noteInput.value = rec.internal_note ?? '';
@@ -137,7 +146,8 @@ function showSavedToast(text, warnings) {
 
 /** Server field errors with field labels: the field may sit in a tab that is not visible. */
 function formatFieldErrors(errors) {
-  const labelOf = (key) => (adminState.allMetaColumns || []).find((c) => c.key === key)?.label || key;
+  const cols = getColumnsForForm(adminState.currentFormId);
+  const labelOf = (key) => cols.find((c) => c.key === key)?.label || key;
   return Object.entries(errors).map(([key, msg]) => `${labelOf(key)}: ${msg}`).join('\n');
 }
 

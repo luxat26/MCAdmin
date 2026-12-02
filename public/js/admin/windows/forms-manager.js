@@ -7,6 +7,58 @@ import { getUserPermissionsFlags, openAdminWorkspace, isAdminWorkspaceLoaded } f
 import { loadRegistrations } from './registrations-grid.js';
 
 // ------------------------------------------------ Form & Database Switcher ----
+
+/**
+ * Stáhne per-form možnosti select polí pro vybraný formulář a uloží je do `adminState.fieldOptionsByForm`.
+ * @param {number|string} formId
+ * @returns {Promise<Record<string, { options: string[], optionsFromCatalog: boolean }>|null>}
+ */
+export async function loadFormFieldOptions(formId) {
+  const numId = Number(formId);
+  if (!Number.isInteger(numId) || numId <= 0 || !adminState.currentUser) return null;
+  try {
+    const res = await apiFetch(`/api/admin/forms/${numId}/field-options`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.fieldOptions) {
+      adminState.fieldOptionsByForm[numId] = data.fieldOptions;
+    }
+    return adminState.fieldOptionsByForm[numId] || null;
+  } catch (err) {
+    console.warn('loadFormFieldOptions error:', err);
+    return null;
+  }
+}
+
+/**
+ * Synchronizuje všechny selecty výběru databáze/ročníku napříč okny Administrativy.
+ */
+export function syncFormSelectors() {
+  const forms = adminState.adminForms || [];
+  const activeId = Number(adminState.currentFormId) || Number(adminState.currentEditionFormId) || forms[0]?.id || null;
+
+  const adminSel = document.getElementById('adminFormSelect');
+  if (adminSel && forms.length) {
+    adminSel.innerHTML = forms.map((f) => {
+      const cnt = f.registration_count ?? f.reg_count ?? 0;
+      return `
+        <option value="${f.id}" ${f.id === activeId ? 'selected' : ''}>
+          ${escapeHtml(f.title)} (${cnt} reg. ${f.is_active ? '🟢' : '🔴'})
+        </option>
+      `;
+    }).join('');
+  }
+
+  for (const id of ['catalogsFormSelect', 'wsLogisticsFormSelect']) {
+    const sel = document.getElementById(id);
+    if (!sel || !forms.length) continue;
+    sel.innerHTML = forms.map((f) => {
+      const isCurr = Boolean(f.is_current_edition || f.id === adminState.currentEditionFormId);
+      return `<option value="${f.id}" ${f.id === activeId ? 'selected' : ''}>${escapeHtml(f.title)}${isCurr ? ' ⭐' : ''}</option>`;
+    }).join('');
+  }
+}
+
 export async function loadAdminForms() {
   try {
     let forms = [];
@@ -28,21 +80,21 @@ export async function loadAdminForms() {
     }
     adminState.adminForms = Array.isArray(forms) ? forms : [];
 
-    if (!adminState.currentFormId && adminState.adminForms.length) {
-      const active = adminState.adminForms.find((f) => f.is_active) || adminState.adminForms[0];
-      adminState.currentFormId = active ? active.id : null;
+    const editionForm = adminState.adminForms.find((f) => f.is_current_edition);
+    if (editionForm) {
+      adminState.currentEditionFormId = editionForm.id;
     }
 
-    const select = document.getElementById('adminFormSelect');
-    if (select && adminState.adminForms.length) {
-      select.innerHTML = adminState.adminForms.map((f) => {
-        const cnt = f.registration_count ?? f.reg_count ?? 0;
-        return `
-          <option value="${f.id}" ${f.id === adminState.currentFormId ? 'selected' : ''}>
-            ${escapeHtml(f.title)} (${cnt} reg. ${f.is_active ? '🟢' : '🔴'})
-          </option>
-        `;
-      }).join('');
+    if (!adminState.currentFormId && adminState.adminForms.length) {
+      const preferred = adminState.adminForms.find((f) => f.id === adminState.currentEditionFormId)
+        || adminState.adminForms.find((f) => f.is_active)
+        || adminState.adminForms[0];
+      adminState.currentFormId = preferred ? preferred.id : null;
+    }
+
+    syncFormSelectors();
+    if (adminState.currentFormId) {
+      await loadFormFieldOptions(adminState.currentFormId);
     }
 
     renderFormsManagerTable();
@@ -87,10 +139,14 @@ export function openAdminParticipantPreview(customSlug) {
   showActionToast('Otevřen náhled účastnického webu');
 }
 
-export function onAdminFormChange(formId) {
+export async function onAdminFormChange(formId) {
   adminState.currentFormId = formId ? Number(formId) : null;
   adminState.currentPage = 1;
-  loadRegistrations();
+  syncFormSelectors();
+  if (adminState.currentFormId) {
+    await loadFormFieldOptions(adminState.currentFormId);
+  }
+  await loadRegistrations();
   showActionToast('Databáze přepnuta');
 }
 
@@ -100,10 +156,21 @@ export function openCreateFormModal() {
   const sInput = document.getElementById('newFormSlug');
   const tabInput = document.getElementById('newFormSheetTab');
   const dInput = document.getElementById('newFormDesc');
+  const cloneSelect = document.getElementById('newFormCloneSource');
   if (tInput) tInput.value = '';
   if (sInput) sInput.value = '';
   if (tabInput) tabInput.value = '';
   if (dInput) dInput.value = '';
+  if (cloneSelect) {
+    const forms = adminState.adminForms || [];
+    const defaultId = forms.some((f) => f.id === adminState.currentEditionFormId)
+      ? String(adminState.currentEditionFormId)
+      : (forms[0] ? String(forms[0].id) : '');
+    cloneSelect.innerHTML = forms.map((f) => (
+      `<option value="${f.id}">Převzít z: ${escapeHtml(f.title)}</option>`
+    )).join('') + '<option value="">Výchozí čistá struktura (jen systémové číselníky)</option>';
+    cloneSelect.value = defaultId;
+  }
   openModal('createFormModalBackdrop');
   if (tInput) tInput.focus();
 }
@@ -137,6 +204,8 @@ export async function submitCreateForm(e) {
   const slug = document.getElementById('newFormSlug').value.trim();
   const sheetTab = document.getElementById('newFormSheetTab').value.trim();
   const description = document.getElementById('newFormDesc').value.trim();
+  const rawClone = document.getElementById('newFormCloneSource')?.value ?? '';
+  const cloneCatalogsFrom = rawClone ? Number(rawClone) : null;
 
   if (!title || !slug || !sheetTab) {
     showActionToast('Vyplňte název, kód a list v Google Sheets', 'error');
@@ -150,17 +219,16 @@ export async function submitCreateForm(e) {
   try {
     const res = await apiFetch('/api/admin/forms', {
       method: 'POST',
-      body: JSON.stringify({ title, slug, sheetTab, description }),
+      body: JSON.stringify({ title, slug, sheetTab, description, cloneCatalogsFrom }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Chyba při vytváření formuláře');
 
     showActionToast(`Formulář „${title}“ byl vytvořen`);
     closeCreateFormModal(false);
-    await loadAdminForms();
     adminState.currentFormId = data.form?.id || data.id;
-    const select = document.getElementById('adminFormSelect');
-    if (select) select.value = adminState.currentFormId;
+    await loadAdminForms();
+    syncFormSelectors();
     if (getUserPermissionsFlags().accessAdmin && isAdminWorkspaceLoaded()) {
       await loadRegistrations();
     }
@@ -206,10 +274,14 @@ function renderFormsManagerTable() {
 
   tbody.innerHTML = adminState.adminForms.map((f) => {
     const cnt = f.registration_count ?? f.reg_count ?? 0;
+    const isCurrentEdition = Boolean(f.is_current_edition || f.id === adminState.currentEditionFormId);
     return `
       <tr data-form-id="${f.id}" style="${f.id === adminState.currentFormId ? 'background: #ffffcc; font-weight: bold;' : ''}">
         <td style="text-align: center;">${f.id}</td>
-        <td><b>${escapeHtml(f.title)}</b></td>
+        <td>
+          <b>${escapeHtml(f.title)}</b>
+          ${isCurrentEdition ? ' <span class="badge-tag badge-yellow" title="Aktuální ročník pro lektorský portál a /api/program">⭐ Aktuální ročník</span>' : ''}
+        </td>
         <td><code>/f/${escapeHtml(f.slug)}</code></td>
         <td>📊 <b>${escapeHtml(f.sheet_tab)}</b></td>
         <td style="text-align: center;"><span class="badge-tag badge-blue">${cnt}</span></td>
@@ -222,12 +294,17 @@ function renderFormsManagerTable() {
               ${f.id === adminState.currentFormId ? '✔ Zvoleno' : 'Přepnout'}
             </button>
           ` : ''}
+          ${flags.isSuper && !isCurrentEdition ? `
+            <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px;" onclick="setCurrentEdition(${f.id})" title="Nastavit jako aktuální ročník pro lektorský portál a /api/program">
+              ⭐ Nastavit jako aktuální
+            </button>
+          ` : ''}
           ${canManageDb ? `
             <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px;" onclick="openRenameFormBox(${f.id})" title="Přejmenovat databázi, URL nebo list v Sheets">
               ✏️ Přejmenovat
             </button>
           ` : ''}
-          ${canManageDb && f.id !== 1 ? `
+          ${canManageDb && f.id !== 1 && !isCurrentEdition ? `
             <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px; color: #a00;" onclick="deleteAdminForm(${f.id})" title="Smazat tuto databázi a její formulář">
               🗑️ Smazat
             </button>
@@ -304,11 +381,31 @@ export async function deleteAdminForm(formId) {
   }
 }
 
+/**
+ * Nastaví vybranou databázi jako aktuální ročník (/lektori a /api/program).
+ * @param {number|string} formId
+ */
+export async function setCurrentEdition(formId) {
+  const numId = Number(formId);
+  if (!numId) return;
+  try {
+    const res = await apiFetch(`/api/admin/forms/${numId}/current-edition`, { method: 'PUT' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Chyba při nastavení aktuálního ročníku');
+    adminState.currentEditionFormId = Number(data.currentEditionFormId) || numId;
+    await loadAdminForms();
+    const f = adminState.adminForms.find((x) => x.id === adminState.currentEditionFormId);
+    showActionToast(`Aktuální ročník nastaven na „${f?.title || '#' + numId}“`);
+  } catch (err) {
+    showActionToast('Chyba: ' + err.message, 'error');
+  }
+}
+
 export async function selectFormFromManager(formId) {
-  adminState.currentFormId = formId;
-  const select = document.getElementById('adminFormSelect');
-  if (select) select.value = formId;
+  adminState.currentFormId = Number(formId);
+  syncFormSelectors();
   closeFormsManagerModal();
+  await loadFormFieldOptions(adminState.currentFormId);
   const wasLoaded = isAdminWorkspaceLoaded();
   const opened = await openAdminWorkspace();
   if (opened && wasLoaded) {
@@ -316,4 +413,8 @@ export async function selectFormFromManager(formId) {
     await loadRegistrations();
   }
   showActionToast('Databáze přepnuta');
+}
+
+if (typeof window !== 'undefined') {
+  window.setCurrentEdition = setCurrentEdition;
 }

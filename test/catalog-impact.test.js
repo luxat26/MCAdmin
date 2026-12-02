@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { db, createForm, deleteForm, insertRegistration } from '../src/db.js';
+import { db, getCurrentEditionFormId, insertRegistration, deleteRegistration } from '../src/db.js';
 import {
   isImpactCatalog,
   buildImpactMailFilters,
@@ -42,10 +42,10 @@ test('Issue #145: GET /impact – dopad zrušení workshopu po blocích bez PII 
   const stamp = Date.now();
   const readerEmail = `impact.reader.${stamp}@test.local`;
   const readerId = createTempUser(readerEmail, false);
-  const formId = createForm({ slug: `ws-impact-${stamp}`, title: `Impact ${stamp}` });
+  const formId = getCurrentEditionFormId();
   const admin = await devLogin('superadmin@test.local');
   const wsName = `Workshop Dopad ${stamp}`;
-  const created = { terms: [], workshop: null };
+  const created = { terms: [], workshop: null, regIds: [] };
 
   try {
     const blocks = await (await api(admin, 'GET', '/api/admin/catalogs/blocks')).json();
@@ -62,12 +62,12 @@ test('Issue #145: GET /impact – dopad zrušení workshopu po blocích bez PII 
     // 12× BLOK1 (z toho 2 se starým popiskem „Název - Lektor“), 5× BLOK4, šum v jiném formuláři.
     for (let i = 0; i < 12; i += 1) {
       const value = i < 2 ? `${wsName} - Starý Lektor` : wsName;
-      insertRegistration({ first_name: 'Tajne', last_name: `Jmeno${i}`, email: `tajny.${i}.${stamp}@test.local`, ws_block1: value }, { formId });
+      created.regIds.push(insertRegistration({ first_name: 'Tajne', last_name: `Jmeno${i}`, email: `tajny.${i}.${stamp}@test.local`, ws_block1: value }, { formId }));
     }
     for (let i = 0; i < 5; i += 1) {
-      insertRegistration({ first_name: 'Tajne', last_name: `Blok4${i}`, email: `b4.${i}.${stamp}@test.local`, ws_block4: wsName }, { formId });
+      created.regIds.push(insertRegistration({ first_name: 'Tajne', last_name: `Blok4${i}`, email: `b4.${i}.${stamp}@test.local`, ws_block4: wsName }, { formId }));
     }
-    insertRegistration({ first_name: 'Jiny', last_name: 'Workshop', email: `jiny.${stamp}@test.local`, ws_block1: 'Úplně jiný workshop' }, { formId });
+    created.regIds.push(insertRegistration({ first_name: 'Jiny', last_name: 'Workshop', email: `jiny.${stamp}@test.local`, ws_block1: 'Úplně jiný workshop' }, { formId }));
 
     await t.test('bez přihlášení 401, bez canCatalogs 403', async () => {
       const url = `/api/admin/catalogs/workshops/rows/${created.workshop}/impact?formId=${formId}`;
@@ -110,8 +110,9 @@ test('Issue #145: GET /impact – dopad zrušení workshopu po blocích bez PII 
   } finally {
     for (const id of created.terms) await api(admin, 'DELETE', `/api/admin/catalogs/workshop_terms/rows/${id}`);
     if (created.workshop) await api(admin, 'DELETE', `/api/admin/catalogs/workshops/rows/${created.workshop}`);
-    db.prepare('DELETE FROM registrations WHERE form_id = ?').run(formId);
-    deleteForm(formId);
+    for (const id of created.regIds) {
+      try { deleteRegistration(id); } catch {}
+    }
     db.prepare('DELETE FROM users WHERE id = ?').run(readerId);
   }
 });
@@ -139,12 +140,14 @@ test('Issue #145: UI – pomocné funkce hlídače dopadu', () => {
 
 test('Issue #145: UI – archivace workshopu nejdřív volá /impact a dialog jde přes openModal, bez confirm()', () => {
   const catalogs = read('public/js/admin/windows/catalogs.js');
+  const dialogs = read('public/js/admin/windows/catalog-dialogs.js');
   const modal = read('public/js/admin/windows/catalog-impact-modal.js');
-  assert.match(catalogs, /isImpactCatalog\(detail\)/);
-  assert.match(catalogs, /\/impact\?formId=/);
+  assert.match(dialogs, /isImpactCatalog\(detail\)/);
+  assert.match(dialogs, /\/impact\?formId=/);
   assert.ok(!/\bconfirm\(/.test(modal), 'žádný nativní confirm() (ADR-005)');
   assert.match(modal, /adminState\.columnFilters\s*=/);
   assert.match(modal, /switchToTab\?\.\('email'\)/);
   assert.ok(catalogs.split('\n').length <= 600, 'catalogs.js musí zůstat do 600 řádků');
+  assert.ok(dialogs.split('\n').length <= 600, 'catalog-dialogs.js musí zůstat do 600 řádků');
   assert.ok(modal.split('\n').length < 200, 'catalog-impact-modal.js do 200 řádků');
 });

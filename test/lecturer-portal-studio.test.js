@@ -1,19 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { db, tx, kvGet, kvSet } from '../src/db.js';
+import { db, tx, kvGet, kvSet, getCurrentEditionFormId } from '../src/db.js';
 import { makeColumnKey } from '../src/domain/catalog-values.js';
 import { buildDefaultLecturerPortalSchema, validateLecturerPortalSchema } from '../src/domain/lecturer-portal-schema.js';
 import { deleteColumn, listColumns, requireCatalog, updateColumn } from '../src/db/repos/catalogs.repo.js';
-import { findLecturerPortalSchema, setLecturerPortalOpen, updateLecturerPortalSchema } from '../src/db/repos/lecturer-portal-schema.repo.js';
+import { findLecturerPortalSchema, schemaKeyForForm, setLecturerPortalOpen, updateLecturerPortalSchema } from '../src/db/repos/lecturer-portal-schema.repo.js';
 import {
   formatPortalOptionsText, parsePortalOptionsText, movePortalField, PORTAL_SELECT_VALUE,
+  initLecturerPortalStudio, showLecturerPortalEditor, hideLecturerPortalEditor,
+  saveLecturerPortalSchema, toggleLecturerPortalOpen, isLecturerPortalActive,
 } from '../public/js/form/lecturer-portal-studio.js';
+import { onSelectPublicForm } from '../public/js/form/studio-shell.js';
+import { studio } from '../public/js/form/studio-state.js';
+import { clearActionToast } from '../public/js/admin/core/toast.js';
 import { loadPortalSchema, portalState, resetPortalStateForTest } from '../public/js/lecturer.js';
 import { t } from '../public/js/lecturer/i18n.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
-const SCHEMA_KV_KEY = 'lecturer_portal_schema';
+const FORM_ID = getCurrentEditionFormId();
+const SCHEMA_KV_KEY = schemaKeyForForm(FORM_ID);
 
 let ipCounter = 1;
 const nextIp = () => `10.73.${Math.floor(ipCounter / 250)}.${(ipCounter++ % 250) + 1}`;
@@ -120,8 +126,8 @@ test('Repo + číselníky: stav portálu, PUT bez isOpen ho zachová a sloupec p
   const stamp = Date.now();
   let createdKey = '';
   try {
-    setLecturerPortalOpen(false, { actor: 'Test' });
-    assert.equal(findLecturerPortalSchema().isOpen, false);
+    setLecturerPortalOpen(false, { actor: 'Test', formId: FORM_ID });
+    assert.equal(findLecturerPortalSchema(FORM_ID).isOpen, false);
     const audit = db.prepare("SELECT note FROM audit_log WHERE action = 'lecturer_portal_schema' ORDER BY id DESC LIMIT 1").get();
     assert.match(audit.note, /uzavřen/);
 
@@ -129,25 +135,25 @@ test('Repo + číselníky: stav portálu, PUT bez isOpen ho zachová a sloupec p
     delete schema.isOpen;
     const label = `Studio otázka ${stamp}`;
     schema.fields.push({ entity: 'workshop', key: '', type: 'select', label: { cs: label }, options: [{ value: 'A' }, { value: 'B' }] });
-    const saved = updateLecturerPortalSchema(schema, { actor: 'Test' }).schema;
+    const saved = updateLecturerPortalSchema(schema, { actor: 'Test', formId: FORM_ID }).schema;
     assert.equal(saved.isOpen, false, 'PUT bez isOpen nesmí portál otevřít');
     createdKey = saved.fields.find((f) => f.label.cs === label).key;
-    assert.equal(updateLecturerPortalSchema({ fields: saved.fields, isOpen: 'true' }, { actor: 'Test' }).schema.isOpen, false, 'jen boolean mění stav');
-    assert.equal(updateLecturerPortalSchema(saved.fields, { actor: 'Test' }).schema.isOpen, false, 'holé pole polí stav nemění');
+    assert.equal(updateLecturerPortalSchema({ fields: saved.fields, isOpen: 'true' }, { actor: 'Test', formId: FORM_ID }).schema.isOpen, false, 'jen boolean mění stav');
+    assert.equal(updateLecturerPortalSchema(saved.fields, { actor: 'Test', formId: FORM_ID }).schema.isOpen, false, 'holé pole polí stav nemění');
 
-    const catalog = requireCatalog('workshops');
+    const catalog = requireCatalog('workshops', { formId: FORM_ID });
     const column = listColumns(catalog.id).find((c) => c.key === createdKey);
     assert.throws(() => deleteColumn(catalog.id, column.id, 'Test'), (err) => err.status === 409 && /lektorský portál/i.test(err.message));
     assert.throws(() => updateColumn(catalog.id, column.id, { options: ['A'] }, 'Test'), (err) => err.status === 409 && /Form Studi/.test(err.message));
     // Přejmenování sloupce i uložení se stejnými možnostmi projde
     updateColumn(catalog.id, column.id, { label: `${label} (přejmenováno)`, options: ['A', 'B'] }, 'Test');
 
-    setLecturerPortalOpen(true, { actor: 'Test' });
-    assert.equal(findLecturerPortalSchema().isOpen, true);
+    setLecturerPortalOpen(true, { actor: 'Test', formId: FORM_ID });
+    assert.equal(findLecturerPortalSchema(FORM_ID).isOpen, true);
   } finally {
     if (original) kvSet(SCHEMA_KV_KEY, original);
     if (createdKey) {
-      const catalog = requireCatalog('workshops');
+      const catalog = requireCatalog('workshops', { formId: FORM_ID });
       const col = listColumns(catalog.id).find((c) => c.key === createdKey);
       if (col) deleteColumn(catalog.id, col.id, 'Test cleanup');
     }
@@ -194,5 +200,97 @@ test('API: PATCH stavu portálu (403 bez práva), uzavřený portál odmítá z�
   } finally {
     if (original) kvSet(SCHEMA_KV_KEY, original);
     tx(() => db.prepare('DELETE FROM users WHERE id = ?').run(plainId));
+  }
+});
+
+test('Fáze 4b Studio: per-edition formId v schema/PUT/PATCH, badge aktuálního ročníku a přepnutí v studio-shell.js', async () => {
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origFetch = globalThis.fetch;
+  const origUser = studio.currentUser;
+  const origForm = studio.currentForm;
+  const origForms = studio.availableForms;
+
+  const makeClassList = () => {
+    const set = new Set();
+    return { add: (c) => set.add(c), remove: (c) => set.delete(c), toggle: (c, f) => (f ? set.add(c) : set.delete(c)), contains: (c) => set.has(c) };
+  };
+  const makeEl = (id) => ({
+    id, textContent: '', innerHTML: '', className: '', hidden: false, value: '',
+    classList: makeClassList(), style: {}, addEventListener() {},
+  });
+  const ids = [
+    'builderModeView', 'lecturerPortalView', 'participantShareUrl', 'quickStatusToggleBtn',
+    'portalEditionBadge', 'portalLecturerTbody', 'portalWorkshopTbody', 'winActionToast',
+  ];
+  const dom = new Map(ids.map((id) => [id, makeEl(id)]));
+  const sheetEl = makeEl('sheet');
+  globalThis.document = {
+    body: { appendChild() {} },
+    getElementById: (id) => dom.get(id) || null,
+    createElement: (tag) => makeEl(tag),
+    querySelector: (sel) => (sel === '.studio-topbar-sheet' ? sheetEl : null),
+  };
+  globalThis.window = { location: { origin: 'https://mc.test' } };
+
+  const requests = [];
+  const defaultFields = buildDefaultLecturerPortalSchema().fields;
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    const body = init.body ? JSON.parse(init.body) : null;
+    requests.push({ url: String(url), method, body });
+    if (String(url).includes('/api/admin/lecturer-portal/schema') && method === 'GET') {
+      const fid = new URL(url, 'https://mc.test').searchParams.get('formId');
+      return new Response(JSON.stringify({ ok: true, isOpen: fid !== '22', fields: defaultFields }), { status: 200 });
+    }
+    if (String(url).endsWith('/api/admin/lecturer-portal/schema') && method === 'PUT') {
+      return new Response(JSON.stringify({ ok: true, isOpen: true, fields: body.fields }), { status: 200 });
+    }
+    if (String(url).endsWith('/api/admin/lecturer-portal/status') && method === 'PATCH') {
+      return new Response(JSON.stringify({ ok: true, isOpen: body.isOpen }), { status: 200 });
+    }
+    return new Response('{}', { status: 404 });
+  };
+
+  try {
+    const form1 = { id: 11, slug: 'mc-2026', title: 'MC 2026', is_current_edition: true };
+    const form2 = { id: 22, slug: 'mc-2027', title: 'MC 2027', is_current_edition: false };
+    studio.currentUser = { permissions: { superadmin: true } };
+    studio.availableForms = [form1, form2];
+    studio.currentForm = form1;
+    initLecturerPortalStudio();
+
+    await showLecturerPortalEditor();
+    assert.equal(isLecturerPortalActive(), true);
+    assert.ok(requests.some((r) => r.method === 'GET' && r.url.includes('/api/admin/lecturer-portal/schema?formId=11')));
+    assert.match(dom.get('portalEditionBadge').textContent, /MC 2026.*⭐ Aktuální ročník \(živě na \/lektori\)/);
+    assert.equal(dom.get('portalEditionBadge').classList.contains('is-non-current'), false);
+    assert.equal(dom.get('quickStatusToggleBtn').textContent, '🟢 Otevřeno');
+
+    await saveLecturerPortalSchema();
+    const putReq = requests.find((r) => r.method === 'PUT');
+    assert.equal(putReq.body.formId, 11);
+
+    // Přepnutí ročníku v studio-shell.js musí přenačíst schéma pro formId=22 a zobrazit varování
+    await onSelectPublicForm('mc-2027');
+    assert.equal(studio.currentForm.id, 22);
+    assert.ok(requests.some((r) => r.method === 'GET' && r.url.includes('/api/admin/lecturer-portal/schema?formId=22')));
+    assert.match(dom.get('portalEditionBadge').textContent, /MC 2027.*⚠️ Jiný než aktuální ročník – \/lektori běží nad aktuálním ročníkem/);
+    assert.equal(dom.get('portalEditionBadge').classList.contains('is-non-current'), true);
+    assert.equal(dom.get('quickStatusToggleBtn').textContent, '🔴 Uzavřeno');
+
+    await toggleLecturerPortalOpen();
+    const patchReq = requests.find((r) => r.method === 'PATCH');
+    assert.deepEqual(patchReq.body, { formId: 22, isOpen: true });
+    assert.equal(dom.get('quickStatusToggleBtn').textContent, '🟢 Otevřeno');
+  } finally {
+    clearActionToast();
+    hideLecturerPortalEditor();
+    studio.currentUser = origUser;
+    studio.currentForm = origForm;
+    studio.availableForms = origForms;
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.fetch = origFetch;
   }
 });

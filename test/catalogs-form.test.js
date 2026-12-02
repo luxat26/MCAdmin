@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { db, createForm, deleteForm } from '../src/db.js';
+import { db, getCurrentEditionFormId, getForm, deleteRegistration } from '../src/db.js';
 import { WORKSHOPS } from '../src/fields.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
@@ -41,8 +41,9 @@ async function getFormField(slug, key) {
 
 test('PR3: formulář čte číselníky jen se zapnutým catalogs_live', async (t) => {
   const stamp = Date.now();
-  const slug = `catalogs-pr3-${stamp}`;
-  const formId = createForm({ slug, title: `Číselníky PR3 ${stamp}` });
+  const formId = getCurrentEditionFormId();
+  const origForm = getForm(formId);
+  const slug = origForm.slug;
   const admin = await devLogin('superadmin@test.local');
   const email = (n) => `pr3.${n}.${stamp}@test.local`;
 
@@ -165,6 +166,9 @@ test('PR3: formulář čte číselníky jen se zapnutým catalogs_live', async (
     await api(admin, 'PATCH', `/api/admin/catalogs/workshop_terms/rows/${termB.id}`, { data: { capacity: '' } });
     await api(admin, 'PATCH', `/api/admin/catalogs/tshirts/rows/${shirtS.id}`, { data: { stock: '' } });
     await api(admin, 'PUT', '/api/admin/catalogs/live', { enabled: false });
-    deleteForm(formId);
+    db.prepare('UPDATE forms SET fields_config = ? WHERE id = ?').run(JSON.stringify(origForm.fieldsConfig || {}), formId);
+    for (const r of db.prepare('SELECT id FROM registrations WHERE form_id = ? AND email LIKE ?').all(formId, `pr3.%.${stamp}@test.local`)) {
+      try { deleteRegistration(r.id); } catch {}
+    }
   }
 });

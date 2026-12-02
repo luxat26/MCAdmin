@@ -2519,6 +2519,9 @@ tr.selected .catalog-full { color: #fff; }
 }
 .studio-page .studio-topbar-label { font-weight: bold; }
 .studio-page .studio-form-select { font-size: 11px; max-width: 240px; }
+.studio-page .studio-mode-switch { display: inline-flex; align-items: center; gap: 2px; }
+.studio-page .studio-mode-switch .win-btn { padding: 1px 8px; font-size: 11px; }
+.studio-page .studio-mode-switch [hidden] { display: none; }
 .studio-page .share-url-box {
   font-family: monospace;
   font-size: 11px;
@@ -2612,7 +2615,9 @@ tr.selected .catalog-full { color: #fff; }
 .studio-page #lecturerPortalView[hidden],
 .studio-page .studio-topbar-sheet[hidden] { display: none; }
 .studio-page .portal-intro { font-size: 11px; margin: 0 0 8px; line-height: 1.4; }
-.studio-page .portal-toolbar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.studio-page .portal-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.studio-page .portal-edition-badge { font-size: 11px; }
+.studio-page .portal-edition-badge.is-non-current { color: #8a4b00; }
 .studio-page .portal-fields-table .portal-label-input { width: 100%; font-size: 11px; box-sizing: border-box; }
 .studio-page .portal-fields-table tr.portal-row-hidden { opacity: 0.6; background: #f2f2f2; }
 .studio-page .portal-row-btn { padding: 1px 5px; font-size: 11px; min-width: 0; }
