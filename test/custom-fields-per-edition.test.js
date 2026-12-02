@@ -196,10 +196,24 @@ test('#196 vlastní otázky jsou nezávislé pro každý ročník', async (t) =>
       assert.ok(regColumns().has(keyF));
     });
 
-    await t.test('neexistující formulář při mazání vrací 404', async () => {
+    await t.test('neexistující formulář při mazání i vytváření vrací 404', async () => {
       const res = await api(admin, 'DELETE', `/api/admin/custom-fields/${keyA}?formId=999999`);
       assert.equal(res.status, 404);
       assert.ok(customKeys().has(keyA));
+      const created = await api(admin, 'POST', '/api/admin/custom-fields', { label: `Otazka X ${stamp}`, type: 'text', formId: 999999 });
+      assert.equal(created.status, 404);
+    });
+
+    await t.test('sloupec s auditní historií úprav se nemaže (Time-Travel)', async () => {
+      const keyG = await createField(form2.id, 'Otazka G');
+      createdKeys.push(keyG);
+      const regId = insertRegistration({ first_name: 'Hist', last_name: `CF ${stamp}` }, { formId: form2.id });
+      db.prepare('INSERT INTO audit_log (ts, actor, action, registration_id, field, old_value, new_value) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run('2026-12-02 20:00:00', 'Test', 'update', regId, keyG, 'x', '');
+      const del = await api(admin, 'DELETE', `/api/admin/custom-fields/${keyG}?formId=${form2.id}`);
+      assert.equal(del.status, 200);
+      assert.equal((await del.json()).columnDropped, false);
+      assert.ok(regColumns().has(keyG));
     });
   } finally {
     for (const id of createdForms.reverse()) {

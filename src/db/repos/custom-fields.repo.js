@@ -276,7 +276,9 @@ export function deleteCustomField(key, { formId = null } = {}) {
         WHERE a.action = 'delete' AND json_valid(a.old_value)
           AND TRIM(COALESCE(json_extract(a.old_value, ?), '')) != '' LIMIT 1
       `).get(`$."${key}"`);
-      if (!hasData && !hasDeletedData) {
+      // Auditní historie úprav sloupce (Time-Travel revert) potřebuje, aby sloupec dál existoval.
+      const hasFieldHistory = db.prepare('SELECT 1 FROM audit_log WHERE field = ? AND registration_id IS NOT NULL LIMIT 1').get(key);
+      if (!hasData && !hasDeletedData && !hasFieldHistory) {
         db.exec(`ALTER TABLE registrations DROP COLUMN "${key}"`);
         columnDropped = true;
       }

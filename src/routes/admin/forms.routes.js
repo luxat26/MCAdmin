@@ -172,6 +172,7 @@ formsRouter.post('/custom-fields', (req, res) => {
   }
   try {
     const formId = Number(req.query.formId || req.body?.formId || getCurrentEditionFormId());
+    if (!getForm(formId)) return res.status(404).json({ error: 'Formulář nenalezen.' });
     const key = createCustomField({ ...(req.body || {}), formId });
     invalidateCatalogState();
     audit({ actor: actorOf(req.user), action: 'custom_field_create', field: key, note: `Přidána vlastní otázka: ${req.body?.label || key} (${req.body?.type || 'text'})` });
