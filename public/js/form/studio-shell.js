@@ -66,7 +66,7 @@ export async function loadEffectiveFormFields(slug) {
 export async function loadPublicForms() {
   try {
     await loadBaseConfig();
-    const res = await fetch(`/api/forms?_t=${Date.now()}`);
+    const res = await fetch(`/api/admin/forms?_t=${Date.now()}`);
     if (res.status === 403 || res.status === 401) {
       window.location.href = '/';
       return;
@@ -87,9 +87,10 @@ export async function loadPublicForms() {
 
     selector.innerHTML = studio.availableForms.map((f) => {
       const cnt = f.registration_count ?? f.reg_count ?? 0;
+      const star = f.is_current_edition ? '⭐ ' : '';
       return `
         <option value="${escapeHtml(f.slug)}" ${f.id === studio.currentForm?.id ? 'selected' : ''}>
-          ${escapeHtml(f.title)} (${cnt} reg.) ${f.is_active ? '' : '[Uzavřeno]'}
+          ${star}${escapeHtml(f.title)} (${cnt} reg.) ${f.is_active ? '' : '[Uzavřeno]'}
         </option>
       `;
     }).join('');
@@ -164,6 +165,7 @@ export async function onSelectPublicForm(slug) {
   studio.currentForm = f;
   setCatalogSourceFormId(f.id);
   if (isLecturerPortalActive()) {
+    await showLecturerPortalEditor();
     showActionToast(`Zvolen ročník: ${f.title}`);
     return;
   }

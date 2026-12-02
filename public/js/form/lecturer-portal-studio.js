@@ -7,7 +7,7 @@
 import { escapeHtml } from '../admin/core/api.js';
 import { showActionToast } from '../admin/core/toast.js';
 import { openModal, closeModal } from '../admin/core/window-manager.js';
-import { hasStudioManagePerm } from './studio-state.js';
+import { hasStudioManagePerm, studio } from './studio-state.js';
 
 /** Hodnota položky „🎤 Lektorský portál“ ve výběru formulářů studia. */
 export const PORTAL_SELECT_VALUE = '__lecturer_portal__';
@@ -27,7 +27,8 @@ const FIXED_TYPES = new Set(['photo', 'attachments', 'equipment']);
 const isMandatory = (f) => f.key === 'name';
 
 // `dirty` = neuložené změny; bez nich se schéma při každém otevření načte znovu (změny jiného admina).
-const portal = { schema: null, active: false, editing: null, dirty: false };
+const portal = { schema: null, formId: null, active: false, editing: null, dirty: false };
+const currentStudioFormId = () => Number(studio.currentForm?.id) || null;
 
 // ------------------------------------------------------------ Pure helpers ----
 /**
@@ -81,15 +82,20 @@ async function portalAdminFetch(url, { method = 'GET', body } = {}) {
   return data;
 }
 
-async function loadSchema() {
-  const data = await portalAdminFetch(`/api/admin/lecturer-portal/schema?_t=${Date.now()}`);
+async function loadSchema(formId = currentStudioFormId()) {
+  const qs = formId ? `formId=${encodeURIComponent(formId)}&_t=${Date.now()}` : `_t=${Date.now()}`;
+  const data = await portalAdminFetch(`/api/admin/lecturer-portal/schema?${qs}`);
   portal.schema = { fields: data.fields || [], isOpen: data.isOpen !== false };
+  portal.formId = formId;
   portal.dirty = false;
 }
 
 async function putSchema() {
-  const data = await portalAdminFetch('/api/admin/lecturer-portal/schema', { method: 'PUT', body: { fields: portal.schema.fields } });
+  const formId = currentStudioFormId();
+  const body = formId ? { formId, fields: portal.schema.fields } : { fields: portal.schema.fields };
+  const data = await portalAdminFetch('/api/admin/lecturer-portal/schema', { method: 'PUT', body });
   portal.schema = { fields: data.fields || [], isOpen: data.isOpen !== false };
+  portal.formId = formId;
   portal.dirty = false;
 }
 
@@ -124,7 +130,7 @@ function renderPortalTables() {
   }
 }
 
-/** Topbar (odkaz, stav) v režimu portálu. */
+/** Topbar (odkaz, stav) a hlavička ročníku v režimu portálu. */
 export function updateLecturerPortalHeader() {
   const shareUrlEl = document.getElementById('participantShareUrl');
   if (shareUrlEl) shareUrlEl.textContent = `${window.location.origin}${PORTAL_PATH}`;
@@ -134,6 +140,20 @@ export function updateLecturerPortalHeader() {
     btn.textContent = isOpen ? '🟢 Otevřeno' : '🔴 Uzavřeno';
     btn.classList.toggle('is-open', isOpen);
     btn.classList.toggle('is-closed', !isOpen);
+  }
+  const badge = document.getElementById('portalEditionBadge');
+  if (badge) {
+    const form = studio.currentForm;
+    if (form) {
+      const editionNote = form.is_current_edition
+        ? '⭐ Aktuální ročník (živě na /lektori)'
+        : '⚠️ Jiný než aktuální ročník – /lektori běží nad aktuálním ročníkem';
+      badge.textContent = `[${form.title} (#${form.id})] · ${editionNote}`;
+      badge.classList.toggle('is-non-current', !form.is_current_edition);
+    } else {
+      badge.textContent = '';
+      badge.classList.remove('is-non-current');
+    }
   }
 }
 
@@ -156,9 +176,12 @@ export async function showLecturerPortalEditor() {
     showActionToast('Nemáte oprávnění spravovat formuláře', 'error');
     return;
   }
+  const formId = currentStudioFormId();
+  const editionChanged = formId !== portal.formId;
   try {
-    if (!portal.schema || !portal.dirty) await loadSchema();
+    if (!portal.schema || !portal.dirty || editionChanged) await loadSchema(formId);
   } catch (err) {
+    if (editionChanged) { portal.schema = null; portal.formId = null; portal.dirty = false; }
     showActionToast(err.message, 'error');
     if (!portal.schema) return;
   }
@@ -186,8 +209,10 @@ export async function saveLecturerPortalSchema() {
 
 export async function toggleLecturerPortalOpen() {
   if (!portal.schema) return;
+  const formId = currentStudioFormId();
+  const body = formId ? { formId, isOpen: !portal.schema.isOpen } : { isOpen: !portal.schema.isOpen };
   try {
-    const data = await portalAdminFetch('/api/admin/lecturer-portal/status', { method: 'PATCH', body: { isOpen: !portal.schema.isOpen } });
+    const data = await portalAdminFetch('/api/admin/lecturer-portal/status', { method: 'PATCH', body });
     portal.schema.isOpen = data.isOpen;
     updateLecturerPortalHeader();
     showActionToast(data.isOpen ? 'Lektorský portál otevřen' : 'Lektorský portál uzavřen');
