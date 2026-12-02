@@ -140,12 +140,14 @@ test('Issue #145: UI – pomocné funkce hlídače dopadu', () => {
 
 test('Issue #145: UI – archivace workshopu nejdřív volá /impact a dialog jde přes openModal, bez confirm()', () => {
   const catalogs = read('public/js/admin/windows/catalogs.js');
+  const dialogs = read('public/js/admin/windows/catalog-dialogs.js');
   const modal = read('public/js/admin/windows/catalog-impact-modal.js');
-  assert.match(catalogs, /isImpactCatalog\(detail\)/);
-  assert.match(catalogs, /\/impact\?formId=/);
+  assert.match(dialogs, /isImpactCatalog\(detail\)/);
+  assert.match(dialogs, /\/impact\?formId=/);
   assert.ok(!/\bconfirm\(/.test(modal), 'žádný nativní confirm() (ADR-005)');
   assert.match(modal, /adminState\.columnFilters\s*=/);
   assert.match(modal, /switchToTab\?\.\('email'\)/);
   assert.ok(catalogs.split('\n').length <= 600, 'catalogs.js musí zůstat do 600 řádků');
+  assert.ok(dialogs.split('\n').length <= 600, 'catalog-dialogs.js musí zůstat do 600 řádků');
   assert.ok(modal.split('\n').length < 200, 'catalog-impact-modal.js do 200 řádků');
 });
