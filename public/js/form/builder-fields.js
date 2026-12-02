@@ -434,7 +434,7 @@ export async function deleteFieldFromBuilder(key) {
 
   if (f?.isCustom) {
     try {
-      const res = await fetch(`/api/admin/custom-fields/${encodeURIComponent(key)}`, {
+      const res = await fetch(`/api/admin/custom-fields/${encodeURIComponent(key)}?formId=${encodeURIComponent(studio.currentForm?.id || '')}`, {
         method: 'DELETE',
         headers: { 'X-Requested-With': 'fetch' },
       });

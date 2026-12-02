@@ -393,6 +393,28 @@ export function buildEffectiveField(field, override = null, catalogState = null)
   };
 }
 
+/**
+ * Vlastní otázka, kterou daný formulář (ročník) nepoužívá (#196). Systémová pole se tímto neskrývají.
+ * @param {{ isCustom?: boolean }|null} field
+ * @param {{ deleted?: boolean }|null} [override=null] položka fieldsConfig formuláře
+ * @returns {boolean}
+ */
+export function isCustomFieldHiddenInForm(field, override = null) {
+  return !!field?.isCustom && !!override?.deleted;
+}
+
+/**
+ * Sloupce pro konkrétní formulář: vynechá vlastní otázky, které formulář nepoužívá (#196).
+ * @template {{ key: string, isCustom?: boolean }} T
+ * @param {T[]} columns
+ * @param {Record<string, object>|null} [fieldsConfig=null]
+ * @returns {T[]}
+ */
+export function columnsForForm(columns, fieldsConfig = null) {
+  const cfg = fieldsConfig || {};
+  return columns.filter((c) => !isCustomFieldHiddenInForm(c, cfg[c.key]));
+}
+
 /** Systémové sloupce (nejsou ve formuláři jako běžná pole). */
 export const SYSTEM_COLUMNS = {
   created_at: { key: 'created_at', label: 'Vytvořeno', type: 'datetime', readonly: true, system: true },

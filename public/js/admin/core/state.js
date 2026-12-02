@@ -89,13 +89,25 @@ export function resetViewSelectionState() {
 }
 
 /**
+ * Keys of custom questions the given form (edition) does not use (#196).
+ * @param {number|string|null} [formId=adminState.currentFormId]
+ * @returns {Set<string>}
+ */
+export function getHiddenColumnKeysForForm(formId = adminState.currentFormId) {
+  const numId = Number(formId);
+  const byKey = Number.isInteger(numId) && numId > 0 ? (adminState.fieldOptionsByForm?.[numId] || null) : null;
+  return new Set(Object.entries(byKey || {}).filter(([, ov]) => ov?.hidden).map(([key]) => key));
+}
+
+/**
  * Returns column metadata with per-form `options` and `optionsFromCatalog` overrides applied
- * without mutating `adminState.allMetaColumns` in place.
+ * without mutating `adminState.allMetaColumns` in place. Custom questions of other editions are left out.
  * @param {number|string|null} [formId=adminState.currentFormId]
  * @returns {Array<object>}
  */
 export function getColumnsForForm(formId = adminState.currentFormId) {
-  const cols = Array.isArray(adminState.allMetaColumns) ? adminState.allMetaColumns : [];
+  const hidden = getHiddenColumnKeysForForm(formId);
+  const cols = (Array.isArray(adminState.allMetaColumns) ? adminState.allMetaColumns : []).filter((c) => !hidden.has(c.key));
   const numId = Number(formId);
   const byKey = Number.isInteger(numId) && numId > 0
     ? (adminState.fieldOptionsByForm?.[numId] || null)

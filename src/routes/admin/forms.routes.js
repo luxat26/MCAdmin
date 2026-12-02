@@ -203,10 +203,14 @@ formsRouter.delete('/custom-fields/:key', (req, res) => {
     return res.status(403).json({ error: 'Nemáte oprávnění mazat vlastní otázky.' });
   }
   try {
-    deleteCustomField(req.params.key);
+    const formId = Number(req.query.formId || req.body?.formId || getCurrentEditionFormId());
+    const result = deleteCustomField(req.params.key, { formId });
     invalidateCatalogState();
-    audit({ actor: actorOf(req.user), action: 'custom_field_delete', field: req.params.key, note: `Smazána vlastní otázka: ${req.params.key}` });
-    res.json({ ok: true, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
+    const scope = result.removed
+      ? `definice odstraněna${result.columnDropped ? ', prázdný sloupec smazán' : ', sloupec s daty ponechán'}`
+      : 'jiné databáze ji dál používají';
+    audit({ actor: actorOf(req.user), action: 'custom_field_delete', field: req.params.key, note: `Smazána vlastní otázka: ${req.params.key} z formuláře #${formId} (${scope})` });
+    res.json({ ok: true, ...result, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
   } catch (e) {
     res.status(400).json({ error: e.message });
   }

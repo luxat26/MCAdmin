@@ -214,6 +214,7 @@ test('Modulární access guardy: Administrativa, Kiosek, Studio (/), Databáze (
   const createdIds = [];
   let createdFormId = null;
   let createdFieldKey = null;
+  let allowedCookie = '';
   try {
     const blockedId = createTempUser({
       email: `blocked-${ts}@test.local`, accessAdmin: 0, accessDatabases: 0, accessStudio: 0,
@@ -227,7 +228,7 @@ test('Modulární access guardy: Administrativa, Kiosek, Studio (/), Databáze (
     createdIds.push(blockedId, allowedId);
 
     const blockedCookie = await devLoginCookie(`blocked-${ts}@test.local`);
-    const allowedCookie = await devLoginCookie(`allowed-${ts}@test.local`);
+    allowedCookie = await devLoginCookie(`allowed-${ts}@test.local`);
 
     assert.equal((await apiReq('/api/admin/registrations', { cookie: blockedCookie })).status, 403);
     assert.equal((await apiReq('/api/admin/stats', { cookie: blockedCookie })).status, 403);

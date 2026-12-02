@@ -2,8 +2,8 @@
 //  Layer 2 Service: Registration grid query (filters, search, sort, projection)
 // =============================================================================
 
-import { allRegistrations } from '../db.js';
-import { COLUMN_BY_KEY } from '../fields.js';
+import { allRegistrations, getForm } from '../db.js';
+import { COLUMN_BY_KEY, isCustomFieldHiddenInForm } from '../fields.js';
 import { computePaymentColor } from '../domain/payment-status.js';
 import { getPaymentSettings } from '../db/repos/payments.repo.js';
 import { matchesColumnFilter } from '../domain/column-filters.js';
@@ -29,6 +29,9 @@ export function queryRegistrations(perms, params) {
   } catch {}
 
   const formId = params.formId || params.form_id;
+  // Ročník neukazuje vlastní otázky jiných ročníků (#196); „všechny databáze“ ukazují vše.
+  const formCfg = formId && formId !== 'all' ? getForm(Number(formId))?.fieldsConfig : null;
+  if (formCfg) cols = cols.filter((k) => !isCustomFieldHiddenInForm(COLUMN_BY_KEY[k], formCfg[k]));
   let rows = allRegistrations(formId);
 
   if (params.ids) {

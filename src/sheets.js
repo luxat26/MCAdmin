@@ -12,10 +12,10 @@
 import { config } from './config.js';
 import { db, audit, allRegistrations, allForms, kvGet, kvSet, getSheetsSyncRevision, bumpSheetsSyncRevision } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
-import { COLUMNS } from './fields.js';
+import { COLUMNS, columnsForForm } from './fields.js';
 import { nowLocal } from './validate.js';
 import {
-  API, getHeaders, q, colLetter, enc, checkSheetsConfig, serviceAccountEmail,
+  API, q, colLetter, enc, checkSheetsConfig, serviceAccountEmail,
   isTransientSheetsError, executeWithSheetsRetry, requestSheetsApi, ensureTabByName, ensureCustomTab, getExportSheetDefaults,
 } from './services/sheets-client.js';
 import {
@@ -211,7 +211,7 @@ async function syncFormTab(form, deletedGlobalIds, stats) {
     header: rows[0] ?? [],
     rows,
     formRecs,
-    columns: COLUMNS,
+    columns: columnsForForm(COLUMNS, form.fieldsConfig),
     deletedSeqSet,
     deletedGlobalIds,
     isPrimaryForm: form.id === 1,
@@ -365,10 +365,6 @@ export async function forcePush(actor) {
   while (running) await new Promise((r) => setTimeout(r, 200));
   running = true;
   try {
-    const HEADERS = getHeaders();
-    const colIdx = { ID: 0 };
-    COLUMNS.forEach((c, i) => (colIdx[c.key] = i + 1));
-
     const forms = allForms();
     const pushedTabs = new Set();
     let totalRows = 0;
@@ -382,7 +378,12 @@ export async function forcePush(actor) {
       const recs = allRegistrations(f.id);
       totalRows += recs.length;
 
-      const values = [HEADERS, ...recs.map((r) => rowValues(r, colIdx, HEADERS.length))];
+      // List ročníku obsahuje jen sloupce, které ročník používá (#196).
+      const formCols = columnsForForm(COLUMNS, f.fieldsConfig);
+      const headers = ['ID', ...formCols.map((c) => c.label)];
+      const colIdx = { ID: 0 };
+      formCols.forEach((c, i) => (colIdx[c.key] = i + 1));
+      const values = [headers, ...recs.map((r) => rowValues(r, colIdx, headers.length))];
       await requestSheetsApi({
         method: 'POST',
         url: `${API}/${config.sheetId}/values/${enc(q(tabName))}:clear`,
