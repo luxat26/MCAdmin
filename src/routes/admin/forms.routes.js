@@ -204,6 +204,7 @@ formsRouter.delete('/custom-fields/:key', (req, res) => {
   }
   try {
     const formId = Number(req.query.formId || req.body?.formId || getCurrentEditionFormId());
+    if (!getForm(formId)) return res.status(404).json({ error: 'Formulář nenalezen.' });
     const result = deleteCustomField(req.params.key, { formId });
     invalidateCatalogState();
     const scope = result.removed

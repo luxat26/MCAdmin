@@ -168,7 +168,14 @@ export function createCustomField({
 
     const ownerFormId = resolveFormId(formId);
     for (const f of readFormConfigs()) {
-      if (f.id === ownerFormId) continue;
+      if (f.id === ownerFormId) {
+        // Stará konfigurace stejného klíče (smazáno a znovu vytvořeno) nesmí novou otázku skrýt ani přejmenovat.
+        if (finalKey in f.cfg) {
+          const { [finalKey]: _stale, ...rest } = f.cfg;
+          writeFormConfig(f.id, rest);
+        }
+        continue;
+      }
       writeFormConfig(f.id, { ...f.cfg, [finalKey]: { ...(f.cfg[finalKey] || {}), ...HIDDEN_IN_FORM } });
     }
 
@@ -263,7 +270,13 @@ export function deleteCustomField(key, { formId = null } = {}) {
     let columnDropped = false;
     if (/^[a-z_][a-z0-9_]*$/.test(key)) {
       const hasData = db.prepare(`SELECT 1 FROM registrations WHERE TRIM("${key}") != '' LIMIT 1`).get();
-      if (!hasData) {
+      // Smazané registrace (koš / Time-Travel, ADR-002) mají hodnotu jen ve snapshotu audit_log.
+      const hasDeletedData = db.prepare(`
+        SELECT 1 FROM audit_log a JOIN deleted_registrations d ON d.id = a.registration_id
+        WHERE a.action = 'delete' AND json_valid(a.old_value)
+          AND TRIM(COALESCE(json_extract(a.old_value, ?), '')) != '' LIMIT 1
+      `).get(`$."${key}"`);
+      if (!hasData && !hasDeletedData) {
         db.exec(`ALTER TABLE registrations DROP COLUMN "${key}"`);
         columnDropped = true;
       }

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { db, getForm, deleteForm, getCurrentEditionFormId } from '../src/db.js';
 import { insertRegistration } from '../src/db/repos/registrations.repo.js';
-import { columnsForForm } from '../src/fields.js';
+import { columnsForForm, FIELDS } from '../src/fields.js';
+import { validateRegistration } from '../src/validate.js';
 import { adminState, getColumnsForForm, getHiddenColumnKeysForForm } from '../public/js/admin/core/state.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
@@ -46,6 +47,20 @@ test('#196 columnsForForm a getColumnsForForm vynechají jen vlastní otázky ji
   } finally {
     adminState.allMetaColumns = orig.cols;
     adminState.fieldOptionsByForm = orig.byForm;
+  }
+});
+
+test('#196 ano/ne otázka jiného ročníku se ukládá prázdná (ne „Ne“)', () => {
+  const fake = { key: 'custom_bool_196', label: 'Ano/ne 196', type: 'bool', isCustom: true };
+  const base = { key: 'custom_bool_own_196', label: 'Vlastní 196', type: 'bool', isCustom: true };
+  FIELDS.push(fake, base);
+  try {
+    const { data } = validateRegistration({}, { custom_bool_196: { deleted: true, enabled: false }, custom_bool_own_196: { enabled: false } });
+    assert.equal(data.custom_bool_196, '');
+    assert.equal(data.custom_bool_own_196, 'Ne', 'Vypnutá vlastní otázka ročníku se chová jako dřív');
+  } finally {
+    FIELDS.splice(FIELDS.indexOf(fake), 1);
+    FIELDS.splice(FIELDS.indexOf(base), 1);
   }
 });
 
@@ -151,6 +166,40 @@ test('#196 vlastní otázky jsou nezávislé pro každý ročník', async (t) =>
       assert.ok(!customKeys().has(keyC));
       assert.ok(regColumns().has(keyC), 'Sloupec s daty se nemaže');
       assert.equal(db.prepare(`SELECT "${keyC}" AS v FROM registrations WHERE id = ?`).get(regId).v, 'odpověď 2027');
+    });
+
+    await t.test('smazaná a znovu vytvořená otázka se stejným klíčem je ve svém ročníku vidět', async () => {
+      const keyD = await createField(form2.id, 'Otazka D');
+      assert.equal((await api(admin, 'DELETE', `/api/admin/custom-fields/${keyD}?formId=${form2.id}`)).status, 200);
+      assert.ok(!customKeys().has(keyD));
+      // Studio po smazání uloží svou konfiguraci se značkou deleted
+      const cfg2 = { ...(getForm(form2.id).fieldsConfig || {}), [keyD]: { deleted: true, enabled: false } };
+      assert.equal((await api(admin, 'PATCH', `/api/admin/forms/${form2.id}`, { fieldsConfig: cfg2 })).status, 200);
+
+      const keyD2 = await createField(form2.id, 'Otazka D');
+      createdKeys.push(keyD2);
+      assert.equal(keyD2, keyD, 'Prázdný sloupec byl smazán, klíč je znovu volný');
+      assert.ok(!getForm(form2.id).fieldsConfig?.[keyD2]?.deleted);
+      assert.ok((await publicKeys(form2.slug)).has(keyD2));
+    });
+
+    await t.test('hodnota smazané registrace (koš) chrání sloupec před smazáním', async () => {
+      const keyF = await createField(form2.id, 'Otazka F');
+      createdKeys.push(keyF);
+      const regId = insertRegistration({ first_name: 'Kos', last_name: `CF ${stamp}` }, { formId: form2.id });
+      db.prepare(`UPDATE registrations SET "${keyF}" = ? WHERE id = ?`).run('jen v koši', regId);
+      assert.equal((await api(admin, 'DELETE', `/api/admin/registrations/${regId}`)).status, 200);
+
+      const del = await api(admin, 'DELETE', `/api/admin/custom-fields/${keyF}?formId=${form2.id}`);
+      assert.equal(del.status, 200);
+      assert.equal((await del.json()).columnDropped, false);
+      assert.ok(regColumns().has(keyF));
+    });
+
+    await t.test('neexistující formulář při mazání vrací 404', async () => {
+      const res = await api(admin, 'DELETE', `/api/admin/custom-fields/${keyA}?formId=999999`);
+      assert.equal(res.status, 404);
+      assert.ok(customKeys().has(keyA));
     });
   } finally {
     for (const id of createdForms.reverse()) {

@@ -3,7 +3,7 @@
 // =============================================================================
 
 import { escapeHtml } from './api.js';
-import { adminState } from './state.js';
+import { adminState, getHiddenColumnKeysForForm } from './state.js';
 
 const focusTracker = {
   emailCompose: 'emailBodyInput',
@@ -91,7 +91,8 @@ export function populateTableVariableSelects() {
   const selects = document.querySelectorAll('select[data-table-var-select="1"]');
   if (!selects.length) return;
 
-  const allowed = Array.isArray(adminState.availableColumns) ? adminState.availableColumns : [];
+  const hiddenKeys = getHiddenColumnKeysForForm(adminState.currentFormId);
+  const allowed = (Array.isArray(adminState.availableColumns) ? adminState.availableColumns : []).filter((key) => !hiddenKeys.has(key));
   const metaList = Array.isArray(adminState.allMetaColumns) ? adminState.allMetaColumns : [];
   const metaMap = new Map(metaList.map((m) => [m.key, m]));
 
