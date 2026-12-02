@@ -34,6 +34,9 @@ import { usersRouter } from './admin/users.routes.js';
 import { syncRouter } from './admin/sync.routes.js';
 import { catalogsRouter } from './admin/catalogs.routes.js';
 import { lecturerPortalAdminRouter } from './admin/lecturer-portal.routes.js';
+import { paymentsRouter } from './admin/payments.routes.js';
+import { recomputeRegistrationPayment } from '../services/payments.service.js';
+import { getPaymentSettings } from '../db/repos/payments.repo.js';
 import { findCapacityWarnings, getCatalogState } from '../services/catalog-options.service.js';
 import { queryRegistrations, projectRegistrations } from '../services/registrations-query.service.js';
 import { broadcastPublicCardUpdate } from '../services/kiosk-events.service.js';
@@ -46,6 +49,8 @@ adminRouter.use('/', (req, res, next) => {
   }
   return next();
 });
+// Výpis (max 8 MB) jde jako base64 (~10,7 MB) – parser až po ověření relace.
+adminRouter.use('/payments', requireAuth, express.json({ limit: '12mb' }));
 adminRouter.use(requireAuth, express.json({ limit: '200kb' }));
 
 adminRouter.use(
@@ -149,8 +154,10 @@ adminRouter.get('/column-values', (req, res) => {
 
   if (req.perms.columns.includes('payment_status')) {
     const colorCounts = new Map(PAYMENT_COLOR_VALUES.map((c) => [c, 0]));
+    const { dueDays } = getPaymentSettings();
+    const nowMs = Date.now();
     for (const r of rows) {
-      const c = computePaymentColor(r);
+      const c = computePaymentColor(r, nowMs, dueDays);
       colorCounts.set(c, (colorCounts.get(c) || 0) + 1);
     }
     result._payment_color = PAYMENT_COLOR_VALUES.map((value) => ({
@@ -234,7 +241,7 @@ adminRouter.get('/registrations/:id', (req, res) => {
     internal_note: rec.internal_note ?? '',
   };
   if (req.perms.columns.includes('payment_status')) {
-    projected.payment_color = computePaymentColor(rec);
+    projected.payment_color = computePaymentColor(rec, Date.now(), getPaymentSettings().dueDays);
   }
   if (req.perms.canEmail || req.perms.superadmin) {
     projected.email_history = getRegistrationEmailHistory(rec.id);
@@ -349,6 +356,9 @@ adminRouter.patch('/registrations/:id', (req, res) => {
     }
   });
 
+  if ('total_price' in normalized && normalized.total_price !== rec.total_price) {
+    recomputeRegistrationPayment(id, { actor: actorOf(req.user) });
+  }
   if (syncedFieldChanged) {
     requestSync();
   }
@@ -423,6 +433,7 @@ adminRouter.use('/', formsRouter);
 adminRouter.use('/users', usersRouter);
 adminRouter.use('/catalogs', catalogsRouter);
 adminRouter.use('/lecturer-portal', lecturerPortalAdminRouter);
+adminRouter.use('/payments', requirePermission('canPayments', 'Nemáte oprávnění k modulu Platby.'), paymentsRouter);
 adminRouter.use('/', syncRouter);
 
 // Backups & Audit routes (sub-router)

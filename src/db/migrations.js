@@ -6,6 +6,7 @@ import { nowLocal } from '../validate.js';
 import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
 import { migrateCatalogs, migrateCatalogAliases, migrateCatalogsPerForm } from './migrations-catalogs.js';
 import { migrateLecturerPortal, seedLecturerPortalSchema } from './migrations-lecturer.js';
+import { migratePayments, seedPaymentTemplates } from './migrations-payments.js';
 
 export { syncRegistrationColumns };
 
@@ -50,8 +51,18 @@ export const MIGRATIONS = [
     up: seedLecturerPortalSchema
   },
   {
-    // Číselníky, účty lektorů a schéma portálu vázané na konkrétní ročník (forms.id)
-    name: '017_catalogs_per_form',
+    // Import bankovních výpisů a párování plateb (issue #189)
+    name: '017_payments',
+    up: migratePayments
+  },
+  {
+    // Systémové šablony plateb (issue #191)
+    name: '018_payment_templates',
+    up: seedPaymentTemplates
+  },
+  {
+    // Číselníky, účty lektorů a schéma portálu vázané na konkrétní ročník (forms.id, ADR-010)
+    name: '019_catalogs_per_form',
     foreignKeysOff: true,
     up: migrateCatalogsPerForm
   }

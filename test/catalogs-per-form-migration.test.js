@@ -89,7 +89,7 @@ function makeTempDbHelpers(targetDb) {
   return { localTx, localTxFkOff };
 }
 
-test('ADR-010 & 017: studený start (001->017), idempotence, FK check a guardy txForeignKeysOff', () => {
+test('ADR-010 & 019: studený start (001->019), idempotence, FK check a guardy txForeignKeysOff', () => {
   const memDb = new DatabaseSync(':memory:');
   memDb.exec('PRAGMA foreign_keys = ON;');
   const { localTx, localTxFkOff } = makeTempDbHelpers(memDb);
@@ -97,7 +97,7 @@ test('ADR-010 & 017: studený start (001->017), idempotence, FK check a guardy t
   try {
     const applied = runMigrations(memDb, localTx, MIGRATIONS, localTxFkOff);
     assert.equal(applied.length, MIGRATIONS.length);
-    assert.equal(applied.at(-1).name, '017_catalogs_per_form');
+    assert.equal(applied.at(-1).name, '019_catalogs_per_form');
     assert.deepEqual(memDb.prepare('PRAGMA foreign_key_check').all(), []);
     assert.equal(memDb.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
 
@@ -138,15 +138,15 @@ test('ADR-010 & 017: studený start (001->017), idempotence, FK check a guardy t
   }
 });
 
-test('Migrace 017: golden parita při upgradu ze stavu 016->017 včetně více formulářů', () => {
+test('Migrace 019: golden parita při upgradu ze stavu 018->019 včetně více formulářů', () => {
   const memDb = new DatabaseSync(':memory:');
   memDb.exec('PRAGMA foreign_keys = ON;');
   const { localTx, localTxFkOff } = makeTempDbHelpers(memDb);
 
   try {
-    const upTo016 = MIGRATIONS.slice(0, -1);
-    assert.equal(upTo016.at(-1).name, '016_lecturer_portal_schema');
-    runMigrations(memDb, localTx, upTo016, localTxFkOff);
+    const upTo018 = MIGRATIONS.slice(0, -1);
+    assert.equal(upTo018.at(-1).name, '018_payment_templates');
+    runMigrations(memDb, localTx, upTo018, localTxFkOff);
 
     // Vložíme vlastní tabulku, řádek, lektorský účet a druhý formulář bez číselníků
     const now = '2026-12-01 10:00:00';
@@ -165,8 +165,8 @@ test('Migrace 017: golden parita při upgradu ze stavu 016->017 včetně více f
     const beforeAccounts = memDb.prepare('SELECT id, lecturer_row_id, email, token_hash FROM lecturer_accounts ORDER BY id').all();
     const beforeSchemaJson = memDb.prepare("SELECT value FROM kv WHERE key = 'lecturer_portal_schema'").get().value;
 
-    const applied017 = runMigrations(memDb, localTx, MIGRATIONS, localTxFkOff);
-    assert.deepEqual(applied017.map((m) => m.name), ['017_catalogs_per_form']);
+    const applied019 = runMigrations(memDb, localTx, MIGRATIONS, localTxFkOff);
+    assert.deepEqual(applied019.map((m) => m.name), ['019_catalogs_per_form']);
     assert.deepEqual(memDb.prepare('PRAGMA foreign_key_check').all(), []);
 
     // Golden parita pro form 1
@@ -212,7 +212,7 @@ test('Migrace 017: golden parita při upgradu ze stavu 016->017 včetně více f
 test('L1 per-form číselníky: fail-loud bez formId, klon, křížové linky 400, deleteCatalog/Column, portál, migrace a deleteForm', () => {
   const stamp = Date.now();
   const baseEditionId = getCurrentEditionFormId();
-  assert.ok(getAppliedMigrations(db).some((m) => m.name === '017_catalogs_per_form'));
+  assert.ok(getAppliedMigrations(db).some((m) => m.name === '019_catalogs_per_form'));
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 
   // 1. Fail-loud bez formId při hledání podle slugu / seznamu

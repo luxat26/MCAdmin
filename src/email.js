@@ -10,6 +10,8 @@ import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { recordEmailCampaign, getAlreadySentRegistrationIds } from './db/repos/email-history.repo.js';
 import { interpolateTemplate } from './domain/template-vars.js';
 import { parsePriceNumber } from './domain/payment-status.js';
+import { formatCzDate } from './domain/payment-matching.js';
+import { getPaidTotal, getLastStatementDate } from './db/repos/payments.repo.js';
 import { getWorkshopTemplateVars } from './services/catalog-options.service.js';
 import { nowLocal } from './validate.js';
 
@@ -101,7 +103,8 @@ function getPaymentAmount(registration, cfg = null, canSeeTotalPrice = true) {
  * Vygeneruje variabilní symbol pro účastníka (např. 2026 + seq_id).
  */
 function getVariableSymbol(registration) {
-  const year = new Date().getFullYear();
+  const created = String(registration?.created_at || '').match(/^(\d{4})-\d{2}-\d{2}/);
+  const year = created ? Number(created[1]) : new Date().getFullYear();
   const seq = Number(registration?.seq_id || registration?.id || 1);
   return `${year}${String(seq).padStart(3, '0')}`;
 }
@@ -116,18 +119,21 @@ export async function compileEmail({ template, registration, config = null, allo
   const canSeeTotalPrice = allowedColumns === null || (Array.isArray(allowedColumns) && allowedColumns.includes('total_price'));
   const amount = getPaymentAmount(reg, cfg, canSeeTotalPrice);
   const vs = getVariableSymbol(reg);
+  const paid = canSeeTotalPrice && reg.id ? getPaidTotal(reg.id) : 0;
+  const amountDue = canSeeTotalPrice ? Math.max(0, amount - paid) : amount;
+  const qrAmount = amountDue;
   const account = cfg.bankAccount || '123456789/0100';
 
-  const spayd = amount > 0
+  const spayd = qrAmount > 0
     ? generateSpaydString({
         account,
-        amount,
+        amount: qrAmount,
         vs,
         message: `${reg.first_name || ''} ${reg.last_name || ''} - MC`.trim()
       })
     : '';
 
-  const qrDataUrl = amount > 0 ? await generateQrCodeDataUrl(spayd) : null;
+  const qrDataUrl = qrAmount > 0 ? await generateQrCodeDataUrl(spayd) : null;
   const canSeeTicket = allowedColumns === null || (Array.isArray(allowedColumns) && allowedColumns.includes('ticket_type'));
 
   const extraVars = {
@@ -135,6 +141,12 @@ export async function compileEmail({ template, registration, config = null, allo
     seq_id: String(reg.seq_id || reg.id || ''),
     amount: String(amount),
     variable_symbol: vs,
+    ...(canSeeTotalPrice ? {
+      paid_amount: String(paid),
+      amount_due: String(amountDue),
+      overpayment: String(Math.max(0, paid - amount)),
+      payments_as_of: formatCzDate(getLastStatementDate()) || 'dnešku',
+    } : {}),
     account_number: account,
     bank_account: account,
     event_name: 'MC 2026',

@@ -191,7 +191,7 @@ export function seedFormCatalogStructureOnDb(db, targetFormId) {
 }
 
 /**
- * Migrace 017: naváže číselníky, účty lektorů a schéma portálu na `forms(id)` (ADR-010).
+ * Migrace 019: naváže číselníky, účty lektorů a schéma portálu na `forms(id)` (ADR-010).
  * Přestavuje tabulky `catalogs` a `lecturer_accounts` bez `RENAME _old`, vyžaduje `txForeignKeysOff`.
  * Plně idempotentní: pokud `catalogs` už má `form_id`, jen zajistí `current_edition_form_id`.
  * @param {import('node:sqlite').DatabaseSync} db

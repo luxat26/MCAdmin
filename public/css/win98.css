@@ -2465,6 +2465,31 @@ tr.selected .catalog-full { color: #fff; }
   #wsLogisticsPrintArea .ws-door-time { width: 28%; font-weight: bold; white-space: nowrap; }
 }
 
+/* Platby (issue #190) */
+.pay-root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pay-scroll { flex: 1; overflow: auto; padding: 8px; }
+.pay-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.pay-warning { background: #ffffe1; border: 2px outset #fff; border-color: #fff #808080 #808080 #fff; padding: 6px 8px; margin-top: 6px; font-weight: bold; }
+.pay-error { color: #a00; font-weight: bold; margin: 4px 0; }
+.pay-dropzone { border: 2px dashed #808080; padding: 12px; text-align: center; background: #fff; }
+.pay-dropzone.drag-over { background: #e0e8ff; border-color: #000080; }
+.pay-totals { margin: 4px 0 6px; line-height: 1.6; }
+.pay-table-box { max-height: 280px; flex: none; }
+.pay-num { text-align: right; white-space: nowrap; }
+.pay-muted { color: #666; }
+.pay-row-muted td { color: #808080; }
+.pay-empty { color: #666; padding: 8px; text-align: center; }
+.pay-table-box .win-table td.pay-wrap { white-space: normal; max-width: 320px; }
+.pay-table-box .win-table td.pay-nowrap { white-space: nowrap; max-width: none; overflow: visible; }
+.pay-assign-window { width: 640px; max-width: 95vw; }
+.pay-assign-body { padding: 12px; background: var(--w98-gray); }
+.pay-assign-info { background: #ffffe0; padding: 6px 8px; font-size: 11px; margin-bottom: 10px; line-height: 1.4; }
+.pay-assign-list { max-height: 220px; flex: none; margin-bottom: 8px; }
+.pay-amount-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.pay-amount-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pay-amount-input { width: 100px; text-align: right; }
+.pay-assign-error { color: #a00; font-weight: bold; min-height: 16px; margin: 6px 0; }
+
 /* ==========================================================================
    Form Studio (/studio, public/index.html) – jen editor formuláře (issue #170)
    Vše pod .studio-page, aby obecné třídy (.form-group, .form-label …)
@@ -2708,6 +2733,11 @@ tr.selected .catalog-full { color: #fff; }
     font-weight: bold;
     color: #404040;
   }
+  .pay-scroll { padding: 4px; }
+  .pay-table-box { max-height: 240px; }
+  .pay-table-box .win-table td.pay-wrap { max-width: 180px; }
+  .pay-assign-body { padding: 8px; }
+  .pay-amount-input { width: 80px; }
 }
 
 /* Mobile Modals & Bulk Selection (Issue #82 / Tickety #4 + #2) – pouze <= 768px */

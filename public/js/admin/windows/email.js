@@ -66,6 +66,8 @@ export async function loadEmailModule() {
   }
 }
 
+let pendingTemplateKey = '';
+
 async function loadEmailTemplates() {
   try {
     const res = await apiFetch('/api/admin/email/templates');
@@ -75,12 +77,18 @@ async function loadEmailTemplates() {
 
     const select = document.getElementById('emailTemplateSelect');
     if (select) {
+      const prevId = select.value;
       select.innerHTML = emailTemplates.map((t) => `
         <option value="${t.id}">${escapeHtml(t.name)} ${t.is_system ? '🔒' : ''}</option>
       `).join('');
 
-      if (emailTemplates.length) {
-        onEmailTemplateSelect(emailTemplates[0].id);
+      // Předvýběr z Plateb přežije souběžné načtení šablon; jinak zachovat dosavadní volbu.
+      const pending = pendingTemplateKey ? emailTemplates.find((t) => t.key === pendingTemplateKey) : null;
+      pendingTemplateKey = '';
+      const chosen = pending || emailTemplates.find((t) => String(t.id) === String(prevId)) || emailTemplates[0];
+      if (chosen) {
+        select.value = String(chosen.id);
+        onEmailTemplateSelect(chosen.id);
       }
     }
 
@@ -99,6 +107,20 @@ export function onEmailTemplateSelect(id) {
   if (bodyInput) bodyInput.value = tpl.body || '';
   renderEmailPreview();
   updateEmailRecipientTargets();
+}
+
+/** Preselects the template with the given key (Platby → Do Pošty); returns false when it does not exist. */
+export async function preselectEmailTemplateByKey(key) {
+  if (!key) return false;
+  // Případné právě běžící loadEmailTemplates() (přepnutí na záložku Pošta) šablonu použije také.
+  pendingTemplateKey = key;
+  if (!emailTemplates.length) await loadEmailTemplates();
+  const tpl = emailTemplates.find((t) => t.key === key);
+  const select = document.getElementById('emailTemplateSelect');
+  if (!tpl || !select) return false;
+  select.value = String(tpl.id);
+  onEmailTemplateSelect(tpl.id);
+  return true;
 }
 
 export function insertEmailVariable(varName) {

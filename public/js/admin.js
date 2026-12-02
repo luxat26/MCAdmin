@@ -126,6 +126,7 @@ import {
 import { loadEmailModule, initEmailSubTabs } from './admin/windows/email.js';
 import { initVariableFieldFocusTracking, initLiveMailSubTabs, loadLiveMailModule } from './admin/windows/live-mail.js';
 import { loadStats, initStatsSubTabs } from './admin/windows/stats.js';
+import { loadPaymentsModule } from './admin/windows/payments.js';
 import { openUserPermModal, deleteUser } from './admin/windows/users.js';
 import './admin/windows/nfc-kiosk.js';
 import './admin/windows/catalogs.js';
@@ -167,6 +168,7 @@ function initTabs() {
       if (view === 'registrations') loadRegistrations();
       if (view === 'stats') loadStats();
       if (view === 'email') loadEmailModule();
+      if (view === 'payments') loadPaymentsModule();
       if (view === 'live-mail') loadLiveMailModule();
       else window.stopLiveMailHistoryLiveSync?.();
     });

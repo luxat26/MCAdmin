@@ -1,0 +1,409 @@
+// =============================================================================
+//  Layer 2 Service: Payments – import bankovních výpisů, párování, přepočet stavů (issue #189)
+// =============================================================================
+
+import ExcelJS from 'exceljs';
+import { tx, audit, updateRegistrationField } from '../db.js';
+import { requestSync } from '../sheets.js';
+import { foldText, matchStatementRow, parseStatementSheet, splitAmount, computePaymentState, paymentNoteLine, formatCzDate, isOverdue, PAYMENT_STATUSES } from '../domain/payment-matching.js';
+import { parsePriceNumber } from '../domain/payment-status.js';
+import * as repo from '../db/repos/payments.repo.js';
+import { getLastSentAtByTemplate } from '../db/repos/email-history.repo.js';
+
+/** Chyba s HTTP stavem pro routu. */
+export class PaymentsError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const round2 = (n) => Math.round(n * 100) / 100;
+const fullName = (r) => `${r.first_name || ''} ${r.last_name || ''}`.trim();
+
+function normFormId(formId) {
+  const n = Number(formId);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function isStatusAutoWritable(reg) {
+  const st = String(reg.payment_status ?? '').trim();
+  return Number(reg.payment_status_auto) === 1 || st === '' || st === PAYMENT_STATUSES.PENDING;
+}
+
+async function readFirstSheet(buffer) {
+  const wb = new ExcelJS.Workbook();
+  try {
+    await wb.xlsx.load(buffer);
+  } catch {
+    throw new PaymentsError('Soubor se nepodařilo přečíst jako .xlsx.');
+  }
+  const ws = wb.worksheets[0];
+  if (!ws) throw new PaymentsError('Soubor neobsahuje žádný list.');
+  const rows = [];
+  for (let i = 1; i <= ws.rowCount; i += 1) rows.push(ws.getRow(i).values.slice(1));
+  return rows;
+}
+
+function buildRegistrationIndex(formId) {
+  const paid = repo.getPaidTotalsByRegistration();
+  const list = repo.listRegistrationsForPayments(formId).map((r) => ({
+    raw: r,
+    id: r.id,
+    firstName: r.first_name || '',
+    lastName: r.last_name || '',
+    price: parsePriceNumber(r.total_price),
+    paid: paid.get(r.id) || 0,
+  }));
+  return { list, byId: new Map(list.map((r) => [r.id, r])), initialPaid: new Map(list.map((r) => [r.id, r.paid])) };
+}
+
+function describeCandidates(candidates, byId) {
+  return candidates.map((c) => {
+    const reg = byId.get(c.id);
+    return { id: c.id, name: reg ? fullName(reg.raw) : '', price: reg?.price ?? null, paid: reg?.paid ?? 0, score: c.score, reason: c.reason };
+  });
+}
+
+/** Allocates amount to registrations (by remaining price) and updates simulated paid. */
+function allocateTo(ids, amount, byId) {
+  const remaining = ids.map((id) => Math.max(0, (byId.get(id)?.price ?? 0) - (byId.get(id)?.paid ?? 0)));
+  const parts = splitAmount(amount, remaining);
+  return ids.map((id, i) => ({ registrationId: id, amount: round2(parts[i]) }));
+}
+
+function buildChanges(touched, index) {
+  const changes = [];
+  for (const id of touched) {
+    const reg = index.byId.get(id);
+    if (!reg) continue;
+    const state = computePaymentState({ price: reg.price, paid: reg.paid, sponsorSupport: reg.raw.sponsor_support });
+    const manualLocked = !isStatusAutoWritable(reg.raw);
+    const oldStatus = reg.raw.payment_status || '';
+    changes.push({
+      registrationId: id,
+      name: fullName(reg.raw),
+      oldStatus,
+      newStatus: manualLocked ? oldStatus : (state.status || oldStatus),
+      price: reg.price,
+      paidBefore: index.initialPaid.get(id) || 0,
+      paidAfter: reg.paid,
+      diff: state.diff,
+      manualLocked,
+    });
+  }
+  return changes;
+}
+
+async function buildPreview({ fileName, buffer, formId }) {
+  const parsed = parseStatementSheet(await readFirstSheet(buffer));
+  const index = buildRegistrationIndex(normFormId(formId));
+  const aliases = repo.getAliasMap();
+  const known = repo.existingFingerprints(parsed.rows.map((r) => r.fingerprint));
+  const totals = { rows: parsed.rows.length, alreadyImported: 0, auto: 0, alias: 0, candidates: 0, unmatched: 0, duplicate: 0, currency: 0 };
+  const touched = new Set();
+  const rows = [];
+
+  for (const row of parsed.rows) {
+    const out = {
+      fingerprint: row.fingerprint, rowNumber: row.rowNumber, bookingDate: row.bookingDate, docNumber: row.docNumber,
+      text: row.text, payerKey: row.payerKey, amount: row.amount, currency: row.currency,
+      status: 'unmatched', registrationIds: [], allocations: [], candidates: [],
+    };
+    rows.push(out);
+    if (known.has(row.fingerprint)) { out.status = 'already_imported'; totals.alreadyImported += 1; continue; }
+    if (row.currency !== 'CZK') { out.status = 'currency'; totals.currency += 1; continue; }
+    if (repo.findOtherImportPayment(row.payerKey, row.amount)) { out.status = 'duplicate'; totals.duplicate += 1; continue; }
+    if (!(row.amount > 0)) { totals.unmatched += 1; continue; }
+
+    const match = matchStatementRow(row, index.list, aliases);
+    if (match.kind === 'alias' || match.kind === 'auto') {
+      out.status = match.kind;
+      out.registrationIds = match.registrationIds;
+      out.allocations = allocateTo(match.registrationIds, row.amount, index.byId);
+      for (const a of out.allocations) {
+        index.byId.get(a.registrationId).paid += a.amount;
+        touched.add(a.registrationId);
+      }
+      totals[match.kind] += 1;
+    } else if (match.kind === 'candidates') {
+      out.status = 'candidates';
+      out.candidates = describeCandidates(match.candidates, index.byId);
+      totals.candidates += 1;
+    } else {
+      totals.unmatched += 1;
+    }
+  }
+  return {
+    fileName: fileName || '',
+    docNumber: parsed.docNumber,
+    statementDate: parsed.statementDate,
+    errors: parsed.errors,
+    totals,
+    rows,
+    changes: buildChanges(touched, index),
+  };
+}
+
+/**
+ * Náhled importu výpisu bez zápisu do DB.
+ * @param {{ fileName?: string, buffer: Buffer, formId?: number|string|null }} input
+ */
+export async function previewStatementImport({ fileName, buffer, formId = null }) {
+  return buildPreview({ fileName, buffer, formId });
+}
+
+/**
+ * Přepočte stav platby jedné registrace podle alokací (uvnitř tx).
+ * @returns {{ changed: boolean, warning: object|null }}
+ */
+export function recomputeRegistrationPayment(registrationId, { actor = '', paidChanged = false } = {}) {
+  return tx(() => {
+    const reg = repo.getRegistrationForPayments(registrationId);
+    if (!reg) return { changed: false, warning: null };
+    const price = parsePriceNumber(reg.total_price);
+    const paid = repo.getPaidTotal(reg.id);
+    const state = computePaymentState({ price, paid, sponsorSupport: reg.sponsor_support });
+    const current = String(reg.payment_status ?? '');
+    let changed = false;
+    let warning = null;
+
+    if (isStatusAutoWritable(reg)) {
+      // Cena 0 / neznámá a po vrácení importu nic nezaplaceno → zrušit dřívější automatický stav.
+      const target = state.status ?? (paid <= 0 && Number(reg.payment_status_auto) === 1 ? '' : null);
+      if (target !== null && target !== current) {
+        repo.setAutoPaymentStatus(reg.id, target);
+        audit({ actor, action: 'update', registrationId: reg.id, field: 'payment_status', oldValue: current, newValue: target, note: 'Platby: automatický přepočet' });
+        changed = true;
+      }
+    } else if (paid > 0 && state.status && state.status !== current) {
+      warning = { registrationId: reg.id, name: fullName(reg), status: current, computedStatus: state.status, price, paid };
+    }
+
+    // Bez jakékoli platby (např. jen změna ceny) se poznámka nepřipisuje.
+    if ((changed && paid > 0) || paidChanged) {
+      const line = paymentNoteLine({ dateLabel: formatCzDate(new Date()), price: price ?? 0, paid, sponsorCovered: state.sponsorCovered });
+      const oldNote = reg.internal_note ?? '';
+      const nextNote = oldNote ? `${oldNote}\n${line}` : line;
+      updateRegistrationField(reg.id, 'internal_note', nextNote);
+      audit({ actor, action: 'update', registrationId: reg.id, field: 'internal_note', oldValue: oldNote, newValue: nextNote, note: 'Interní poznámka (lokální, nesynchronizuje se do Sheets)' });
+    }
+    return { changed, warning };
+  });
+}
+
+function recomputeMany(ids, actor, paidChanged) {
+  const warnings = [];
+  let changedAny = false;
+  for (const id of new Set(ids)) {
+    const r = recomputeRegistrationPayment(id, { actor, paidChanged });
+    if (r.changed) changedAny = true;
+    if (r.warning) warnings.push(r.warning);
+  }
+  if (changedAny || paidChanged) requestSync();
+  return warnings;
+}
+
+function resolveAllocations(payment, allocations) {
+  const list = Array.isArray(allocations) ? allocations : [];
+  if (list.length === 0) throw new PaymentsError('Vyberte alespoň jednu registraci.');
+  const regs = list.map((a) => {
+    const reg = repo.getRegistrationForPayments(a?.registrationId);
+    if (!reg) throw new PaymentsError('Registrace nenalezena.', 404);
+    return reg;
+  });
+  const explicit = list.every((a) => a.amount !== undefined && a.amount !== null && a.amount !== '');
+  let amounts;
+  if (explicit) {
+    amounts = list.map((a) => Number(a.amount));
+    if (amounts.some((n) => !Number.isFinite(n) || n <= 0)) throw new PaymentsError('Částka alokace musí být kladné číslo.');
+    if (Math.abs(amounts.reduce((s, n) => s + n, 0) - payment.amount) > 0.01) {
+      throw new PaymentsError('Součet alokací musí odpovídat částce platby.');
+    }
+  } else {
+    const paid = repo.getPaidTotalsByRegistration();
+    const remaining = regs.map((r) => Math.max(0, (parsePriceNumber(r.total_price) ?? 0) - (paid.get(r.id) || 0)));
+    amounts = splitAmount(payment.amount, remaining);
+  }
+  return regs.map((r, i) => ({ registrationId: r.id, amount: round2(amounts[i]) }));
+}
+
+/** Uvnitř tx: přiřadí platbu ručně (method manual). Vrací ID dotčených registrací. */
+function assignInTx(payment, allocations) {
+  const previous = repo.listAllocationsByPayment(payment.id).map((a) => a.registration_id);
+  repo.deleteAllocationsByPayment(payment.id);
+  const resolved = resolveAllocations(payment, allocations);
+  for (const a of resolved) repo.insertAllocation(payment.id, a.registrationId, a.amount);
+  repo.setPaymentState(payment.id, 'matched', 'manual');
+  return [...previous, ...resolved.map((a) => a.registrationId)];
+}
+
+function ignoreInTx(payment) {
+  const previous = repo.listAllocationsByPayment(payment.id).map((a) => a.registration_id);
+  repo.deleteAllocationsByPayment(payment.id);
+  repo.setPaymentState(payment.id, 'ignored', '');
+  return previous;
+}
+
+/**
+ * Uloží import výpisu (jedna tx) a aplikuje ruční rozhodnutí.
+ * @returns {Promise<{ importId: number, inserted: number, changes: object[], warnings: object[] }>}
+ */
+export async function applyStatementImport({ fileName, buffer, formId = null, decisions = [], actor = '' }) {
+  const preview = await buildPreview({ fileName, buffer, formId });
+  if (preview.errors.length) throw new PaymentsError(preview.errors[0]);
+  const fresh = preview.rows.filter((r) => r.status !== 'already_imported');
+  if (fresh.length === 0) throw new PaymentsError('Všechny řádky výpisu už byly dříve naimportovány.');
+
+  const touched = [];
+  const { importId, inserted, warnings } = tx(() => {
+    const id = repo.insertImport({ fileName: preview.fileName, docNumber: preview.docNumber, statementDate: preview.statementDate, rowCount: fresh.length, formId: normFormId(formId), actor });
+    const byFingerprint = new Map();
+    for (const row of fresh) {
+      const matched = row.status === 'alias' || row.status === 'auto';
+      const state = matched ? 'matched' : row.status === 'duplicate' ? 'duplicate' : 'unmatched';
+      const paymentId = repo.insertPayment({
+        importId: id, rowNumber: row.rowNumber, bookingDate: row.bookingDate, docNumber: row.docNumber, text: row.text,
+        payerKey: row.payerKey, amount: row.amount, currency: row.currency, fingerprint: row.fingerprint, state,
+        method: matched ? row.status : '',
+      });
+      byFingerprint.set(row.fingerprint, paymentId);
+      for (const a of row.allocations) {
+        repo.insertAllocation(paymentId, a.registrationId, a.amount);
+        touched.push(a.registrationId);
+      }
+    }
+    for (const d of Array.isArray(decisions) ? decisions : []) {
+      const paymentId = byFingerprint.get(d?.fingerprint);
+      if (!paymentId) continue;
+      const payment = repo.getPayment(paymentId);
+      if (d.action === 'assign') touched.push(...assignInTx(payment, d.allocations));
+      else if (d.action === 'ignore') touched.push(...ignoreInTx(payment));
+    }
+    audit({ actor, action: 'payments_import', note: `Import výpisu ${preview.fileName || preview.docNumber} (${fresh.length} řádků)` });
+    // Přepočet stavů ve stejné transakci jako zápis plateb (ADR-001).
+    return { importId: id, inserted: fresh.length, warnings: recomputeMany(touched, actor, true) };
+  });
+
+  return { importId, inserted, changes: preview.changes, warnings };
+}
+
+/** Ruční přiřazení platby k registracím. */
+export function assignPayment(paymentId, allocations, actor = '') {
+  const payment = repo.getPayment(paymentId);
+  if (!payment) throw new PaymentsError('Platba nenalezena.', 404);
+  const touched = tx(() => {
+    const ids = assignInTx(payment, allocations);
+    audit({ actor, action: 'payments_assign', note: `Platba #${payment.id} (${payment.text}) přiřazena ručně` });
+    return ids;
+  });
+  return { warnings: tx(() => recomputeMany(touched, actor, true)) };
+}
+
+/** Označí platbu jako ignorovanou. */
+export function ignorePayment(paymentId, actor = '') {
+  const payment = repo.getPayment(paymentId);
+  if (!payment) throw new PaymentsError('Platba nenalezena.', 404);
+  const touched = tx(() => {
+    const ids = ignoreInTx(payment);
+    audit({ actor, action: 'payments_ignore', note: `Platba #${payment.id} (${payment.text}) ignorována` });
+    return ids;
+  });
+  return { warnings: tx(() => recomputeMany(touched, actor, true)) };
+}
+
+/** Vrátí celý import (smaže jeho platby a alokace) a přepočítá dotčené registrace. */
+export function revertImport(importId, actor = '') {
+  const imp = repo.getImport(importId);
+  if (!imp) throw new PaymentsError('Import nenalezen.', 404);
+  if (imp.reverted_at) throw new PaymentsError('Import už byl vrácen.');
+  const touched = tx(() => {
+    const ids = repo.listRegistrationIdsByImport(imp.id);
+    repo.deletePaymentsByImport(imp.id);
+    repo.markImportReverted(imp.id);
+    audit({ actor, action: 'payments_revert', note: `Vrácen import výpisu #${imp.id} (${imp.file_name})` });
+    return ids;
+  });
+  return { warnings: tx(() => recomputeMany(touched, actor, true)) };
+}
+
+/** Přepočte všechny registrace s alokacemi nebo automatickým stavem. */
+export function recheckAll({ formId = null, actor = '' } = {}) {
+  const warnings = tx(() => recomputeMany(repo.listRegistrationIdsForRecheck(), actor, false));
+  return { ...getPaymentsOverview({ formId }), warnings };
+}
+
+function personItem(reg) {
+  return {
+    id: reg.id, seqId: reg.raw.seq_id, name: fullName(reg.raw), price: reg.price ?? 0, paid: reg.paid,
+    diff: (reg.price ?? 0) ? reg.paid - reg.price : reg.paid, status: reg.raw.payment_status || '', createdAt: reg.raw.created_at || '',
+  };
+}
+
+const TEMPLATE_KEYS = { underpaid: 'payment_underpaid', overpaid: 'payment_overpaid', overdue: 'payment_overdue' };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Doplní do položek poslední odeslaný e-mail sekce a příznak, zda už lze upomínku poslat znovu. */
+function withMailInfo(items, templateKey, dueDays) {
+  const lastSent = getLastSentAtByTemplate(templateKey);
+  const threshold = Date.now() - dueDays * DAY_MS;
+  return items.map((item) => {
+    const lastMailAt = lastSent.get(Number(item.id)) || '';
+    const ts = lastMailAt ? new Date(lastMailAt.replace(' ', 'T')).getTime() : NaN;
+    return { ...item, lastMailAt, mailEligible: !lastMailAt || Number.isNaN(ts) || ts < threshold };
+  });
+}
+
+/** Přehled plateb pro záložku Platby. */
+export function getPaymentsOverview({ formId = null } = {}) {
+  const { dueDays } = repo.getPaymentSettings();
+  const index = buildRegistrationIndex(normFormId(formId));
+  const underpaid = [];
+  const overpaid = [];
+  const overdue = [];
+  const manualWarnings = [];
+  for (const reg of index.list) {
+    const item = personItem(reg);
+    const status = item.status;
+    if (status === PAYMENT_STATUSES.UNDERPAID) underpaid.push(item);
+    if (status === PAYMENT_STATUSES.OVERPAID) overpaid.push(item);
+    if (isOverdue({ createdAt: item.createdAt, status, price: item.price, paid: item.paid }, dueDays)) overdue.push(item);
+    if (reg.paid > 0 && !isStatusAutoWritable(reg.raw)) {
+      const st = computePaymentState({ price: reg.price, paid: reg.paid, sponsorSupport: reg.raw.sponsor_support });
+      if (st.status && st.status !== status) manualWarnings.push({ ...item, computedStatus: st.status });
+    }
+  }
+  const unmatched = repo.listUnresolvedPayments().map((p) => {
+    const match = matchStatementRow({ text: p.text, payerKey: p.payer_key, amount: p.amount }, index.list);
+    return {
+      id: p.id, importId: p.import_id, bookingDate: p.booking_date, text: p.text, amount: p.amount, currency: p.currency,
+      state: p.state, candidates: describeCandidates(match.candidates, index.byId),
+    };
+  });
+  const imports = repo.listImports().map((i) => ({
+    id: i.id, fileName: i.file_name, docNumber: i.doc_number, statementDate: i.statement_date, rowCount: i.row_count,
+    formId: i.form_id, createdAt: i.created_at, actor: i.actor, revertedAt: i.reverted_at,
+  }));
+  return {
+    asOf: repo.getLastStatementDate(), lastImportAt: repo.getLastImportAt(), dueDays,
+    underpaid: withMailInfo(underpaid, TEMPLATE_KEYS.underpaid, dueDays),
+    overpaid: withMailInfo(overpaid, TEMPLATE_KEYS.overpaid, dueDays),
+    overdue: withMailInfo(overdue, TEMPLATE_KEYS.overdue, dueDays),
+    templateKeys: { ...TEMPLATE_KEYS },
+    unmatched, manualWarnings, imports,
+  };
+}
+
+/** Hledání registrace pro ruční přiřazení platby (bez diakritiky, max 50). */
+export function searchRegistrationsForPayment({ q = '', formId = null } = {}) {
+  const tokens = foldText(q).split(/\s+/).filter(Boolean);
+  const index = buildRegistrationIndex(normFormId(formId));
+  const out = [];
+  for (const reg of index.list) {
+    const hay = foldText(`${fullName(reg.raw)} ${reg.raw.seq_id ?? ''}`);
+    if (!tokens.every((t) => hay.includes(t))) continue;
+    out.push({ id: reg.id, seqId: reg.raw.seq_id, name: fullName(reg.raw), price: reg.price ?? 0, paid: reg.paid, status: reg.raw.payment_status || '' });
+    if (out.length >= 50) break;
+  }
+  return out;
+}

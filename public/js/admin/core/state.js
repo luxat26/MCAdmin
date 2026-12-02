@@ -61,7 +61,8 @@ export const adminState = {
   serviceFeedbackSelectedId: null,
   serviceFeedbackStatus: 'all',
   serviceFeedbackCategory: 'all',
-  serviceFeedbackSearch: ''
+  serviceFeedbackSearch: '',
+  payments: { overview: null, preview: null, file: null, decisions: {} }
 };
 
 /**
