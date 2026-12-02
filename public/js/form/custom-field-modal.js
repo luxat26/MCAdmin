@@ -103,7 +103,7 @@ export async function submitAddCustomField(e) {
 export async function deleteCustomQuestion(key) {
   if (!confirm('Opravdu chcete odstranit tuto vlastní otázku z formulářů?')) return;
   try {
-    const res = await fetch(`/api/admin/custom-fields/${encodeURIComponent(key)}`, {
+    const res = await fetch(`/api/admin/custom-fields/${encodeURIComponent(key)}?formId=${encodeURIComponent(studio.currentForm?.id || '')}`, {
       method: 'DELETE',
       headers: { 'X-Requested-With': 'fetch' },
     });

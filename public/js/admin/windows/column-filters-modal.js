@@ -2,7 +2,7 @@
 //  Win98 Admin Module: Modal Sloupce a filtry + lišta aktivních filtrů sloupců
 // =============================================================================
 
-import { escapeHtml, apiFetch, showActionToast, openModal, closeModal, adminState, getColumnsForForm } from '../core/index.js';
+import { escapeHtml, apiFetch, showActionToast, openModal, closeModal, adminState, getColumnsForForm, getHiddenColumnKeysForForm } from '../core/index.js';
 import {
   getClientFilterKind,
   normalizeClientFiltersState,
@@ -262,7 +262,8 @@ function renderColumnSelectorChecklist() {
   }
 
   const colsForForm = getColumnsForForm(adminState.currentFormId);
-  checklist.innerHTML = paymentColorSectionHtml + emailHistorySectionHtml + liveMailHistorySectionHtml + adminState.availableColumns.map((key) => {
+  const hiddenKeys = getHiddenColumnKeysForForm(adminState.currentFormId);
+  checklist.innerHTML = paymentColorSectionHtml + emailHistorySectionHtml + liveMailHistorySectionHtml + adminState.availableColumns.filter((key) => !hiddenKeys.has(key)).map((key) => {
     const meta = colsForForm.find((c) => c.key === key) || { key, label: key };
     const checked = adminState.draftSelectedColumns.includes(key) ? 'checked' : '';
     const summary = getColFilterSummary(key, adminState.draftColumnFilters);

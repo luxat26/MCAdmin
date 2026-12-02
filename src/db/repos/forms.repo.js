@@ -23,6 +23,18 @@ function hydrateForm(f) {
   };
 }
 
+function parseFieldsConfig(raw) {
+  if (raw && typeof raw === 'object') return { ...raw };
+  try {
+    const parsed = JSON.parse(raw || '{}');
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+const customFieldKeys = () => db.prepare('SELECT key FROM custom_fields').all().map((r) => r.key);
+
 function makeSlug(str) {
   return String(str || '')
     .toLowerCase()
@@ -154,7 +166,12 @@ export function createForm({
     }
 
     const finalLayout = 'steps';
-    const finalCfg = typeof fieldsConfig === 'string' ? fieldsConfig : JSON.stringify(fieldsConfig || {});
+    // Nový ročník začíná bez vlastních otázek jiných ročníků (#196).
+    const cfgObj = parseFieldsConfig(fieldsConfig);
+    for (const key of customFieldKeys()) {
+      if (!(key in cfgObj)) cfgObj[key] = { deleted: true, enabled: false };
+    }
+    const finalCfg = JSON.stringify(cfgObj);
     const r = db.prepare(`
       INSERT INTO forms (slug, title, description, sheet_tab, is_active, layout_mode, fields_config, created_at)
       VALUES (?, ?, ?, ?, 1, ?, ?, ?)
@@ -192,9 +209,16 @@ export function updateForm(id, { title, description, slug, sheetTab, isActive, l
     const f = findFormById(id);
     if (!f) return null;
     const nextLayout = 'steps';
-    const nextCfg = fieldsConfig !== undefined
-      ? (typeof fieldsConfig === 'string' ? fieldsConfig : JSON.stringify(fieldsConfig || {}))
-      : f.fields_config || '{}';
+    let nextCfg = f.fields_config || '{}';
+    if (fieldsConfig !== undefined) {
+      // Starší konfigurace (např. otevřené Studio) nesmí znovu zapnout cizí vlastní otázku (#196).
+      const incoming = parseFieldsConfig(fieldsConfig);
+      const prevCfg = f.fieldsConfig || {};
+      for (const key of customFieldKeys()) {
+        if (!(key in incoming) && prevCfg[key]?.deleted) incoming[key] = prevCfg[key];
+      }
+      nextCfg = JSON.stringify(incoming);
+    }
 
     let nextSlug = f.slug;
     if (slug !== undefined && String(slug).trim() !== '') {

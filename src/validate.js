@@ -1,4 +1,4 @@
-import { FIELDS, SYSTEM_COLUMNS, COLUMN_BY_KEY, buildEffectiveField } from './fields.js';
+import { FIELDS, SYSTEM_COLUMNS, COLUMN_BY_KEY, buildEffectiveField, isCustomFieldHiddenInForm } from './fields.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const TRUE_SET = new Set(['ano', 'a', 'yes', 'y', 'true', '1', 'x', '✓', '✔', 'pravda']);
@@ -171,7 +171,8 @@ export function validateRegistration(input, fieldsConfig = null, { hiddenKeys = 
     const isDeleted = fc && !!fc.deleted;
     const isEnabled = isDeleted ? false : (fc && fc.enabled !== undefined ? !!fc.enabled : true);
     if (!isEnabled || hiddenKeys?.has(f.key)) {
-      data[f.key] = f.type === 'bool' ? 'Ne' : '';
+      // Vlastní otázka jiného ročníku zůstává prázdná, aby se sloupec dal po smazání uklidit (#196).
+      data[f.key] = f.type === 'bool' && !isCustomFieldHiddenInForm(f, fc) ? 'Ne' : '';
       continue;
     }
     const effectiveCol = buildEffectiveField(f, fc, catalogState);

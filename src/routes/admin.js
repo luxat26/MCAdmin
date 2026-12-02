@@ -12,7 +12,7 @@ import {
   getForm,
   allEmailTemplates
 } from '../db.js';
-import { COLUMNS, COLUMN_BY_KEY, buildEffectiveField, resolveFieldOptions } from '../fields.js';
+import { COLUMNS, COLUMN_BY_KEY, buildEffectiveField, resolveFieldOptions, isCustomFieldHiddenInForm } from '../fields.js';
 import { computePaymentColor, PAYMENT_COLOR_VALUES } from '../domain/payment-status.js';
 import { buildColumnFilterMetadata } from '../domain/column-filters.js';
 import { normalizeValue, validateRegistration, nowLocal } from '../validate.js';
@@ -422,8 +422,13 @@ adminRouter.get('/forms/:id/field-options', (req, res) => {
   for (const key of req.perms.columns) {
     const col = COLUMN_BY_KEY[key];
     if (!col) continue;
-    const eff = buildEffectiveField(col, form.fieldsConfig?.[key] || null, catalogState);
-    fieldOptions[key] = { options: eff.options, optionsFromCatalog: eff.optionsFromCatalog };
+    const ov = form.fieldsConfig?.[key] || null;
+    const eff = buildEffectiveField(col, ov, catalogState);
+    fieldOptions[key] = {
+      options: eff.options,
+      optionsFromCatalog: eff.optionsFromCatalog,
+      ...(isCustomFieldHiddenInForm(col, ov) ? { hidden: true } : {}),
+    };
   }
   res.json({ formId: form.id, fieldOptions });
 });

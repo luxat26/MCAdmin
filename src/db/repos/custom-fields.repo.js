@@ -67,6 +67,23 @@ function hydrateCustomFieldRow(r) {
   };
 }
 
+// Vlastní otázka patří ročníku, ve kterém vznikla; ostatní ji mají ve fieldsConfig jako smazanou (#196).
+const HIDDEN_IN_FORM = { deleted: true, enabled: false };
+
+function readFormConfigs() {
+  return db.prepare('SELECT id, fields_config FROM forms ORDER BY id ASC').all().map((f) => {
+    let cfg = {};
+    try { cfg = JSON.parse(f.fields_config || '{}') || {}; } catch {}
+    return { id: Number(f.id), cfg };
+  });
+}
+
+function writeFormConfig(formId, cfg) {
+  db.prepare('UPDATE forms SET fields_config = ? WHERE id = ?').run(JSON.stringify(cfg), formId);
+}
+
+const resolveFormId = (formId) => (Number(formId) > 0 ? Number(formId) : getCurrentEditionFormId());
+
 /**
  * Vrátí seznam všech vlastních polí definovaných v databázi.
  * @returns {object[]}
@@ -119,9 +136,11 @@ export function createCustomField({
     if (!baseKey.startsWith('custom_') && COLUMN_KEYS.includes(baseKey)) {
       baseKey = 'custom_' + baseKey;
     }
+    // Fyzicky ponechaný sloupec smazané otázky (s daty minulého ročníku) se nesmí znovu použít.
+    const physicalCols = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((c) => c.name));
     let finalKey = baseKey;
     let suffix = 2;
-    while (COLUMN_KEYS.includes(finalKey)) {
+    while (COLUMN_KEYS.includes(finalKey) || physicalCols.has(finalKey)) {
       finalKey = `${baseKey}_${suffix++}`;
     }
 
@@ -146,6 +165,19 @@ export function createCustomField({
       sensitive ? 1 : 0,
       nowLocal()
     );
+
+    const ownerFormId = resolveFormId(formId);
+    for (const f of readFormConfigs()) {
+      if (f.id === ownerFormId) {
+        // Stará konfigurace stejného klíče (smazáno a znovu vytvořeno) nesmí novou otázku skrýt ani přejmenovat.
+        if (finalKey in f.cfg) {
+          const { [finalKey]: _stale, ...rest } = f.cfg;
+          writeFormConfig(f.id, rest);
+        }
+        continue;
+      }
+      writeFormConfig(f.id, { ...f.cfg, [finalKey]: { ...(f.cfg[finalKey] || {}), ...HIDDEN_IN_FORM } });
+    }
 
     syncRegistrationColumns(db);
 
@@ -205,19 +237,54 @@ export function updateCustomField(key, { type, options, catalogSource, formId = 
 }
 
 /**
- * Smaže vlastní pole podle jeho klíče a synchronizuje paměťovou definici polí.
+ * Odebere vlastní otázku z jednoho formuláře (ročníku). Definici smaže, až ji nepoužívá žádný
+ * formulář; sloupec v `registrations` fyzicky odstraní jen tehdy, když je ve všech registracích prázdný (#196).
  * @param {string} key
- * @returns {boolean}
+ * @param {{ formId?: number|null }} [opts={}]
+ * @returns {{ removed: boolean, columnDropped: boolean }}
  */
-export function deleteCustomField(key) {
+export function deleteCustomField(key, { formId = null } = {}) {
   return tx(() => {
     const existing = db.prepare('SELECT * FROM custom_fields WHERE key = ?').get(key);
     if (!existing) {
       throw new Error('Toto vlastní pole neexistuje (standardní pole nelze smazat, pouze vypnout ve formuláři).');
     }
+    const targetFormId = resolveFormId(formId);
+    const forms = readFormConfigs();
+    const target = forms.find((f) => f.id === targetFormId);
+    if (target) {
+      target.cfg = { ...target.cfg, [key]: { ...(target.cfg[key] || {}), ...HIDDEN_IN_FORM } };
+      writeFormConfig(target.id, target.cfg);
+    }
+    if (forms.some((f) => !f.cfg[key]?.deleted)) {
+      bumpSheetsSyncRevision();
+      return { removed: false, columnDropped: false };
+    }
+
     db.prepare('DELETE FROM custom_fields WHERE key = ?').run(key);
+    for (const f of forms) {
+      if (!(key in f.cfg)) continue;
+      const { [key]: _removed, ...rest } = f.cfg;
+      writeFormConfig(f.id, rest);
+    }
+    let columnDropped = false;
+    if (/^[a-z_][a-z0-9_]*$/.test(key)) {
+      const hasData = db.prepare(`SELECT 1 FROM registrations WHERE TRIM("${key}") != '' LIMIT 1`).get();
+      // Smazané registrace (koš / Time-Travel, ADR-002) mají hodnotu jen ve snapshotu audit_log.
+      const hasDeletedData = db.prepare(`
+        SELECT 1 FROM audit_log a JOIN deleted_registrations d ON d.id = a.registration_id
+        WHERE a.action = 'delete' AND json_valid(a.old_value)
+          AND TRIM(COALESCE(json_extract(a.old_value, ?), '')) != '' LIMIT 1
+      `).get(`$."${key}"`);
+      // Auditní historie úprav sloupce (Time-Travel revert) potřebuje, aby sloupec dál existoval.
+      const hasFieldHistory = db.prepare('SELECT 1 FROM audit_log WHERE field = ? AND registration_id IS NOT NULL LIMIT 1').get(key);
+      if (!hasData && !hasDeletedData && !hasFieldHistory) {
+        db.exec(`ALTER TABLE registrations DROP COLUMN "${key}"`);
+        columnDropped = true;
+      }
+    }
     syncRegistrationColumns(db);
     bumpSheetsSyncRevision();
-    return true;
+    return { removed: true, columnDropped };
   });
 }
