@@ -154,6 +154,7 @@ test('Napojení vlastních číselníků na vlastní pole & živá SSE obnova ka
       const catRes = await api(superCookie, 'POST', '/api/admin/catalogs', {
         name: `Týmy test ${stamp}`,
         group: 'Vlastní',
+        formId: 1,
       });
       assert.equal(catRes.status, 200);
       const catBody = await catRes.json();

@@ -48,7 +48,9 @@ test('API /api/admin/catalogs: čtení, oprávnění canCatalogs a CRUD', async 
     });
 
     await t.test('každý aktivní admin číselníky čte', async () => {
-      const list = await (await api(reader, 'GET', '/api/admin/catalogs')).json();
+      assert.equal((await api(reader, 'GET', '/api/admin/catalogs')).status, 400);
+      assert.equal((await api(reader, 'GET', '/api/admin/catalogs?formId=999999')).status, 404);
+      const list = await (await api(reader, 'GET', '/api/admin/catalogs?formId=1')).json();
       assert.ok(list.some((c) => c.slug === 'workshops' && c.activeRows > 0));
       const res = await api(reader, 'GET', '/api/admin/catalogs/workshops');
       assert.equal(res.status, 200);
@@ -66,7 +68,7 @@ test('API /api/admin/catalogs: čtení, oprávnění canCatalogs a CRUD', async 
     await t.test('bez canCatalogs jsou zápisy zakázané (403)', async () => {
       const lecturers = await (await api(reader, 'GET', '/api/admin/catalogs/lecturers')).json();
       for (const [method, url, body] of [
-        ['POST', '/api/admin/catalogs', { name: `X ${stamp}` }],
+        ['POST', '/api/admin/catalogs', { name: `X ${stamp}`, formId: 1 }],
         ['POST', `/api/admin/catalogs/${lecturers.id}/rows`, { data: { name: 'Nový lektor' } }],
         ['PATCH', `/api/admin/catalogs/${lecturers.id}/rows/${lecturers.rows[0].id}`, { data: { note: 'x' } }],
         ['DELETE', `/api/admin/catalogs/${lecturers.id}/rows/${lecturers.rows[0].id}`],
@@ -77,12 +79,14 @@ test('API /api/admin/catalogs: čtení, oprávnění canCatalogs a CRUD', async 
     });
 
     await t.test('mutace bez X-Requested-With je odmítnutá (CSRF)', async () => {
-      const res = await api(editor, 'POST', '/api/admin/catalogs', { name: `CSRF ${stamp}` }, { ajax: false });
+      const res = await api(editor, 'POST', '/api/admin/catalogs', { name: `CSRF ${stamp}`, formId: 1 }, { ajax: false });
       assert.equal(res.status, 403);
     });
 
     await t.test('editor založí tabulku, sloupec a záznam; chyby vrací česky', async () => {
-      const created = await api(editor, 'POST', '/api/admin/catalogs', { name: `Technika ${stamp}`, group: 'Program' });
+      assert.equal((await api(editor, 'POST', '/api/admin/catalogs', { name: `ChybíForm ${stamp}` })).status, 400);
+      assert.equal((await api(editor, 'POST', '/api/admin/catalogs', { name: `NeexForm ${stamp}`, formId: 999999 })).status, 404);
+      const created = await api(editor, 'POST', '/api/admin/catalogs', { name: `Technika ${stamp}`, group: 'Program', formId: 1 });
       assert.equal(created.status, 200);
       catalogId = (await created.json()).id;
 

@@ -20,7 +20,7 @@ import {
   buildLecturerEditUrl, sendLecturerConfirmationEmail, sendLecturerMagicLinkEmail,
 } from '../services/lecturer-email.service.js';
 import { updateRowWithCascade } from '../services/catalog-migration.service.js';
-import { refreshCatalogOptions } from '../services/catalog-options.service.js';
+import { invalidateCatalogState } from '../services/catalog-options.service.js';
 import { broadcastAllPublicCardsUpdate } from '../services/kiosk-events.service.js';
 import { requestSync } from '../sheets.js';
 
@@ -114,8 +114,8 @@ const sessionPayload = (session) => ({
   attachments: session.attachments,
 });
 
-function syncCatalogState() {
-  refreshCatalogOptions();
+function syncCatalogState(formId = null) {
+  invalidateCatalogState(formId);
   broadcastAllPublicCardsUpdate();
   requestSync();
 }
@@ -191,13 +191,15 @@ lecturerRouter.use('/api/lecturer-portal', requireAjax);
 
 // Uzavřený portál (issue #173) nepřijímá zápisy ani žádosti o odkaz; čtení schématu a session zůstává.
 const PORTAL_CLOSED_MSG = 'Lektorský portál je uzavřený.';
+const PAST_EDITION_BODY = { error: 'Tento odkaz patří k minulému ročníku.', code: 'PAST_EDITION' };
 const isPortalClosed = () => findLecturerPortalSchema(getCurrentEditionFormId()).isOpen === false;
 lecturerRouter.use('/api/lecturer-portal', (req, res, next) => (
   req.method !== 'GET' && isPortalClosed() ? res.status(403).json({ error: PORTAL_CLOSED_MSG }) : next()
 ));
 
 lecturerRouter.get('/api/lecturer-portal/schema', (req, res) => {
-  const schema = findLecturerPortalSchema(getCurrentEditionFormId());
+  const editionFormId = getCurrentEditionFormId();
+  const schema = findLecturerPortalSchema(editionFormId);
   res.json({ ok: true, isOpen: schema.isOpen !== false, fields: listVisibleLecturerPortalFields(schema) });
 });
 
@@ -208,7 +210,8 @@ lecturerRouter.post('/api/lecturer-portal/lookup', express.json({ limit: '16kb' 
 
   const email = String(body.email ?? '').trim().toLowerCase();
   if (!email || !EMAIL_RE.test(email)) return res.status(400).json({ error: 'Zadejte platný e-mail.' });
-  const account = findLecturerAccountByEmail(email, { formId: getCurrentEditionFormId() });
+  const editionFormId = getCurrentEditionFormId();
+  const account = findLecturerAccountByEmail(email, { formId: editionFormId });
   if (!account) return res.json({ ok: true, exists: false });
 
   try {
@@ -231,6 +234,7 @@ lecturerRouter.post('/api/lecturer-portal/lookup', express.json({ limit: '16kb' 
 lecturerRouter.get('/api/lecturer-portal/session', (req, res) => {
   const session = findLecturerSessionByToken(readToken(req));
   if (!session) return res.status(401).json({ error: 'Neplatný nebo chybějící přístupový odkaz.' });
+  if (session.account.formId !== getCurrentEditionFormId()) return res.status(410).json(PAST_EDITION_BODY);
   return res.json({ ok: true, ...sessionPayload(session) });
 });
 
@@ -244,15 +248,15 @@ lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb'
     if (!email || !EMAIL_RE.test(email)) throw new CatalogError('Zadejte platný e-mail.', 400);
     if (!Array.isArray(body.workshops) || body.workshops.length < 1) throw new CatalogError('Přidejte alespoň jeden workshop.', 400);
 
-    const formId = getCurrentEditionFormId();
-    const schemaClean = applyPortalSchema({ lecturer: body.lecturer, workshops: body.workshops, formId });
+    const editionFormId = getCurrentEditionFormId();
+    const schemaClean = applyPortalSchema({ lecturer: body.lecturer, workshops: body.workshops, formId: editionFormId });
     const claimed = new Set();
     const validLecturer = validateLecturerPayload(schemaClean.lecturer, null, claimed);
     if (!validLecturer.lang && (body.lang === 'cs' || body.lang === 'en')) validLecturer.lang = body.lang;
     const validWorkshops = schemaClean.workshops.map((ws) => validateWorkshopItem(ws, null, claimed));
 
-    const created = createLecturerSubmission({ email, formId, lecturer: validLecturer, workshops: validWorkshops, actor: `Lektor (${email})` });
-    syncCatalogState();
+    const created = createLecturerSubmission({ email, formId: editionFormId, lecturer: validLecturer, workshops: validWorkshops, actor: `Lektor (${email})` });
+    syncCatalogState(editionFormId);
 
     const lang = created.lecturer?.data?.lang === 'en' ? 'en' : 'cs';
     const editUrl = buildLecturerEditUrl({ token: created.token, lang });
@@ -278,6 +282,7 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
   const token = readToken(req, { fromBody: true });
   const session = findLecturerSessionByToken(token);
   if (!session) return res.status(401).json({ error: 'Neplatný nebo chybějící přístupový odkaz.' });
+  if (session.account.formId !== getCurrentEditionFormId()) return res.status(410).json(PAST_EDITION_BODY);
 
   const body = req.body ?? {};
   try {
@@ -334,7 +339,7 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
       }
     });
 
-    syncCatalogState();
+    syncCatalogState(session.account.formId);
     return res.json({ ok: true, ...sessionPayload(findLecturerSessionByToken(token)) });
   } catch (err) {
     return handleError(res, err);
@@ -375,6 +380,7 @@ lecturerRouter.post('/api/lecturer-portal/attachments', express.json({ limit: '4
   if (body.ownerRowId !== undefined && body.ownerRowId !== null && body.ownerRowId !== '') {
     const session = findLecturerSessionByToken(readToken(req, { fromBody: true }));
     if (!session) return res.status(401).json({ error: 'Neplatný nebo chybějící přístupový odkaz.' });
+    if (session.account.formId !== getCurrentEditionFormId()) return res.status(410).json(PAST_EDITION_BODY);
     const numRowId = Number(body.ownerRowId);
     if (!Number.isInteger(numRowId) || numRowId <= 0) return res.status(400).json({ error: 'Neplatné ID cílového záznamu.' });
     const ownsTarget = ownerSlug === 'lecturers'

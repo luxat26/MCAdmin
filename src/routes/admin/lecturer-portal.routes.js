@@ -8,25 +8,40 @@ import { actorOf } from '../../auth.js';
 import { requirePermission } from './middleware.js';
 import { CatalogError } from '../../domain/catalog-values.js';
 import { findLecturerPortalSchema, setLecturerPortalOpen, updateLecturerPortalSchema } from '../../db/repos/lecturer-portal-schema.repo.js';
-import { getCurrentEditionFormId } from '../../db/repos/forms.repo.js';
-import { refreshCatalogOptions } from '../../services/catalog-options.service.js';
+import { findFormById as getForm, getCurrentEditionFormId } from '../../db/repos/forms.repo.js';
+import { invalidateCatalogState } from '../../services/catalog-options.service.js';
 import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
 
 export const lecturerPortalAdminRouter = express.Router();
 
 lecturerPortalAdminRouter.use(requirePermission('canManageStudio', 'Nemáte oprávnění spravovat formuláře.'));
 
-lecturerPortalAdminRouter.get('/schema', (req, res) => res.json(findLecturerPortalSchema(getCurrentEditionFormId())));
+function resolveFormId(req, res) {
+  const formId = Number(req.query.formId ?? req.body?.formId) || getCurrentEditionFormId();
+  if (!Number.isInteger(formId) || formId <= 0 || !getForm(formId)) {
+    res.status(404).json({ error: 'Formulář nenalezen.' });
+    return null;
+  }
+  return formId;
+}
+
+lecturerPortalAdminRouter.get('/schema', (req, res) => {
+  const formId = resolveFormId(req, res);
+  if (!formId) return;
+  return res.json(findLecturerPortalSchema(formId));
+});
 
 lecturerPortalAdminRouter.put('/schema', (req, res) => {
+  const formId = resolveFormId(req, res);
+  if (!formId) return;
   try {
     const { schema, columnChanges } = updateLecturerPortalSchema(req.body, {
       actor: actorOf(req.user),
-      formId: getCurrentEditionFormId(),
+      formId,
     });
     if (columnChanges.length) {
       // Nový sloupec / změněné možnosti číselníku → přepočet možností formulářů jako u okna Číselníky
-      refreshCatalogOptions();
+      invalidateCatalogState(formId);
       broadcastAllPublicCardsUpdate();
     }
     return res.json({ ok: true, ...schema });
@@ -38,8 +53,10 @@ lecturerPortalAdminRouter.put('/schema', (req, res) => {
 
 // Otevřít / uzavřít portál pro lektory (issue #173)
 lecturerPortalAdminRouter.patch('/status', (req, res) => {
+  const formId = resolveFormId(req, res);
+  if (!formId) return;
   const isOpen = req.body?.isOpen;
   if (typeof isOpen !== 'boolean') return res.status(400).json({ error: 'Stav portálu musí být ano / ne (isOpen).' });
-  const schema = setLecturerPortalOpen(isOpen, { actor: actorOf(req.user), formId: getCurrentEditionFormId() });
+  const schema = setLecturerPortalOpen(isOpen, { actor: actorOf(req.user), formId });
   return res.json({ ok: true, isOpen: schema.isOpen });
 });
