@@ -45,6 +45,10 @@ test('#200 L0: ověření sourozence a upozornění pro admin', () => {
 
   const me = { id: 5, sibling_discount: 'Ano', sibling_first_name: 'Anna', sibling_last_name: 'Nováková', last_name: 'Novák' };
   assert.match(siblingWarning(me, rows), /Jiné příjmení/);
+  assert.doesNotMatch(siblingWarning(me, rows), /Anna/, 'bez práva na jména obecný text (ADR-003)');
+  assert.match(siblingWarning(me, rows, { showNames: true }), /Anna Nováková/);
+  assert.doesNotMatch(siblingWarning(me, []), /Anna/);
+  assert.match(checkSiblingReference({ sibling_discount: 'Ano' }, rows, { namesEnabled: false }).sibling_discount, /nelze uplatnit/);
   assert.equal(siblingWarning({ ...me, last_name: 'Nováková' }, rows), '');
   assert.match(siblingWarning(me, []), /už v tomto ročníku není/);
   assert.match(siblingWarning({ ...me, id: 1 }, rows), /už v tomto ročníku není/, 'odkaz musí mířit na dřívější registraci');

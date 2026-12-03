@@ -33,10 +33,14 @@ function matchesName(row, first, last) {
  * Ověří odkaz na sourozence při veřejné registraci (volat v tx() před zápisem).
  * @param {Record<string, string>} data validovaná data nové registrace
  * @param {Array<{ first_name?: string, last_name?: string }>} formRows registrace téhož ročníku
+ * @param {{ namesEnabled?: boolean }} [opts] jsou pole pro jméno sourozence ve formuláři zapnutá?
  * @returns {Record<string, string>} chyby u polí (prázdné = v pořádku nebo bez slevy)
  */
-export function checkSiblingReference(data, formRows) {
+export function checkSiblingReference(data, formRows, { namesEnabled = true } = {}) {
   if (data?.[SIBLING_FIELD] !== 'Ano') return {};
+  if (!namesEnabled) {
+    return { [SIBLING_FIELD]: 'Sourozeneckou slevu teď nelze uplatnit (ve formuláři chybí jméno sourozence). Odškrtněte ji prosím.' };
+  }
   const first = String(data.sibling_first_name ?? '').trim();
   const last = String(data.sibling_last_name ?? '').trim();
   const errors = {};
@@ -54,19 +58,22 @@ export function checkSiblingReference(data, formRows) {
  * Upozornění pro admin (sleva zůstává, jen ruční kontrola).
  * @param {object} rec registrace se slevou
  * @param {Array<object>} formRows všechny registrace téhož ročníku
+ * @param {{ showNames?: boolean }} [opts] smí uživatel vidět jména (ADR-003)? Jinak obecný text.
  * @returns {string} prázdný řetězec = bez upozornění
  */
-export function siblingWarning(rec, formRows) {
+export function siblingWarning(rec, formRows, { showNames = false } = {}) {
   if (rec?.[SIBLING_FIELD] !== 'Ano') return '';
   const first = String(rec.sibling_first_name ?? '').trim();
   const last = String(rec.sibling_last_name ?? '').trim();
   if (!first || !last) return 'Chybí jméno nebo příjmení sourozence – zkontrolujte slevu ručně.';
-  const ref = (formRows || []).find((r) => Number(r.id) < Number(rec.id) && matchesName(r, first, last));
+  const ref = (formRows || []).find((r) => Number(r.id) !== Number(rec.id) && matchesName(r, first, last));
   if (!ref) {
-    return `Sourozenec „${fullName(first, last)}“ už v tomto ročníku není (smazán nebo přejmenován) – sleva zůstává, zkontrolujte ručně.`;
+    const who = showNames ? `Sourozenec „${fullName(first, last)}“` : 'Odkazovaný sourozenec';
+    return `${who} už v tomto ročníku není (smazán nebo přejmenován) – sleva zůstává, zkontrolujte ručně.`;
   }
   if (normName(ref.last_name) !== normName(rec.last_name)) {
-    return `Jiné příjmení než sourozenec „${fullName(ref.first_name, ref.last_name)}“ – zkontrolujte ručně.`;
+    const who = showNames ? ` „${fullName(ref.first_name, ref.last_name)}“` : '';
+    return `Jiné příjmení než sourozenec${who} – zkontrolujte ručně.`;
   }
   return '';
 }

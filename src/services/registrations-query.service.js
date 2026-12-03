@@ -221,11 +221,13 @@ export const projectRegistrations = (rows, cols, perms) => {
   const liveMailSummaries = canSeeLiveMail ? getRegistrationLiveMailSummaries() : null;
   // Sourozenecká sleva (#200): upozornění jen u viditelného sloupce, porovnání v rámci ročníku.
   const siblingRowsByForm = new Map();
+  const showSiblingNames = ['first_name', 'last_name', 'sibling_first_name', 'sibling_last_name']
+    .every((k) => perms?.columns?.includes(k));
   const siblingWarningOf = (r) => {
     if (!cols.includes('sibling_discount') || r.sibling_discount !== 'Ano') return '';
     const formId = Number(r.form_id || 1);
     if (!siblingRowsByForm.has(formId)) siblingRowsByForm.set(formId, allRegistrations(formId));
-    return siblingWarning(r, siblingRowsByForm.get(formId));
+    return siblingWarning(r, siblingRowsByForm.get(formId), { showNames: showSiblingNames });
   };
   return rows.map((r) => {
     const siblingWarn = siblingWarningOf(r);

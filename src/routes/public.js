@@ -8,7 +8,7 @@ import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, buildEffectiveField } from '..
 import { validateRegistration } from '../validate.js';
 import { resolveRules, buildFieldGroups } from '../domain/form-rules.js';
 import { computePrice } from '../domain/pricing.js';
-import { withSiblingRule, checkSiblingReference } from '../domain/sibling-discount.js';
+import { withSiblingRule, checkSiblingReference, SIBLING_NAME_FIELDS } from '../domain/sibling-discount.js';
 import { getFormRules } from '../db/repos/form-rules.repo.js';
 import {
   getCatalogState, getFieldOptionsMeta, checkRegistrationLimits, getAccommodationHouses, getAccommodationPricingHouses, isUnlimitedAccommodationHouse,
@@ -230,7 +230,11 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
     }
 
     // Sourozenecká sleva (#200): sourozenec musí být už přihlášený ve stejném ročníku.
-    const siblingErrors = checkSiblingReference(v.data, db.prepare('SELECT first_name, last_name FROM registrations WHERE form_id = ?').all(form.id));
+    const namesEnabled = SIBLING_NAME_FIELDS.every((k) => {
+      const ov = form.fieldsConfig?.[k] || {};
+      return !ov.deleted && ov.enabled === true;
+    });
+    const siblingErrors = checkSiblingReference(v.data, db.prepare('SELECT first_name, last_name FROM registrations WHERE form_id = ?').all(form.id), { namesEnabled });
     if (Object.keys(siblingErrors).length) {
       return { conflict: { error: Object.values(siblingErrors)[0], errors: siblingErrors } };
     }
