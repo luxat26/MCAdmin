@@ -10,6 +10,7 @@ import { matchesColumnFilter } from '../domain/column-filters.js';
 import { fold } from '../validate.js';
 import { getRegistrationEmailSummaries, filterRowsByEmailHistory } from '../db/repos/email-history.repo.js';
 import { getRegistrationLiveMailSummaries, filterRowsByLiveMailHistory } from '../db/repos/live-mail.repo.js';
+import { siblingWarning } from '../domain/sibling-discount.js';
 
 /**
  * Vrátí registrace omezené na sloupce, které uživatel smí vidět.
@@ -218,7 +219,16 @@ export const projectRegistrations = (rows, cols, perms) => {
   const paymentDueDays = canSeePaymentColor ? getPaymentSettings().dueDays : 14;
   const emailSummaries = canSeeEmailHistory ? getRegistrationEmailSummaries() : null;
   const liveMailSummaries = canSeeLiveMail ? getRegistrationLiveMailSummaries() : null;
+  // Sourozenecká sleva (#200): upozornění jen u viditelného sloupce, porovnání v rámci ročníku.
+  const siblingRowsByForm = new Map();
+  const siblingWarningOf = (r) => {
+    if (!cols.includes('sibling_discount') || r.sibling_discount !== 'Ano') return '';
+    const formId = Number(r.form_id || 1);
+    if (!siblingRowsByForm.has(formId)) siblingRowsByForm.set(formId, allRegistrations(formId));
+    return siblingWarning(r, siblingRowsByForm.get(formId));
+  };
   return rows.map((r) => {
+    const siblingWarn = siblingWarningOf(r);
     const emailInfo = emailSummaries ? emailSummaries.get(Number(r.id)) : null;
     const liveMailInfo = liveMailSummaries ? liveMailSummaries.get(Number(r.id)) : null;
     return Object.fromEntries([
@@ -236,6 +246,7 @@ export const projectRegistrations = (rows, cols, perms) => {
         ['live_mail_preview', liveMailInfo?.preview || []],
         ['has_nfc', Boolean(String(r.nfc_uid || '').trim())],
       ] : []),
+      ...(siblingWarn ? [['sibling_warning', siblingWarn]] : []),
       ...cols.map((k) => [k, r[k]]),
     ]);
   });

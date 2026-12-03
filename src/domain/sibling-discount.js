@@ -1,0 +1,72 @@
+// =============================================================================
+//  Layer 0 Domain: sourozenecká sleva (issue #200 / produkční ticket #19)
+//  Účastník zaškrtne slevu a zadá jméno + příjmení sourozence, který už je
+//  přihlášený ve stejném ročníku. Výši slevy určuje pravidlo formuláře.
+// =============================================================================
+
+import { fold } from '../validate.js';
+
+export const SIBLING_FIELD = 'sibling_discount';
+export const SIBLING_NAME_FIELDS = ['sibling_first_name', 'sibling_last_name'];
+
+/** Vestavěné pravidlo: jméno sourozence se vyplňuje jen při zaškrtnuté slevě. */
+const SIBLING_VISIBILITY_RULE = Object.freeze({
+  id: '_sibling_names',
+  enabled: true,
+  when: { field: SIBLING_FIELD, op: 'neq', value: 'Ano' },
+  then: [{ action: 'hide', fields: SIBLING_NAME_FIELDS }],
+});
+
+/** Přidá k pravidlům formuláře vestavěné pravidlo sourozenecké slevy. */
+export function withSiblingRule(rules) {
+  return [...(rules || []), SIBLING_VISIBILITY_RULE];
+}
+
+const normName = (s) => fold(s).trim().replace(/\s+/g, ' ');
+const fullName = (first, last) => `${String(first ?? '').trim()} ${String(last ?? '').trim()}`.trim();
+
+function matchesName(row, first, last) {
+  return normName(row?.first_name) === normName(first) && normName(row?.last_name) === normName(last);
+}
+
+/**
+ * Ověří odkaz na sourozence při veřejné registraci (volat v tx() před zápisem).
+ * @param {Record<string, string>} data validovaná data nové registrace
+ * @param {Array<{ first_name?: string, last_name?: string }>} formRows registrace téhož ročníku
+ * @returns {Record<string, string>} chyby u polí (prázdné = v pořádku nebo bez slevy)
+ */
+export function checkSiblingReference(data, formRows) {
+  if (data?.[SIBLING_FIELD] !== 'Ano') return {};
+  const first = String(data.sibling_first_name ?? '').trim();
+  const last = String(data.sibling_last_name ?? '').trim();
+  const errors = {};
+  if (!first) errors.sibling_first_name = 'Vyplňte jméno sourozence.';
+  if (!last) errors.sibling_last_name = 'Vyplňte příjmení sourozence.';
+  if (Object.keys(errors).length) return errors;
+  if (!(formRows || []).some((r) => matchesName(r, first, last))) {
+    errors.sibling_last_name = `Sourozence „${fullName(first, last)}“ jsme mezi přihlášenými v tomto ročníku nenašli. `
+      + 'Zkontrolujte jméno, nebo slevu odškrtněte – první přihlášený sourozenec slevu nemá.';
+  }
+  return errors;
+}
+
+/**
+ * Upozornění pro admin (sleva zůstává, jen ruční kontrola).
+ * @param {object} rec registrace se slevou
+ * @param {Array<object>} formRows všechny registrace téhož ročníku
+ * @returns {string} prázdný řetězec = bez upozornění
+ */
+export function siblingWarning(rec, formRows) {
+  if (rec?.[SIBLING_FIELD] !== 'Ano') return '';
+  const first = String(rec.sibling_first_name ?? '').trim();
+  const last = String(rec.sibling_last_name ?? '').trim();
+  if (!first || !last) return 'Chybí jméno nebo příjmení sourozence – zkontrolujte slevu ručně.';
+  const ref = (formRows || []).find((r) => Number(r.id) < Number(rec.id) && matchesName(r, first, last));
+  if (!ref) {
+    return `Sourozenec „${fullName(first, last)}“ už v tomto ročníku není (smazán nebo přejmenován) – sleva zůstává, zkontrolujte ručně.`;
+  }
+  if (normName(ref.last_name) !== normName(rec.last_name)) {
+    return `Jiné příjmení než sourozenec „${fullName(ref.first_name, ref.last_name)}“ – zkontrolujte ručně.`;
+  }
+  return '';
+}

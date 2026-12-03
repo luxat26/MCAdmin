@@ -169,7 +169,7 @@ export function validateRegistration(input, fieldsConfig = null, { hiddenKeys = 
   for (const f of FIELDS) {
     const fc = fieldsConfig && typeof fieldsConfig === 'object' ? fieldsConfig[f.key] : null;
     const isDeleted = fc && !!fc.deleted;
-    const isEnabled = isDeleted ? false : (fc && fc.enabled !== undefined ? !!fc.enabled : true);
+    const isEnabled = isDeleted ? false : (fc && fc.enabled !== undefined ? !!fc.enabled : f.defaultEnabled !== false);
     if (!isEnabled || hiddenKeys?.has(f.key)) {
       // Vlastní otázka jiného ročníku zůstává prázdná, aby se sloupec dal po smazání uklidit (#196).
       data[f.key] = f.type === 'bool' && !isCustomFieldHiddenInForm(f, fc) ? 'Ne' : '';

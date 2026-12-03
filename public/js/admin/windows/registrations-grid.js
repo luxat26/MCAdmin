@@ -371,11 +371,14 @@ export function renderTableRows(rows, cols) {
           inlineNoteBadge = `<button type="button" class="note-add-btn" data-win-tooltip="note" onmouseenter="showRegistrationHoverTooltip(event, ${r.id}, 'note')" onmousemove="moveRegistrationHoverTooltip(event)" onmouseleave="hideWinHoverTooltip()" onclick="event.stopPropagation(); hideWinHoverTooltip(); openInternalNoteModal(${r.id})">+💬</button>`;
         }
       }
+      const siblingWarnBadge = key === 'sibling_discount' && r.sibling_warning
+        ? ` <span class="sibling-warn-badge" title="${escapeHtml(r.sibling_warning)}">⚠️</span>`
+        : '';
       const cellHtml = `
         <td class="${isEditable ? 'cell-editable' : ''}"
             data-field="${key}"
             data-raw-val="${escapeHtml(String(val))}">
-          ${formatCellValue(key, val)}${inlineNoteBadge}
+          ${formatCellValue(key, val)}${siblingWarnBadge}${inlineNoteBadge}
         </td>
       `;
       if (anchorCol && key === anchorCol) {
