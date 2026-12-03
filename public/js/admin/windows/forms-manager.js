@@ -261,11 +261,21 @@ export function closeFormsManagerModal() {
   closeModal('formsManagerModalBackdrop');
 }
 
+/** „25. 3. – 29. 3. 2027“ z ISO dat akce (#198). */
+function formatEventRange(start, end) {
+  const fmt = (iso, withYear) => {
+    const [y, m, d] = String(iso).split('-').map(Number);
+    return withYear ? `${d}. ${m}. ${y}` : `${d}. ${m}.`;
+  };
+  if (!end || end === start) return fmt(start, true);
+  return `${fmt(start, start.slice(0, 4) !== end.slice(0, 4))} – ${fmt(end, true)}`;
+}
+
 function renderFormsManagerTable() {
   const tbody = document.getElementById('formsManagerTableBody');
   if (!tbody) return;
   if (!adminState.adminForms || !adminState.adminForms.length) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 14px; color: #666;">Žádné databáze k dispozici.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 14px; color: #666;">Žádné databáze k dispozici.</td></tr>';
     return;
   }
   const flags = getUserPermissionsFlags();
@@ -284,6 +294,7 @@ function renderFormsManagerTable() {
         </td>
         <td><code>/f/${escapeHtml(f.slug)}</code></td>
         <td>📊 <b>${escapeHtml(f.sheet_tab)}</b></td>
+        <td style="white-space: nowrap;">${f.event_start ? escapeHtml(formatEventRange(f.event_start, f.event_end)) : '<span style="color: #808080;">nezadáno</span>'}</td>
         <td style="text-align: center;"><span class="badge-tag badge-blue">${cnt}</span></td>
         <td style="text-align: center;">
           ${f.is_active ? '<span class="badge-tag badge-green">Otevřeno</span>' : '<span class="badge-tag badge-red">Uzavřeno</span>'}
@@ -300,8 +311,8 @@ function renderFormsManagerTable() {
             </button>
           ` : ''}
           ${canManageDb ? `
-            <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px;" onclick="openRenameFormBox(${f.id})" title="Přejmenovat databázi, URL nebo list v Sheets">
-              ✏️ Přejmenovat
+            <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px;" onclick="openRenameFormBox(${f.id})" title="Přejmenovat databázi, URL, list v Sheets nebo nastavit termín akce">
+              ✏️ Upravit
             </button>
           ` : ''}
           ${canManageDb && f.id !== 1 && !isCurrentEdition ? `
@@ -322,6 +333,8 @@ export function openRenameFormBox(formId) {
   document.getElementById('renameFormTitle').value = f.title || '';
   document.getElementById('renameFormSlug').value = f.slug || '';
   document.getElementById('renameFormSheetTab').value = f.sheet_tab || '';
+  document.getElementById('renameFormEventStart').value = f.event_start || '';
+  document.getElementById('renameFormEventEnd').value = f.event_end || '';
   const box = document.getElementById('renameFormBox');
   if (box) box.style.display = 'block';
   document.getElementById('renameFormTitle')?.focus();
@@ -337,14 +350,20 @@ export async function submitRenameForm() {
   const title = document.getElementById('renameFormTitle').value.trim();
   const slug = document.getElementById('renameFormSlug').value.trim();
   const sheetTab = document.getElementById('renameFormSheetTab').value.trim();
+  const eventStart = document.getElementById('renameFormEventStart').value;
+  const eventEnd = document.getElementById('renameFormEventEnd').value;
   if (!id || !title || !slug || !sheetTab) {
     showActionToast('Vyplňte název, URL kód i list v Sheets', 'error');
+    return;
+  }
+  if (['renameFormEventStart', 'renameFormEventEnd'].some((elId) => document.getElementById(elId).validity?.badInput)) {
+    showActionToast('Doplňte celé datum akce (den, měsíc i rok)', 'error');
     return;
   }
   try {
     const res = await apiFetch(`/api/admin/forms/${id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ title, slug, sheetTab }),
+      body: JSON.stringify({ title, slug, sheetTab, eventStart, eventEnd }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Chyba při přejmenování databáze');

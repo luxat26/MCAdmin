@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { BASE_FIELDS, STATIC_OPTIONS, WORKSHOPS, ACCOMMODATION_CONFIG } from '../fields.js';
+import { WEEKDAYS } from './edition-days.js';
 
 /** Překlepy ve zdrojových datech: stejný workshop zapsaný ve dvou blocích jinak. */
 export const WORKSHOP_TITLE_ALIASES = {
@@ -116,7 +117,7 @@ function buildProgramCatalogs() {
       slug: 'blocks', name: 'Časové bloky', group: 'Program', uniqueKeys: [['code']],
       columns: [
         col('code', 'Označení', 'text', { required: true }),
-        col('day', 'Den', 'select', { options: ['Pátek', 'Sobota', 'Neděle'] }),
+        col('day', 'Den', 'select', { options: [...WEEKDAYS] }),
         col('part', 'Část dne', 'text'),
         col('time', 'Čas', 'text'),
       ],
