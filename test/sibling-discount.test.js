@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { db, createForm, deleteForm, deleteRegistration } from '../src/db.js';
 import { checkSiblingReference, siblingWarning, withSiblingRule } from '../src/domain/sibling-discount.js';
