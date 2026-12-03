@@ -16,6 +16,7 @@ import {
   kvGet,
 } from '../src/db.js';
 import { MIGRATIONS } from '../src/db/migrations.js';
+import { WEEKDAYS } from '../src/domain/edition-days.js';
 import { migrateCatalogsPerForm } from '../src/db/migrations-catalogs.js';
 import {
   findCatalog,
@@ -135,6 +136,34 @@ test('ADR-010 & 019: studený start (001->019), idempotence, FK check a guardy t
     assert.equal(fkTestDb.prepare('SELECT COUNT(*) AS n FROM c').get().n, 0);
   } finally {
     fkTestDb.close();
+  }
+});
+
+test('Migrace 020 (#198): upgrade z 019 doplní dny všem ročníkům a zachová vlastní možnosti', () => {
+  const memDb = new DatabaseSync(':memory:');
+  memDb.exec('PRAGMA foreign_keys = ON;');
+  const { localTx, localTxFkOff } = makeTempDbHelpers(memDb);
+  try {
+    const idx020 = MIGRATIONS.findIndex((m) => m.name === '020_edition_dates');
+    runMigrations(memDb, localTx, MIGRATIONS.slice(0, idx020), localTxFkOff);
+    const now = '2026-12-03 10:00:00';
+    const form2 = Number(memDb.prepare("INSERT INTO forms (slug, title, sheet_tab, created_at) VALUES ('mc-x', 'MC X', 'TabX', ?)").run(now).lastInsertRowid);
+    const cat2 = Number(memDb.prepare("INSERT INTO catalogs (form_id, slug, name, is_system, created_at, updated_at) VALUES (?, 'blocks', 'Časové bloky', 1, ?, ?)").run(form2, now, now).lastInsertRowid);
+    memDb.prepare("INSERT INTO catalog_columns (catalog_id, key, label, type, options) VALUES (?, 'day', 'Den', 'select', ?)")
+      .run(cat2, JSON.stringify(['Pátek', 'Online']));
+    memDb.prepare("UPDATE catalog_columns SET options = ? WHERE key = 'day' AND catalog_id IN (SELECT id FROM catalogs WHERE slug = 'blocks' AND form_id = 1)")
+      .run(JSON.stringify(['Pátek', 'Sobota', 'Neděle']));
+
+    assert.deepEqual(runMigrations(memDb, localTx, MIGRATIONS, localTxFkOff).map((m) => m.name), ['020_edition_dates']);
+    const optionsOf = (formId) => JSON.parse(memDb.prepare(`
+      SELECT cc.options FROM catalog_columns cc JOIN catalogs c ON c.id = cc.catalog_id
+      WHERE c.slug = 'blocks' AND c.form_id = ? AND cc.key = 'day'`).get(formId).options);
+    assert.deepEqual(optionsOf(1), WEEKDAYS);
+    assert.deepEqual(optionsOf(form2), [...WEEKDAYS, 'Online']);
+    const cols = memDb.prepare('PRAGMA table_info(forms)').all().map((c) => c.name);
+    assert.ok(cols.includes('event_start') && cols.includes('event_end'));
+  } finally {
+    memDb.close();
   }
 });
 

@@ -267,14 +267,15 @@ function formatEventRange(start, end) {
     const [y, m, d] = String(iso).split('-').map(Number);
     return withYear ? `${d}. ${m}. ${y}` : `${d}. ${m}.`;
   };
-  return !end || end === start ? fmt(start, true) : `${fmt(start, false)} – ${fmt(end, true)}`;
+  if (!end || end === start) return fmt(start, true);
+  return `${fmt(start, start.slice(0, 4) !== end.slice(0, 4))} – ${fmt(end, true)}`;
 }
 
 function renderFormsManagerTable() {
   const tbody = document.getElementById('formsManagerTableBody');
   if (!tbody) return;
   if (!adminState.adminForms || !adminState.adminForms.length) {
-    tbody.innerHTML = '<tr><td colspan="8"style="text-align: center; padding: 14px; color: #666;">Žádné databáze k dispozici.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 14px; color: #666;">Žádné databáze k dispozici.</td></tr>';
     return;
   }
   const flags = getUserPermissionsFlags();
@@ -353,6 +354,10 @@ export async function submitRenameForm() {
   const eventEnd = document.getElementById('renameFormEventEnd').value;
   if (!id || !title || !slug || !sheetTab) {
     showActionToast('Vyplňte název, URL kód i list v Sheets', 'error');
+    return;
+  }
+  if (['renameFormEventStart', 'renameFormEventEnd'].some((elId) => document.getElementById(elId).validity?.badInput)) {
+    showActionToast('Doplňte celé datum akce (den, měsíc i rok)', 'error');
     return;
   }
   try {
