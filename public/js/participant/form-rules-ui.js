@@ -69,6 +69,8 @@ function applyBuiltInConditions(form) {
   const toggle = (k, show) => form.querySelector(`[data-field-key="${k}"]`)?.classList.toggle('lg-field-hidden', !show);
   ['tshirt_size', 'tshirt_color'].forEach((k) => toggle(k, showShirt));
   ['sobotar_meals', 'stay_afternoon_saturday'].forEach((k) => toggle(k, isSobot));
+  const wantsSibling = !!form.elements.sibling_discount?.checked;
+  ['sibling_first_name', 'sibling_last_name'].forEach((k) => toggle(k, wantsSibling));
 }
 
 function applyRules(form, formMeta, depth = 0) {

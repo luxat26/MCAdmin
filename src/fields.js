@@ -304,6 +304,10 @@ export const BASE_FIELDS = [
   { key: 'team_role_desc', label: 'Role v týmu', type: 'text', required: false, group: 'discounts', max: 120 },
   { key: 'discounts', label: 'Kombinovatelné slevy', type: 'text', required: false, group: 'discounts' },
   { key: 'promoter_name', label: 'Jméno pozvaného nováčka (propagátor)', type: 'text', required: false, group: 'discounts', max: 120 },
+  // Sourozenecká sleva (#200): ve výchozím stavu vypnutá, zapíná se ve Form Studiu; výši určuje pravidlo formuláře.
+  { key: 'sibling_discount', label: 'Sourozenecká sleva', type: 'bool', group: 'discounts', defaultEnabled: false, formLabel: 'Uplatňuji sourozeneckou slevu (sourozenec už je na akci přihlášený)' },
+  { key: 'sibling_first_name', label: 'Jméno sourozence', type: 'text', required: false, group: 'discounts', max: 80, defaultEnabled: false },
+  { key: 'sibling_last_name', label: 'Příjmení sourozence', type: 'text', required: false, group: 'discounts', max: 80, defaultEnabled: false },
 
   // --- Finance a platby ---
   { key: 'total_price', label: 'Celková částka (Kč)', type: 'text', required: false, group: 'finance' },

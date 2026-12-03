@@ -46,7 +46,7 @@ export function getEffectiveFieldsForCurrentForm() {
       : baseField;
     const ov = cfg[f.key] || {};
     const deleted = !!ov.deleted;
-    const enabled = deleted ? false : (ov.enabled !== undefined ? !!ov.enabled : true);
+    const enabled = deleted ? false : (ov.enabled !== undefined ? !!ov.enabled : f.defaultEnabled !== false);
     const required = ov.required !== undefined ? !!ov.required : !!f.required;
     const label = ov.label && String(ov.label).trim() ? String(ov.label).trim() : f.label;
     const formLabel = ov.formLabel && String(ov.formLabel).trim()

@@ -8,6 +8,7 @@ import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, buildEffectiveField } from '..
 import { validateRegistration } from '../validate.js';
 import { resolveRules, buildFieldGroups } from '../domain/form-rules.js';
 import { computePrice } from '../domain/pricing.js';
+import { withSiblingRule, checkSiblingReference, SIBLING_NAME_FIELDS } from '../domain/sibling-discount.js';
 import { getFormRules } from '../db/repos/form-rules.repo.js';
 import {
   getCatalogState, getFieldOptionsMeta, checkRegistrationLimits, getAccommodationHouses, getAccommodationPricingHouses, isUnlimitedAccommodationHouse,
@@ -110,7 +111,7 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
   const resolvedFields = FIELDS.map((field) => {
     const ov = cfg[field.key] || {};
     const deleted = !!ov.deleted;
-    const enabled = deleted ? false : (ov.enabled !== undefined ? !!ov.enabled : true);
+    const enabled = deleted ? false : (ov.enabled !== undefined ? !!ov.enabled : field.defaultEnabled !== false);
     const eff = buildEffectiveField(field, ov, catalogState);
     const required = eff.required;
     const label = ov.label && String(ov.label).trim() ? String(ov.label).trim() : field.label;
@@ -192,7 +193,7 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
   }
 
   // Podmíněná logika (issue #121): skrytá pole se vyprázdní a nejsou povinná, zamčené „vyplň“ vynutí server.
-  const formRules = getFormRules(form.id);
+  const formRules = withSiblingRule(getFormRules(form.id));
   const fieldGroups = buildFieldGroups(FIELDS, form.fieldsConfig);
   const ruled = resolveRules(formRules, body, fieldGroups);
   const catalogState = getCatalogState(form.id, form.fieldsConfig);
@@ -226,6 +227,16 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
     const limitErrors = checkRegistrationLimits(form.id, v.data, form.fieldsConfig);
     if (Object.keys(limitErrors).length) {
       return { conflict: { error: Object.values(limitErrors)[0], errors: limitErrors } };
+    }
+
+    // Sourozenecká sleva (#200): sourozenec musí být už přihlášený ve stejném ročníku.
+    const namesEnabled = SIBLING_NAME_FIELDS.every((k) => {
+      const ov = form.fieldsConfig?.[k] || {};
+      return !ov.deleted && ov.enabled === true;
+    });
+    const siblingErrors = checkSiblingReference(v.data, db.prepare('SELECT first_name, last_name FROM registrations WHERE form_id = ?').all(form.id), { namesEnabled });
+    if (Object.keys(siblingErrors).length) {
+      return { conflict: { error: Object.values(siblingErrors)[0], errors: siblingErrors } };
     }
 
     const ruleDiscounts = resolveRules(formRules, v.data, fieldGroups).discounts;
