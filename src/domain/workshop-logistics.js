@@ -5,7 +5,7 @@
 //  e-maily lektorů ani údaje účastníků (ADR-003).
 // =============================================================================
 
-const DAY_ORDER = ['pátek', 'sobota', 'neděle'];
+import { dayRank } from './edition-days.js';
 
 const text = (v) => String(v ?? '').trim();
 
@@ -19,20 +19,15 @@ function toCapacity(raw) {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
 }
 
-/** Pořadí dne akce (pátek < sobota < neděle < ostatní). */
-export function dayRank(day) {
-  const i = DAY_ORDER.indexOf(text(day).toLowerCase());
-  return i === -1 ? DAY_ORDER.length : i;
-}
-
 /**
  * Seřazený rozpis termínů workshopů pro přípravu místností.
  * @param {Record<string, { rows: Array<{ id: number, data: object, archived?: boolean }> }>} catalogs
  *   `blocks`, `rooms`, `workshops`, `lecturers`, `workshop_terms`
  * @param {Record<number, number>} [occupancyByTermId] počty přihlášených podle ID termínu
+ * @param {{ eventStart?: string }} [options] začátek akce ročníku (řazení dnů, #198)
  * @returns {{ entries: Array<object>, days: string[], rooms: Array<{ code: string, name: string, location: string }> }}
  */
-export function buildProgramSchedule(catalogs, occupancyByTermId = {}) {
+export function buildProgramSchedule(catalogs, occupancyByTermId = {}, { eventStart = '' } = {}) {
   const blocks = rowsById(catalogs?.blocks);
   const blockOrder = new Map((catalogs?.blocks?.rows || []).map((r, i) => [r.id, i]));
   const rooms = rowsById(catalogs?.rooms);
@@ -68,7 +63,7 @@ export function buildProgramSchedule(catalogs, occupancyByTermId = {}) {
       taken,
       capacity,
       full: capacity !== null && taken >= capacity,
-      _dayRank: dayRank(block.data?.day),
+      _dayRank: dayRank(block.data?.day, eventStart),
       _blockRank: blockOrder.get(block.id) ?? 0,
     });
   }

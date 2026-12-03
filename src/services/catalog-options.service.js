@@ -9,7 +9,7 @@
 import { tx, audit, kvGet, kvSet } from '../db.js';
 import { FIELDS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { findCatalog, listColumns, listRows } from '../db/repos/catalogs.repo.js';
-import { getCurrentEditionFormId } from '../db/repos/forms.repo.js';
+import { getCurrentEditionFormId, findFormById } from '../db/repos/forms.repo.js';
 import { countFieldValues, countShirtOrders, listOccupiedBeds, listFieldValueCounts, loadProgramCatalogs } from '../db/repos/catalog-usage.repo.js';
 import { buildProgramSchedule } from '../domain/workshop-logistics.js';
 import {
@@ -368,7 +368,8 @@ export function getProgramRowImpact(slug, rowId, formId) {
  */
 export function getProgramSchedule(formId) {
   const targetFormId = normalizeFormId(formId);
-  return { formId: targetFormId, ...buildProgramSchedule(loadProgramCatalogs(targetFormId), getCatalogOccupancy('workshop_terms', targetFormId)) };
+  const eventStart = findFormById(targetFormId)?.event_start || '';
+  return { formId: targetFormId, ...buildProgramSchedule(loadProgramCatalogs(targetFormId), getCatalogOccupancy('workshop_terms', targetFormId), { eventStart }) };
 }
 
 /** Konfigurace ubytování pro daný formulář (číselník při catalogs_live, jinak ruční). */

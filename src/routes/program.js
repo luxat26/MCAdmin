@@ -23,6 +23,6 @@ programRouter.get('/api/program', (req, res) => {
   res.json({
     ok: true,
     edition: { slug: form.slug, title: form.title },
-    ...buildPublicProgram(loadProgramCatalogs(form.id), { baseUrl: config.baseUrl }),
+    ...buildPublicProgram(loadProgramCatalogs(form.id), { baseUrl: config.baseUrl, eventStart: form.event_start }),
   });
 });

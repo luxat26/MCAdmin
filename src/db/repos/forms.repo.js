@@ -5,6 +5,7 @@
 import { db, tx, audit, kvGet, kvSet, bumpSheetsSyncRevision } from '../../db.js';
 import { nowLocal } from '../../validate.js';
 import { cloneCatalogStructure, seedFormCatalogStructure } from './catalog-clone.repo.js';
+import { normalizeEventDates } from '../../domain/edition-days.js';
 
 function hydrateForm(f) {
   if (!f) return null;
@@ -202,12 +203,17 @@ export function createForm({
  * @param {boolean|number} [patch.isActive]
  * @param {string} [patch.layoutMode]
  * @param {object|string} [patch.fieldsConfig]
+ * @param {string} [patch.eventStart] začátek akce (ISO datum, #198); mění se jen spolu s `eventEnd`
+ * @param {string} [patch.eventEnd] konec akce (ISO datum)
  * @returns {object|null}
  */
-export function updateForm(id, { title, description, slug, sheetTab, isActive, layoutMode, fieldsConfig } = {}) {
+export function updateForm(id, { title, description, slug, sheetTab, isActive, layoutMode, fieldsConfig, eventStart, eventEnd } = {}) {
   return tx(() => {
     const f = findFormById(id);
     if (!f) return null;
+    const dates = eventStart !== undefined || eventEnd !== undefined
+      ? normalizeEventDates(eventStart, eventEnd)
+      : { eventStart: f.event_start || '', eventEnd: f.event_end || '' };
     const nextLayout = 'steps';
     let nextCfg = f.fields_config || '{}';
     if (fieldsConfig !== undefined) {
@@ -242,7 +248,8 @@ export function updateForm(id, { title, description, slug, sheetTab, isActive, l
 
     db.prepare(`
       UPDATE forms
-      SET title = ?, description = ?, slug = ?, sheet_tab = ?, is_active = ?, layout_mode = ?, fields_config = ?
+      SET title = ?, description = ?, slug = ?, sheet_tab = ?, is_active = ?, layout_mode = ?, fields_config = ?,
+          event_start = ?, event_end = ?
       WHERE id = ?
     `).run(
       title !== undefined && String(title).trim() !== '' ? String(title).trim() : f.title,
@@ -252,6 +259,8 @@ export function updateForm(id, { title, description, slug, sheetTab, isActive, l
       isActive !== undefined ? (isActive ? 1 : 0) : f.is_active,
       nextLayout,
       nextCfg,
+      dates.eventStart,
+      dates.eventEnd,
       id
     );
     bumpSheetsSyncRevision();

@@ -1896,6 +1896,14 @@
               <label style="font-size: 10px; display: block; font-weight: bold;">List v Google Sheets:</label>
               <input type="text" id="renameFormSheetTab" class="win-input" style="width: 100%; font-size: 11px;">
             </div>
+            <div>
+              <label for="renameFormEventStart" style="font-size: 10px; display: block; font-weight: bold;">Začátek akce:</label>
+              <input type="date" id="renameFormEventStart" class="win-input" style="font-size: 11px;">
+            </div>
+            <div>
+              <label for="renameFormEventEnd" style="font-size: 10px; display: block; font-weight: bold;">Konec akce:</label>
+              <input type="date" id="renameFormEventEnd" class="win-input" style="font-size: 11px;">
+            </div>
             <div style="display: flex; gap: 4px;">
               <button type="button" class="win-btn btn-default" style="padding: 3px 8px; font-size: 11px;" onclick="submitRenameForm()">💾 Uložit</button>
               <button type="button" class="win-btn" style="padding: 3px 6px; font-size: 11px;" onclick="closeRenameFormBox()">Storno</button>
@@ -1911,6 +1919,7 @@
                 <th>Název formuláře / DB</th>
                 <th>Odkaz pro účastníky</th>
                 <th>List v Sheets</th>
+                <th>Termín akce</th>
                 <th>Registrací</th>
                 <th>Stav</th>
                 <th>Akce</th>

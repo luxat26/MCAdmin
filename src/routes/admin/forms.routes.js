@@ -94,6 +94,8 @@ formsRouter.patch('/forms/:id', async (req, res) => {
       isActive: body.isActive !== undefined ? body.isActive : body.is_active,
       layoutMode: 'steps',
       fieldsConfig: body.fieldsConfig ?? body.fields_config,
+      eventStart: body.eventStart,
+      eventEnd: body.eventEnd,
     });
     invalidateCatalogState(id);
     if (f.sheet_tab && f.sheet_tab !== prev.sheet_tab) {
@@ -102,7 +104,7 @@ formsRouter.patch('/forms/:id', async (req, res) => {
         requestSync();
       } catch {}
     }
-    audit({ actor: actorOf(req.user), action: 'form_update', note: `Upraven formulář #${id}: ${f.title} (List: ${f.sheet_tab}, Stav: ${f.is_active ? 'Otevřeno' : 'Uzavřeno'})` });
+    audit({ actor: actorOf(req.user), action: 'form_update', note: `Upraven formulář #${id}: ${f.title} (List: ${f.sheet_tab}, Stav: ${f.is_active ? 'Otevřeno' : 'Uzavřeno'}${f.event_start ? `, Akce: ${f.event_start} – ${f.event_end}` : ''})` });
     res.json({ ok: true, form: f });
   } catch (e) {
     res.status(400).json({ error: e.message });

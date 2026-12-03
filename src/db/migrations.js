@@ -7,6 +7,7 @@ import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
 import { migrateCatalogs, migrateCatalogAliases, migrateCatalogsPerForm } from './migrations-catalogs.js';
 import { migrateLecturerPortal, seedLecturerPortalSchema } from './migrations-lecturer.js';
 import { migratePayments, seedPaymentTemplates } from './migrations-payments.js';
+import { WEEKDAYS } from '../domain/edition-days.js';
 
 export { syncRegistrationColumns };
 
@@ -65,6 +66,25 @@ export const MIGRATIONS = [
     name: '019_catalogs_per_form',
     foreignKeysOff: true,
     up: migrateCatalogsPerForm
+  },
+  {
+    // Data akce u ročníku a všech 7 dnů ve sloupci Den Časových bloků (issue #198)
+    name: '020_edition_dates',
+    up(db) {
+      const formCols = new Set(db.prepare('PRAGMA table_info(forms)').all().map((c) => c.name));
+      if (!formCols.has('event_start')) db.exec("ALTER TABLE forms ADD COLUMN event_start TEXT NOT NULL DEFAULT ''");
+      if (!formCols.has('event_end')) db.exec("ALTER TABLE forms ADD COLUMN event_end TEXT NOT NULL DEFAULT ''");
+      const dayColumns = db.prepare(`
+        SELECT cc.id, cc.options FROM catalog_columns cc JOIN catalogs c ON c.id = cc.catalog_id
+        WHERE c.slug = 'blocks' AND cc.key = 'day' AND cc.type = 'select'
+      `).all();
+      for (const col of dayColumns) {
+        let current = [];
+        try { current = JSON.parse(col.options || '[]'); } catch {}
+        const extra = (Array.isArray(current) ? current : []).filter((o) => !WEEKDAYS.includes(o));
+        db.prepare('UPDATE catalog_columns SET options = ? WHERE id = ?').run(JSON.stringify([...WEEKDAYS, ...extra]), col.id);
+      }
+    }
   }
 ];
 

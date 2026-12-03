@@ -4,7 +4,7 @@
 //  kapacity ani údaje účastníků – ADR-003). Další pole přidávat výslovně sem.
 // =============================================================================
 
-import { dayRank } from './workshop-logistics.js';
+import { dayRank } from './edition-days.js';
 
 const text = (v) => String(v ?? '').trim();
 
@@ -21,10 +21,10 @@ function photoUrl(baseUrl, attachmentId) {
  * Přehled nearchivovaných workshopů s lektory a termíny pro web akce.
  * @param {Record<string, { rows: Array<{ id: number, data: object, archived?: boolean }> }>} catalogs
  *   `blocks`, `rooms`, `workshops`, `lecturers`, `workshop_terms`
- * @param {{ baseUrl?: string }} [options]
+ * @param {{ baseUrl?: string, eventStart?: string }} [options] `eventStart` = začátek akce ročníku (řazení dnů, #198)
  * @returns {{ workshops: Array<object> }}
  */
-export function buildPublicProgram(catalogs, { baseUrl = '' } = {}) {
+export function buildPublicProgram(catalogs, { baseUrl = '', eventStart = '' } = {}) {
   const blocks = activeRowsById(catalogs?.blocks);
   const blockOrder = new Map((catalogs?.blocks?.rows || []).map((r, i) => [r.id, i]));
   const rooms = activeRowsById(catalogs?.rooms);
@@ -42,7 +42,7 @@ export function buildPublicProgram(catalogs, { baseUrl = '' } = {}) {
       time: text(block.data?.time),
       room: text(room?.data?.name) || text(room?.data?.code),
       roomLocation: text(room?.data?.location),
-      _rank: [dayRank(block.data?.day), blockOrder.get(block.id) ?? 0],
+      _rank: [dayRank(block.data?.day, eventStart),blockOrder.get(block.id) ?? 0],
     });
     termsByWorkshop.set(term.data?.workshop, list);
   }

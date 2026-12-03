@@ -1123,7 +1123,7 @@ input, select, textarea, button {
 
 .rename-form-grid {
   display: grid;
-  grid-template-columns: 1.3fr 1fr 1fr auto;
+  grid-template-columns: 1.3fr 1fr 1fr auto auto auto;
   gap: 6px;
   align-items: end;
 }

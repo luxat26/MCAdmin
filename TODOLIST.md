@@ -17,7 +17,7 @@
 
 ## ⏳ Aktivní fronta & Backlog
 
-> **Fronta produkčních ticketů (schváleno 2026-11-29), pořadí:** ~~#13~~ ✅ → ~~#16~~ ✅ → ~~#14~~ ✅ → ~~#15~~ ✅ (kód hotový v PR #180/#182/#184). Ticket #15 je na Railway pořád `in_progress` – po nasazení a kontrole organizátorkou ho uzavřít. Přepisy porad: `porady/` (mimo Git), např. `porady/workshopcall.md`, `porady/porada3011.md`.
+> **Fronta produkčních ticketů (schváleno 2026-12-03), pořadí:** #15 (čeká na otázky) → #19 sleva → #21 Číselníky → #20 kiosk → #18 (čeká na podklady). Dřív hotové: #13, #14, #16; #17 uzavřen 2026-12-03 (= Platby z PR #193). Ticket #15 je na Railway pořád `in_progress` – po nasazení a kontrole organizátorkou ho uzavřít. Přepisy porad: `porady/` (mimo Git), např. `porady/workshopcall.md`, `porady/porada3011.md`. **MC2027 proběhne 25.–29. 3. 2027.**
 
 ### P1 – Nejvyšší priorita (produkční opravy)
 1. **Epic [#174](https://github.com/luxat26/MCAdmin/issues/174) – Lektorský portál jako upravitelný formulář (ticket #15)** – všechny 3 kroky sloučené (#171/PR #180, #172/PR #182, #173/PR #184); epic na GitHubu zatím otevřený. ⏰ Rozeslat lektorům **do ~15. 12. 2026**: organizátorka dodá seznam otázek → nastavit ve studiu (🎤 Lektorský portál), ověřit na `/lektori`, ticket #15 uzavřít.
@@ -25,8 +25,11 @@
 
 2. **Nasadit API programu pro web ([#187](https://github.com/luxat26/MCAdmin/issues/187)):** na Railway nastavit `PROGRAM_API_TOKEN` (min. 16 znaků), předat ho správci webu bezpečně (ne do frontendového JS); od něj zjistit, jaká další pole chce (např. `external_links`).
 3. **MC2027 na produkci (§7 návrhu):** kód je nasazený (auto-deploy). Zbývá v UI: založit „Mission Camp 2027“ (převzít z MC2026) → hned Uzavřeno → otázky portálu → domluva se správcem webu (`/api/program` přepne s aktuálním ročníkem) → ⭐ aktuální → otevřít portál → rozeslat. Postup a výsledky lokálního testu: `scratch/nasazeni-mc2027.md`. ⚠️ Google Disk pro zálohy není připojen.
+4. **Ticket #19 – sourozenecká sleva** (Tier 2, hotovo před otevřením registrací MC2027): zaškrtnutí slevy (možnost ve Form Studiu) vyžaduje jméno + příjmení sourozence; server ověří registraci ve stejném ročníku, jinak slevu nedá. První sourozenec slevu nemá, další se mohou odkázat na kohokoli dřívějšího, na jednoho bez limitu. Jiné příjmení → sleva platí + upozornění v adminu (ruční kontrola). Zrušení/smazání odkazovaného sourozence → sleva zůstává + upozornění v adminu.
 
 ### P2 – Střední priorita (registrace workshopů, místnosti & modularizace)
+* **Ticket #21 – Číselníky: kategorie Workshopy** (Tier 2): jedna tabulka, **řádek = termín (workshop + blok)**, sloupce Název / Lektor / Blok; dvojklik → detail ve stylu vizitky workshopu, kde jde upravit vše (místnost, délka pobytu, …), lektoři a místnosti se upravují z detailu. Ostatní číselníky zatím beze změny. Tlačítko „Rozpis místností a přípravy“ z Číselníků pryč → dočasně samostatná ikona na ploše se všemi funkcemi.
+* **Ticket #20 – kiosk ve zjednodušeném režimu** (Tier 1–2): výchozí vždy „dnes“ (jídlo, workshopy daného dne); před akcí první den, který účastníka čeká, po akci zůstane poslední den. Ikonový přepínač (jako light/dark) → celý zbytek akce, nepamatuje se. Univerzální údaje zůstávají (ubytování); platba jen když není v pořádku, tričko zmizí po pípnutí vyzvednutí. ⚠️ Bloky mají jen den v týdnu (Pá/So/Ne), akce je čt 25.–po 29. 3. → nejdřív vyřešit mapování den ↔ datum (data akce u ročníku).
 1. ✅ **Ticket #13 – řazení v okně Číselníky** hotovo v [PR #176](https://github.com/luxat26/MCAdmin/pull/176). Známé nity: hlavičky nejdou řadit z klávesnice (jako ostatní tabulky).
 2. ✅ **[#170](https://github.com/luxat26/MCAdmin/issues/170) – Form Studio jen editor (ticket #14)** hotovo v [PR #178](https://github.com/luxat26/MCAdmin/pull/178). Známé nity: modaly studia (`index.html`) mají dál starší inline styly; `/?form=x&edit=5` předá celý query string (neškodné).
 3. ✅ **Epic [#140](https://github.com/luxat26/MCAdmin/issues/140) – vizitky workshopů, chytré rušení & rozpis místností** dokončen (#144/PR #153, #145/PR #154, #146/PR #156). Možné navazující: rozlišit obsazenost dvou termínů stejného workshopu v jednom bloku (dnes se počítá podle hodnoty).
@@ -38,7 +41,8 @@
 
 ### P3 – Nižší priorita & volitelné doplňky
 5. ✅ **[#169](https://github.com/luxat26/MCAdmin/issues/169) – odebrat průvodce Migrace hodnot (ticket #16)** hotovo v [PR #177](https://github.com/luxat26/MCAdmin/pull/177). Známá drobnost: názvy `catalog-migration.service.js`/`.repo.js` zůstaly (obsahují už jen kaskádu + Time-Travel); v produkční kv zůstává neškodný klíč `catalog_migration`.
-6. **(Volitelné) Read-only přístup tokenu k produkčnímu chybovému logu** (`P3`, Tier 2, Auth): Bearer `TICKETS_API_TOKEN` pro `GET /api/admin/service-logs/export` (jen čtení) + `npm.cmd run tickets -- logs`. Dnes 401, prod log jen ručně z okna Servis.
+6. **Ticket #18 – UI podklady od designéra (Tim)** (`idea`): čeká na podklady; před implementací #21 ověřit, jestli nekolidují.
+7. **(Volitelné) Read-only přístup tokenu k produkčnímu chybovému logu** (`P3`, Tier 2, Auth): Bearer `TICKETS_API_TOKEN` pro `GET /api/admin/service-logs/export` (jen čtení) + `npm.cmd run tickets -- logs`. Dnes 401, prod log jen ručně z okna Servis.
 
 ---
 

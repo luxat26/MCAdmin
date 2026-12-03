@@ -97,7 +97,7 @@ test('ADR-010 & 019: studený start (001->019), idempotence, FK check a guardy t
   try {
     const applied = runMigrations(memDb, localTx, MIGRATIONS, localTxFkOff);
     assert.equal(applied.length, MIGRATIONS.length);
-    assert.equal(applied.at(-1).name, '019_catalogs_per_form');
+    assert.ok(applied.some((m) => m.name === '019_catalogs_per_form'));
     assert.deepEqual(memDb.prepare('PRAGMA foreign_key_check').all(), []);
     assert.equal(memDb.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
 
@@ -144,7 +144,8 @@ test('Migrace 019: golden parita při upgradu ze stavu 018->019 včetně více f
   const { localTx, localTxFkOff } = makeTempDbHelpers(memDb);
 
   try {
-    const upTo018 = MIGRATIONS.slice(0, -1);
+    const idx019 = MIGRATIONS.findIndex((m) => m.name === '019_catalogs_per_form');
+    const upTo018 = MIGRATIONS.slice(0, idx019);
     assert.equal(upTo018.at(-1).name, '018_payment_templates');
     runMigrations(memDb, localTx, upTo018, localTxFkOff);
 
@@ -165,7 +166,7 @@ test('Migrace 019: golden parita při upgradu ze stavu 018->019 včetně více f
     const beforeAccounts = memDb.prepare('SELECT id, lecturer_row_id, email, token_hash FROM lecturer_accounts ORDER BY id').all();
     const beforeSchemaJson = memDb.prepare("SELECT value FROM kv WHERE key = 'lecturer_portal_schema'").get().value;
 
-    const applied019 = runMigrations(memDb, localTx, MIGRATIONS, localTxFkOff);
+    const applied019 = runMigrations(memDb, localTx, MIGRATIONS.slice(0, idx019 + 1), localTxFkOff);
     assert.deepEqual(applied019.map((m) => m.name), ['019_catalogs_per_form']);
     assert.deepEqual(memDb.prepare('PRAGMA foreign_key_check').all(), []);
 
