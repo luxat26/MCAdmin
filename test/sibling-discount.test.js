@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import { db, createForm, deleteForm, deleteRegistration } from '../src/db.js';
 import { checkSiblingReference, siblingWarning, withSiblingRule } from '../src/domain/sibling-discount.js';
@@ -51,7 +51,7 @@ test('#200 L0: ověření sourozence a upozornění pro admin', () => {
   assert.match(checkSiblingReference({ sibling_discount: 'Ano' }, rows, { namesEnabled: false }).sibling_discount, /nelze uplatnit/);
   assert.equal(siblingWarning({ ...me, last_name: 'Nováková' }, rows), '');
   assert.match(siblingWarning(me, []), /už v tomto ročníku není/);
-  assert.match(siblingWarning({ ...me, id: 1 }, rows), /už v tomto ročníku není/, 'odkaz musí mířit na dřívější registraci');
+  assert.match(siblingWarning({ ...me, id: 1 }, rows), /už v tomto ročníku není/, 'registrace se nemůže odkázat sama na sebe');
   assert.equal(siblingWarning({ ...me, sibling_discount: 'Ne' }, []), '');
 
   const hidden = resolveRules(withSiblingRule([]), { sibling_discount: 'Ne', sibling_first_name: 'X' }).hiddenFields;
