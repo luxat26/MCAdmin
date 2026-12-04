@@ -63,6 +63,21 @@ export async function loadEffectiveFormFields(slug) {
   }
 }
 
+/**
+ * Vybere ročník, který Studio otevře: výslovný `?form=`, pak dosud zvolený, pak ⭐ aktuální ročník, nakonec první.
+ * @param {object[]} forms
+ * @param {{ wantedSlug?: string|null, keepId?: number|null }} [options={}]
+ * @returns {object|null}
+ */
+export function pickStudioForm(forms, { wantedSlug = null, keepId = null } = {}) {
+  const list = Array.isArray(forms) ? forms : [];
+  return (wantedSlug && list.find((f) => f.slug === wantedSlug))
+    || (keepId && list.find((f) => f.id === keepId))
+    || list.find((f) => f.is_current_edition)
+    || list[0]
+    || null;
+}
+
 export async function loadPublicForms() {
   try {
     await loadBaseConfig();
@@ -77,12 +92,7 @@ export async function loadPublicForms() {
     if (!selector) return;
 
     const params = new URLSearchParams(window.location.search);
-    const wantedSlug = params.get('form');
-    let matched = wantedSlug ? studio.availableForms.find((f) => f.slug === wantedSlug) : null;
-    if (!matched && studio.currentForm) matched = studio.availableForms.find((f) => f.id === studio.currentForm.id);
-    if (!matched && studio.availableForms.length) matched = studio.availableForms[0];
-
-    studio.currentForm = matched;
+    studio.currentForm = pickStudioForm(studio.availableForms, { wantedSlug: params.get('form'), keepId: studio.currentForm?.id });
     setCatalogSourceFormId(studio.currentForm?.id || null);
 
     selector.innerHTML = studio.availableForms.map((f) => {

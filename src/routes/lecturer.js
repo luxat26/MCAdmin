@@ -10,7 +10,7 @@ import { requireAjax } from '../auth.js';
 import { CatalogError } from '../domain/catalog-values.js';
 import { listVisibleLecturerPortalFields, validateLecturerPortalAnswer } from '../domain/lecturer-portal-schema.js';
 import { findLecturerPortalSchema } from '../db/repos/lecturer-portal-schema.repo.js';
-import { getCurrentEditionFormId } from '../db/repos/forms.repo.js';
+import { findFormById, getCurrentEditionFormId } from '../db/repos/forms.repo.js';
 import {
   findLecturerAccountByEmail, findLecturerSessionByToken, rotateLecturerToken,
   createLecturerSubmission, updateLecturerSubmission, createCatalogAttachment,
@@ -192,6 +192,9 @@ lecturerRouter.use('/api/lecturer-portal', requireAjax);
 // Uzavřený portál (issue #173) nepřijímá zápisy ani žádosti o odkaz; čtení schématu a session zůstává.
 const PORTAL_CLOSED_MSG = 'Lektorský portál je uzavřený.';
 const PAST_EDITION_BODY = { error: 'Tento odkaz patří k minulému ročníku.', code: 'PAST_EDITION' };
+// Název ročníku do e-mailů lektorům (předmět, záhlaví); bez názvu použije služba výchozí text.
+const editionEventName = (formId) => findFormById(formId)?.title || undefined;
+
 const isPortalClosed = () => findLecturerPortalSchema(getCurrentEditionFormId()).isOpen === false;
 lecturerRouter.use('/api/lecturer-portal', (req, res, next) => (
   req.method !== 'GET' && isPortalClosed() ? res.status(403).json({ error: PORTAL_CLOSED_MSG }) : next()
@@ -220,7 +223,7 @@ lecturerRouter.post('/api/lecturer-portal/lookup', express.json({ limit: '16kb' 
     const lang = body.lang === 'en' || body.lang === 'cs' ? body.lang : (session?.lecturer?.data?.lang === 'en' ? 'en' : 'cs');
     const editUrl = buildLecturerEditUrl({ token: rotated.token, lang });
     try {
-      await sendLecturerMagicLinkEmail({ email: account.email, lang, lecturerName: session?.lecturer?.data?.name || '', editUrl });
+      await sendLecturerMagicLinkEmail({ email: account.email, lang, lecturerName: session?.lecturer?.data?.name || '', editUrl, eventName: editionEventName(editionFormId) });
     } catch {
       res.locals.serviceLogged = true;
       return res.status(500).json({ error: 'Nepodařilo se odeslat e-mail s odkazem pro úpravu.' });
@@ -262,7 +265,7 @@ lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb'
     const editUrl = buildLecturerEditUrl({ token: created.token, lang });
     let emailSent = false;
     try {
-      await sendLecturerConfirmationEmail({ email: created.account.email, lang, lecturer: created.lecturer, workshops: created.workshops, editUrl });
+      await sendLecturerConfirmationEmail({ email: created.account.email, lang, lecturer: created.lecturer, workshops: created.workshops, editUrl, eventName: editionEventName(editionFormId) });
       emailSent = true;
     } catch {
       emailSent = false;

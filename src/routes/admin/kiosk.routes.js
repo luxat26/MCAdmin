@@ -21,6 +21,7 @@ import {
   broadcastLiveMailChange
 } from '../../services/kiosk-events.service.js';
 import { actorOf } from '../../auth.js';
+import { getCurrentEditionFormId } from '../../db/repos/forms.repo.js';
 import { requirePermission } from './middleware.js';
 
 export const kioskRouter = express.Router();
@@ -109,7 +110,8 @@ kioskRouter.post(
 
 // =========================================== KIOSK MODES & CHECKPOINT SCANS ===
 kioskRouter.get('/kiosk/modes', requireKioskAccess, (req, res) => {
-  const modes = listKioskModes({ formId: req.query.formId || req.query.form_id });
+  // Bez formId (lišta obsluhy kiosku) počítá jen aktuální ročník; 'all' je výslovná volba všech ročníků.
+  const modes = listKioskModes({ formId: req.query.formId || req.query.form_id || getCurrentEditionFormId() });
   res.json({ ok: true, modes });
 });
 
