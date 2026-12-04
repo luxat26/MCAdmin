@@ -11,6 +11,8 @@ const FILE_TYPES = new Set(['photo', 'attachments']);
 const WIDE_TYPES = new Set(['textarea', 'choice_cards', 'slots', 'equipment', 'photo', 'attachments']);
 // Keeps the pre-schema layout of the default fields; new simple fields are half width.
 const WIDE_KEYS = new Set(['lecturer.note', 'workshop.name', 'workshop.recording_consent']);
+// Pole, která prohlížeč umí předvyplnit z uložených údajů (HTML autocomplete token).
+const AUTOFILL_TOKENS = { 'lecturer.name': 'name' };
 const PROJECTOR_RE = /\b(?:projektor|projector)\b/i;
 
 /** Escapes HTML special characters to prevent XSS. @param {unknown} str @returns {string} */
@@ -168,8 +170,11 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
       const list = attachments.map((a) => `<div class="lec-att-item"><div class="lec-att-info">${a.mimeType === 'application/pdf' ? '<span>📄</span>' : `<img class="lec-att-thumb" src="${escapeHtml(a.src)}" alt="${escapeHtml(a.filename)}">`}<span class="lec-att-name">${escapeHtml(a.filename)}</span><span class="lec-att-size">${escapeHtml(formatFileSize(a.sizeBytes))}</span></div><button type="button" class="lec-btn-mini" data-action="remove-ws-att" data-ws="${wsIndex}" data-att-id="${Number(a.id)}">${escapeHtml(t(lang, 'wsAttRemoveBtn'))}</button></div>`).join('');
       return `<div class="lec-upload-box"><div class="lec-upload-controls"><label class="lec-upload-btn" for="${id}-file">📎 ${escapeHtml(t(lang, isUploading ? 'wsAttUploading' : 'wsAttUploadBtn'))}</label><input class="lec-upload-input" id="${id}-file" data-upload="workshops" data-ws="${wsIndex}" type="file" accept="image/webp,image/jpeg,image/png,application/pdf" multiple></div>${list ? `<div class="lec-att-list">${list}</div>` : ''}</div>`;
     }
-    default:
-      return `<input class="field-input${errCls}" id="${id}" type="text"${maxLen} value="${escapeHtml(value)}" placeholder="${ph}">`;
+    default: {
+      const token = AUTOFILL_TOKENS[`${field.entity}.${field.key}`];
+      const autofill = token ? ` name="${token}" autocomplete="${token}"` : '';
+      return `<input class="field-input${errCls}" id="${id}" type="text"${maxLen}${autofill} value="${escapeHtml(value)}" placeholder="${ph}">`;
+    }
   }
 }
 

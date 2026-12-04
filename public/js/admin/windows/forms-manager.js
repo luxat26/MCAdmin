@@ -387,7 +387,7 @@ export async function deleteAdminForm(formId) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Chyba při mazání databáze');
     if (adminState.currentFormId === f.id) {
-      adminState.currentFormId = 1;
+      adminState.currentFormId = adminState.currentEditionFormId;
     }
     closeRenameFormBox();
     await loadAdminForms();

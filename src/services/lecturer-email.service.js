@@ -17,6 +17,9 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+// Název akce v e-mailech; route dosadí název aktuálního ročníku (např. „Mission Camp 2027“).
+const DEFAULT_EVENT_NAME = 'Mission Camp';
+
 const redactTokenInText = (input) => String(input ?? '').replace(/token=[^&\s]+/gi, 'token=[REDACTED]');
 
 function wrapEmailLayout({ title, headerText, bodyHtml, footerText }) {
@@ -80,7 +83,7 @@ export function buildLecturerEditUrl({ token, lang = 'cs', baseUrl = config.base
  * @param {{ lang?: string, lecturer?: object, workshops?: object[], editUrl?: string }} [options={}]
  * @returns {{ subject: string, text: string, html: string }}
  */
-export function buildLecturerConfirmationEmail({ lang = 'cs', lecturer = {}, workshops = [], editUrl = '' } = {}) {
+export function buildLecturerConfirmationEmail({ lang = 'cs', lecturer = {}, workshops = [], editUrl = '', eventName = DEFAULT_EVENT_NAME } = {}) {
   const isEn = lang === 'en';
   const lec = lecturer?.data ?? lecturer ?? {};
   const wsList = Array.isArray(workshops) ? workshops : [];
@@ -115,13 +118,13 @@ export function buildLecturerConfirmationEmail({ lang = 'cs', lecturer = {}, wor
 
   const lecName = String(lec.name || '').trim();
   const subject = isEn
-    ? `MC 2026 – Lecturer Submission Confirmation${lecName ? ` (${lecName})` : ''}`
-    : `MC 2026 – Potvrzení podkladů lektora${lecName ? ` (${lecName})` : ''}`;
+    ? `${eventName} – Lecturer Submission Confirmation${lecName ? ` (${lecName})` : ''}`
+    : `${eventName} – Potvrzení podkladů lektora${lecName ? ` (${lecName})` : ''}`;
 
   const greeting = isEn ? `Hello${lecName ? ` ${lecName}` : ''},` : `Dobrý den${lecName ? `, ${lecName}` : ''},`;
   const intro = isEn
-    ? 'thank you for submitting your lecturer details and workshop information for MC 2026. Below is a summary of your saved details.'
-    : 'děkujeme za vyplnění podkladů lektora a workshopů pro MC 2026. Níže posíláme přehled uložených údajů.';
+    ? `thank you for submitting your lecturer details and workshop information for ${eventName}. Below is a summary of your saved details.`
+    : `děkujeme za vyplnění podkladů lektora a workshopů pro ${eventName}. Níže posíláme přehled uložených údajů.`;
   const editNote = isEn
     ? 'You can return and update your details or add/cancel workshops anytime using your personal edit link:'
     : 'Své údaje, workshopy i přílohy můžete kdykoliv upravit přes tento osobní odkaz:';
@@ -148,11 +151,11 @@ export function buildLecturerConfirmationEmail({ lang = 'cs', lecturer = {}, wor
 
   const html = wrapEmailLayout({
     title: subject,
-    headerText: isEn ? 'MC 2026 – Lecturer Portal' : 'MC 2026 – Lektorský portál',
+    headerText: isEn ? `${eventName} – Lecturer Portal` : `${eventName} – Lektorský portál`,
     bodyHtml,
     footerText: isEn
-      ? 'This email was generated automatically by MC 2026 Lecturer Portal.'
-      : 'Tento e-mail byl automaticky vygenerován systémem MC 2026 – Lektorský portál.',
+      ? `This email was generated automatically by ${eventName} Lecturer Portal.`
+      : `Tento e-mail byl automaticky vygenerován systémem ${eventName} – Lektorský portál.`,
   });
 
   return { subject, text, html };
@@ -163,17 +166,17 @@ export function buildLecturerConfirmationEmail({ lang = 'cs', lecturer = {}, wor
  * @param {{ lang?: string, lecturerName?: string, editUrl?: string }} [options={}]
  * @returns {{ subject: string, text: string, html: string }}
  */
-export function buildLecturerMagicLinkEmail({ lang = 'cs', lecturerName = '', editUrl = '' } = {}) {
+export function buildLecturerMagicLinkEmail({ lang = 'cs', lecturerName = '', editUrl = '', eventName = DEFAULT_EVENT_NAME } = {}) {
   const isEn = lang === 'en';
   const cleanName = String(lecturerName ?? '').trim();
   const subject = isEn
-    ? 'MC 2026 – New Edit Link for Your Lecturer Submission'
-    : 'MC 2026 – Nový odkaz pro úpravu podkladů lektora';
+    ? `${eventName} – New Edit Link for Your Lecturer Submission`
+    : `${eventName} – Nový odkaz pro úpravu podkladů lektora`;
 
   const greeting = isEn ? `Hello${cleanName ? ` ${cleanName}` : ''},` : `Dobrý den${cleanName ? `, ${cleanName}` : ''},`;
   const message = isEn
-    ? 'a new edit link has been generated for your MC 2026 lecturer submission. Any previous edit link is no longer valid.'
-    : 'pro váš lektorský profil na MC 2026 byl vygenerován nový odkaz pro úpravu podkladů. Předchozí odkaz tím pozbyl platnosti.';
+    ? `a new edit link has been generated for your ${eventName} lecturer submission. Any previous edit link is no longer valid.`
+    : `pro váš lektorský profil na ${eventName} byl vygenerován nový odkaz pro úpravu podkladů. Předchozí odkaz tím pozbyl platnosti.`;
 
   const text = `${greeting}\n\n${message}\n\n${editUrl}`;
   const bodyHtml = `<p style="margin-top:0;">${escapeHtml(greeting)}</p><p>${escapeHtml(message)}</p>`
@@ -181,7 +184,7 @@ export function buildLecturerMagicLinkEmail({ lang = 'cs', lecturerName = '', ed
 
   const html = wrapEmailLayout({
     title: subject,
-    headerText: isEn ? 'MC 2026 – Lecturer Portal' : 'MC 2026 – Lektorský portál',
+    headerText: isEn ? `${eventName} – Lecturer Portal` : `${eventName} – Lektorský portál`,
     bodyHtml,
     footerText: isEn
       ? 'If you did not request this link, you can safely ignore this message.'
@@ -195,8 +198,8 @@ export function buildLecturerMagicLinkEmail({ lang = 'cs', lecturerName = '', ed
  * Odešle potvrzovací e-mail lektorovi přes transport v `src/email.js`. Při selhání zapíše redigovaný log a chybu vyhodí dál.
  * @param {{ email: string, lang?: string, lecturer?: object, workshops?: object[], editUrl?: string }} [options={}]
  */
-export function sendLecturerConfirmationEmail({ email, lang = 'cs', lecturer = {}, workshops = [], editUrl = '' } = {}) {
-  const compiled = buildLecturerConfirmationEmail({ lang, lecturer, workshops, editUrl });
+export function sendLecturerConfirmationEmail({ email, lang = 'cs', lecturer = {}, workshops = [], editUrl = '', eventName } = {}) {
+  const compiled = buildLecturerConfirmationEmail({ lang, lecturer, workshops, editUrl, eventName });
   return sendWithRedactedLog({ email, ...compiled, errorPrefix: 'Potvrzovací e-mail lektora selhal pro' });
 }
 
@@ -204,7 +207,7 @@ export function sendLecturerConfirmationEmail({ email, lang = 'cs', lecturer = {
  * Odešle Magic-Link e-mail lektorovi přes transport v `src/email.js`. Při selhání zapíše redigovaný log a chybu vyhodí dál.
  * @param {{ email: string, lang?: string, lecturerName?: string, editUrl?: string }} [options={}]
  */
-export function sendLecturerMagicLinkEmail({ email, lang = 'cs', lecturerName = '', editUrl = '' } = {}) {
-  const compiled = buildLecturerMagicLinkEmail({ lang, lecturerName, editUrl });
+export function sendLecturerMagicLinkEmail({ email, lang = 'cs', lecturerName = '', editUrl = '', eventName } = {}) {
+  const compiled = buildLecturerMagicLinkEmail({ lang, lecturerName, editUrl, eventName });
   return sendWithRedactedLog({ email, ...compiled, errorPrefix: 'Magic-Link e-mail lektora selhal pro' });
 }

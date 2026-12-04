@@ -3,13 +3,15 @@
 // =============================================================================
 
 import {
+  adminState,
   apiFetch,
   api,
   escapeHtml,
   showActionToast
 } from '../core/index.js';
 
-let statsFormId = 'all';
+// null = ještě nevybráno → statistiky se otevřou nad ⭐ aktuálním ročníkem; 'all' je výslovná volba všech databází.
+let statsFormId = null;
 let customStatsDebounceTimer = null;
 
 export async function loadStats(isManual = false) {
@@ -21,7 +23,8 @@ export async function loadStats(isManual = false) {
     const search = document.getElementById('customStatsSearch')?.value || '';
 
     const params = new URLSearchParams();
-    if (statsFormId && statsFormId !== 'all') params.set('formId', statsFormId);
+    const formId = statsFormId ?? adminState.currentEditionFormId;
+    if (formId && formId !== 'all') params.set('formId', formId);
     if (groupBy) params.set('groupBy', groupBy);
     if (ageMin) params.set('ageMin', ageMin);
     if (ageMax) params.set('ageMax', ageMax);
