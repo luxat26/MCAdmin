@@ -216,6 +216,7 @@ export async function checkAuth() {
     setVisibleFlex('kioskDesktopIcon', flags.accessKiosk);
     setVisibleFlex('desktopIconService', flags.canService);
     setVisibleFlex('desktopIconCatalogs', flags.canCatalogs);
+    setVisibleFlex('desktopIconSchedule', flags.canCatalogs);
 
     // Controls inside Administrativa window
     const exportGroup = document.getElementById('exportBtnGroup');

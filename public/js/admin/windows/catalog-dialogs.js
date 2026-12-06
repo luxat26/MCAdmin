@@ -49,6 +49,7 @@ export function showCatalogDialogWarn(message) {
  * @param {Array<{ label: string, primary?: boolean, onClick?: () => unknown }>} buttons
  */
 export function openCatalogDialog(title, bodyHtml, buttons) {
+  document.querySelector('.catalog-dialog')?.classList.remove('ws-detail-dialog');
   document.getElementById('catalogDialogTitle').textContent = title;
   document.getElementById('catalogDialogBody').innerHTML = bodyHtml + '<div id="catalogDialogWarn"></div>';
   const foot = document.getElementById('catalogDialogFoot');
@@ -76,9 +77,15 @@ export function openCatalogDialog(title, bodyHtml, buttons) {
   if (first) first.focus();
 }
 
-function catalogInputHtml(column, value) {
+/**
+ * HTML vstupu pro sloupec číselníku (podle typu). `idPrefix` odliší stejné klíče z více tabulek v jednom dialogu.
+ * @param {object} column
+ * @param {unknown} value
+ * @param {string} [idPrefix='']
+ */
+export function catalogInputHtml(column, value, idPrefix = '') {
   const { lookupDetail, catalogRowLabel } = getCtx();
-  const id = `catalogField_${escapeHtml(column.key)}`;
+  const id = `catalogField_${escapeHtml(idPrefix)}${escapeHtml(column.key)}`;
   const k = `data-k="${escapeHtml(column.key)}"`;
   switch (column.type) {
     case 'bool':
@@ -105,10 +112,15 @@ function catalogInputHtml(column, value) {
   }
 }
 
-function readCatalogInputs(detail) {
+/**
+ * Přečte hodnoty vstupů dialogu pro sloupce tabulky (volitelně jen uvnitř `root`).
+ * @param {{ columns: object[] }} detail
+ * @param {ParentNode} [root]
+ */
+export function readCatalogInputs(detail, root = document.getElementById('catalogDialogBody')) {
   const data = {};
   for (const c of detail.columns) {
-    const el = document.querySelector(`#catalogDialogBody [data-k="${CSS.escape(c.key)}"]`);
+    const el = root?.querySelector(`[data-k="${CSS.escape(c.key)}"]`);
     if (!el) continue;
     if (c.type === 'bool') data[c.key] = el.checked;
     else if (c.type === 'link' && c.multi) data[c.key] = [...el.querySelectorAll('input:checked')].map((i) => Number(i.value));
@@ -160,10 +172,11 @@ export async function openCatalogRowEditor(rowId = null) {
 /**
  * Smaže nepoužívaný řádek nebo archivuje / obnoví řádek v číselníku.
  */
-export async function deleteOrArchiveCatalogRow() {
+export async function deleteOrArchiveCatalogRow(target = null) {
   const { catalogsState, lookupDetail, catalogRowLabel, canWriteCatalogs, requestJson, refreshAfterWrite, getActiveFormId } = getCtx();
-  const detail = lookupDetail(catalogsState.currentId);
-  const row = detail?.rows.find((r) => r.id === catalogsState.selectedRowId);
+  const detail = lookupDetail(target?.catalogId ?? catalogsState.currentId);
+  const rowId = target?.rowId ?? catalogsState.selectedRowId;
+  const row = detail?.rows.find((r) => r.id === rowId);
   if (!row || !canWriteCatalogs()) return;
   const formId = getActiveFormId();
   const name = catalogRowLabel(detail, row, lookupDetail);
@@ -204,11 +217,12 @@ export async function deleteOrArchiveCatalogRow() {
 }
 
 /**
- * Otevře dialog pro správu sloupců aktuální tabulky číselníku.
+ * Otevře dialog pro správu sloupců aktuální (nebo zadané) tabulky číselníku.
+ * @param {number|null} [catalogId=null]
  */
-export async function openCatalogColumnsDialog() {
+export async function openCatalogColumnsDialog(catalogId = null) {
   const { catalogsState, lookupDetail, describeCatalogColumn, typeLabels, canWriteCatalogs, requestJson, ensureDetail, refreshAfterWrite } = getCtx();
-  const detail = lookupDetail(catalogsState.currentId);
+  const detail = lookupDetail(catalogId ?? catalogsState.currentId);
   if (!detail || !canWriteCatalogs()) return;
   await Promise.all(catalogsState.list.map((c) => ensureDetail(c.id, 0))).catch(() => {});
   showCatalogColumnsDialog({
@@ -221,7 +235,7 @@ export async function openCatalogColumnsDialog() {
     warn: showCatalogDialogWarn,
     request: requestJson,
     refresh: refreshAfterWrite,
-    reopen: openCatalogColumnsDialog
+    reopen: () => openCatalogColumnsDialog(detail.id)
   });
 }
 

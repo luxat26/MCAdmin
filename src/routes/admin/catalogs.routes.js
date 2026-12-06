@@ -17,6 +17,7 @@ import {
   createRow, setRowArchived, deleteRow, getRowUsage,
 } from '../../db/repos/catalog-rows.repo.js';
 import { updateRowWithCascade } from '../../services/catalog-migration.service.js';
+import { saveWorkshopDetail } from '../../services/workshop-detail.service.js';
 import { requestSync } from '../../sheets.js';
 import {
   isCatalogsLive, setCatalogsLive, invalidateCatalogState, getCatalogOccupancy, getProgramRowImpact, getProgramSchedule,
@@ -105,6 +106,17 @@ catalogsRouter.post('/', canWrite, (req, res) => {
   const formId = requireValidForm(req.body?.formId ?? req.query.formId, res);
   if (!formId) return;
   return respondWrite(res, () => createCatalog(req.body, actorOf(req.user), { formId }));
+});
+
+// Detail workshopu (ticket #21): workshop, lektoři, místnost a termín v jedné tx().
+catalogsRouter.post('/workshop-detail', canWrite, (req, res) => {
+  const formId = requireValidForm(req.query.formId ?? req.body?.formId, res);
+  if (!formId) return;
+  return respondWrite(res, () => {
+    const result = saveWorkshopDetail(formId, req.body, actorOf(req.user));
+    if (result.cascade.length) requestSync();
+    return result;
+  });
 });
 
 catalogsRouter.patch('/:catalogId', canWrite, (req, res) => respondWrite(res, () => updateCatalog(req.params.catalogId, req.body, actorOf(req.user), { formId: queryOrEditionFormId(req) })));

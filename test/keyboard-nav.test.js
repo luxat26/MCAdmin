@@ -383,7 +383,7 @@ test('Tabulky: šipky/Home/End, Space v #dataTable, Delete v #catalogsGrid, dblc
     win.openRenameFormBox = (id) => calls.push(['renameForm', id]);
     win.openEditFieldModal = (key) => calls.push(['field', key]);
     win.toggleRowSelection = (id, checked) => calls.push(['select', id, checked]);
-    win.deleteOrArchiveCatalogRow = () => calls.push(['catDelete']);
+    win.deleteSelectedCatalogRow = () => calls.push(['catDelete']);
 
     // #dataTable
     const dataTable = makeEl('table', { id: 'dataTable', classes: ['win-table'] });

@@ -26,6 +26,14 @@ import {
   openNewCatalogDialog,
   deleteCurrentCatalog
 } from './catalog-dialogs.js';
+import {
+  WORKSHOP_BOARD_ID,
+  WORKSHOP_BOARD_SLUGS,
+  withWorkshopBoard,
+  renderWorkshopBoardGrid,
+  findWorkshopBoardRow,
+  openWorkshopDetail
+} from './workshop-board.js';
 
 export const CATALOG_TYPE_LABELS = { text: 'Text', textarea: 'Dlouhý text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
 
@@ -44,6 +52,14 @@ const API = '/api/admin/catalogs';
 const lookupDetail = (id) => catalogsState.details.get(Number(id)) || null;
 const isEmpty = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
 const getActiveCatalogFormId = () => Number(adminState.currentFormId) || Number(adminState.currentEditionFormId) || 1;
+const isBoard = () => catalogsState.currentId === WORKSHOP_BOARD_ID;
+const catalogBySlug = (slug) => catalogsState.list.find((c) => c.slug === slug) || null;
+
+/** Detaily tabulek, ze kterých se skládá tabulka Workshopy (ticket #21). */
+function boardDetails() {
+  const get = (slug) => lookupDetail(catalogBySlug(slug)?.id) || { columns: [], rows: [] };
+  return { workshops: get('workshops'), terms: get('workshop_terms'), blocks: get('blocks'), lecturers: get('lecturers'), rooms: get('rooms') };
+}
 
 // ------------------------------------------------ Pure helpers (testované) ----
 
@@ -181,11 +197,16 @@ async function refreshCatalogs() {
   const formId = getActiveCatalogFormId();
   catalogsState.details.clear();
   catalogsState.list = await requestJson(`${API}?formId=${formId}`);
-  if (!catalogsState.list.some((c) => c.id === catalogsState.currentId)) {
-    catalogsState.currentId = catalogsState.list[0]?.id ?? null;
+  const visible = withWorkshopBoard(catalogsState.list);
+  if (WORKSHOP_BOARD_SLUGS.includes(catalogsState.list.find((c) => c.id === catalogsState.currentId)?.slug)) {
+    catalogsState.currentId = WORKSHOP_BOARD_ID;
+  }
+  if (!visible.some((c) => c.id === catalogsState.currentId)) {
+    catalogsState.currentId = visible[0]?.id ?? null;
     catalogsState.selectedRowId = null;
   }
-  if (catalogsState.currentId) await ensureDetail(catalogsState.currentId);
+  if (isBoard()) await ensureBoardDetails();
+  else if (catalogsState.currentId) await ensureDetail(catalogsState.currentId);
   await loadOccupancy();
   renderCatalogsWindow();
 }
@@ -197,9 +218,15 @@ async function refreshAfterCatalogWrite() {
   await Promise.all([refreshCatalogs(), loadFormFieldOptions(formId)]);
 }
 
+/** Tabulka Workshopy potřebuje workshopy, termíny, bloky, lektory i místnosti. */
+async function ensureBoardDetails() {
+  await Promise.all(['workshops', 'workshop_terms', 'blocks', 'lecturers', 'rooms']
+    .map((slug) => catalogBySlug(slug)).filter(Boolean).map((c) => ensureDetail(c.id)));
+}
+
 /** Počty „Obsazeno“ za formulář vybraný v adminu (jen Termíny workshopů a Trička). */
 async function loadOccupancy() {
-  const detail = lookupDetail(catalogsState.currentId);
+  const detail = isBoard() ? lookupDetail(catalogBySlug('workshop_terms')?.id) : lookupDetail(catalogsState.currentId);
   catalogsState.occupancy = null;
   if (!occupancyConfig(detail)) return;
   const formId = getActiveCatalogFormId();
@@ -277,7 +304,8 @@ export async function selectCatalog(id) {
   const search = document.getElementById('catalogSearchInput');
   if (search) search.value = '';
   try {
-    await ensureDetail(catalogsState.currentId);
+    if (isBoard()) await ensureBoardDetails();
+    else await ensureDetail(catalogsState.currentId);
     await loadOccupancy();
   } catch (err) {
     showActionToast(err.message, 'error');
@@ -288,7 +316,9 @@ export async function selectCatalog(id) {
 function syncCatalogRowActions(detail = lookupDetail(catalogsState.currentId)) {
   if (typeof document === 'undefined') return;
   const canWrite = canWriteCatalogs();
-  const selected = detail?.rows?.find((r) => r.id === catalogsState.selectedRowId) || null;
+  const selected = isBoard()
+    ? findWorkshopBoardRow(boardDetails(), catalogsState.selectedRowId)
+    : detail?.rows?.find((r) => r.id === catalogsState.selectedRowId) || null;
   for (const id of ['catalogEditRowBtn', 'catalogDeleteRowBtn']) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -301,13 +331,14 @@ function syncCatalogRowActions(detail = lookupDetail(catalogsState.currentId)) {
 
 /** Označí řádek v mřížce číselníku. */
 export function selectCatalogRow(rowId) {
-  catalogsState.selectedRowId = Number(rowId);
+  catalogsState.selectedRowId = isBoard() ? String(rowId) : Number(rowId);
   syncCatalogRowActions();
   if (typeof document === 'undefined') return;
   const table = document.getElementById('catalogsGrid');
   const rows = table?.querySelectorAll?.('tbody tr[data-row-id]');
   if (rows?.length) {
-    rows.forEach((tr) => tr.classList?.toggle?.('selected', Number(tr.dataset?.rowId) === catalogsState.selectedRowId));
+    const asId = (v) => (isBoard() ? String(v) : Number(v));
+    rows.forEach((tr) => tr.classList?.toggle?.('selected', asId(tr.dataset?.rowId) === catalogsState.selectedRowId));
     return;
   }
   renderCatalogsWindow();
@@ -328,7 +359,7 @@ export function onCatalogArchivedToggle(checked) {
 function renderCatalogList() {
   const nav = document.getElementById('catalogsList');
   if (!nav) return;
-  const html = groupCatalogs(catalogsState.list).map((g) => `
+  const html = groupCatalogs(withWorkshopBoard(catalogsState.list)).map((g) => `
     <div class="catalogs-group">${escapeHtml(g.group)}</div>
     ${g.items.map((c) => `
       <button type="button" class="catalogs-item${c.id === catalogsState.currentId ? ' active' : ''}" data-catalog-id="${c.id}" onclick="selectCatalog(${c.id})">
@@ -344,6 +375,7 @@ function renderCatalogGrid() {
   const table = document.getElementById('catalogsGrid');
   const detail = lookupDetail(catalogsState.currentId);
   if (!table) return;
+  if (isBoard()) return renderBoardGrid(table);
   if (!detail) {
     table.innerHTML = '<tbody><tr><td class="catalog-empty">Vyberte tabulku vlevo.</td></tr></tbody>';
     return;
@@ -373,6 +405,33 @@ function renderCatalogGrid() {
   }
 }
 
+function renderBoardGrid(table) {
+  const { visible, archived } = renderWorkshopBoardGrid(table, { catalogsState, details: boardDetails() });
+  const status = document.getElementById('catalogsStatus');
+  if (!status) return;
+  const pane = (text) => `<span class="win-status-pane">${escapeHtml(text)}</span>`;
+  status.innerHTML = pane(`${visible} řádků (řádek = termín)`) + (archived ? pane(`${archived} archivovaných`) : '')
+    + pane(canWriteCatalogs() ? 'Dvojklik = detail workshopu' : 'Jen pro čtení');
+}
+
+function boardContext() {
+  return {
+    catalogsState,
+    details: boardDetails(),
+    occupancy: catalogsState.occupancy,
+    getActiveFormId: getActiveCatalogFormId,
+    requestJson,
+    refreshAfterWrite: refreshAfterCatalogWrite
+  };
+}
+
+/** Otevře detail workshopu (tabulka Workshopy) nebo editor řádku běžné tabulky. */
+function openRowEditor(rowId) {
+  if (!canWriteCatalogs()) return;
+  if (isBoard()) return openWorkshopDetail(rowId, boardContext());
+  return openCatalogRowEditor(rowId);
+}
+
 function renderCatalogsWindow() {
   syncFormSelectors();
   renderCatalogList();
@@ -382,16 +441,18 @@ function renderCatalogsWindow() {
   const formObj = (adminState.adminForms || []).find((f) => f.id === formId);
   const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
   setText('catalogsWindowTitle', formObj ? `Číselníky – ${formObj.title}` : 'Číselníky');
-  setText('catalogTitle', detail?.name || 'Číselníky');
-  setText('catalogDesc', detail ? `${detail.group || 'Ostatní'} · ${detail.isSystem ? 'systémová tabulka' : 'vlastní tabulka'}` : '');
+  setText('catalogTitle', isBoard() ? 'Workshopy' : (detail?.name || 'Číselníky'));
+  setText('catalogDesc', isBoard()
+    ? 'Program · řádek = termín (workshop + blok), dvojklik otevře detail s lektory a místností'
+    : (detail ? `${detail.group || 'Ostatní'} · ${detail.isSystem ? 'systémová tabulka' : 'vlastní tabulka'}` : ''));
   const btn = (id, show, disabled = false) => {
     const el = document.getElementById(id);
     if (!el) return;
     el.style.display = show ? '' : 'none';
     el.disabled = disabled;
   };
-  btn('catalogNewRowBtn', canWrite, !detail);
-  btn('catalogColumnsBtn', canWrite, !detail);
+  btn('catalogNewRowBtn', canWrite, !detail && !isBoard());
+  btn('catalogColumnsBtn', canWrite, !detail && !isBoard());
   btn('catalogDeleteTableBtn', canWrite && detail && !detail.isSystem);
   syncCatalogRowActions(detail);
   renderCatalogGrid();
@@ -399,7 +460,28 @@ function renderCatalogsWindow() {
 
 /** Otevře editor právě vybraného řádku číselníku. */
 export function editSelectedCatalogRow() {
-  if (catalogsState.selectedRowId) openCatalogRowEditor(catalogsState.selectedRowId);
+  if (catalogsState.selectedRowId) openRowEditor(catalogsState.selectedRowId);
+}
+
+/** ➕ Nový záznam: v tabulce Workshopy prázdný detail workshopu. */
+export function newCatalogRow() {
+  if (isBoard()) return openRowEditor(null);
+  return openCatalogRowEditor();
+}
+
+/** 🗑️ Smazat / archivovat: v tabulce Workshopy termín, u workshopu bez termínu workshop. */
+export function deleteSelectedCatalogRow() {
+  if (!isBoard()) return deleteOrArchiveCatalogRow();
+  const row = findWorkshopBoardRow(boardDetails(), catalogsState.selectedRowId);
+  if (!row) return;
+  return row.termId
+    ? deleteOrArchiveCatalogRow({ catalogId: catalogBySlug('workshop_terms')?.id, rowId: row.termId })
+    : deleteOrArchiveCatalogRow({ catalogId: catalogBySlug('workshops')?.id, rowId: row.workshopId });
+}
+
+/** 🧩 Sloupce…: v tabulce Workshopy sloupce workshopů. */
+export function openCurrentCatalogColumns() {
+  return openCatalogColumnsDialog(isBoard() ? catalogBySlug('workshops')?.id : null);
 }
 
 export {
@@ -418,14 +500,13 @@ function initCatalogGridEvents() {
   const rowIdOf = (e) => e.target.closest('tr[data-row-id]')?.dataset.rowId;
   table.addEventListener('click', (e) => { const id = rowIdOf(e); if (id) selectCatalogRow(id); });
   table.addEventListener('click', (e) => { const key = e.target.closest('th[data-sort-key]')?.dataset.sortKey; if (key) { const cur = catalogsState.currentId; catalogsState.sorts.set(cur, nextCatalogSort(catalogsState.sorts.get(cur), key)); renderCatalogGrid(); } });
-  table.addEventListener('dblclick', (e) => {
-    const id = rowIdOf(e);
-    if (id && canWriteCatalogs()) { catalogsState.selectedRowId = Number(id); openCatalogRowEditor(Number(id)); }
-  });
-  table.addEventListener('keydown', (e) => {
-    const id = rowIdOf(e);
-    if (id && e.key === 'Enter' && canWriteCatalogs()) { catalogsState.selectedRowId = Number(id); openCatalogRowEditor(Number(id)); }
-  });
+  const openFromEvent = (id) => {
+    if (!id || !canWriteCatalogs()) return;
+    catalogsState.selectedRowId = isBoard() ? String(id) : Number(id);
+    openRowEditor(catalogsState.selectedRowId);
+  };
+  table.addEventListener('dblclick', (e) => openFromEvent(rowIdOf(e)));
+  table.addEventListener('keydown', (e) => { if (e.key === 'Enter') openFromEvent(rowIdOf(e)); });
 }
 
 if (typeof window !== 'undefined') {
@@ -437,6 +518,9 @@ if (typeof window !== 'undefined') {
   window.onCatalogArchivedToggle = onCatalogArchivedToggle;
   window.openCatalogRowEditor = openCatalogRowEditor;
   window.editSelectedCatalogRow = editSelectedCatalogRow;
+  window.newCatalogRow = newCatalogRow;
+  window.deleteSelectedCatalogRow = deleteSelectedCatalogRow;
+  window.openCurrentCatalogColumns = openCurrentCatalogColumns;
   window.deleteOrArchiveCatalogRow = deleteOrArchiveCatalogRow;
   window.openCatalogColumnsDialog = openCatalogColumnsDialog;
   window.openNewCatalogDialog = openNewCatalogDialog;
