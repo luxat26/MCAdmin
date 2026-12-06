@@ -318,7 +318,7 @@ function handleTableRowKeydown(e, tr) {
   if (e.key === 'Delete' && !interactiveChild && tableId === 'catalogsGrid') {
     e.preventDefault?.();
     if (tr.dataset?.rowId) tr.click?.();
-    w?.deleteOrArchiveCatalogRow?.();
+    w?.deleteSelectedCatalogRow?.();
     return true;
   }
   if (e.key === 'F2' && tableId === 'kioskParticipantsTable') {

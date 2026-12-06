@@ -25,6 +25,10 @@
         <div class="icon-img">📚</div>
         <span>Číselníky</span>
       </div>
+      <div class="desktop-icon" id="desktopIconSchedule" onclick="openWorkshopLogisticsWindow()" style="display: none;" title="Rozpis místností & přípravy: kde je která místnost, kdo přednáší, obsazenost, technika a nahrávání">
+        <div class="icon-img">🗓️</div>
+        <span>Rozpis místností</span>
+      </div>
       <div class="desktop-icon" id="desktopIconAdmin" onclick="openAdminWindow()" title="Spustit nebo přenést do popředí Administrativu">
         <div class="icon-img">🔐</div>
         <span>Administrativa</span>
@@ -1952,12 +1956,11 @@
           <div class="catalogs-head"><h2 id="catalogTitle">Číselníky</h2><p id="catalogDesc"></p></div>
           <div class="catalogs-toolbar">
             <select class="win-select" id="catalogsFormSelect" aria-label="Ročník / Databáze" onchange="onCatalogsFormChange(this.value)"></select>
-            <button type="button" class="win-btn" id="catalogNewRowBtn" onclick="openCatalogRowEditor()">➕ Nový záznam</button>
+            <button type="button" class="win-btn" id="catalogNewRowBtn" onclick="newCatalogRow()">➕ Nový záznam</button>
             <button type="button" class="win-btn" id="catalogEditRowBtn" onclick="editSelectedCatalogRow()" disabled>✏️ Upravit</button>
-            <button type="button" class="win-btn" id="catalogDeleteRowBtn" onclick="deleteOrArchiveCatalogRow()" disabled>🗑️ Smazat</button>
-            <button type="button" class="win-btn" id="catalogColumnsBtn" onclick="openCatalogColumnsDialog()">🧩 Sloupce…</button>
+            <button type="button" class="win-btn" id="catalogDeleteRowBtn" onclick="deleteSelectedCatalogRow()" disabled>🗑️ Smazat</button>
+            <button type="button" class="win-btn" id="catalogColumnsBtn" onclick="openCurrentCatalogColumns()">🧩 Sloupce…</button>
             <button type="button" class="win-btn" id="catalogDeleteTableBtn" onclick="deleteCurrentCatalog()" style="display: none;">❌ Smazat tabulku</button>
-            <button type="button" class="win-btn" id="catalogScheduleBtn" onclick="openWorkshopLogisticsWindow()" title="Kde je která místnost, kdo přednáší, obsazenost, technika a nahrávání">🗓️ Rozpis místností & přípravy</button>
             <input type="search" class="win-input" id="catalogSearchInput" placeholder="Hledat…" aria-label="Hledat v tabulce" oninput="onCatalogSearchInput(this.value)">
             <label class="win-checkbox-label"><input type="checkbox" class="win-checkbox" onchange="onCatalogArchivedToggle(this.checked)"><span>archivované</span></label>
           </div>
