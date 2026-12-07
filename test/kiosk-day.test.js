@@ -20,7 +20,7 @@ const card = () => ({
   ws_block6: 'Nedělní workshop',
   ws_block9: 'Workshop bez dne',
   workshop_details: {
-    ws_block1: { title: 'Páteční workshop', day: 'Pátek' },
+    ws_block1: { title: 'Páteční workshop', day: 'Pátek', part: 'večer' },
     ws_block6: { title: 'Nedělní workshop', day: 'Neděle' },
     ws_block9: { title: 'Workshop bez dne', day: '' }
   },
@@ -76,6 +76,7 @@ test('kiosk karta: zjednodušený režim ukáže jen dnešní workshopy a jídla
   try {
     const html = renderParticipantCardHtml(card());
     assert.ok(html.includes('Páteční workshop'));
+    assert.ok(html.includes('<th>Pátek večer</th>'), 'popisek bloku z číselníku');
     assert.ok(html.includes('Workshop bez dne'));
     assert.equal(html.includes('Nedělní workshop'), false);
     assert.ok(html.includes('Mac and cheese'));

@@ -165,7 +165,7 @@ export function renderParticipantCardHtml(card = {}) {
            ].filter(Boolean);
            const metaHtml = metaItems.length ? `<div class="lg-ws-meta">${metaItems.join('')}</div>` : '';
            return `<tr class="lg-ws-row-active">
-             <th>${escapeHtml(label)}</th>
+             <th>${escapeHtml(detail?.day ? `${detail.day} ${detail.part || ''}`.trim() : label)}</th>
              <td class="lg-ws-active">${escapeHtml(displayTitle)}${metaHtml}</td>
            </tr>`;
          }).join('')}</tbody>
