@@ -585,6 +585,16 @@ html, body {
 .lg-ws-row-empty td, .lg-ws-empty { color: var(--lg-text-muted); font-weight: 400; }
 .lg-empty-note { margin: 4px 0 0; font-size: 13.5px; color: var(--lg-text-muted); }
 
+.kiosk-day-banner {
+  margin: 12px 0 0;
+  padding: 8px 14px;
+  border-radius: var(--lg-radius-pill);
+  background: var(--lg-accent-soft);
+  color: var(--lg-text-secondary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .kiosk-card-footer { margin-top: 18px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 
 @media (max-width: 820px) {

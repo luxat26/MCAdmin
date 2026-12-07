@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>NFC Kiosek – Mission Camp 2026</title>
-  <link rel="stylesheet" href="/css/kiosk.css?v=6">
+  <link rel="stylesheet" href="/css/kiosk.css?v=7">
 </head>
 <body class="kiosk-body">
   <div class="lg-ambient-bg" aria-hidden="true">
@@ -23,6 +23,9 @@
           <span class="kiosk-header-title" id="kioskWindowTitle">Mission Camp 2026</span>
         </div>
         <div class="kiosk-header-actions">
+          <button type="button" class="lg-btn lg-btn-icon" id="kioskDayModeToggleBtn" onclick="toggleKioskDayMode()" aria-pressed="false" aria-label="Celý zbytek akce" title="Celý zbytek akce" style="display: none;">
+            🗓️
+          </button>
           <button type="button" class="lg-btn lg-btn-icon" id="kioskThemeToggleBtn" onclick="toggleKioskTheme()" aria-pressed="false" aria-label="Přepnout motiv" title="Přepnout motiv">
             🌙
           </button>
@@ -115,7 +118,7 @@
   </div>
 
   <script type="module" src="/js/client-error-reporter.js?v=1"></script>
-  <script type="module" src="/js/kiosk.js?v=7"></script>
-  <script type="module" src="/js/kiosk-staff.js?v=6"></script>
+  <script type="module" src="/js/kiosk.js?v=8"></script>
+  <script type="module" src="/js/kiosk-staff.js?v=7"></script>
 </body>
 </html>

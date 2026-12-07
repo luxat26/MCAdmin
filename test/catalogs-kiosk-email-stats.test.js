@@ -153,6 +153,8 @@ test('PR6 domain: termItems s místností/časem, resolveWorkshopBlockDetails (A
       location: '1. patro vlevo',
       time: '09:30–10:30',
       whatToBring: '',
+      day: 'Pátek',
+      part: 'dopoledne 1. část',
     });
 
     // Prázdný povolený blok nastaví prázdné templateVars a nepřidá kioskBlocks
@@ -193,6 +195,8 @@ test('PR6 domain: termItems s místností/časem, resolveWorkshopBlockDetails (A
       location: '',
       time: '',
       whatToBring: '',
+      day: '',
+      part: '',
     });
   });
 
@@ -440,6 +444,9 @@ test('PR6 API: /api/kiosk/lookup a /api/admin/stats s číselníky (catalogs_liv
       assert.equal(data.card.workshop_details.ws_block1.room, `Sál PR6 ${stamp}`);
       assert.equal(data.card.workshop_details.ws_block1.location, 'Přízemí vpravo');
       assert.equal(data.card.workshop_details.ws_block1.time, '10:00–11:15');
+      assert.equal(data.card.workshop_details.ws_block1.day, block1.data.day);
+      assert.ok(Array.isArray(data.card.event_days));
+      assert.equal(typeof data.card.tshirt_picked_up, 'boolean');
       for (const sKey of SENSITIVE_FIELDS) assert.equal(Object.hasOwn(data.card, sKey), false);
     });
 

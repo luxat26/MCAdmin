@@ -8,6 +8,7 @@ import { db, tx, audit, insertRegistration, kvGet } from '../../db.js';
 import { FIELDS } from '../../fields.js';
 import { buildFieldOptionSets, resolveWorkshopBlockDetails } from '../../domain/catalog-options.js';
 import { loadProgramCatalogs } from './catalog-usage.repo.js';
+import { eventDays } from '../../domain/edition-days.js';
 import {
   getPublicLiveMessagesForRegistration,
   getRegistrationLiveMailSummaries,
@@ -110,7 +111,7 @@ export function findParticipantCardByUid(uid) {
 
   const row = db
     .prepare(`
-      SELECT r.*, f.title AS form_title
+      SELECT r.*, f.title AS form_title, f.event_start AS form_event_start, f.event_end AS form_event_end
       FROM registrations r
       LEFT JOIN forms f ON f.id = r.form_id
       WHERE LOWER(r.nfc_uid) = LOWER(?) AND r.nfc_uid != ''
@@ -126,6 +127,8 @@ export function findParticipantCardByUid(uid) {
   }
   card.form_title = row.form_title || '';
   card.is_checked_in = Boolean(row.checked_in_at);
+  card.tshirt_picked_up = Boolean(String(row.tshirt_picked_up_at ?? '').trim());
+  card.event_days = eventDays(row.form_event_start, row.form_event_end);
 
   let liveMessages = getPublicLiveMessagesForRegistration(row.id);
   const legacyMsg = String(row.kiosk_message ?? '').trim();
