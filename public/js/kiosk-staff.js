@@ -91,6 +91,7 @@ function renderStaffScanResult(data) {
   setVisible('kioskCardView', 'none');
   setVisible('kioskErrorBox', 'none');
   setVisible('kioskTopStatusBar', 'none');
+  setVisible('kioskDayModeToggleBtn', 'none');
   view.style.display = 'flex';
 
   const dueText = Number(data.amountDue) > 0
