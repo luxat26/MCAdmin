@@ -457,6 +457,7 @@ export function resolveWorkshopBlockDetails(registration, optionSets, { live = f
     let time;
     let label;
     const whatToBring = item ? (item.whatToBring || '') : '';
+    const day = item ? (item.blockDay || '') : '';
 
     if (item) {
       title = item.value || raw;
@@ -488,7 +489,7 @@ export function resolveWorkshopBlockDetails(registration, optionSets, { live = f
     templateVars[`${key}_co_s_sebou`] = whatToBring;
     templateVars[`${key}_bring`] = whatToBring;
 
-    kioskBlocks[key] = { title, label, lecturer, room, location, time, whatToBring };
+    kioskBlocks[key] = { title, label, lecturer, room, location, time, whatToBring, day };
   }
 
   return { templateVars, kioskBlocks };

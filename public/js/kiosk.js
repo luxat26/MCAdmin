@@ -10,6 +10,7 @@ import {
   refreshKioskCardSilently,
   markKioskLiveMessagesReadIfVisible
 } from './kiosk-live-mail.js';
+import { buildKioskDayFilter, isKioskPaymentOk, kioskDayBannerText } from './kiosk-day.js';
 
 export const KIOSK_AUTO_RESET_SECONDS = 25;
 const HID_BUFFER_TIMEOUT_MS = 2500;
@@ -32,6 +33,7 @@ export const kioskState = {
   currentCard: null,
   isDirectPassMode: false,
   isPreviewMode: false,
+  showAllDays: false,
   countdownRemaining: KIOSK_AUTO_RESET_SECONDS,
   isCountdownPaused: false,
   countdownTimer: null,
@@ -131,11 +133,17 @@ export function renderParticipantCardHtml(card = {}) {
     : `<span class="kiosk-badge kiosk-badge-unconfirmed">⏳ Nepřítomen</span>`;
 
   const payStatus = String(card.payment_status || 'Neuvedeno').trim();
-  const payBadgeClass = /zaplaceno/i.test(payStatus) ? 'kiosk-badge-paid' : 'kiosk-badge-unpaid';
+  const payBadgeHtml = isKioskPaymentOk(payStatus)
+    ? ''
+    : `<span class="kiosk-badge kiosk-badge-unpaid">💰 Platba: ${escapeHtml(payStatus)}</span>`;
+  const dayFilter = buildKioskDayFilter(card, { showAll: kioskState.showAllDays });
+  const dayBanner = kioskDayBannerText(dayFilter.focusDay, { showAll: kioskState.showAllDays });
+  const dayBannerHtml = dayBanner ? `<div class="kiosk-day-banner">${escapeHtml(dayBanner)}</div>` : '';
 
   const personalMessageHtml = renderKioskLiveMessagesHtml(card, escapeHtml);
 
-  const activeWorkshops = WORKSHOP_BLOCK_LABELS.filter(({ key }) => String(card[key] || '').trim());
+  const chosenWorkshops = WORKSHOP_BLOCK_LABELS.filter(({ key }) => String(card[key] || '').trim());
+  const activeWorkshops = chosenWorkshops.filter(({ key }) => dayFilter.isDayVisible(card.workshop_details?.[key]?.day));
   const workshopsContentHtml = activeWorkshops.length
     ? `<table class="lg-detail-table">
          <thead><tr><th>Časový blok</th><th>Zvolený workshop</th></tr></thead>
@@ -162,10 +170,11 @@ export function renderParticipantCardHtml(card = {}) {
            </tr>`;
          }).join('')}</tbody>
        </table>`
-    : '<p class="lg-empty-note">Zatím nemáte zvolený žádný workshop.</p>';
+    : `<p class="lg-empty-note">${chosenWorkshops.length ? 'Na tento den nemáte žádný workshop.' : 'Zatím nemáte zvolený žádný workshop.'}</p>`;
 
-  const lunchFriday = String(card.lunch_friday || '').trim();
-  const lunchSunday = String(card.lunch_sunday || '').trim();
+  const lunchFriday = dayFilter.isDayVisible('Pátek') ? String(card.lunch_friday || '').trim() : '';
+  const lunchSunday = dayFilter.isDayVisible('Neděle') ? String(card.lunch_sunday || '').trim() : '';
+  const sobotarMeals = dayFilter.isDayVisible('Sobota') ? String(card.sobotar_meals || '').trim() : '';
   const smallGroup = String(card.small_group_pref || '').trim();
   const teamRole = String(card.team_role || '').trim();
   const showSmallGroup = smallGroup && smallGroup !== '—';
@@ -175,6 +184,7 @@ export function renderParticipantCardHtml(card = {}) {
     String(card.tshirt_wanted || '').toLowerCase() === 'ano' || card.tshirt_size || card.tshirt_color
       ? `${card.tshirt_wanted || 'Ano'} (${card.tshirt_size || '—'}, ${card.tshirt_color || '—'})`
       : card.tshirt_wanted || 'Neobjednáno';
+  const showTshirt = !card.tshirt_picked_up;
 
   const cardFooterHtml = kioskState.isDirectPassMode
     ? ''
@@ -200,9 +210,10 @@ export function renderParticipantCardHtml(card = {}) {
       </div>
       <div class="kiosk-card-badges">
         ${checkedInBadge}
-        <span class="kiosk-badge ${payBadgeClass}">💰 Platba: ${escapeHtml(payStatus)}</span>
+        ${payBadgeHtml}
       </div>
     </div>
+    ${dayBannerHtml}
     ${personalMessageHtml}
 
     <div class="kiosk-card-grid">
@@ -226,21 +237,21 @@ export function renderParticipantCardHtml(card = {}) {
               ${lunchFriday ? `<tr><th>Oběd pátek</th><td>${escapeHtml(lunchFriday)}</td></tr>` : ''}
               ${lunchSunday ? `<tr><th>Oběd neděle</th><td>${escapeHtml(lunchSunday)}</td></tr>` : ''}
               <tr><th>Jídla</th><td>${escapeHtml(card.meals || 'Standardní')}</td></tr>
-              ${card.sobotar_meals ? `<tr><th>Sobota</th><td>${escapeHtml(card.sobotar_meals)}</td></tr>` : ''}
+              ${sobotarMeals ? `<tr><th>Sobota</th><td>${escapeHtml(sobotarMeals)}</td></tr>` : ''}
             </tbody>
           </table>
         </section>
 
-        <section class="lg-bento-card">
-          <h3 class="lg-bento-title">👕 Tričko &amp; tým</h3>
+        ${showTshirt || showSmallGroup || showTeamRole ? `<section class="lg-bento-card">
+          <h3 class="lg-bento-title">${showTshirt ? '👕 Tričko &amp; tým' : '👥 Tým'}</h3>
           <table class="lg-detail-table">
             <tbody>
-              <tr><th>Tričko</th><td><b>${escapeHtml(tshirtSummary)}</b></td></tr>
+              ${showTshirt ? `<tr><th>Tričko</th><td><b>${escapeHtml(tshirtSummary)}</b></td></tr>` : ''}
               ${showSmallGroup ? `<tr><th>Skupinka</th><td>${escapeHtml(smallGroup)}</td></tr>` : ''}
               ${showTeamRole ? `<tr><th>Tým</th><td>${escapeHtml(teamRole)}</td></tr>` : ''}
             </tbody>
           </table>
-        </section>
+        </section>` : ''}
       </div>
 
       <div class="kiosk-card-col">
@@ -257,6 +268,29 @@ export function renderParticipantCardHtml(card = {}) {
 
     ${cardFooterHtml}
   `;
+}
+
+function syncKioskDayToggle(card) {
+  const btn = typeof document !== 'undefined' ? document.getElementById('kioskDayModeToggleBtn') : null;
+  if (!btn) return;
+  btn.style.display = card?.event_days?.length ? 'inline-flex' : 'none';
+  btn.textContent = kioskState.showAllDays ? '📅' : '🗓️';
+  const title = kioskState.showAllDays ? 'Jen dnešní den' : 'Celý zbytek akce';
+  btn.setAttribute?.('aria-pressed', String(kioskState.showAllDays));
+  for (const attr of ['title', 'aria-label']) btn.setAttribute?.(attr, title);
+}
+
+/**
+ * Přepne kartu mezi dnešním dnem a celým zbytkem akce (nepamatuje se, ticket #20).
+ * @returns {boolean} nový stav `showAllDays`
+ */
+export function toggleKioskDayMode() {
+  kioskState.showAllDays = !kioskState.showAllDays;
+  const cardContentEl = typeof document !== 'undefined' ? document.getElementById('kioskCardContent') : null;
+  if (kioskState.currentCard && cardContentEl) cardContentEl.innerHTML = renderParticipantCardHtml(kioskState.currentCard);
+  syncKioskDayToggle(kioskState.currentCard);
+  if (kioskState.countdownTimer && !kioskState.isCountdownPaused) startKioskCountdown(KIOSK_AUTO_RESET_SECONDS);
+  return kioskState.showAllDays;
 }
 
 function updateCountdownDom() {
@@ -371,6 +405,8 @@ export function resetKioskToWelcome() {
   kioskState.isDirectPassMode = false;
   kioskState.isPreviewMode = false;
   kioskState.isCountdownPaused = false;
+  kioskState.showAllDays = false;
+  syncKioskDayToggle(null);
   clearHidBufferPreview();
 
   if (typeof window !== 'undefined' && window.history?.replaceState) {
@@ -399,6 +435,7 @@ function showKioskError(message) {
   setElDisplay('kioskWelcomeView', 'flex');
   setElDisplay('kioskCardView', 'none');
   syncKioskChrome(false);
+  syncKioskDayToggle(null);
   const errorMsgEl = document.getElementById('kioskErrorMessage');
   if (errorMsgEl) errorMsgEl.textContent = message || 'Visačka nebyla nalezena.';
   setElDisplay('kioskErrorBox', 'block');
@@ -434,6 +471,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
     kioskState.currentCard = data.card;
     kioskState.isDirectPassMode = Boolean(directPass);
     kioskState.isPreviewMode = Boolean(preview);
+    kioskState.showAllDays = false;
     if (updateHistory && typeof window !== 'undefined' && window.history?.replaceState) {
       window.history.replaceState(null, '', `/kiosk?uid=${encodeURIComponent(uid)}`);
     }
@@ -444,6 +482,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
       setElDisplay('kioskWelcomeView', 'none');
       const cardContentEl = document.getElementById('kioskCardContent');
       if (cardContentEl) cardContentEl.innerHTML = renderParticipantCardHtml(data.card);
+      syncKioskDayToggle(data.card);
       setElDisplay('kioskCardView', 'block');
       syncKioskChrome(!kioskState.isDirectPassMode);
       await markKioskLiveMessagesReadIfVisible(kioskState);
@@ -547,6 +586,7 @@ if (typeof window !== 'undefined') {
   window.toggleKioskCountdownPause = toggleKioskCountdownPause;
   window.resetKioskToWelcome = resetKioskToWelcome;
   window.toggleKioskTheme = toggleKioskTheme;
+  window.toggleKioskDayMode = toggleKioskDayMode;
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', initKioskTerminal);
     else initKioskTerminal();
