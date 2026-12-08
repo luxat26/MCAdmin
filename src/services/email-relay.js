@@ -15,13 +15,18 @@ export function getRelayConfig() {
  * @param {object} payload
  */
 export async function callRelay(relay, payload) {
-  const res = await fetch(relay.url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ secret: relay.secret, ...payload }),
-    redirect: 'follow',
-    signal: AbortSignal.timeout(30000)
-  });
+  let res;
+  try {
+    res = await fetch(relay.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret: relay.secret, ...payload }),
+      redirect: 'follow',
+      signal: AbortSignal.timeout(30000)
+    });
+  } catch (err) {
+    throw new Error(`E-mail relay je nedostupný (${err.name === 'TimeoutError' ? 'vypršel časový limit' : 'chyba sítě'}).`);
+  }
   const raw = await res.text();
   let data;
   try {
