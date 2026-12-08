@@ -106,7 +106,7 @@ describe('Lecturer Portal UI (/lektori): Static, HTTP & Security Guardrails', ()
       assert.equal(seen.has(m[1]), false, `Duplicate HTML id "${m[1]}"`);
       seen.add(m[1]);
     }
-    assert.ok(html.includes('href="/css/participant.css?v=7"'));
+    assert.ok(html.includes('href="/css/participant.css?v=8"'));
     assert.ok(html.includes('href="/css/lecturer.css?v=2"'));
 
     const js = fs.readFileSync(path.join(ROOT, 'public/js/lecturer.js'), 'utf8');
