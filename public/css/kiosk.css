@@ -1,35 +1,37 @@
 /* ==========================================================================
    Mission Camp 2026 – Liquid Glass NFC Kiosk & Participant Card
-   Airy Liquid Glass (:root) + Deep Aurora Glass ([data-theme="dark"])
+   MC brand: #FFD501 (yellow) / #364348 (slate) / #191816 (dark)
    ========================================================================== */
 
 :root {
   color-scheme: light;
-  --lg-bg-base: #eef4fb;
-  --lg-bg-gradient: radial-gradient(circle at 12% 10%, #e0f2fe 0%, #eef4fb 48%, #f4effa 100%);
-  --lg-scroll-thumb: rgba(100, 116, 139, 0.34);
-  --lg-scroll-thumb-hover: rgba(2, 132, 199, 0.56);
-  --lg-selection-bg: rgba(2, 132, 199, 0.22);
-  --lg-orb-1: rgba(56, 189, 248, 0.38);
-  --lg-orb-2: rgba(129, 140, 248, 0.32);
-  --lg-orb-3: rgba(45, 212, 191, 0.28);
+  --lg-bg-base: #f4f3ee;
+  --lg-bg-gradient: radial-gradient(circle at 12% 8%, rgba(255, 213, 1, 0.24) 0%, #f4f3ee 46%, #ecebe5 100%);
+  --lg-scroll-thumb: rgba(54, 67, 72, 0.3);
+  --lg-scroll-thumb-hover: rgba(54, 67, 72, 0.55);
+  --lg-selection-bg: rgba(255, 213, 1, 0.45);
+  --lg-orb-1: rgba(255, 213, 1, 0.34);
+  --lg-orb-2: rgba(54, 67, 72, 0.16);
+  --lg-orb-3: rgba(255, 213, 1, 0.18);
 
-  --lg-shell-bg: rgba(255, 255, 255, 0.62);
-  --lg-shell-border: rgba(255, 255, 255, 0.78);
-  --lg-card-bg: rgba(255, 255, 255, 0.56);
-  --lg-card-bg-strong: rgba(255, 255, 255, 0.78);
-  --lg-card-border: rgba(255, 255, 255, 0.72);
-  --lg-divider: rgba(15, 23, 42, 0.08);
+  --lg-shell-bg: rgba(255, 255, 255, 0.7);
+  --lg-shell-border: rgba(54, 67, 72, 0.1);
+  --lg-card-bg: rgba(255, 255, 255, 0.66);
+  --lg-card-bg-strong: rgba(255, 255, 255, 0.9);
+  --lg-card-border: rgba(54, 67, 72, 0.1);
+  --lg-divider: rgba(54, 67, 72, 0.12);
   --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92);
 
-  --lg-text-main: #0f172a;
-  --lg-text-secondary: #334155;
-  --lg-text-muted: #64748b;
+  --lg-text-main: #191816;
+  --lg-text-secondary: #364348;
+  --lg-text-muted: #6b7376;
 
-  --lg-accent: #0284c7;
-  --lg-accent-strong: #0369a1;
-  --lg-accent-soft: rgba(2, 132, 199, 0.12);
-  --lg-accent-glow: rgba(14, 165, 233, 0.28);
+  --lg-accent: #FFD501;
+  --lg-accent-strong: #f2c900;
+  --lg-accent-text: #364348;
+  --lg-on-accent: #191816;
+  --lg-accent-soft: rgba(255, 213, 1, 0.26);
+  --lg-accent-glow: rgba(230, 190, 0, 0.35);
 
   --lg-success-bg: rgba(16, 185, 129, 0.14);
   --lg-success-border: rgba(16, 185, 129, 0.34);
@@ -55,31 +57,33 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --lg-bg-base: #060b16;
-  --lg-bg-gradient: radial-gradient(circle at 18% 12%, #0f1f3d 0%, #070d1a 52%, #130e26 100%);
-  --lg-scroll-thumb: rgba(148, 163, 184, 0.3);
-  --lg-scroll-thumb-hover: rgba(56, 189, 248, 0.58);
-  --lg-selection-bg: rgba(56, 189, 248, 0.28);
-  --lg-orb-1: rgba(14, 165, 233, 0.26);
-  --lg-orb-2: rgba(139, 92, 246, 0.24);
-  --lg-orb-3: rgba(20, 184, 166, 0.2);
+  --lg-bg-base: #191816;
+  --lg-bg-gradient: radial-gradient(circle at 16% 10%, #2b3336 0%, #191816 55%, #141311 100%);
+  --lg-scroll-thumb: rgba(255, 255, 255, 0.22);
+  --lg-scroll-thumb-hover: rgba(255, 213, 1, 0.6);
+  --lg-selection-bg: rgba(255, 213, 1, 0.32);
+  --lg-orb-1: rgba(255, 213, 1, 0.07);
+  --lg-orb-2: rgba(54, 67, 72, 0.6);
+  --lg-orb-3: rgba(54, 67, 72, 0.45);
 
-  --lg-shell-bg: rgba(15, 23, 42, 0.62);
-  --lg-shell-border: rgba(255, 255, 255, 0.14);
-  --lg-card-bg: rgba(30, 41, 59, 0.52);
-  --lg-card-bg-strong: rgba(30, 41, 59, 0.74);
-  --lg-card-border: rgba(255, 255, 255, 0.12);
+  --lg-shell-bg: rgba(38, 44, 46, 0.72);
+  --lg-shell-border: rgba(255, 255, 255, 0.1);
+  --lg-card-bg: rgba(54, 67, 72, 0.45);
+  --lg-card-bg-strong: rgba(54, 67, 72, 0.72);
+  --lg-card-border: rgba(255, 255, 255, 0.1);
   --lg-divider: rgba(255, 255, 255, 0.09);
-  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 
-  --lg-text-main: #f1f5f9;
-  --lg-text-secondary: #cbd5e1;
-  --lg-text-muted: #94a3b8;
+  --lg-text-main: #f5f4ef;
+  --lg-text-secondary: #d3d6d4;
+  --lg-text-muted: #9aa3a6;
 
-  --lg-accent: #38bdf8;
-  --lg-accent-strong: #0ea5e9;
-  --lg-accent-soft: rgba(56, 189, 248, 0.16);
-  --lg-accent-glow: rgba(56, 189, 248, 0.34);
+  --lg-accent: #FFD501;
+  --lg-accent-strong: #ffe24d;
+  --lg-accent-text: #FFD501;
+  --lg-on-accent: #191816;
+  --lg-accent-soft: rgba(255, 213, 1, 0.16);
+  --lg-accent-glow: rgba(255, 213, 1, 0.3);
 
   --lg-success-bg: rgba(16, 185, 129, 0.18);
   --lg-success-border: rgba(52, 211, 153, 0.35);
@@ -261,7 +265,7 @@ html, body {
   padding: 3px 10px;
   border-radius: var(--lg-radius-pill);
   background: var(--lg-accent-soft);
-  color: var(--lg-accent);
+  color: var(--lg-accent-text);
   font-family: var(--lg-font-mono);
   font-size: 12px;
   font-weight: 700;
@@ -278,7 +282,7 @@ html, body {
 .kiosk-countdown-fill {
   height: 100%;
   border-radius: var(--lg-radius-pill);
-  background: linear-gradient(90deg, var(--lg-accent), #38bdf8);
+  background: linear-gradient(90deg, var(--lg-accent), var(--lg-accent-strong));
   transition: width 0.35s linear;
 }
 
@@ -304,7 +308,7 @@ html, body {
 .lg-btn:active { transform: translateY(0); }
 .lg-btn-primary {
   background: linear-gradient(135deg, var(--lg-accent), var(--lg-accent-strong));
-  color: #ffffff;
+  color: var(--lg-on-accent);
   border-color: rgba(255, 255, 255, 0.28);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 18px var(--lg-accent-glow);
 }
@@ -489,7 +493,7 @@ html, body {
   align-items: center;
   justify-content: center;
   font-size: 30px;
-  background: linear-gradient(135deg, var(--lg-accent-soft), rgba(129, 140, 248, 0.18));
+  background: linear-gradient(135deg, var(--lg-accent-soft), rgba(54, 67, 72, 0.14));
   border: 1px solid var(--lg-card-border);
   box-shadow: 0 6px 16px var(--lg-accent-glow);
   flex-shrink: 0;
@@ -499,7 +503,7 @@ html, body {
   padding: 2px 10px;
   border-radius: var(--lg-radius-pill);
   background: var(--lg-accent-soft);
-  color: var(--lg-accent);
+  color: var(--lg-accent-text);
   font-size: 12px;
   font-weight: 700;
   margin-bottom: 4px;
@@ -547,7 +551,7 @@ html, body {
   padding: 4px 12px;
   border-radius: var(--lg-radius-pill);
   background: var(--lg-accent-soft);
-  color: var(--lg-accent);
+  color: var(--lg-accent-text);
   font-size: 12.5px;
   font-weight: 700;
 }
@@ -563,7 +567,7 @@ html, body {
 .lg-detail-table th { width: 42%; color: var(--lg-text-muted); font-weight: 600; }
 .lg-detail-table td { color: var(--lg-text-main); font-weight: 500; }
 .lg-ws-row-active th { color: var(--lg-text-secondary); }
-.lg-ws-active { color: var(--lg-accent); font-weight: 700; }
+.lg-ws-active { color: var(--lg-accent-text); font-weight: 700; }
 .lg-ws-meta {
   display: flex;
   flex-wrap: wrap;
@@ -626,7 +630,7 @@ html, body {
   gap: 8px;
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--lg-accent);
+  color: var(--lg-accent-text);
 }
 .kiosk-staff-chips {
   display: flex;
@@ -674,7 +678,7 @@ html, body {
   border-radius: var(--lg-radius-pill);
   background: var(--lg-card-bg);
   border: 2px solid var(--lg-accent);
-  color: var(--lg-accent);
+  color: var(--lg-accent-text);
   font-size: 20px;
   font-weight: 800;
 }
