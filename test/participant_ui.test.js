@@ -453,6 +453,12 @@ describe('Liquid Glass native-chrome replacement (liquid-controls.js, participan
       assert.ok(kioskCss.includes(token), `kiosk.css postrádá "${token}"`);
     }
   });
+
+  it('lets long select values truncate instead of stretching the two-column field grid out of the card', () => {
+    const participantCss = fs.readFileSync(path.join(process.cwd(), 'public', 'css', 'participant.css'), 'utf8');
+    assert.match(participantCss, /\.fields-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+    assert.match(participantCss, /\.field-item\s*\{[^}]*min-width:\s*0/);
+  });
 });
 
 describe('Issue #133 Blok 3: wizard-ui.js exports & < 500 line cap', () => {
