@@ -3,6 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Starší historie je v `CHANGELOG.md` (studený archiv).
 
 ## 🟢 Hot State (Stav pro předání)
+* **🎨 Veřejné UI v barvách MC ([PR #210](https://github.com/luxat26/MCAdmin/pull/210)):** registrace `/f/:slug`, `/lektori` a `/kiosk` přebarveny na `#FFD501` (žlutá) / `#364348` (břidlicová) / `#191816` (tmavá), světlý i tmavý motiv. Jen CSS tokeny v `participant.css` (sdílí lektoři) a `kiosk.css`; nové `--accent-text`/`--on-accent` (`--lg-*` v kiosku) = čitelný akcent (břidlicový text ve světlém, žlutý v tmavém, tmavý text na žluté). Admin (`win98.css`) beze změny; Studio modaly (`index.html`) nepřebarveny.
 * **🪪 Kiosk – zjednodušený režim ([PR #208](https://github.com/luxat26/MCAdmin/pull/208), [#207](https://github.com/luxat26/MCAdmin/issues/207), ticket #20):** karta `/kiosk` ukazuje jen jeden den (workshopy podle dne z Časových bloků, obědy pá/so/ne): během akce dnešek (místní datum zařízení), před akcí první den účastníka, po akci poslední. Přepínač 🗓️/📅 v hlavičce = zbytek akce, nepamatuje se. Platba jen když není Zaplaceno/Přeplatek, tričko zmizí po vyzvednutí, popisky bloků z číselníku (den + část). Logika v `public/js/kiosk-day.js`; lookup vrací `event_days`, `tshirt_picked_up`, `day`/`part`. Bez dat akce u ročníku vše jako dřív → pro MC2027 vyplnit data akce. `kiosk.js` 594 ř. (blízko limitu). Ticket #20 uzavřít po kontrole.
 * **🎤 Číselníky → Workshopy po termínech ([PR #206](https://github.com/luxat26/MCAdmin/pull/206), [#205](https://github.com/luxat26/MCAdmin/issues/205), ticket #21):** v levém seznamu místo „Workshopy“ + „Termíny workshopů“ jedna virtuální tabulka (`WORKSHOP_BOARD_ID = -1`, `public/js/admin/windows/workshop-board.js`): řádek = termín, workshop bez aktivního termínu má řádek „bez termínu“. Dvojklik → detail s vizitkou (termín + „Přidat další termín“, místnost vybrat/založit/upravit, pole workshopu, lektoři přidat/založit/odebrat/upravit) → `POST /api/admin/catalogs/workshop-detail` (L2 `workshop-detail.service.js`, jedna `tx()`, kaskáda přejmenování). Lektoři a Místnosti zůstaly jako tabulky. Rozpis místností = ikona 🗓️ na ploše (`desktopIconSchedule`, `canCatalogs`). Ticket #21 na Railway uzavřít po kontrole organizátorkou.
 * **⭐ Aktuální ročník všude ([PR #202](https://github.com/luxat26/MCAdmin/pull/202)):** Studio otevírá ⭐ aktuální ročník (`pickStudioForm` v `studio-shell.js`), Statistiky taky (volba „Všechny databáze“ zůstává), lišta obsluhy kiosku počítá jen aktuální ročník. `/lektori`: jméno má `autocomplete="name"`; e-maily lektorům nesou název ročníku (dřív napevno „MC 2026“). Zbývá: serverové fallbacky `|| 1` (`admin.js`, `public.js`, `sheets-views.js`) a kiosk sken bez kontroly ročníku – neškodné, UI posílá `formId`.
@@ -47,7 +48,7 @@
 
 ### P3 – Nižší priorita & volitelné doplňky
 5. ✅ **[#169](https://github.com/luxat26/MCAdmin/issues/169) – odebrat průvodce Migrace hodnot (ticket #16)** hotovo v [PR #177](https://github.com/luxat26/MCAdmin/pull/177). Známá drobnost: názvy `catalog-migration.service.js`/`.repo.js` zůstaly (obsahují už jen kaskádu + Time-Travel); v produkční kv zůstává neškodný klíč `catalog_migration`.
-6. **Ticket #18 – UI podklady od designéra (Tim)** (`idea`): čeká na podklady; před implementací #21 ověřit, jestli nekolidují.
+6. **Ticket #18 – UI podklady od designéra (Tim)** (`idea`): barvy MC už nasazeny na veřejné UI (PR #210), další podklady čekají; před implementací #21 ověřit, jestli nekolidují.
 7. **(Volitelné) Read-only přístup tokenu k produkčnímu chybovému logu** (`P3`, Tier 2, Auth): Bearer `TICKETS_API_TOKEN` pro `GET /api/admin/service-logs/export` (jen čtení) + `npm.cmd run tickets -- logs`. Dnes 401, prod log jen ručně z okna Servis.
 
 ---
@@ -55,8 +56,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #210](https://github.com/luxat26/MCAdmin/pull/210) | **Veřejné UI (formulář, lektoři, kiosk) v barvách MC** | ✅ Merged |
 | [#207](https://github.com/luxat26/MCAdmin/issues/207) / [PR #208](https://github.com/luxat26/MCAdmin/pull/208) | **Kiosk: zjednodušený režim – jen dnešní den, přepínač na zbytek akce (ticket #20)** | ✅ Merged |
 | [#205](https://github.com/luxat26/MCAdmin/issues/205) / [PR #206](https://github.com/luxat26/MCAdmin/pull/206) | **Číselníky: tabulka Workshopy po termínech s detailem vizitky, Rozpis místností na ploše (ticket #21)** | ✅ Merged |
 | [PR #202](https://github.com/luxat26/MCAdmin/pull/202) | **Aktuální ročník jako výchozí (Studio, Statistiky, kiosk), autofill jména a název ročníku v e-mailech lektorům** | ✅ Merged |
 | [#200](https://github.com/luxat26/MCAdmin/issues/200) / [PR #201](https://github.com/luxat26/MCAdmin/pull/201) | **Sourozenecká sleva: ověření sourozence v ročníku, ⚠️ v adminu** | ✅ Merged |
-| [#198](https://github.com/luxat26/MCAdmin/issues/198) / [PR #199](https://github.com/luxat26/MCAdmin/pull/199) | **Data akce u ročníku (začátek/konec), Den bloků Po–Ne, řazení dnů od začátku akce** | ✅ Merged |
