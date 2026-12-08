@@ -16,7 +16,7 @@
 }
 .lec-lang-btn:hover { color: var(--text-main); background: var(--glass-bg-subtle); }
 .lec-lang-btn.is-active {
-  background: var(--accent); color: #ffffff;
+  background: var(--accent); color: var(--on-accent);
   border-color: rgba(255, 255, 255, 0.25); box-shadow: var(--accent-glow);
 }
 
@@ -27,7 +27,7 @@
 .lec-recovery-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
 .lec-mode-badge {
   display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 5px 12px;
-  border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent);
+  border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent-text);
   font-size: 12.5px; font-weight: 600;
 }
 
@@ -44,7 +44,7 @@
 .lec-choice-card.is-selected { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--glass-highlight); }
 .lec-choice-card input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
 .lec-choice-title { font-size: 14px; font-weight: 700; color: var(--text-main); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.lec-choice-card.is-selected .lec-choice-title { color: var(--accent); }
+.lec-choice-card.is-selected .lec-choice-title { color: var(--accent-text); }
 .lec-choice-desc { font-size: 12.5px; line-height: 1.4; color: var(--text-secondary); }
 
 /* Preferred Time Slots & Yes/No Pills */
@@ -58,7 +58,7 @@
 }
 .lec-slot-pill:hover, .lec-radio-pill:hover { background: var(--glass-bg-strong); border-color: var(--accent); }
 .lec-slot-pill.is-selected, .lec-radio-pill.is-selected {
-  background: var(--accent); border-color: var(--accent); color: #ffffff; box-shadow: var(--accent-glow);
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--accent-glow);
 }
 .lec-slot-pill input, .lec-radio-pill input { position: absolute; opacity: 0; pointer-events: none; }
 .lec-radio-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
