@@ -84,6 +84,22 @@ function collectFiles(rootDir, dirRel, extensions, acc = []) {
 }
 
 /**
+ * CLAUDE.md and GEMINI.md are the same bootloader for two agents and must stay identical.
+ * @returns {string | null} error message, or null when they match (line endings ignored)
+ */
+export function checkBootloaderTwins(rootDir = process.cwd()) {
+  const read = (rel) => {
+    const abs = path.join(rootDir, rel);
+    return fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n') : null;
+  };
+  const claude = read('CLAUDE.md');
+  const gemini = read('GEMINI.md');
+  if (claude === null || gemini === null) return 'Both CLAUDE.md and GEMINI.md must exist.';
+  if (claude !== gemini) return 'CLAUDE.md and GEMINI.md must be identical (totožné). Copy the edited one over the other.';
+  return null;
+}
+
+/**
  * Runs all in-memory architectural, governance, UTF-8, layer, line-cap, HTML ID and version checks.
  * @param {string} [rootDir=process.cwd()]
  * @returns {{ errors: string[], warnings: string[], jsFiles: string[], textFiles: string[] }}
@@ -162,6 +178,12 @@ export function runFastGuardrailChecks(rootDir = process.cwd()) {
     if (lines > maxLines) {
       fail(`${docRel} has ${lines} lines (exceeds ${maxLines}-line budget for token-efficient new-chat handovers).`);
     }
+  }
+
+  // 0b3. CLAUDE.md and GEMINI.md must stay identical
+  {
+    const twinError = checkBootloaderTwins(rootDir);
+    if (twinError) fail(twinError);
   }
 
   // 0c. Check norm-to-code symbol consistency & guard against phantom symbols in governance docs

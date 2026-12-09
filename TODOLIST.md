@@ -17,7 +17,7 @@
 * **📚 Číselníky (produkce live):** `catalogs_live = true` (epic [#102](https://github.com/luxat26/MCAdmin/issues/102) uzavřen; v [#148](https://github.com/luxat26/MCAdmin/issues/148) doplněna vlastní `select` pole s libovolným číselníkem a živá SSE obnova karty účastníka). ⚠️ **Číselníky natrvalo** (průvodce migrace odebrán v [PR #177](https://github.com/luxat26/MCAdmin/pull/177)): návrat jen přes tag `pre-catalogs-2026-11-24` + zálohu DB; `catalogs_live` nepřepínat ručně.
 * **🔀 Podmínky formuláře ([#121](https://github.com/luxat26/MCAdmin/issues/121) uzavřen):** L0 jádro `src/domain/form-rules.js` (`/js/shared/form-rules.js`, `public/js/shared/` pro testy), akce `hide`/`hide_section`/`set`/`discount` + složené `all`/`any` v editoru, pravidla v `forms.rules` (migrace `013`), platí jen pro veřejný formulář (admin obchází).
 * **Prostředí:** ⚠️ `npm.cmd test` spouštěj přes **PowerShell** – v Bash sandboxu testovací server nenaběhne do 10 s. `npm.cmd test` běží izolovaně na dynamickém volném OS portu (`listen(0)`, `TEST_PORT` přepisuje) s PID-izolovanou DB `data/test-runner-<pid>.db`, `DISABLE_SHEETS_SYNC=1` a kompaktním výstupem (`--verbose` pro plný výpis). Port `3000` (živý náhled + `cloudflared` tunnel `task-1463`, nikdy nezabíjet) vlastní výhradně primární `MC` na `main`.
-* **Workflow & UI invarianty:** **Lean Autopilot v3** (Tier 1 / Tier 2). Nový modal MUSÍ přes `openModal()`/`closeModal()` (mobilní Zpět); mobilní CSS jen do `@media` na konci `win98.css` (`test/mobile-ui.test.js`); stav tabulky v `adminState` (`test/admin-state-migration.test.js`).
+* **Workflow & UI invarianty:** **Lean Autopilot v3** (Tier 1 / Tier 2). `CLAUDE.md` a `GEMINI.md` musí být vždy totožné ([PR #218](https://github.com/luxat26/MCAdmin/pull/218), kontroluje `npm.cmd run check`). Nový modal MUSÍ přes `openModal()`/`closeModal()` (mobilní Zpět); mobilní CSS jen do `@media` na konci `win98.css` (`test/mobile-ui.test.js`); stav tabulky v `adminState` (`test/admin-state-migration.test.js`).
 
 ---
 
@@ -54,8 +54,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #218](https://github.com/luxat26/MCAdmin/pull/218) | **`CLAUDE.md` = `GEMINI.md` vždy totožné (hlídá `npm.cmd run check`)** | ✅ Merged |
 | [PR #216](https://github.com/luxat26/MCAdmin/pull/216) | **Lokálně nikdy skutečné e-maily (pojistka mimo Railway) + pravidlo schvalování (PR #215)** | ✅ Merged |
 | [PR #213](https://github.com/luxat26/MCAdmin/pull/213) | **E-maily přes Google Apps Script relay (Railway blokuje SMTP)** | ✅ Merged |
 | [PR #212](https://github.com/luxat26/MCAdmin/pull/212) | **Registrace: dlouhý výběr workshopu už nepřetéká z karty** | ✅ Merged |
 | [PR #210](https://github.com/luxat26/MCAdmin/pull/210) | **Veřejné UI (formulář, lektoři, kiosk) v barvách MC** | ✅ Merged |
-| [#207](https://github.com/luxat26/MCAdmin/issues/207) / [PR #208](https://github.com/luxat26/MCAdmin/pull/208) | **Kiosk: zjednodušený režim – jen dnešní den, přepínač na zbytek akce (ticket #20)** | ✅ Merged |

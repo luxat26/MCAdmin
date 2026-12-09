@@ -6,7 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { adminState, updateAdminState, resetViewSelectionState } from '../public/js/admin/core/index.js';
 import { config } from '../src/config.js';
 import { generateContextMap } from '../scripts/gen-context-map.js';
-import { runFastGuardrailChecks, LEGACY_MONOLITHS } from '../scripts/check-codebase.js';
+import { runFastGuardrailChecks, LEGACY_MONOLITHS, checkBootloaderTwins } from '../scripts/check-codebase.js';
+import os from 'node:os';
 
 const ROOT = process.cwd();
 const CHARTER_ROLES = [
@@ -17,6 +18,26 @@ const CHARTER_ROLES = [
   'integrations-agent',
   'verify-agent'
 ];
+
+describe('CLAUDE.md a GEMINI.md jsou vždy totožné', () => {
+  it('v repozitáři jsou oba soubory bajtově shodné', () => {
+    assert.equal(checkBootloaderTwins(ROOT), null);
+  });
+
+  it('kontrola odhalí rozdíl i chybějící soubor', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-twins-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'a\n');
+      assert.match(checkBootloaderTwins(dir), /GEMINI\.md/);
+      fs.writeFileSync(path.join(dir, 'GEMINI.md'), 'b\n');
+      assert.match(checkBootloaderTwins(dir), /totožné|identical/);
+      fs.writeFileSync(path.join(dir, 'GEMINI.md'), 'a\r\n');
+      assert.equal(checkBootloaderTwins(dir), null, 'rozdíl jen v CRLF/LF nevadí');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails', () => {
   it('verifies governance docs, ADRs (ADR-001..ADR-009), line budgets, and Role Charters exist within size budget', () => {
