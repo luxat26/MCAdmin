@@ -14,6 +14,7 @@ import { formatCzDate } from './domain/payment-matching.js';
 import { getPaidTotal, getLastStatementDate } from './db/repos/payments.repo.js';
 import { getWorkshopTemplateVars } from './services/catalog-options.service.js';
 import { nowLocal } from './validate.js';
+import { getRelayConfig, callRelay, createRelayTransport } from './services/email-relay.js';
 
 /**
  * Převede české číslo účtu (např. 123456789/0100 nebo 19-123456789/0100) na validní IBAN.
@@ -244,6 +245,9 @@ export function createTransporter(config = null) {
     };
   }
 
+  const relay = getRelayConfig();
+  if (relay) return createRelayTransport(relay);
+
   const port = Number(cfg.smtpPort) || 465;
   const isSecure = port === 465 || cfg.smtpSecure;
 
@@ -280,6 +284,18 @@ export async function verifySmtp(config = null) {
       host: cfg.smtpHost || 'smtp.gmail.com',
       user: cfg.smtpUser || '(neuveden)',
       message: 'Aktivní je simulační režim nebo nejsou vyplněny přihlašovací údaje.'
+    };
+  }
+
+  const relay = getRelayConfig();
+  if (relay) {
+    const data = await callRelay(relay, { action: 'ping' });
+    return {
+      ok: true,
+      simulated: false,
+      host: 'Google Apps Script relay',
+      user: data.account || cfg.smtpUser,
+      remainingQuota: data.remainingQuota
     };
   }
 

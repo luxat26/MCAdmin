@@ -220,7 +220,7 @@ export async function testSmtpConnection() {
       if (statusEl) {
         statusEl.innerHTML = data.simulated
           ? '<span style="color:#b56500;">⚠️ Režim simulace (připraven pro bezpečný vývoj)</span>'
-          : `<span style="color:#007500;">✔ Spojení se SMTP (${escapeHtml(data.host)}) je funkční!</span>`;
+          : `<span style="color:#007500;">✔ Spojení se SMTP (${escapeHtml(data.host)}) je funkční!${data.remainingQuota != null ? ` Dnes zbývá ${escapeHtml(String(data.remainingQuota))} e-mailů.` : ''}</span>`;
       }
       showActionToast('Test SMTP proběhl v pořádku');
     } else {
