@@ -258,6 +258,7 @@ export function openFormsManagerModal() {
 
 export function closeFormsManagerModal() {
   closeRenameFormBox();
+  closeImportEditionBox();
   closeModal('formsManagerModalBackdrop');
 }
 
@@ -315,6 +316,11 @@ function renderFormsManagerTable() {
               ✏️ Upravit
             </button>
           ` : ''}
+          ${canManageDb && adminState.adminForms.length > 1 ? `
+            <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px;" onclick="openImportEditionBox(${f.id})" title="Převzít ubytování, stravu, trička, nastavení polí a pravidla z jiného ročníku">
+              📥 Převzít z ročníku…
+            </button>
+          ` : ''}
           ${canManageDb && f.id !== 1 && !isCurrentEdition ? `
             <button class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-left: 2px; color: #a00;" onclick="deleteAdminForm(${f.id})" title="Smazat tuto databázi a její formulář">
               🗑️ Smazat
@@ -329,6 +335,7 @@ function renderFormsManagerTable() {
 export function openRenameFormBox(formId) {
   const f = adminState.adminForms.find((x) => x.id === Number(formId));
   if (!f) return;
+  closeImportEditionBox();
   document.getElementById('renameFormId').value = f.id;
   document.getElementById('renameFormTitle').value = f.title || '';
   document.getElementById('renameFormSlug').value = f.slug || '';
@@ -372,6 +379,64 @@ export async function submitRenameForm() {
     showActionToast(`Databáze „${data.form.title}“ upravena`);
   } catch (err) {
     showActionToast(err.message, 'error');
+  }
+}
+
+/**
+ * Otevře panel převzetí dat z jiného ročníku (ticket #23). Výchozí zdroj = nejbližší starší ročník.
+ * @param {number|string} formId cílový ročník
+ */
+export function openImportEditionBox(formId) {
+  const target = adminState.adminForms.find((x) => x.id === Number(formId));
+  if (!target) return;
+  closeRenameFormBox();
+  const sources = adminState.adminForms.filter((x) => x.id !== target.id);
+  const older = sources.filter((x) => x.id < target.id);
+  const defaultSource = older[older.length - 1] || sources[0];
+  document.getElementById('importEditionTargetId').value = target.id;
+  document.getElementById('importEditionTargetTitle').textContent = target.title;
+  const sel = document.getElementById('importEditionSource');
+  sel.innerHTML = sources.map((x) => `<option value="${x.id}">${escapeHtml(x.title)}</option>`).join('');
+  if (defaultSource) sel.value = String(defaultSource.id);
+  document.getElementById('importEditionResult').textContent = '';
+  const box = document.getElementById('importEditionBox');
+  if (box) box.style.display = 'block';
+}
+
+export function closeImportEditionBox() {
+  const box = document.getElementById('importEditionBox');
+  if (box) box.style.display = 'none';
+}
+
+export async function submitImportEdition() {
+  const targetId = Number(document.getElementById('importEditionTargetId').value);
+  const sourceFormId = Number(document.getElementById('importEditionSource').value);
+  const parts = [...document.querySelectorAll('input[name="importEditionPart"]:checked')].map((el) => el.value);
+  if (!parts.length) {
+    showActionToast('Vyberte, co se má převzít', 'error');
+    return;
+  }
+  const btn = document.getElementById('importEditionSubmitBtn');
+  const resultEl = document.getElementById('importEditionResult');
+  btn.disabled = true;
+  try {
+    const res = await apiFetch(`/api/admin/forms/${targetId}/import-from`, {
+      method: 'POST',
+      body: JSON.stringify({ sourceFormId, parts }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Převzetí dat se nepodařilo');
+    const copied = (data.copied || []).filter((c) => c.rows > 0).map((c) => `${c.name} (${c.rows})`).join(', ');
+    const skipped = (data.skipped || []).map((s) => `${s.label}: ${s.reason}`).join('; ');
+    resultEl.innerHTML = `${copied ? `✅ Převzato: ${escapeHtml(copied)}` : 'Nic nebylo převzato.'}`
+      + `${skipped ? `<br>⏭️ Přeskočeno: ${escapeHtml(skipped)}` : ''}`;
+    showActionToast(copied ? 'Data z ročníku převzata' : 'Nic nebylo převzato', copied ? undefined : 'error');
+    await loadAdminForms();
+  } catch (err) {
+    resultEl.textContent = '';
+    showActionToast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
   }
 }
 
@@ -436,4 +501,5 @@ export async function selectFormFromManager(formId) {
 
 if (typeof window !== 'undefined') {
   window.setCurrentEdition = setCurrentEdition;
+  Object.assign(window, { openImportEditionBox, closeImportEditionBox, submitImportEdition });
 }

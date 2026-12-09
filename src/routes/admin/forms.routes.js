@@ -24,6 +24,7 @@ import { invalidateCatalogState } from '../../services/catalog-options.service.j
 import { listViews, saveView, deleteView } from '../../db/repos/views.repo.js';
 import { getFormRules, saveFormRules } from '../../db/repos/form-rules.repo.js';
 import { normalizeRules, RuleError } from '../../domain/form-rules.js';
+import { importFromEdition, EditionImportError } from '../../db/repos/edition-import.repo.js';
 
 export const formsRouter = express.Router();
 
@@ -138,6 +139,27 @@ formsRouter.put('/forms/:id/rules', (req, res) => {
     });
   });
   res.json({ ok: true, rules });
+});
+
+// Převzetí ubytování, stravy, triček, nastavení polí a pravidel z jiného ročníku (ticket #23, issue #220).
+formsRouter.post('/forms/:id/import-from', (req, res) => {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases) {
+    return res.status(403).json({ error: 'Nemáte oprávnění spravovat databáze.' });
+  }
+  const targetFormId = Number(req.params.id);
+  try {
+    const result = importFromEdition({
+      sourceFormId: req.body?.sourceFormId,
+      targetFormId,
+      parts: req.body?.parts,
+      actor: actorOf(req.user),
+    });
+    invalidateCatalogState(targetFormId);
+    res.json({ ok: true, ...result });
+  } catch (e) {
+    if (e instanceof EditionImportError) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
 });
 
 formsRouter.delete('/forms/:id', (req, res) => {

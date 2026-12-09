@@ -1920,6 +1920,27 @@
           </div>
         </div>
 
+        <div id="importEditionBox" class="border-sunken" style="display: none; background: #ffffe0; padding: 8px;">
+          <input type="hidden" id="importEditionTargetId">
+          <div style="font-weight: bold; font-size: 11px; margin-bottom: 6px; color: #000080;">
+            📥 Převzít data do „<span id="importEditionTargetTitle"></span>“:
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 11px;">
+            <label for="importEditionSource" style="font-weight: bold;">Z ročníku:</label>
+            <select id="importEditionSource" class="win-select" style="font-size: 11px;"></select>
+            <label><input type="checkbox" name="importEditionPart" value="accommodation" checked> Ubytování (objekty + pokoje)</label>
+            <label><input type="checkbox" name="importEditionPart" value="services" checked> Strava a Trička</label>
+            <label><input type="checkbox" name="importEditionPart" value="fields" checked> Nastavení polí</label>
+            <label><input type="checkbox" name="importEditionPart" value="rules" checked> Pravidla formuláře</label>
+          </div>
+          <div style="font-size: 10px; color: #555; margin-top: 4px;">Části, které už v cílovém ročníku nějaká data mají, se přeskočí – nic se nepřepíše.</div>
+          <div id="importEditionResult" style="font-size: 11px; margin-top: 4px;"></div>
+          <div style="display: flex; gap: 4px; margin-top: 6px;">
+            <button type="button" class="win-btn btn-default" id="importEditionSubmitBtn" style="padding: 3px 8px; font-size: 11px;" onclick="submitImportEdition()">📥 Převzít</button>
+            <button type="button" class="win-btn" style="padding: 3px 6px; font-size: 11px;" onclick="closeImportEditionBox()">Zavřít</button>
+          </div>
+        </div>
+
         <div class="win-table-container" style="flex: 1; min-height: 0; background: #fff;">
           <table class="win-table" id="formsManagerTable">
             <thead>

@@ -10,29 +10,48 @@ import { studio } from './studio-state.js';
 let internalAccommodationHouses = [];
 let selectedInternalHouseId = null;
 let selectedInternalBed = null; // { houseName, bedLabel, roomName, priceCzk, priceEur }
+let internalAccommodationStatus = 'loading'; // 'loading' | 'error' | 'ready' (#23)
+let internalAccommodationSlug = null;
+let internalAccommodationRequest = 0;
 
 export async function loadInternalAccommodation(slug) {
   const formSlug = slug || studio.currentForm?.slug || 'hlavni-2026';
+  if (formSlug !== internalAccommodationSlug) {
+    // Přepnutý ročník: nezobrazovat objekty ani výběr předchozího ročníku (#23).
+    internalAccommodationSlug = formSlug;
+    internalAccommodationHouses = [];
+    selectedInternalHouseId = null;
+    selectedInternalBed = null;
+    internalAccommodationStatus = 'loading';
+    renderInternalAccommodationPicker('builderAccommodationPickerRoot', true);
+  }
+  const requestId = ++internalAccommodationRequest;
   try {
     const res = await fetch(`/api/forms/${encodeURIComponent(formSlug)}/rooms?_t=${Date.now()}`);
-    if (!res.ok) return;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    if (data.houses && Array.isArray(data.houses)) {
-      internalAccommodationHouses = data.houses;
-      if (!selectedInternalHouseId && internalAccommodationHouses.length > 0) {
-        selectedInternalHouseId = internalAccommodationHouses[0].id;
-      }
-      renderInternalAccommodationPicker('builderAccommodationPickerRoot', true);
-      updateBuilderAccBadge();
+    if (requestId !== internalAccommodationRequest) return;
+    internalAccommodationHouses = Array.isArray(data.houses) ? data.houses : [];
+    internalAccommodationStatus = 'ready';
+    if (!internalAccommodationHouses.some((h) => h.id === selectedInternalHouseId)) {
+      selectedInternalHouseId = internalAccommodationHouses[0]?.id ?? null;
     }
   } catch (err) {
     console.warn('Chyba při stahování pokojů pro interní studio:', err);
+    if (requestId !== internalAccommodationRequest) return;
+    internalAccommodationStatus = 'error';
   }
+  renderInternalAccommodationPicker('builderAccommodationPickerRoot', true);
+  updateBuilderAccBadge();
 }
 
 export function updateBuilderAccBadge() {
   const badge = document.getElementById('builderAccStatsBadge');
-  if (!badge || !internalAccommodationHouses.length) return;
+  if (!badge) return;
+  if (!internalAccommodationHouses.length) {
+    badge.textContent = internalAccommodationStatus === 'ready' ? '(žádné ubytovací objekty)' : '';
+    return;
+  }
   let totalBeds = 0;
   let freeBeds = 0;
   for (const h of internalAccommodationHouses) {
@@ -80,9 +99,14 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
   if (!root) return;
 
   if (!internalAccommodationHouses.length) {
+    const message = {
+      loading: 'Načítám přehled pokojů a lůžek...',
+      error: '⚠️ Přehled pokojů se nepodařilo načíst. Zkuste obnovit stránku.',
+      ready: 'Tento ročník zatím nemá žádné ubytovací objekty. Přidejte je v Číselníkách (Ubytovací objekty a Pokoje), nebo je převezměte z minulého ročníku v okně Databáze (📥 Převzít z ročníku).',
+    }[internalAccommodationStatus] || '';
     root.innerHTML = `
-      <div style="padding: 10px; text-align: center; color: #666; font-size: 11px;">
-        Načítám přehled pokojů a lůžek...
+      <div style="padding: 10px; text-align: center; color: ${internalAccommodationStatus === 'error' ? '#a00' : '#666'}; font-size: 11px;">
+        ${escapeHtml(message)}
       </div>
     `;
     return;
@@ -154,8 +178,10 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
           <p style="margin: 0 0 10px 0; font-size: 11px; color: #475569; max-width: 440px; margin-inline: auto;">
             ${escapeHtml(curHouse.subtitle || 'Pokud si účastník zajišťuje nocleh sám nebo na akci dojíždí, zvolí tuto možnost.')}
           </p>
-          <button type="button" class="win-btn ${isChosen ? 'btn-default' : ''}" onclick="selectInternalBed('${escapeHtml(curHouse.name)}', '${curHouse.id === 'nepotrebuji' ? 'Bez ubytování' : 'Vlastní ubytování'}', 0, 0, '${escapeHtml(curHouse.name)}', '${targetRootId}', ${isBuilderMode})">
-            ${isChosen ? '✓ Tato možnost je vybrána' : `Zvolit ${escapeHtml(curHouse.shortName || curHouse.name)}`}
+          <button type="button" class="win-btn ${isChosen ? 'btn-default' : ''}" onclick="${isChosen
+            ? `clearInternalSelectedBed('${targetRootId}', ${isBuilderMode})`
+            : `selectInternalBed('${escapeHtml(curHouse.name)}', '${curHouse.id === 'nepotrebuji' ? 'Bez ubytování' : 'Vlastní ubytování'}', 0, 0, '${escapeHtml(curHouse.name)}', '${targetRootId}', ${isBuilderMode})`}"${isChosen ? ' title="Kliknutím výběr zrušíte"' : ''}>
+            ${isChosen ? '✓ Vybráno (kliknutím zrušit)' : `Zvolit ${escapeHtml(curHouse.shortName || curHouse.name)}`}
           </button>
         </div>
       </div>
@@ -190,8 +216,8 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
 
         if (isThisSelected) {
           return `
-            <div class="acc-bed-item" title="Aktuálně vybrané lůžko ${b.bedLabel}">
-              <div class="acc-bed-arch selected selected-red" title="Aktuálně vybrané lůžko">
+            <div class="acc-bed-item" onclick="clearInternalSelectedBed('${targetRootId}', ${isBuilderMode})" title="Aktuálně vybrané lůžko ${escapeHtml(b.bedLabel)} – kliknutím výběr zrušíte">
+              <div class="acc-bed-arch selected selected-red" title="Kliknutím výběr zrušíte">
                 <span class="acc-bed-check">✓</span>
               </div>
               <span class="acc-bed-label" style="font-weight: bold; color: #b30000;">Lůžko ${b.bedIndex}</span>
