@@ -183,10 +183,14 @@ test('Unit testy feedback.repo.js: CRUD, validace, filtry, summary a AI export',
     assert.ok(qBug.summary.resolvedCount >= 1);
     assert.ok(qBug.summary.newCount >= 1);
 
+    const t3 = createFeedbackTicket({ userId: 103, authorEmail: 'unit-c@test.local', authorName: 'Tester Gamma', category: 'change', subject: 'V řešení ticket', description: 'Ověření in_progress.' });
+    createdIds.push(t3.id);
+    updateFeedbackTicket(t3.id, { status: 'in_progress' });
+
     const qOpen = queryFeedbackTickets({ status: 'open' });
-    assert.ok(qOpen.rows.some((r) => r.id === t2.id));
-    assert.ok(!qOpen.rows.some((r) => r.id === t1.id));
-    assert.ok(qOpen.summary.resolvedCount >= 1);
+    assert.ok(qOpen.rows.some((r) => r.id === t2.id) && qOpen.rows.some((r) => r.id === t3.id));
+    assert.ok(!qOpen.rows.some((r) => r.id === t1.id) && qOpen.summary.resolvedCount >= 1);
+    assert.ok(queryFeedbackTickets().rows.some((r) => r.id === t1.id));
 
     const aiPrompt = formatFeedbackTicketForAi(updated, { appVersion: '2.7.0' });
     assert.ok(aiPrompt.includes(`# 🎫 Feedback Ticket #${t1.id}: Rozbité tlačítko tisku`));
@@ -537,17 +541,18 @@ test('Frontend kontrakty feedback-tickets: DOM ID, adminState, service-window a 
       feedbackShowResolved: false,
       feedbackMyTickets: [
         { id: 1, category: 'bug', status: 'new', subject: 'Otevřený', description: 'Popis 1', created_at: '2026-12-09 10:00:00' },
-        { id: 2, category: 'idea', status: 'resolved', subject: 'Vyřešený', description: 'Popis 2', created_at: '2026-12-09 09:00:00' }
+        { id: 3, category: 'change', status: 'in_progress', subject: 'Rozpracovaný', description: 'Popis 3', created_at: '2026-12-09 09:30:00' },
+        { id: 2, category: 'idea', status: 'resolved', subject: 'Vyřešený', description: 'Popis 2', created_at: '2026-12-09 09:00:00' },
+        { id: 4, category: 'idea', status: 'rejected', subject: 'Zamítnutý', description: 'Popis 4', created_at: '2026-12-09 08:00:00' }
       ]
     });
     fbMod.renderMyFeedbackTickets();
-    assert.equal(mockElements.fbTabMineBtn.textContent, '📋 Moje tickety (1)');
-    assert.ok(mockElements.fbMyTicketsList.innerHTML.includes('Otevřený'));
-    assert.equal(mockElements.fbMyTicketsList.innerHTML.includes('Vyřešený'), false);
+    assert.equal(mockElements.fbTabMineBtn.textContent, '📋 Moje tickety (2)');
+    assert.ok(mockElements.fbMyTicketsList.innerHTML.includes('Otevřený') && mockElements.fbMyTicketsList.innerHTML.includes('Rozpracovaný'));
+    assert.equal(mockElements.fbMyTicketsList.innerHTML.includes('Vyřešený') || mockElements.fbMyTicketsList.innerHTML.includes('Zamítnutý'), false);
 
     fbMod.toggleMyResolvedTickets(true);
-    assert.ok(mockElements.fbMyTicketsList.innerHTML.includes('Otevřený'));
-    assert.ok(mockElements.fbMyTicketsList.innerHTML.includes('Vyřešený'));
+    assert.ok(mockElements.fbMyTicketsList.innerHTML.includes('Vyřešený') && mockElements.fbMyTicketsList.innerHTML.includes('Zamítnutý'));
 
     updateAdminState({
       feedbackMyTickets: [

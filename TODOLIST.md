@@ -55,8 +55,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #219](https://github.com/luxat26/MCAdmin/pull/219) | **Tickety: výchozí skrytí vyřešených (Servis, Moje tickety, CLI) + `TODOLIST.md` (#22–#24)** | ✅ Merged |
 | [PR #218](https://github.com/luxat26/MCAdmin/pull/218) | **`CLAUDE.md` = `GEMINI.md` vždy totožné (hlídá `npm.cmd run check`)** | ✅ Merged |
 | [PR #216](https://github.com/luxat26/MCAdmin/pull/216) | **Lokálně nikdy skutečné e-maily (pojistka mimo Railway) + pravidlo schvalování (PR #215)** | ✅ Merged |
 | [PR #213](https://github.com/luxat26/MCAdmin/pull/213) | **E-maily přes Google Apps Script relay (Railway blokuje SMTP)** | ✅ Merged |
 | [PR #212](https://github.com/luxat26/MCAdmin/pull/212) | **Registrace: dlouhý výběr workshopu už nepřetéká z karty** | ✅ Merged |
-| [PR #210](https://github.com/luxat26/MCAdmin/pull/210) | **Veřejné UI (formulář, lektoři, kiosk) v barvách MC** | ✅ Merged |
