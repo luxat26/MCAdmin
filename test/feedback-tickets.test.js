@@ -183,6 +183,11 @@ test('Unit testy feedback.repo.js: CRUD, validace, filtry, summary a AI export',
     assert.ok(qBug.summary.resolvedCount >= 1);
     assert.ok(qBug.summary.newCount >= 1);
 
+    const qOpen = queryFeedbackTickets({ status: 'open' });
+    assert.ok(qOpen.rows.some((r) => r.id === t2.id));
+    assert.ok(!qOpen.rows.some((r) => r.id === t1.id));
+    assert.ok(qOpen.summary.resolvedCount >= 1);
+
     const aiPrompt = formatFeedbackTicketForAi(updated, { appVersion: '2.7.0' });
     assert.ok(aiPrompt.includes(`# 🎫 Feedback Ticket #${t1.id}: Rozbité tlačítko tisku`));
     assert.ok(aiPrompt.includes('🐛 Chyba (`bug`)'));
@@ -368,6 +373,7 @@ test('Frontend kontrakty feedback-tickets: DOM ID, adminState, service-window a 
     'fbInputDescription',
     'fbInputAttachment',
     'fbDraftAttachmentsBox',
+    'fbShowResolvedChk',
     'fbMyTicketsList',
     'srvTabTickets',
     'view-tickets',
@@ -387,10 +393,13 @@ test('Frontend kontrakty feedback-tickets: DOM ID, adminState, service-window a 
     assert.ok(adminHtml.includes(`id="${id}"`), `public/admin.html musí obsahovat #${id}`);
   }
 
+  assert.ok(adminHtml.includes('<option value="open"'), 'public/admin.html musí obsahovat výchozí filtr open');
+
   for (const key of [
     'feedbackMyTickets',
     'feedbackDesktopTab',
     'feedbackDraftAttachments',
+    'feedbackShowResolved',
     'serviceFeedbackTickets',
     'serviceFeedbackSummary',
     'serviceFeedbackSelectedId',
@@ -400,6 +409,7 @@ test('Frontend kontrakty feedback-tickets: DOM ID, adminState, service-window a 
   ]) {
     assert.ok(Object.hasOwn(adminState, key), `adminState musí obsahovat klíč ${key}`);
   }
+  assert.equal(adminState.serviceFeedbackStatus, 'open');
 
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
@@ -408,6 +418,7 @@ test('Frontend kontrakty feedback-tickets: DOM ID, adminState, service-window a 
     feedbackMyTickets: adminState.feedbackMyTickets,
     feedbackDesktopTab: adminState.feedbackDesktopTab,
     feedbackDraftAttachments: adminState.feedbackDraftAttachments,
+    feedbackShowResolved: adminState.feedbackShowResolved,
     serviceFeedbackTickets: adminState.serviceFeedbackTickets,
     serviceFeedbackSummary: adminState.serviceFeedbackSummary,
     serviceFeedbackSelectedId: adminState.serviceFeedbackSelectedId
@@ -445,6 +456,7 @@ test('Frontend kontrakty feedback-tickets: DOM ID, adminState, service-window a 
     fbDesktopNewPane: makeMockEl(),
     fbDesktopMinePane: makeMockEl(),
     fbDraftAttachmentsBox: makeMockEl(),
+    fbShowResolvedChk: makeMockEl({ checked: false }),
     fbMyTicketsList: makeMockEl(),
     srvTabTickets: makeMockEl({ dataset: { srvview: 'tickets' } }),
     'view-tickets': makeMockEl(),
@@ -490,6 +502,7 @@ test('Frontend kontrakty feedback-tickets: DOM ID, adminState, service-window a 
       'submitDesktopFeedbackTicket',
       'loadMyFeedbackTickets',
       'renderMyFeedbackTickets',
+      'toggleMyResolvedTickets',
       'updateServiceTicketsTabBadge',
       'loadServiceFeedbackBadge',
       'loadServiceFeedbackTickets',
@@ -519,6 +532,30 @@ test('Frontend kontrakty feedback-tickets: DOM ID, adminState, service-window a 
     assert.equal(mockElements.fbTabMineBtn.classList.contains('active'), true);
     assert.equal(mockElements.fbDesktopMinePane.style.display, 'block');
     assert.equal(mockElements.fbDesktopNewPane.style.display, 'none');
+
+    updateAdminState({
+      feedbackShowResolved: false,
+      feedbackMyTickets: [
+        { id: 1, category: 'bug', status: 'new', subject: 'Otevřený', description: 'Popis 1', created_at: '2026-12-09 10:00:00' },
+        { id: 2, category: 'idea', status: 'resolved', subject: 'Vyřešený', description: 'Popis 2', created_at: '2026-12-09 09:00:00' }
+      ]
+    });
+    fbMod.renderMyFeedbackTickets();
+    assert.equal(mockElements.fbTabMineBtn.textContent, '📋 Moje tickety (1)');
+    assert.ok(mockElements.fbMyTicketsList.innerHTML.includes('Otevřený'));
+    assert.equal(mockElements.fbMyTicketsList.innerHTML.includes('Vyřešený'), false);
+
+    fbMod.toggleMyResolvedTickets(true);
+    assert.ok(mockElements.fbMyTicketsList.innerHTML.includes('Otevřený'));
+    assert.ok(mockElements.fbMyTicketsList.innerHTML.includes('Vyřešený'));
+
+    updateAdminState({
+      feedbackMyTickets: [
+        { id: 2, category: 'idea', status: 'resolved', subject: 'Vyřešený', description: 'Popis 2', created_at: '2026-12-09 09:00:00' }
+      ]
+    });
+    fbMod.toggleMyResolvedTickets(false);
+    assert.ok(mockElements.fbMyTicketsList.innerHTML.includes('Všechny vaše tickety jsou vyřešené.'));
 
     fbMod.updateServiceTicketsTabBadge(3);
     assert.equal(mockElements.srvTabTickets.textContent, '🎫 Tickety (3)');

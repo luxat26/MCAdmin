@@ -56,10 +56,11 @@ export const adminState = {
   feedbackMyTickets: [],
   feedbackDesktopTab: 'new',
   feedbackDraftAttachments: [],
+  feedbackShowResolved: false,
   serviceFeedbackTickets: [],
   serviceFeedbackSummary: { total: 0, newCount: 0, inProgressCount: 0, resolvedCount: 0, rejectedCount: 0 },
   serviceFeedbackSelectedId: null,
-  serviceFeedbackStatus: 'all',
+  serviceFeedbackStatus: 'open',
   serviceFeedbackCategory: 'all',
   serviceFeedbackSearch: '',
   payments: { overview: null, preview: null, file: null, decisions: {} }

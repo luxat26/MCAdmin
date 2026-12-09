@@ -229,7 +229,9 @@ export function queryFeedbackTickets({ status = 'all', category = 'all', search 
 
   const where = [];
   const args = [];
-  if (status && status !== 'all') {
+  if (status === 'open') {
+    where.push("status IN ('new', 'in_progress')");
+  } else if (status && status !== 'all') {
     where.push('status = ?');
     args.push(String(status));
   }
