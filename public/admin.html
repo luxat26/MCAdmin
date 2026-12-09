@@ -2261,9 +2261,13 @@
               <div id="kioskScannerModeTitle" style="font-size: 14px; font-weight: bold; color: #000080;">✅ Dorazil</div>
               <div id="kioskScannerModeRules" style="font-size: 11px; color: #444; margin-top: 2px;">Odbaveno: 0</div>
             </div>
-            <button type="button" class="win-btn" id="kioskScannerDeleteModeBtn" onclick="deleteActiveCustomKioskMode()" style="display: none; color: #800000; font-size: 11px;">
-              🗑️ Smazat režim
-            </button>
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <button type="button" class="win-btn" id="kioskScanSoundBtn" onclick="cycleScanSoundMode()" style="font-size: 11px;" title="Zvuk skeneru: Ticho / Jen chyba / Vše">⚠️ Jen chyba</button>
+              <button type="button" class="win-btn" id="kioskScannerDeleteModeBtn" onclick="deleteActiveCustomKioskMode()" style="display: none; color: #800000; font-size: 11px;">
+                🗑️ Smazat režim
+              </button>
+            </div>
+            <div id="kioskMealControls" style="display: none; width: 100%;"></div>
           </div>
 
           <!-- Mobilní Web NFC + iPhone režim + USB čtečka -->
