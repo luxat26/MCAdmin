@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTransporter, sendEmail } from '../src/email.js';
+import { createTransporter, sendEmail, verifySmtp } from '../src/email.js';
 import { getEmailConfig, saveEmailConfig } from '../src/db.js';
 
 const RAILWAY_KEYS = ['RAILWAY_PUBLIC_DOMAIN', 'RAILWAY_ENVIRONMENT_NAME'];
@@ -36,6 +36,11 @@ test('Mimo Railway se skutečný e-mail nikdy neodešle', async (t) => {
 
   await t.test('sendEmail() s živou konfigurací jen simuluje', async () => {
     const res = await sendEmail({ to: 'nekdo@example.com', subject: 's', html: 'h', text: 't', config: liveConfig });
+    assert.equal(res.simulated, true);
+  });
+
+  await t.test('verifySmtp() se lokálně nepřipojí k SMTP ani relay', async () => {
+    const res = await verifySmtp(liveConfig);
     assert.equal(res.simulated, true);
   });
 

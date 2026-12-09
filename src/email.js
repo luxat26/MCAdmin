@@ -278,7 +278,7 @@ export function createTransporter(config = null) {
 export async function verifySmtp(config = null) {
   const cfg = config || getEmailConfig();
 
-  if (cfg.simulationMode || !cfg.smtpUser || !cfg.smtpPass) {
+  if (cfg.simulationMode || !cfg.smtpUser || !cfg.smtpPass || !isRealEmailAllowed()) {
     return {
       ok: true,
       simulated: true,
