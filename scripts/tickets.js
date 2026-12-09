@@ -23,10 +23,11 @@ function loadEnvPreservingExisting() {
 
 function parseCliArgs(argv) {
   const positionals = [];
-  const opts = { local: false, url: '', status: '', category: '', q: '', note: undefined, saveImages: false, noImages: false, json: false };
+  const opts = { local: false, url: '', status: '', category: '', q: '', note: undefined, saveImages: false, noImages: false, json: false, all: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--local') opts.local = true;
+    else if (arg === '--all') opts.all = true;
     else if (arg === '--save-images') opts.saveImages = true;
     else if (arg === '--no-images') opts.noImages = true;
     else if (arg === '--json') opts.json = true;
@@ -115,7 +116,8 @@ async function main() {
 
   if (command === 'dump' || command === 'list') {
     const qs = new URLSearchParams({ includeAttachments: '0' });
-    if (opts.status) qs.set('status', opts.status);
+    const effStatus = opts.status || (opts.all ? 'all' : 'open');
+    if (effStatus && effStatus !== 'all') qs.set('status', effStatus);
     if (opts.category) qs.set('category', opts.category);
     if (opts.q) qs.set('q', opts.q);
     const data = await apiRequest(baseUrl, token, `/api/admin/feedback?${qs.toString()}`);

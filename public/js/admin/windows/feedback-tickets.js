@@ -11,6 +11,7 @@ const SAFE_DATA_IMG_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9
 const CATEGORY_LABELS = { idea: '💡 Nápad', bug: '🐛 Chyba', change: '🔧 Úprava' };
 const STATUS_LABELS = { new: '🆕 Nový', in_progress: '⏳ V řešení', resolved: '✅ Vyřešeno', rejected: '❌ Zamítnuto' };
 
+const isOpenTicket = (t) => t?.status === 'new' || t?.status === 'in_progress';
 const sanitizeImgUrl = (url) => (SAFE_DATA_IMG_RE.test(String(url || '').trim()) ? String(url).trim() : '');
 const hasServiceAccess = (user) => Boolean(user?.permissions?.canService || user?.permissions?.superadmin);
 const statusBadgeHtml = (status) => {
@@ -75,7 +76,7 @@ export function syncDesktopFeedbackWindow(user) {
   const isActive = Boolean(user && (!user.status || user.status === 'active'));
   if (win) win.style.display = isActive ? 'block' : 'none';
   if (!isActive) {
-    updateAdminState({ feedbackMyTickets: [], feedbackDraftAttachments: [] });
+    updateAdminState({ feedbackMyTickets: [], feedbackDraftAttachments: [], feedbackShowResolved: false });
     return;
   }
   renderFeedbackDraftAttachments();
@@ -269,22 +270,36 @@ export async function loadMyFeedbackTickets() {
 export function renderMyFeedbackTickets() {
   if (typeof document === 'undefined') return;
   const rows = Array.isArray(adminState.feedbackMyTickets) ? adminState.feedbackMyTickets : [];
+  const openRows = rows.filter(isOpenTicket);
   const tabBtn = document.getElementById('fbTabMineBtn');
-  if (tabBtn) tabBtn.textContent = `📋 Moje tickety (${rows.length})`;
+  if (tabBtn) tabBtn.textContent = `📋 Moje tickety (${openRows.length})`;
+  const chk = document.getElementById('fbShowResolvedChk');
+  if (chk) chk.checked = Boolean(adminState.feedbackShowResolved);
   const listEl = document.getElementById('fbMyTicketsList');
   if (!listEl) return;
   if (!rows.length) {
     listEl.innerHTML = '<div style="padding:10px;color:#555;text-align:center;">Zatím jste neodeslal(a) žádný ticket.</div>';
     return;
   }
+  const visible = adminState.feedbackShowResolved ? rows : openRows;
+  if (!visible.length) {
+    listEl.innerHTML = '<div style="padding:10px;color:#555;text-align:center;">Všechny vaše tickety jsou vyřešené.</div>';
+    return;
+  }
   const allImages = [];
-  listEl.innerHTML = rows.map((t) => {
+  listEl.innerHTML = visible.map((t) => {
     const atts = Array.isArray(t.attachments) ? t.attachments : [];
     const thumbsHtml = atts.length ? `<div class="fb-thumb-grid">${atts.map((att) => `<div class="fb-thumb-item"><img src="${escapeHtml(sanitizeImgUrl(att.dataUrl))}" alt="${escapeHtml(att.name || 'Příloha')}" data-fb-zoom="${allImages.push(att) - 1}" style="cursor:zoom-in;"></div>`).join('')}</div>` : '';
     const noteHtml = t.admin_note ? `<div class="fb-admin-note-box">💬 Odpověď správce: ${escapeHtml(t.admin_note)}</div>` : '';
     return `<div class="fb-my-ticket-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:3px;"><b>#${Number(t.id)} · ${escapeHtml(CATEGORY_LABELS[t.category] || t.category)}</b>${statusBadgeHtml(t.status)}</div><div style="font-weight:bold;margin-bottom:2px;">${escapeHtml(t.subject)}</div><div style="font-size:10px;color:#555;margin-bottom:4px;">${escapeHtml(fmtDate(t.created_at, { includeTime: true }))}</div><div style="white-space:pre-wrap;word-break:break-word;">${escapeHtml(t.description)}</div>${thumbsHtml}${noteHtml}</div>`;
   }).join('');
   bindImageActionButtons(listEl, allImages);
+}
+
+/** Toggles displaying resolved/rejected tickets in #fbMyTicketsList. @param {boolean} [show] */
+export function toggleMyResolvedTickets(show) {
+  updateAdminState({ feedbackShowResolved: show === undefined ? !adminState.feedbackShowResolved : Boolean(show) });
+  renderMyFeedbackTickets();
 }
 
 /** Updates the new tickets counter badge on #srvTabTickets. @param {number} [newCount=0] */
@@ -352,7 +367,7 @@ export function renderServiceFeedbackTable() {
  */
 export async function loadServiceFeedbackTickets(showToastOnDone = false) {
   const doc = typeof document !== 'undefined' ? document : null;
-  const status = doc?.getElementById('srvFbFilterStatus')?.value ?? (adminState.serviceFeedbackStatus || 'all');
+  const status = doc?.getElementById('srvFbFilterStatus')?.value ?? (adminState.serviceFeedbackStatus || 'open');
   const category = doc?.getElementById('srvFbFilterCategory')?.value ?? (adminState.serviceFeedbackCategory || 'all');
   const searchEl = doc?.getElementById('srvFbFilterSearch');
   const search = searchEl ? searchEl.value.trim() : adminState.serviceFeedbackSearch || '';
@@ -569,7 +584,7 @@ export async function copyFeedbackImageToClipboard(dataUrl) {
 if (typeof window !== 'undefined') {
   Object.assign(window, {
     syncDesktopFeedbackWindow, switchDesktopFeedbackTab, compressFeedbackImageFile, addFeedbackDraftFiles, onFeedbackAttachmentInputChanged, onDesktopFeedbackPaste,
-    removeFeedbackDraftAttachment, renderFeedbackDraftAttachments, submitDesktopFeedbackTicket, loadMyFeedbackTickets, renderMyFeedbackTickets, updateServiceTicketsTabBadge,
+    removeFeedbackDraftAttachment, renderFeedbackDraftAttachments, submitDesktopFeedbackTicket, loadMyFeedbackTickets, renderMyFeedbackTickets, toggleMyResolvedTickets, updateServiceTicketsTabBadge,
     loadServiceFeedbackBadge, loadServiceFeedbackTickets, renderServiceFeedbackSummary, renderServiceFeedbackTable, onServiceFeedbackFilterChange, clearServiceFeedbackSearch,
     selectServiceFeedbackTicket, renderServiceFeedbackDetail, saveServiceFeedbackTicket, deleteServiceFeedbackTicket, copyServiceFeedbackTicketForAi, openFeedbackImageModal, closeFeedbackImageModal, copyFeedbackImageToClipboard
   });
