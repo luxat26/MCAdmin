@@ -1,78 +1,70 @@
 # 🧭 MCAdmin – State of the Art Handover Snapshot (`docs/STATE_OF_ART.md`)
 
-> **Poslední aktualizace:** 2026-11-22 (stav větve `main` po [PR #54](https://github.com/luxat26/MCAdmin/pull/54), commit `b7e748c` + rozšiřující Issue #55).  
-> **Účel:** Rychlý start pro nový chat nebo nového agenta, který chce plynule navázat na aktuální produkční stav.
+> **Poslední aktualizace:** 2026-12-09 (stav větve `main` po [PR #216](https://github.com/luxat26/MCAdmin/pull/216)).
+> **Účel:** Rychlý přehled, co aplikace umí a jak je nasazená. Aktivní fronta a „co dál“ je v `TODOLIST.md`, mapa kódu v `.agents/CONTEXT_MAP.md`, pravidla v `CLAUDE.md`.
 
 ---
 
 ## 1. Produkční nasazení (Railway)
 
-- **Live URL:** `https://mcadmin-web-production.up.railway.app`
-  - Veřejný formulář: `/f/hlavni-2026`
-  - Veřejný NFC kiosek + iPhone režim obsluhy: `/kiosk` (a `/kiosk?uid=<kod>`)
-  - Interní Win98 plocha pro vedoucí: `/admin` a `/` (Studio formulářů)
-- **Railway identifikátory:**
-  - Project: `mcadmin` (`513affdd-ced8-4866-9990-b5ee40347416`)
-  - Environment: `production` (`faeff17b-a8c6-4a93-9e04-b3ab888e9d6b`)
-  - Service: `mcadmin-web` (`3d5b536f-79e5-45e5-8d4b-6b49dbe30672`)
-- **Nasazený stav:** Auto-deploy z větve `main`, persistovaná SQLite databáze s 500 demo/test účastníky (vč. demo NFC visaček `MC-A1B2C3D4` a `MC-DEMO2026`), aktivní Google OAuth přihlášení a obousměrný Google Sheets Sync (15s interval).
-- **Konfigurované env proměnné na Railway (jen názvy):** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SUPERADMIN_EMAILS`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_SHEET_ID`, `GOOGLE_SHEET_TAB`, `SYNC_INTERVAL_SECONDS`, `AUTO_SEED_MIN_COUNT`.
-- **Lokální server:** Vypnutý (testuje se přímo proti Railway nebo izolovaným test runnerem `npm.cmd test` na portu `3456`).
+- **Live URL:** `https://mcadmin-web-production.up.railway.app` (auto-deploy z `main`).
+- **Railway identifikátory:** Project `mcadmin` (`513affdd-ced8-4866-9990-b5ee40347416`) · Environment `production` (`faeff17b-a8c6-4a93-9e04-b3ab888e9d6b`) · Service `mcadmin-web` (`3d5b536f-79e5-45e5-8d4b-6b49dbe30672`). Tarif **Hobby** (v únoru 2027 plán přejít na **Pro**).
+- **Data:** persistovaná SQLite (`node:sqlite`, WAL) se skutečnými registracemi ročníku **Mission Camp 2026** (~493 registrací). **MC2027 proběhne 25.–29. 3. 2027** – ročník se zakládá v UI (postup v `TODOLIST.md`).
+- **Env proměnné na Railway (jen názvy):** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SUPERADMIN_EMAILS`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_SHEET_ID`, `GOOGLE_SHEET_TAB`, `SYNC_INTERVAL_SECONDS`, `EMAIL_RELAY_URL`, `EMAIL_RELAY_SECRET`. Zatím **nenastaveno:** `PROGRAM_API_TOKEN` (API programu pro web, [#187](https://github.com/luxat26/MCAdmin/issues/187)). Railway sám nastavuje `RAILWAY_PUBLIC_DOMAIN` / `RAILWAY_ENVIRONMENT_NAME` (podle nich aplikace pozná produkci).
+- **⚠️ Zálohy na Google Disk** zatím nejsou propojené (Servis → Zálohy).
+
+### 📧 E-maily (stav od 2026-12-09)
+- Railway Hobby **blokuje odchozí SMTP**, proto produkce posílá přes **Google Apps Script relay** ([PR #213](https://github.com/luxat26/MCAdmin/pull/213)): aplikace → HTTPS → `tools/email-relay.gs` (nasazený jako webová aplikace pod `missioncamp7@gmail.com`) → Gmail. Limit **~100 příjemců/den**; „Otestovat SMTP“ ukáže zbývající kvótu. Odesílatel „MC 2027 Tým“.
+- Kód: `src/services/email-relay.js` (zapíná se `EMAIL_RELAY_URL` + `EMAIL_RELAY_SECRET`; SMTP údaje v nastavení musí zůstat vyplněné), heslo relay je ve Vlastnostech skriptu (`RELAY_SECRET`) a na Railway. Od února: Railway Pro → smazat `EMAIL_RELAY_*` → SMTP.
+- **🔴 Pojistky:** mimo Railway kód vždy vynutí simulaci (`isRealEmailAllowed()` v `src/config.js`, [PR #216](https://github.com/luxat26/MCAdmin/pull/216)) – lokální server ani testy nikdy nepošlou skutečný e-mail. Každé skutečné odeslání vyžaduje výslovný souhlas uživatele (`CLAUDE.md` §1).
 
 ---
 
-## 2. Architektura & Dual-Interface
+## 2. Veřejné rozhraní (barvy MC: `#FFD501` / `#364348` / `#191816`, světlý i tmavý motiv)
 
-### A. Veřejné rozhraní (Liquid Glass – Light/Dark přepínač `🌙` / `☀️`)
-1. **Registrační formulář (`/f/:slug`)**
-   - `public/participant.html`, `public/css/participant.css`, `public/js/participant.js`, `public/js/participant/accommodation-picker.js`, `public/js/participant/liquid-controls.js`.
-   - Krokový průvodce, 100% Liquid Glass ovládací prvky (vlastní glass selecty, český kalendář, scrollbary), živá mapa lůžek s ochranou soukromí (`Jan N.`) a živou kalkulací ceny.
-2. **NFC Kiosek & Karta účastníka (`/kiosk` a `/kiosk?uid=<kod>`)**
-   - `public/kiosk.html`, `public/css/kiosk.css`, `public/js/kiosk.js`, `public/js/kiosk-staff.js`.
-   - Pro účastníky (iPhone i Android): přiložení NFC karty otevře osobní kartu (pokoj, strava, workshopy, vzkaz — přísný GDPR whitelist `KIOSK_PUBLIC_FIELDS`, interní stavy jako `tshirt_picked_up_at` se nikdy nevystavují).
-   - **iPhone Safari režim obsluhy (`kiosk-staff.js`)**: přihlášený uživatel s `canEditKiosk` / `superadmin` vidí nenápadné tlačítko `🛠️ Obsluha` (nebo jej zapne z `/admin` tlačítkem `📱 iPhone skener`). Po přiložení karty a klepnutí na horní iOS banner se místo veřejné karty okamžitě provede odbavení v aktivním režimu (*Dorazil*, *Trička* nebo vlastní režim) s barevnou výsledkovou kartou a live SSE propisem na PC.
-
-### B. Interní rozhraní pro vedoucí (Windows 98 Retro – Fullscreen `100vw × 100vh`)
-- **Bez spodní lišty a Start menu** (každé okno má čistý název modulu bez jména uživatele a jen zavírací `×`; odhlášení přes ikonu dvířek `🚪 Odhlásit` i okno `👤 Přihlášený uživatel` se zlatým rámečkem jsou pouze na hlavní ploše).
-- **5 modulových ikon na ploše s 2-úrovňovými právy (`004_modular_permissions`):**
-  1. **📝 Formulář a studio (`/`)**: Editor polí/otázek, živá mapa lůžek, náhled a editace záznamu dle ID (`accessStudio`, `canManageStudio`).
-  2. **📁 Databáze**: Fullscreen správa formulářů/databází a Google Sheets tabů (`accessDatabases`, `canManageDatabases`).
-  3. **🔐 Administrativa**: Registrace (tabulka bez duplicitního tlačítka `Detail`, horního `E-mail` a `Obnovit` – otevírání karty dvojklikem, dropdown `📤 Export ▾` vpravo od `✏️ Rychlá úprava`, lišta přepínačů `#registrationsSwitchesBar` vpravo v `.preset-views-bar` s přepínači `💬 Poznámky`, `🎨 Platby` a `✉️ Pošta`, globální interní poznámka `internal_note` v 7. záložce karty, Win98 hover náhledy `#winHoverTooltip`, barevné rozlišení plateb přes `src/domain/payment-status.js`, modál `👁️ Sloupce a filtry` s jednoosým víceúsekovým sliderem `multi-range-slider.js` + chytrým textovým filtrem a čipy `filter-controls.js` + `src/domain/column-filters.js`, stránkování `25/50/100/250/Vše` (`pageSize=all`), pohledy, hromadný výběr, export CSV/Excel/Sheets), Statistika (7 podzáložek), Pošta + QR platby + `📜 Historie` (`email-history.js`) + `#emailSkipAlreadySent` (`ADR-003`).
-  4. **🪪 NFC Kiosek & Prezence**:
-     - Moduly: `public/js/admin/windows/nfc-kiosk.js`, `nfc-scanner.js`, `kiosk-live.js`.
-     - Horní přepínač: `📋 Seznam`, `✅ Dorazil`, `👕 Trička`, libovolné **vlastní režimy organizátorů** (tvorba/mazání jen `superadmin` / `canService`, kontrola platby i volitelného sloupce registrace) + tlačítko `🖥️ Kiosek`.
-     - **1-tap mobilní párování (Android Chrome Web NFC)**: tlačítko `📡 Přiřadit NFC` vygeneruje `MC-XXXXXXXX`, zapíše NDEF URL `/kiosk?uid=...` (pro iPhone i Android), zavibruje, zobrazí zelenou fajfku a 4s foreground guardem zabrání okamžitému otevření zapsaného URL.
-     - **Mobilní Master–Detail UI** (`<= 900px` čistý seznam → klik na jméno → detail na celou šířku s `← Zpět`).
-     - **Real-time SSE synchronizace** (`GET /api/admin/kiosk/events` přes `src/services/kiosk-events.service.js`): okamžitý přenos pípnutí i úprav mezi mobily a PC (< 150 ms) bez ztráty fokusu v rozepsaných polích.
-  5. **🛠️ Servis (`canService` / `superadmin`)**:
-     - Samostatné fullscreen okno `public/js/admin/windows/service-window.js` + `service-logs.js`.
-     - Záložky: **Log** (interní chybový log serveru, OAuth, Sheets, e-mailů a klientského JS s 1-click kopírováním), **Uživatelé** (2-úrovňový modál oprávnění; Root Owner `tomasekluksik@gmail.com` se zlatým rámečkem `.root-owner-frame` a úplnou ochranou před změnou/smazáním; vzájemná izolace běžných superadminů), **Sync** (Google Sheets), **Zálohy** (lokální + automatický upload na Google Disk přes `src/services/drive-backup.service.js` + generátor 500 demo účastníků `src/services/seed.service.js`), **Audit** (Time-Travel návrat změn `ADR-002`).
+1. **Registrační formulář `/f/:slug`** (`participant.html`, `participant.js` + `public/js/participant/*`): krokový průvodce, mapa lůžek, živý výpočet ceny (`src/domain/pricing.js` sdílený s prohlížečem), karty workshopů z Číselníků, **podmínky formuláře** (`src/domain/form-rules.js`: skrýt pole/sekci, nastavit hodnotu, sleva; jen pro veřejný formulář), **sourozenecká sleva** (`src/domain/sibling-discount.js`, server ověřuje sourozence ve stejném ročníku).
+2. **NFC kiosek `/kiosk`, `/kiosk?uid=<kod>`** (`kiosk.js`, `kiosk-day.js`, `kiosk-staff.js`, `kiosk-live-mail.js`): osobní karta účastníka s GDPR whitelistem; **zjednodušený režim** – jen dnešní den akce (před akcí první den, po akci poslední), přepínač 🗓️/📅 na zbytek akce; platba jen když není Zaplaceno/Přeplatek; iPhone režim obsluhy (`🛠️ Obsluha`) a vzkazy z Pošty Live.
+3. **Lektorský portál `/lektori`** (`lecturer.js`, `public/js/lecturer/*`): formulář vykreslený ze **schématu upravitelného ve Form Studiu** (`src/domain/lecturer-portal-schema.js`), CS/EN, běží nad ⭐ aktuálním ročníkem, otevírá/zavírá se ve Studiu (uzavřený = 403). Potvrzení a odkaz na úpravu chodí e-mailem.
+4. **API programu pro web `GET /api/program`** (`src/routes/program.js` + `src/domain/public-program.js`): jen povolená pole workshopů, Bearer `PROGRAM_API_TOKEN` (fail-closed), volat ze serveru webu, ne z prohlížeče.
 
 ---
 
-## 3. Databázové migrace (`src/db/migrations.js` na `main`)
+## 3. Interní rozhraní (Windows 98, `admin.html` + `win98.css`)
 
-1. `001_initial_schema` — základní tabulky (`registrations`, `forms`, `users`, `audit_log`, `kv`, `saved_views`, `sync_*`, `email_*`).
-2. `002_nfc_kiosk` — `registrations.nfc_uid` (parciální unique index), `checked_in_at`, `kiosk_message`.
-3. `003_service_error_logs` — `users.can_service`, tabulka `service_logs` + indexy.
-4. `004_modular_permissions` — 2-úrovňová oprávnění v `users` (`access_admin`, `access_databases`, `access_studio`, `access_kiosk`, `can_manage_databases`, `can_manage_studio`, `can_edit_kiosk`).
-5. `005_kiosk_modes` — `registrations.tshirt_picked_up_at`, tabulky `kiosk_modes` a `kiosk_mode_logs`.
-6. `006_internal_notes` — `registrations.internal_note` (globální interní poznámka vedoucích v Administrativě bez synchronizace do Google Sheets a exportů).
-7. `007_email_history` — tabulky `email_campaigns` a `email_logs` + indexy pro trackování hromadných kampaní a auto-potvrzení.
-
----
-
-## 4. Kvalita, testy a invarianty
-
-- **Verze na `main`:** `2.7.0` (PR #54, PR #56, PR #58, PR #60, PR #62).
-- **Fitness Functions (`npm.cmd run check`):** ✅ **0 chyb** (74 JS souborů, 7 chart rolí, 98 zdrojových/doc souborů; 4 evidované legacy monolity: `src/routes/admin.js`, `src/sheets.js`, `public/js/admin.js`, `public/js/form.js`).
-- **Automatizované testy (`npm.cmd test`):** ✅ **289 / 289 testů prošlo** (11 sad, izolovaná DB `data/test-runner.db` + `DISABLE_SHEETS_SYNC=1`).
-- **Závazné normy pro další chat:** před úpravami vždy dodržet `GEMINI.md`, 4-vrstvou hierarchii (`ADR-004`), limit 600 řádků na nový/modulární soubor, `tx()` (`BEGIN IMMEDIATE`), `X-Requested-With: fetch` (CSRF), `escapeHtml()` (XSS), Zero-Bloat (žádné nové npm balíčky bez schválení).
+- **Plocha `/`** s ikonami: 📝 Studio (`/studio`), 📁 Databáze (`/databases`), 📚 Číselníky (`/catalogs`), 🗓️ Rozpis místností, 🔐 Administrativa (`/admin`), 🪪 NFC Kiosek & Prezence (`/nfc-kiosk`), 🛠️ Servis (`/service`), O programu, 🚪 Odhlásit. URL modulů se synchronizují přes `replaceState`; přihlášení Google OAuth, oprávnění 2-úrovňová (`access*` / `can*`) + `canCatalogs`, `canPayments`.
+- **📝 Form Studio** (`public/js/form/*`): jen editor (pole, vlastní otázky, mapa lůžek, pravidla, zdroje z Číselníků, schéma lektorského portálu). Výchozí je ⭐ aktuální ročník; lišta Ročník + Režim.
+- **📁 Správa databází**: ročníky (`forms`) s daty akce (`event_start`/`event_end`), klon struktury do nového ročníku, přepnutí ⭐ aktuálního ročníku (`superadmin`).
+- **📚 Číselníky** (po ročnících, `catalogs.form_id`): virtuální tabulka **Workshopy po termínech** s detailem vizitky (termíny, místnosti, lektoři, `POST /api/admin/catalogs/workshop-detail` v jedné `tx()`), Lektoři, Místnosti, Časové bloky, strava, trička, ubytování; kaskáda přejmenování a Time-Travel. **Číselníky jsou natrvalo** (`catalogs_live = true`; návrat jen tag `pre-catalogs-2026-11-24` + záloha DB).
+- **🗓️ Rozpis místností & přípravy**: obsazenost místností, lektoři, technika, nahrávání.
+- **🔐 Administrativa** – záložky:
+  - **Registrace**: tabulka s rychlou úpravou buněk, filtry (slider + textové čipy), pohledy, hromadný výběr, export CSV/Excel/Sheets, karta záznamu ze SSOT `src/fields.js`, interní poznámky, barvy plateb.
+  - **Statistika**, **Pošta** (šablony s proměnnými, QR platby SPAYD, Historie, nastavení e-mailu), **Pošta Live** (vzkazy na kartu v kiosku s potvrzením přečtení).
+  - **Platby**: import výpisu od účetní (xlsx bez VS, párování podle jména a částky – `src/domain/payment-matching.js`), náhled → zápis v jedné `tx()`, vrácení importu, ruční přiřazení, stavy `Nedoplatek`/`Přeplatek`, splatnost a upomínky. Odloženo: platby v EUR.
+- **🪪 NFC Kiosek & Prezence**: seznam a párování karet (Android Web NFC), skener stanoviště, režimy Dorazil / Trička / vlastní, živá SSE synchronizace mezi telefony a PC.
+- **🛠️ Servis**: chybový log, tickety a zpětná vazba (`npm.cmd run tickets`), uživatelé a práva (Root Owner chráněný), Google Sheets sync, zálohy, Audit s Time-Travel obnovou.
 
 ---
 
-## 5. Doporučené další kroky (Backlog)
+## 4. Databázové migrace (`src/db/migrations*.js`)
 
-1. **Provozní doladění dle testování na reálných telefonech** (Android Chrome + iPhone Safari + QR/NFC workflow).
-2. **Postupná dekompozice zbývajících 4 legacy monolitů** (`src/routes/admin.js`, `src/sheets.js`, `public/js/admin.js`, `public/js/form.js`) do modulů pod 600 řádků.
-3. **Google Disk OAuth zálohy**: jednorázové propojení cílové složky na Google Disku v okně **Servis → Zálohy** na produkční URL (pokud ještě nebylo kliknuto).
+`001_initial_schema` · `002_nfc_kiosk` · `003_service_error_logs` · `004_modular_permissions` · `005_kiosk_modes` · `006_internal_notes` · `007_email_history` · `008_live_mail` · `009_feedback_tickets` · `010_live_mail_read_receipts` · `011_catalogs` · `012_catalog_aliases` · `013_form_rules` · `014_custom_field_catalog_source` · `015_lecturer_portal` · `016_lecturer_portal_schema` · `017_payments` · `018_payment_templates` · `019_catalogs_per_form` (číselníky a lektorské účty po ročnících, `ADR-010`) · `020_edition_dates`.
+
+---
+
+## 5. Kvalita, testy a invarianty
+
+- **Verze:** `2.7.0` (`CHANGELOG.md` se aktualizuje jen při releasu).
+- **`npm.cmd run check`:** ✅ 0 chyb (257 JS souborů, 6 chart rolí, 283 zdrojových/doc souborů, **0 legacy monolitů** – Fáze 4 dekompozice dokončena).
+- **`npm.cmd test`:** ✅ **826 / 826** testů v 87 sadách; každý běh má dynamický port a vlastní DB `data/test-runner-<pid>.db`, `DISABLE_SHEETS_SYNC=1`, e-maily jen simulace / falešný relay. Spouštět přes PowerShell.
+- **Lokální vývoj:** server na portu `3000` (`node --disable-warning=ExperimentalWarning src/server.js`) vlastní jen primární workspace `MC` na `main`; běží přes něj i Cloudflare tunel (`task-1463`, nikdy nezabíjet). Lokální `data/app.db` má simulaci e-mailů zapnutou a kód ji stejně vynucuje.
+- **Závazné normy:** `CLAUDE.md` (Karpathy Guidelines, Lean Autopilot Tier 1/2 s nezávislým `verify-agent`), `ADR-001`–`ADR-010` v `.agents/DECISIONS.md`: 4 vrstvy `L0 → L1 → L2 → L3`, max 600 řádků na modul, každý zápis v `tx()`, audit + Time-Travel při mazání, nepovolené sloupce neopustí server, `X-Requested-With: fetch`, `escapeHtml()`, Zero-Bloat (bez nových npm balíčků bez souhlasu), kód anglicky / UI česky.
+
+---
+
+## 6. Otevřené body (detail a pořadí v `TODOLIST.md`)
+
+1. **Lektorský portál MC2027** (ticket #15): založit ročník MC2027, otevřít portál a rozeslat lektorům do ~15. 12. 2026 – rozesílka jen se souhlasem uživatele.
+2. **API programu pro web**: nastavit `PROGRAM_API_TOKEN` a domluvit pole se správcem webu.
+3. **Uzavřít tickety** na Railway po kontrole: #15, #19 (sourozenecká sleva – zapnout pole ve Studiu), #20 (kiosk), #21 (Číselníky).
+4. **Backlog z `porada0812`**: rychlé odkazy v kiosku, výdej jídla se zvukem skeneru, Guest mód, offline cache karty, jazyk účastníka CS/EN, jmenný rozpis na workshop.
+5. **Únor 2027**: Railway Pro → přechod z relay zpět na SMTP; propojit zálohy na Google Disk.
