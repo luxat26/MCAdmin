@@ -15,6 +15,7 @@ import { getPaidTotal, getLastStatementDate } from './db/repos/payments.repo.js'
 import { getWorkshopTemplateVars } from './services/catalog-options.service.js';
 import { nowLocal } from './validate.js';
 import { getRelayConfig, callRelay, createRelayTransport } from './services/email-relay.js';
+import { isRealEmailAllowed } from './config.js';
 
 /**
  * Převede české číslo účtu (např. 123456789/0100 nebo 19-123456789/0100) na validní IBAN.
@@ -228,7 +229,7 @@ function escapeHtmlExceptBr(str) {
 export function createTransporter(config = null) {
   const cfg = config || getEmailConfig();
 
-  if (cfg.simulationMode || !cfg.smtpUser || !cfg.smtpPass) {
+  if (cfg.simulationMode || !cfg.smtpUser || !cfg.smtpPass || !isRealEmailAllowed()) {
     return {
       isSimulation: true,
       sendMail: async (mailOptions) => {

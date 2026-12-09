@@ -61,10 +61,13 @@ test('E-mail relay přes Google Apps Script', async (t) => {
   const relay = await startFakeRelay();
   const prevUrl = process.env.EMAIL_RELAY_URL;
   const prevSecret = process.env.EMAIL_RELAY_SECRET;
+  const prevRailway = process.env.RAILWAY_PUBLIC_DOMAIN;
   process.env.EMAIL_RELAY_URL = `${relay.base}/exec`;
   process.env.EMAIL_RELAY_SECRET = SECRET;
+  process.env.RAILWAY_PUBLIC_DOMAIN = 'mcadmin-test.up.railway.app'; // real sending is allowed only on Railway
 
   t.after(() => {
+    if (prevRailway === undefined) delete process.env.RAILWAY_PUBLIC_DOMAIN; else process.env.RAILWAY_PUBLIC_DOMAIN = prevRailway;
     if (prevUrl === undefined) delete process.env.EMAIL_RELAY_URL; else process.env.EMAIL_RELAY_URL = prevUrl;
     if (prevSecret === undefined) delete process.env.EMAIL_RELAY_SECRET; else process.env.EMAIL_RELAY_SECRET = prevSecret;
     relay.server.close();

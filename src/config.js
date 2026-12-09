@@ -23,6 +23,14 @@ export function resolveDisableSheetsSync(rawDisable = '', railwayDomainStr = '')
   return !String(railwayDomainStr ?? '').trim();
 }
 
+/**
+ * Skutečné e-maily smí odcházet jen z produkce na Railway; lokálně (a v testech) vždy jen simulace.
+ * Railway proměnné nastavuje sám, lokálně ani v .env nejsou.
+ */
+export function isRealEmailAllowed() {
+  return Boolean((process.env.RAILWAY_PUBLIC_DOMAIN || process.env.RAILWAY_ENVIRONMENT_NAME || '').trim());
+}
+
 export const config = {
   port: Number(portStr),
   baseUrl: env('BASE_URL', defaultBaseUrl).replace(/\/$/, ''),
