@@ -12,6 +12,7 @@ export const participantAccState = {
   houses: [],
   selectedHouseId: null,
   selectedBed: null,
+  status: 'loading', // 'loading' | 'error' | 'ready' (#23)
 };
 
 let escapeHtml = (str) => String(str ?? '')
@@ -32,18 +33,18 @@ export async function loadAccommodationData(slug, escapeHtmlFn) {
   }
   try {
     const res = await fetch(`/api/forms/${encodeURIComponent(slug)}/rooms?_t=${Date.now()}`);
-    if (!res.ok) return;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    if (data.houses && Array.isArray(data.houses)) {
-      participantAccState.houses = data.houses;
-      if (!participantAccState.selectedHouseId && participantAccState.houses.length > 0) {
-        participantAccState.selectedHouseId = participantAccState.houses[0].id;
-      }
-      renderAccommodationPicker();
+    participantAccState.houses = Array.isArray(data.houses) ? data.houses : [];
+    participantAccState.status = 'ready';
+    if (!participantAccState.selectedHouseId && participantAccState.houses.length > 0) {
+      participantAccState.selectedHouseId = participantAccState.houses[0].id;
     }
   } catch (err) {
     console.warn('Chyba při stahování obsazenosti pokojů:', err);
+    if (!participantAccState.houses.length) participantAccState.status = 'error';
   }
+  renderAccommodationPicker();
 }
 
 /**
@@ -160,8 +161,8 @@ function renderRoomCard(room, houseName, curSelectedBed) {
       && curSelectedBed.bedLabel === bed.bedLabel;
     if (isSelected) {
       return `
-        <div class="acc-bed-item">
-          <div class="acc-bed-arch selected" title="Vámi vybrané lůžko">
+        <div class="acc-bed-item" onclick="clearSelectedBed()" title="Kliknutím výběr zrušíte">
+          <div class="acc-bed-arch selected" title="Vámi vybrané lůžko – kliknutím výběr zrušíte">
             <span class="acc-bed-check">✓</span>
           </div>
           <span class="acc-bed-label acc-bed-label-selected">Lůžko ${escapeHtml(bed.bedIndex)}</span>
@@ -211,9 +212,14 @@ export function renderAccommodationPicker() {
   const root = document.getElementById('accommodationPickerRoot');
   if (!root) return;
 
-  const { houses, selectedHouseId, selectedBed } = participantAccState;
+  const { houses, selectedHouseId, selectedBed, status } = participantAccState;
   if (!houses.length) {
-    root.innerHTML = '<div class="acc-loading-state">Načítám přehled ubytovacích kapacit a volných lůžek…</div>';
+    const message = {
+      loading: 'Načítám přehled ubytovacích kapacit a volných lůžek…',
+      error: 'Přehled ubytování se nepodařilo načíst. Zkuste prosím obnovit stránku.',
+      ready: 'Ubytování zatím není k dispozici.',
+    }[status] || '';
+    root.innerHTML = `<div class="acc-loading-state">${escapeHtml(message)}</div>`;
     return;
   }
 
@@ -275,8 +281,10 @@ export function renderAccommodationPicker() {
           <p class="acc-unlimited-desc">
             ${escapeHtml(curHouse.subtitle || 'Pokud si zajišťujete nocleh sami nebo na akci dojíždíte, zvolte tuto možnost.')}
           </p>
-          <button type="button" class="btn ${isChosen ? 'btn-secondary' : 'btn-primary'}" onclick="selectBed('${escapeHtml(curHouse.name)}', '${escapeHtml(unlimitedBedLabel)}', 0, 0, '${escapeHtml(curHouse.name)}')">
-            ${isChosen ? '✓ Tato možnost je vybrána' : `Zvolit ${escapeHtml(curHouse.shortName || curHouse.name)}`}
+          <button type="button" class="btn ${isChosen ? 'btn-secondary' : 'btn-primary'}" onclick="${isChosen
+            ? 'clearSelectedBed()'
+            : `selectBed('${escapeHtml(curHouse.name)}', '${escapeHtml(unlimitedBedLabel)}', 0, 0, '${escapeHtml(curHouse.name)}')`}">
+            ${isChosen ? '✓ Vybráno (kliknutím zrušit)' : `Zvolit ${escapeHtml(curHouse.shortName || curHouse.name)}`}
           </button>
         </div>
       </div>
