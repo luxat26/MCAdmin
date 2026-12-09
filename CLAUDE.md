@@ -13,6 +13,7 @@
 * **Architektura (`ADR-004`, `ADR-006`):** 4 vrstvy v `src/` (`L0 domain -> L1 db -> L2 services -> L3 routes`), max **600 řádků** na modul, bez `db.prepare()` v `src/routes/admin/*.routes.js`. `src/fields.js` je SSOT pro schéma polí.
 * **Datová integrita (`ADR-001`, `ADR-002`):** Každý DB zápis běží v `tx()` (`BEGIN IMMEDIATE`). Mazání registrací zapisuje JSON snapshot do `audit_log` a ID do `deleted_registrations`; Time-Travel obnova je maže.
 * **Bezpečnost & UI (`ADR-003`, `ADR-005`):** Nepovolený sloupec (`req.perms.columns`) nesmí opustit server. Mutace vyžadují `X-Requested-With: fetch` (`apiFetch()`). HTML šablony používají `escapeHtml()`, sdílený stav `adminState`, žádné blokující `confirm()` při běžné práci v tabulce.
+* **🔴 Odesílání e-mailů jen se schválením uživatele:** Bez výslovného souhlasu uživatele v chatu pro konkrétní akci (kdo, kolik příjemců, jaká šablona) agent **nikdy** neodešle ani nespustí odeslání skutečného e-mailu – produkce, lokální server (`data/app.db` posílá přes reálný Gmail), relay (`action: send`), skripty i API (`/email/send*`, Pošta Live, upomínky, potvrzení). Schválení je potřeba i pro vypnutí `simulationMode`, zapnutí `autoConfirmEnabled`, vytváření registrací/lektorů se skutečnými adresami na serveru, který neběží v simulaci, a pro změny spouštějící e-maily hromadně. Testy posílají jen přes simulaci nebo falešný transport. Bez schválení nejdřív zeptat; při pochybnosti neodesílat.
 * **Jazyk:** Kód 100 % anglicky (`camelCase` / `kebab-case` / `snake_case`), UI texty a chyby česky v UTF-8 (zákaz `\uFFFD`).
 
 ---
