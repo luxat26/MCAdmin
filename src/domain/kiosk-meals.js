@@ -42,11 +42,10 @@ export function parseMealEntitlements(row = {}) {
     while ((m = re.exec(meals))) {
       const day = DAY_BY_FOLD.get(fold(m[1]));
       if (!day) continue;
+      const types = m[2].split(/[\s,;]+/).map((p) => p.trim().toUpperCase()).filter((t) => t === 'S' || t === 'O' || t === 'V');
+      if (!types.length) continue;
       matched++;
-      for (const part of m[2].split(/[\s,;]+/)) {
-        const type = part.trim().toUpperCase();
-        if (type === 'S' || type === 'O' || type === 'V') add(day, type);
-      }
+      for (const type of types) add(day, type);
     }
     mealsReadable = matched > 0;
   }
@@ -57,10 +56,9 @@ export function parseMealEntitlements(row = {}) {
     if (sob === 'ne' || sob.startsWith('ne,') || sob.startsWith('ne ')) {
       sobotarReadable = true;
     } else {
-      if (sob.includes('obed')) add('Sobota', 'O');
-      if (sob.includes('vecer')) add('Sobota', 'V');
-      if (sob.includes('snidan')) add('Sobota', 'S');
-      sobotarReadable = Object.keys(byDay).length > 0;
+      const found = [['obed', 'O'], ['vecer', 'V'], ['snidan', 'S']].filter(([word]) => sob.includes(word));
+      for (const [, type] of found) add('Sobota', type);
+      sobotarReadable = found.length > 0;
     }
   }
 

@@ -90,9 +90,12 @@ export function resetKioskMealChoice() {
  * @returns {Promise<{ res: Response, data: object }>}
  */
 export async function postMealScan(uid, force = false) {
-  const before = `${mealState.day}:${mealState.type}`;
-  applyMealDefaults();
-  if (`${mealState.day}:${mealState.type}` !== before) renderMealControls();
+  // „Přesto vydat“ vydává přesně to jídlo, které ukázala karta (bez přepočtu podle času).
+  if (!force) {
+    const before = `${mealState.day}:${mealState.type}`;
+    applyMealDefaults();
+    if (`${mealState.day}:${mealState.type}` !== before) renderMealControls();
+  }
   const res = await apiFetch('/api/admin/kiosk/meals/scan', {
     method: 'POST',
     body: JSON.stringify({ nfcUid: uid, day: mealState.day, type: mealState.type, force })

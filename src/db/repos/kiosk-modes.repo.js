@@ -202,7 +202,7 @@ export function createKioskMode({
 
   return tx(() => {
     let slug = slugifyModeName(cleanName);
-    if (slug === 'checkin' || slug === 'tshirt') slug = `${slug}-custom`;
+    if (slug === 'checkin' || slug === 'tshirt' || slug === 'meal') slug = `${slug}-custom`;
     let candidate = slug;
     let suffix = 2;
     while (db.prepare('SELECT 1 FROM kiosk_modes WHERE slug = ?').get(candidate)) {

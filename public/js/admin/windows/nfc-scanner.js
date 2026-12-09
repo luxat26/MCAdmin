@@ -295,6 +295,7 @@ export async function executeKioskModeScan(nfcUid, force = false) {
     }
     return data;
   } catch (err) {
+    playScanSound('error');
     showActionToast(`Chyba skenování: ${err.message}`, 'error');
     return null;
   }

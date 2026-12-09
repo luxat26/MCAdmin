@@ -19,6 +19,8 @@ test('parseMealEntitlements: dny a S/O/V z meals, sobotáři, nečitelný text =
   assert.equal(parseMealEntitlements({ meals: 'Celý pobyt' }).known, false);
   assert.equal(parseMealEntitlements({}).known, false);
   assert.equal(parseMealEntitlements({ meals: 'Pátek (O)', sobotar_meals: 'Ne' }).known, true);
+  assert.equal(parseMealEntitlements({ meals: 'Pátek (O)', sobotar_meals: 'Ano' }).known, false, 'sobotář bez jídla = nečitelné');
+  assert.equal(parseMealEntitlements({ meals: 'Sobota (oběd)' }).known, false, 'den bez S/O/V = nečitelné');
 });
 
 test('defaultMealType / defaultMealDay / normalizeMealChoice', () => {

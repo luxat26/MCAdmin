@@ -19,7 +19,6 @@ function mealInfoFor(row, day, type, allowedColumns) {
   }
   const dishField = MEAL_DISH_FIELDS[`${day}:${type}`];
   if (dishField && allowed.has(dishField)) info.dish = String(row[dishField] ?? '').trim();
-  if (day === 'Sobota' && allowed.has('sobotar_meals') && info.sobotar_meals) info.dish = info.dish || info.sobotar_meals;
   return info;
 }
 
