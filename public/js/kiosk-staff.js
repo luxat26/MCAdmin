@@ -182,8 +182,9 @@ export async function openPublicCardFromStaff() {
 
 export async function initKioskStaffSupport() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const params = new URLSearchParams(window.location.search || '');
+  if (params.get('preview') === '1' || params.get('preview') === 'true') return;
   staffActiveSlug = getSavedStaffMode();
-  if (!staffActiveSlug) return;
 
   try {
     const res = await fetch(`/api/me?_t=${Date.now()}`, { headers: { 'X-Requested-With': 'fetch' } });
@@ -192,6 +193,8 @@ export async function initKioskStaffSupport() {
       return;
     }
     const me = await res.json();
+    if (me?.user?.status === 'active') setVisible('kioskAdminLink', 'inline-flex');
+    if (!staffActiveSlug) return;
     const perms = me?.user?.permissions || {};
     staffAuthorized = Boolean(me?.user && me.user.status === 'active' && (perms.superadmin || perms.canEditKiosk));
     if (!staffAuthorized) {
@@ -207,7 +210,7 @@ export async function initKioskStaffSupport() {
 
     renderStaffBar();
 
-    const initialUid = new URLSearchParams(window.location.search || '').get('uid');
+    const initialUid = params.get('uid');
     if (staffActiveSlug && initialUid && initialUid.trim()) {
       await runKioskStaffScan(initialUid.trim(), false);
     }
