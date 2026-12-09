@@ -9,6 +9,8 @@ import { extractKioskUidInput, loadKioskParticipants } from './nfc-kiosk.js';
 import { vibrateNfc, hasWebNfcSupport, extractUidFromNdefEvent } from './nfc-pairing.js';
 import { canManageCustomModes } from './nfc-modes-modal.js';
 import { canEditKioskLinks } from './nfc-links-modal.js';
+import { MEAL_VIEW, loadMealSummary, postMealScan, renderMealResultDetails } from './nfc-meals.js';
+import { playScanSound, scanSoundKind, renderScanSoundButton } from './scanner-sound.js';
 
 export {
   vibrateNfc,
@@ -72,7 +74,8 @@ function renderKioskModeTabs() {
       const slugEsc = escapeHtml(m.slug);
       const isAct = activeView === m.slug;
       return `<button type="button" class="win-tab ${isAct ? 'active' : ''}" data-kiosk-view="${slugEsc}" onclick="switchKioskView('${slugEsc}')">${escapeHtml(m.icon || '📌')} ${escapeHtml(m.name)} <span style="opacity:0.75;">(${Number(m.completedCount || 0)})</span></button>`;
-    })
+    }),
+    `<button type="button" class="win-tab ${activeView === MEAL_VIEW ? 'active' : ''}" data-kiosk-view="${MEAL_VIEW}" onclick="switchKioskView('${MEAL_VIEW}')">🍽️ Jídlo</button>`
   ].join('');
 
   const addBtn = canManageCustomModes()
@@ -96,6 +99,17 @@ function renderKioskScannerHeader() {
   const titleEl = document.getElementById('kioskScannerModeTitle');
   const rulesEl = document.getElementById('kioskScannerModeRules');
   const delBtn = document.getElementById('kioskScannerDeleteModeBtn');
+  const mealBox = document.getElementById('kioskMealControls');
+  const isMeal = activeView === MEAL_VIEW;
+  if (mealBox) mealBox.style.display = isMeal ? 'block' : 'none';
+  renderScanSoundButton();
+  if (isMeal) {
+    if (titleEl) titleEl.textContent = '🍽️ Výdej jídla';
+    if (rulesEl) rulesEl.textContent = 'Kontrola: objednaná jídla (den + S/O/V) • druhý výdej = alarm';
+    if (delBtn) delBtn.style.display = 'none';
+    updateWebNfcScannerButtonUI();
+    return;
+  }
 
   if (titleEl) {
     titleEl.textContent = mode ? `${mode.icon || '📌'} ${mode.name}` : activeView;
@@ -137,6 +151,7 @@ export function switchKioskView(viewKey = 'list') {
     } else {
       renderKioskScannerHeader();
       renderKioskScanResultCard(null);
+      if (nextView === MEAL_VIEW) loadMealSummary();
       const input = document.getElementById('kioskModeScanInput');
       if (input && typeof input.focus === 'function') input.focus();
     }
@@ -167,6 +182,10 @@ function updateWebNfcScannerButtonUI() {
 }
 
 export function activateIphoneStaffMode() {
+  if (adminState.kioskActiveView === MEAL_VIEW) {
+    showActionToast('Výdej jídla zatím funguje jen v tomto okně (USB čtečka, Android).', 'error');
+    return;
+  }
   const slug = adminState.kioskActiveView && adminState.kioskActiveView !== 'list' ? adminState.kioskActiveView : 'checkin';
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem('mc_kiosk_staff_mode', slug);
@@ -244,15 +263,18 @@ export async function executeKioskModeScan(nfcUid, force = false) {
   if (slug === 'list') return null;
 
   try {
-    const res = await apiFetch(`/api/admin/kiosk/modes/${encodeURIComponent(slug)}/scan`, {
-      method: 'POST',
-      body: JSON.stringify({ nfcUid, force })
-    });
-    const data = await res.json();
+    const { res, data } = slug === MEAL_VIEW
+      ? await postMealScan(nfcUid, force)
+      : await apiFetch(`/api/admin/kiosk/modes/${encodeURIComponent(slug)}/scan`, {
+        method: 'POST',
+        body: JSON.stringify({ nfcUid, force })
+      }).then(async (r) => ({ res: r, data: await r.json() }));
     if (!res.ok) {
+      playScanSound('error');
       showActionToast(data?.error || 'Skenování selhalo.', 'error');
       return null;
     }
+    playScanSound(scanSoundKind(data));
 
     lastIneligibleScan = data.status === 'ineligible' ? { nfcUid: data.nfcUid, modeSlug: slug } : null;
     if (data.status === 'ok') vibrateNfc(75);
@@ -267,12 +289,13 @@ export async function executeKioskModeScan(nfcUid, force = false) {
     updateAdminState({ kioskScanHistory: history });
     renderKioskScanHistory();
 
-    if (data.status === 'ok') {
+    if (data.status === 'ok' && slug !== MEAL_VIEW) {
       loadKioskModes();
       loadKioskParticipants();
     }
     return data;
   } catch (err) {
+    playScanSound('error');
     showActionToast(`Chyba skenování: ${err.message}`, 'error');
     return null;
   }
@@ -296,22 +319,23 @@ function renderKioskScanResultCard(data) {
   const dueText = Number(data.amountDue) > 0
     ? `Doplatit ${Number(data.amountDue).toLocaleString('cs-CZ')} Kč`
     : `Platba: ${escapeHtml(data.paymentStatus || 'Nezaplaceno')}`;
-  const paidBadge = data.paid ? '' : `<span class="badge-tag badge-red">⚠️ ${dueText}</span>`;
+  const paidBadge = data.paid !== false ? '' : `<span class="badge-tag badge-red">⚠️ ${dueText}</span>`;
   const tshirt = data.modeSlug === 'tshirt' && (data.tshirtSize || data.tshirtColor)
     ? `<div class="kiosk-tshirt-callout">👕 ${escapeHtml(data.tshirtSize || '?')} ${data.tshirtColor ? `— ${escapeHtml(data.tshirtColor)}` : ''}</div>` : '';
   const cardBtn = data.nfcUid && data.status !== 'not_found'
     ? `<button type="button" class="win-btn" data-uid="${escapeHtml(data.nfcUid)}" onclick="openKioskCardPreview(this.dataset.uid)" style="margin-top:8px;padding:6px 12px;font-size:12px;">🪪 Karta</button>`
     : '';
+  const mealHtml = data.mealLabel ? renderMealResultDetails(data) : '';
   const badgesWrap = (inner) => `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:4px;">${inner}</div>`;
   if (data.status === 'ok') {
     card.className = 'kiosk-scan-result-card scan-ok';
-    card.innerHTML = `<div style="font-size:32px;">✅</div><div style="font-size:18px;font-weight:bold;color:#005500;">${escapeHtml(data.fullName)}</div>${tshirt}<div style="font-size:13px;font-weight:bold;">${escapeHtml(data.message)}</div>${badgesWrap(`${paidBadge}<span class="badge-tag badge-blue">🪪 ${escapeHtml(data.nfcUid)}</span><span class="badge-tag badge-blue">🕒 ${escapeHtml(data.scannedAt || '')}</span>`)}${cardBtn}`;
+    card.innerHTML = `<div style="font-size:32px;">✅</div><div style="font-size:18px;font-weight:bold;color:#005500;">${escapeHtml(data.fullName)}</div>${tshirt}${mealHtml}<div style="font-size:13px;font-weight:bold;">${escapeHtml(data.message)}</div>${badgesWrap(`${paidBadge}<span class="badge-tag badge-blue">🪪 ${escapeHtml(data.nfcUid)}</span><span class="badge-tag badge-blue">🕒 ${escapeHtml(data.scannedAt || '')}</span>`)}${cardBtn}`;
   } else if (data.status === 'already_done') {
     card.className = 'kiosk-scan-result-card scan-warn';
-    card.innerHTML = `<div style="font-size:32px;">⚠️</div><div style="font-size:18px;font-weight:bold;color:#8a4b00;">${escapeHtml(data.fullName)} — UŽ ODBAVENO</div>${tshirt}<div style="font-size:13px;font-weight:bold;">${escapeHtml(data.message)}</div>${badgesWrap(`${paidBadge}<span class="badge-tag badge-yellow">🕒 Původní čas: ${escapeHtml(data.scannedAt || '')}</span>`)}${cardBtn}`;
+    card.innerHTML = `<div style="font-size:32px;">⚠️</div><div style="font-size:18px;font-weight:bold;color:#8a4b00;">${escapeHtml(data.fullName)} — ${data.mealLabel ? 'UŽ VYDÁNO' : 'UŽ ODBAVENO'}</div>${tshirt}${mealHtml}<div style="font-size:13px;font-weight:bold;">${escapeHtml(data.message)}</div>${badgesWrap(`${paidBadge}<span class="badge-tag badge-yellow">🕒 Původní čas: ${escapeHtml(data.scannedAt || '')}</span>`)}${cardBtn}`;
   } else if (data.status === 'ineligible') {
     card.className = 'kiosk-scan-result-card scan-error';
-    card.innerHTML = `<div style="font-size:32px;">⛔</div><div style="font-size:18px;font-weight:bold;color:#8b0000;">${escapeHtml(data.fullName)}</div><div style="font-size:13px;font-weight:bold;color:#8b0000;">${escapeHtml(data.reason || data.message)}</div>${badgesWrap(paidBadge)}<button type="button" class="win-btn btn-default" onclick="forceLastKioskModeScan()" style="margin-top:8px;padding:6px 12px;font-size:12px;">⚠️ Přesto vydat</button>${cardBtn}`;
+    card.innerHTML = `<div style="font-size:32px;">⛔</div><div style="font-size:18px;font-weight:bold;color:#8b0000;">${escapeHtml(data.fullName)}</div><div style="font-size:13px;font-weight:bold;color:#8b0000;">${escapeHtml(data.reason || data.message)}</div>${mealHtml}${badgesWrap(paidBadge)}<button type="button" class="win-btn btn-default" onclick="forceLastKioskModeScan()" style="margin-top:8px;padding:6px 12px;font-size:12px;">⚠️ Přesto vydat</button>${cardBtn}`;
   } else {
     card.className = 'kiosk-scan-result-card scan-error';
     card.innerHTML = `<div style="font-size:32px;">❓</div><div style="font-size:16px;font-weight:bold;color:#8b0000;">Neznámá NFC karta</div><div style="font-size:12px;">${escapeHtml(data.message || 'Visačka není přiřazena žádnému účastníkovi.')}</div>`;

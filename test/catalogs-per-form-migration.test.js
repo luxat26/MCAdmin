@@ -154,7 +154,7 @@ test('Migrace 020 (#198): upgrade z 019 doplní dny všem ročníkům a zachová
     memDb.prepare("UPDATE catalog_columns SET options = ? WHERE key = 'day' AND catalog_id IN (SELECT id FROM catalogs WHERE slug = 'blocks' AND form_id = 1)")
       .run(JSON.stringify(['Pátek', 'Sobota', 'Neděle']));
 
-    assert.deepEqual(runMigrations(memDb, localTx, MIGRATIONS, localTxFkOff).map((m) => m.name), ['020_edition_dates']);
+    assert.deepEqual(runMigrations(memDb, localTx, MIGRATIONS.slice(0, idx020 + 1), localTxFkOff).map((m) => m.name), ['020_edition_dates']);
     const optionsOf = (formId) => JSON.parse(memDb.prepare(`
       SELECT cc.options FROM catalog_columns cc JOIN catalogs c ON c.id = cc.catalog_id
       WHERE c.slug = 'blocks' AND c.form_id = ? AND cc.key = 'day'`).get(formId).options);

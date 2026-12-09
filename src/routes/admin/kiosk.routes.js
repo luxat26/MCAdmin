@@ -21,8 +21,10 @@ import {
   broadcastLiveMailChange
 } from '../../services/kiosk-events.service.js';
 import { actorOf } from '../../auth.js';
-import { getCurrentEditionFormId } from '../../db/repos/forms.repo.js';
+import { getCurrentEditionFormId, findFormById } from '../../db/repos/forms.repo.js';
 import { getKioskLinks, saveKioskLinks } from '../../db/repos/kiosk-links.repo.js';
+import { scanMeal, countIssuedMeals } from '../../db/repos/kiosk-meals.repo.js';
+import { eventDays } from '../../domain/edition-days.js';
 import { requirePermission } from './middleware.js';
 
 export const kioskRouter = express.Router();
@@ -125,6 +127,37 @@ kioskRouter.put('/kiosk/links', requireKioskAccess, requireKioskEdit, (req, res)
     const formId = resolveLinksFormId(req.body?.formId);
     const links = saveKioskLinks(formId, req.body?.links, actorOf(req.user));
     res.json({ ok: true, formId, links });
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+  }
+});
+
+// ================================================ 🍽️ VÝDEJ JÍDLA (issue #224) ===
+kioskRouter.get('/kiosk/meals/summary', requireKioskAccess, (req, res) => {
+  try {
+    const formId = resolveLinksFormId(req.query.formId || req.query.form_id);
+    const form = findFormById(formId);
+    const days = eventDays(form?.event_start, form?.event_end);
+    const result = req.query.day && req.query.type
+      ? countIssuedMeals({ formId, day: req.query.day, type: req.query.type })
+      : { issued: null };
+    res.json({ ok: true, formId, eventDays: days, ...result });
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+  }
+});
+
+kioskRouter.post('/kiosk/meals/scan', requireKioskAccess, requireKioskEdit, (req, res) => {
+  try {
+    const result = scanMeal({
+      nfcUid: req.body?.uid ?? req.body?.nfcUid,
+      day: req.body?.day,
+      type: req.body?.type,
+      force: Boolean(req.body?.force),
+      actor: actorOf(req.user),
+      allowedColumns: req.perms?.columns || []
+    });
+    res.json({ ok: true, ...result });
   } catch (err) {
     res.status(err.status || 400).json({ error: err.message });
   }

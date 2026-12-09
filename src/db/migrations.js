@@ -85,6 +85,25 @@ export const MIGRATIONS = [
         db.prepare('UPDATE catalog_columns SET options = ? WHERE id = ?').run(JSON.stringify([...WEEKDAYS, ...extra]), col.id);
       }
     }
+  },
+  {
+    // Výdej jídla na kiosku po dni a jídle S/O/V (issue #224)
+    name: '021_kiosk_meal_logs',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS kiosk_meal_logs (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          registration_id INTEGER NOT NULL REFERENCES registrations(id) ON DELETE CASCADE,
+          meal_day TEXT NOT NULL,
+          meal_type TEXT NOT NULL CHECK (meal_type IN ('S', 'O', 'V')),
+          scanned_at TEXT NOT NULL,
+          scanned_by TEXT NOT NULL DEFAULT '',
+          override_note TEXT NOT NULL DEFAULT '',
+          UNIQUE(registration_id, meal_day, meal_type)
+        );
+        CREATE INDEX IF NOT EXISTS idx_kiosk_meal_logs_meal ON kiosk_meal_logs(meal_day, meal_type);
+      `);
+    }
   }
 ];
 
