@@ -2368,7 +2368,7 @@
   </div>
 
   <!-- ================= MODAL: RYCHLÉ ODKAZY NA KARTĚ /kiosk ================= -->
-  <div class="win-modal-backdrop" id="kioskLinksModalBackdrop" style="display: none; z-index: 1100;">
+  <div class="win-modal-backdrop" id="kioskLinksModalBackdrop" style="display: none; z-index: 1100;" onclick="if (event.target === this) closeKioskLinksDialog()">
     <div class="win-window modal-content-window" style="width: 620px; max-width: 96vw;">
       <div class="win-titlebar">
         <div class="win-titlebar-title">
@@ -2386,7 +2386,7 @@
           <button type="button" class="win-btn" id="kioskLinksAddBtn" onclick="addKioskLink()">➕ Přidat odkaz</button>
           <div style="display: flex; gap: 6px;">
             <button type="button" class="win-btn" onclick="closeKioskLinksDialog()">Zrušit</button>
-            <button type="button" class="win-btn btn-default" onclick="saveKioskLinksDialog()">💾 Uložit</button>
+            <button type="button" class="win-btn btn-default" id="kioskLinksSaveBtn" onclick="saveKioskLinksDialog()">💾 Uložit</button>
           </div>
         </div>
       </div>

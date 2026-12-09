@@ -11,6 +11,7 @@ test('normalizeKioskLinks: povolí jen http(s), ořízne a doplní ikonu, hlíd�
   assert.deepEqual(normalizeKioskLinks([{ label: ' Registrovna ', url: ' https://example.org/reg ', icon: '' }]), [
     { label: 'Registrovna', icon: '🔗', url: 'https://example.org/reg' }
   ]);
+  assert.equal(normalizeKioskLinks([{ label: 'R', url: 'https://a.cz', icon: '👨‍👩‍👧 navíc' }])[0].icon, '👨‍👩‍👧');
   assert.throws(() => normalizeKioskLinks([{ label: 'X', url: 'javascript:alert(1)' }]), /https:\/\//);
   assert.throws(() => normalizeKioskLinks([{ label: 'X', url: 'example.org' }]), /https:\/\//);
   assert.throws(() => normalizeKioskLinks([{ label: '', url: 'https://a.cz' }]), /název/);

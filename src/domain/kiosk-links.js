@@ -7,6 +7,14 @@ const MAX_LABEL_LENGTH = 40;
 const MAX_URL_LENGTH = 500;
 const DEFAULT_ICON = '🔗';
 
+const graphemes = new Intl.Segmenter('cs', { granularity: 'grapheme' });
+
+/** First user-perceived character (keeps ZWJ emoji such as 👨‍👩‍👧 whole). */
+function firstGrapheme(text) {
+  for (const { segment } of graphemes.segment(text)) return segment.slice(0, 16);
+  return '';
+}
+
 function badRequest(message) {
   const err = new Error(message);
   err.status = 400;
@@ -26,7 +34,7 @@ export function normalizeKioskLinks(raw) {
     const n = index + 1;
     const label = String(item?.label ?? '').trim();
     const url = String(item?.url ?? '').trim();
-    const icon = [...String(item?.icon ?? '').trim()].slice(0, 4).join('') || DEFAULT_ICON;
+    const icon = firstGrapheme(String(item?.icon ?? '').trim()) || DEFAULT_ICON;
     if (!label) throw badRequest(`Odkaz č. ${n}: vyplňte název.`);
     if (label.length > MAX_LABEL_LENGTH) throw badRequest(`Odkaz č. ${n}: název může mít nejvýš ${MAX_LABEL_LENGTH} znaků.`);
     if (!url) throw badRequest(`Odkaz č. ${n}: vyplňte adresu (URL).`);

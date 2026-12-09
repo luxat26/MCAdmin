@@ -30,7 +30,7 @@ function renderLinkRows() {
     const last = draftLinks.length - 1;
     box.innerHTML = draftLinks
       .map((l, i) => `<div class="kiosk-link-row" data-index="${i}" style="display:flex; gap:4px; align-items:center; margin-bottom:4px;">
-          <input type="text" class="win-input" data-field="icon" value="${escapeHtml(l.icon)}" maxlength="8" style="width:42px; text-align:center;" aria-label="Ikona odkazu ${i + 1}">
+          <input type="text" class="win-input" data-field="icon" value="${escapeHtml(l.icon)}" maxlength="16" style="width:42px; text-align:center;" aria-label="Ikona odkazu ${i + 1}">
           <input type="text" class="win-input" data-field="label" value="${escapeHtml(l.label)}" maxlength="40" placeholder="Název" style="width:150px;" aria-label="Název odkazu ${i + 1}">
           <input type="url" class="win-input" data-field="url" value="${escapeHtml(l.url)}" maxlength="500" placeholder="https://…" style="flex:1; min-width:0;" aria-label="Adresa odkazu ${i + 1}">
           <button type="button" class="win-btn" onclick="moveKioskLink(${i}, -1)" ${i === 0 ? 'disabled' : ''} title="Posunout nahoru" style="padding:1px 6px;">↑</button>
@@ -51,6 +51,11 @@ function onLinkInput(event) {
   if (item) item[field] = event.target.value;
 }
 
+function setSaveEnabled(enabled) {
+  const btn = typeof document !== 'undefined' ? document.getElementById('kioskLinksSaveBtn') : null;
+  if (btn) btn.disabled = !enabled;
+}
+
 /** Opens the quick links editor for the edition selected in the admin (or the current edition). */
 export async function openKioskLinksDialog() {
   if (typeof document === 'undefined') return;
@@ -59,6 +64,9 @@ export async function openKioskLinksDialog() {
     list.addEventListener('input', onLinkInput);
     list.dataset.wired = '1';
   }
+  draftLinks = [];
+  draftFormId = null;
+  setSaveEnabled(false);
   if (list) list.innerHTML = '<div style="color:#666; padding:6px;">Načítám odkazy…</div>';
   openModal('kioskLinksModalBackdrop');
   const formParam = currentFormIdParam();
@@ -72,6 +80,7 @@ export async function openKioskLinksDialog() {
     const sub = document.getElementById('kioskLinksSubtitle');
     if (sub) sub.textContent = `Ročník: ${form?.title || `#${data.formId}`} – tlačítka dole na kartě /kiosk, v tomto pořadí.`;
     renderLinkRows();
+    setSaveEnabled(true);
   } catch (err) {
     if (list) list.innerHTML = `<div style="color:#800000; padding:6px;">${escapeHtml(err.message)}</div>`;
   }
@@ -104,6 +113,7 @@ export function moveKioskLink(index, delta) {
 
 /** Saves the edited links via `PUT /api/admin/kiosk/links`. */
 export async function saveKioskLinksDialog() {
+  if (!draftFormId) return;
   try {
     const res = await apiFetch('/api/admin/kiosk/links', {
       method: 'PUT',

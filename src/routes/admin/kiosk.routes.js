@@ -124,7 +124,6 @@ kioskRouter.put('/kiosk/links', requireKioskAccess, requireKioskEdit, (req, res)
   try {
     const formId = resolveLinksFormId(req.body?.formId);
     const links = saveKioskLinks(formId, req.body?.links, actorOf(req.user));
-    broadcastKioskChange({ type: 'links_updated', formId });
     res.json({ ok: true, formId, links });
   } catch (err) {
     res.status(err.status || 400).json({ error: err.message });
