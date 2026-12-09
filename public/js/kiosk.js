@@ -11,6 +11,7 @@ import {
   markKioskLiveMessagesReadIfVisible
 } from './kiosk-live-mail.js';
 import { buildKioskDayFilter, isKioskPaymentOk, kioskDayBannerText } from './kiosk-day.js';
+import { renderKioskLinksHtml } from './kiosk-links.js';
 
 export const KIOSK_AUTO_RESET_SECONDS = 25;
 const HID_BUFFER_TIMEOUT_MS = 2500;
@@ -266,6 +267,7 @@ export function renderParticipantCardHtml(card = {}) {
       </div>
     </div>
 
+    ${renderKioskLinksHtml(card.quick_links, escapeHtml)}
     ${cardFooterHtml}
   `;
 }

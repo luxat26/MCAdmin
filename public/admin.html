@@ -2367,6 +2367,32 @@
     </div>
   </div>
 
+  <!-- ================= MODAL: RYCHLÉ ODKAZY NA KARTĚ /kiosk ================= -->
+  <div class="win-modal-backdrop" id="kioskLinksModalBackdrop" style="display: none; z-index: 1100;" onclick="if (event.target === this) closeKioskLinksDialog()">
+    <div class="win-window modal-content-window" style="width: 620px; max-width: 96vw;">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>🔗</span>
+          <span>Rychlé odkazy na kartě</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button type="button" class="win-btn-control" onclick="closeKioskLinksDialog()" title="Zavřít">×</button>
+        </div>
+      </div>
+      <div style="padding: 12px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 8px; font-size: 11px;">
+        <div id="kioskLinksSubtitle" style="font-weight: bold; color: #000080;">—</div>
+        <div id="kioskLinksList" class="border-sunken" style="background: #fff; padding: 6px; max-height: 50vh; overflow-y: auto;"></div>
+        <div style="display: flex; justify-content: space-between; gap: 6px; border-top: 1px solid #808080; padding-top: 8px;">
+          <button type="button" class="win-btn" id="kioskLinksAddBtn" onclick="addKioskLink()">➕ Přidat odkaz</button>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="win-btn" onclick="closeKioskLinksDialog()">Zrušit</button>
+            <button type="button" class="win-btn btn-default" id="kioskLinksSaveBtn" onclick="saveKioskLinksDialog()">💾 Uložit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= MODAL: REŽIMY ÚČASTNÍKA V KIOSKU ================= -->
   <div class="win-modal-backdrop" id="kioskParticipantModesModalBackdrop" style="display: none; z-index: 1100;" onclick="if (event.target === this) closeKioskParticipantModesModal()">
     <div class="win-window modal-content-window" style="width: 400px; max-width: 94vw;">

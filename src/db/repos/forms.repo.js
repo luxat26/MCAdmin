@@ -297,6 +297,7 @@ export function deleteForm(id) {
     db.prepare('DELETE FROM catalog_columns WHERE catalog_id IN (SELECT id FROM catalogs WHERE form_id = ?)').run(numId);
     db.prepare('DELETE FROM catalogs WHERE form_id = ?').run(numId);
     db.prepare('DELETE FROM kv WHERE key = ?').run(`lecturer_portal_schema:${numId}`);
+    db.prepare('DELETE FROM kv WHERE key = ?').run(`kiosk_links:${numId}`);
     db.prepare('DELETE FROM registrations WHERE form_id = ?').run(numId);
     db.prepare('DELETE FROM forms WHERE id = ?').run(numId);
     bumpSheetsSyncRevision();
