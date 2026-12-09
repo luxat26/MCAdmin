@@ -1,4 +1,6 @@
-# CLAUDE.md – MCAdmin Bootloader (Claude Code)
+# CLAUDE.md / GEMINI.md – MCAdmin Bootloader (Lean Autopilot v3)
+
+> **`CLAUDE.md` a `GEMINI.md` musí být vždy bajtově totožné** (kontroluje `npm.cmd run check`). Měníš-li jeden, zkopíruj ho do druhého.
 
 > **Krok 0 (2-souborový start nového chatu):**
 > 1. Přečti **`TODOLIST.md`** (`<= 80` ř. – Hot State, aktivní fronta, posledních 5 PR).
@@ -33,6 +35,9 @@ Sdílené workflow a role jsou v `.agents/skills/` a `.agents/charters/`:
 * **Tier 1 (Fast Track):** 1–3 soubory, UI/CSS tweak, texty, jasný bugfix bez DB migrací a Auth/RBAC → větev → implementace → čerstvý read-only `verify-agent` (subagent přes `Agent` tool) → PR & merge.
 * **Tier 2 (Full Pipeline):** Nové funkce, DB migrace, Auth/RBAC, multi-file epiky → Issue (`Closes #ID`) → Dev → čerstvý `verify-agent` → PR, značky & limit 3 kol (`ADR-008`).
 * **Nezávislé ověření:** `verify-agent` **nikdy neupravuje `src/` ani `public/**`**; při nálezu `blocker`/`major` vrací `verdict=verify-reject`.
+* **Podle nástroje:**
+  * *Claude Code:* `verify-agent` = subagent přes `Agent` tool.
+  * *Gemini:* Lazy Bootstrap – přes `define_subagent` definovat jen role potřebné pro úkol (`.agents/charters/README.md` §3), do `Prompt` předat cíl, `file:line` kotvy, AC a 2–3 relevantní ADR, ukončené subagenty ihned `kill`. Modely: Tier 1 a rutinní Dev `flash`; DB/Auth/Arch `verify-agent` a složitý Dev `inherit` / `pro`. Běží-li hlavní chat na **Argonu** (nebo ne-Hydrogen modelu), nespouštět subagenty s `"inherit"` bez souhlasu uživatele.
 
 ---
 
@@ -41,7 +46,8 @@ Po každém úspěšném mergi před rozloučením s uživatelem:
 1. `git checkout main && git pull origin main` (čistý `git status` i `git worktree list`, dočasné worktrees a sloučené větve smazané, `scratch/` mimo Git).
 2. `TODOLIST.md` (`<= 80` ř.) a `.agents/CONTEXT_MAP.md` (`npm.cmd run map`) jsou aktuální.
 3. **Pravidlo portu `3000` & worktrees:** Port `3000` vlastní **výhradně primární workspace `MC` na `main`** (subagenti/worktrees jej nesmí spouštět ani restartovat). Změnil-li se kód v `src/` nebo `public/`, provést **1× restart portu `3000`** (`node --disable-warning=ExperimentalWarning src/server.js`). Cloudflare Tunnel (`task-1463`) **NIKDY nezabíjet**.
-4. Závěr zprávy ukončit: **`🟢 Handover hotov – můžeš bezpečně otevřít nový chat`** (+ 1řádkový prompt na další krok, pokud čeká).
+4. Žádní běžící subagenti (Gemini: `manage_subagents` → `list` prázdný).
+5. Závěr zprávy ukončit: **`🟢 Handover hotov – můžeš bezpečně otevřít nový chat`** (+ 1řádkový prompt na další krok, pokud čeká).
 
 ---
 
