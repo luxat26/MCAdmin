@@ -177,9 +177,10 @@ test('NFC Kiosek UI – čistá čekací plocha v kiosk.html a skrytý iPhone re
     'kioskTerminalWindow', 'kioskTitlebar', 'kioskStaffBar', 'kioskStaffModeChips',
     'kioskStaffBarStatus', 'kioskStaffResultView', 'kioskWelcomeView', 'kioskCardView',
     'kioskCardContent', 'kioskErrorBox', 'kioskTopStatusBar', 'kioskTitleResetBtn',
-    'kioskCountdownContainer', 'kioskBufferPreview'
+    'kioskCountdownContainer', 'kioskBufferPreview', 'kioskAdminLink'
   ].forEach((id) => domMap.set(id, makeEl(id)));
   domMap.get('kioskTerminalWindow').classList.add('is-idle');
+  assert.match(html, /<a class="lg-btn" id="kioskAdminLink" href="\/"[^>]*style="display: none;[^"]*">🔐 Admin<\/a>/);
 
   const store = new Map();
   const prevDoc = globalThis.document;
@@ -220,8 +221,18 @@ test('NFC Kiosek UI – čistá čekací plocha v kiosk.html a skrytý iPhone re
       throw new Error(`Unexpected fetch: ${url}`);
     };
 
+    // Náhled z adminu (&preview=1) nesmí volat API ani spustit sken obsluhy
+    store.set(STAFF_MODE_STORAGE_KEY, 'checkin');
+    globalThis.window.location.search = '?uid=MC-X&preview=1';
     await initKioskStaffSupport();
     assert.equal(fetchCalls, 0);
+    store.delete(STAFF_MODE_STORAGE_KEY);
+    globalThis.window.location.search = '';
+
+    // Přihlášený organizátor bez režimu obsluhy vidí jen tlačítko 🔐 Admin
+    await initKioskStaffSupport();
+    assert.equal(fetchCalls, 1);
+    assert.equal(domMap.get('kioskAdminLink').style.display, 'inline-flex');
     assert.equal(domMap.get('kioskTerminalWindow').classList.contains('is-idle'), true);
     assert.equal(domMap.get('kioskTerminalWindow').classList.contains('has-staff-mode'), false);
     assert.equal(domMap.get('kioskTitlebar').style.display, 'none');
@@ -229,7 +240,7 @@ test('NFC Kiosek UI – čistá čekací plocha v kiosk.html a skrytý iPhone re
 
     store.set(STAFF_MODE_STORAGE_KEY, 'checkin');
     await initKioskStaffSupport();
-    assert.equal(fetchCalls, 2);
+    assert.equal(fetchCalls, 3);
     assert.equal(domMap.get('kioskStaffBar').style.display, 'flex');
     assert.equal(domMap.get('kioskTerminalWindow').classList.contains('has-staff-mode'), true);
     assert.equal(domMap.get('kioskTerminalWindow').classList.contains('is-idle'), false);

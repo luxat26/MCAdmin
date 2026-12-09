@@ -299,20 +299,34 @@ function renderKioskScanResultCard(data) {
   const paidBadge = data.paid ? '' : `<span class="badge-tag badge-red">⚠️ ${dueText}</span>`;
   const tshirt = data.modeSlug === 'tshirt' && (data.tshirtSize || data.tshirtColor)
     ? `<div class="kiosk-tshirt-callout">👕 ${escapeHtml(data.tshirtSize || '?')} ${data.tshirtColor ? `— ${escapeHtml(data.tshirtColor)}` : ''}</div>` : '';
+  const cardBtn = data.nfcUid && data.status !== 'not_found'
+    ? `<button type="button" class="win-btn" data-uid="${escapeHtml(data.nfcUid)}" onclick="openKioskCardPreview(this.dataset.uid)" style="margin-top:8px;padding:6px 12px;font-size:12px;">🪪 Karta</button>`
+    : '';
   const badgesWrap = (inner) => `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:4px;">${inner}</div>`;
   if (data.status === 'ok') {
     card.className = 'kiosk-scan-result-card scan-ok';
-    card.innerHTML = `<div style="font-size:32px;">✅</div><div style="font-size:18px;font-weight:bold;color:#005500;">${escapeHtml(data.fullName)}</div>${tshirt}<div style="font-size:13px;font-weight:bold;">${escapeHtml(data.message)}</div>${badgesWrap(`${paidBadge}<span class="badge-tag badge-blue">🪪 ${escapeHtml(data.nfcUid)}</span><span class="badge-tag badge-blue">🕒 ${escapeHtml(data.scannedAt || '')}</span>`)}`;
+    card.innerHTML = `<div style="font-size:32px;">✅</div><div style="font-size:18px;font-weight:bold;color:#005500;">${escapeHtml(data.fullName)}</div>${tshirt}<div style="font-size:13px;font-weight:bold;">${escapeHtml(data.message)}</div>${badgesWrap(`${paidBadge}<span class="badge-tag badge-blue">🪪 ${escapeHtml(data.nfcUid)}</span><span class="badge-tag badge-blue">🕒 ${escapeHtml(data.scannedAt || '')}</span>`)}${cardBtn}`;
   } else if (data.status === 'already_done') {
     card.className = 'kiosk-scan-result-card scan-warn';
-    card.innerHTML = `<div style="font-size:32px;">⚠️</div><div style="font-size:18px;font-weight:bold;color:#8a4b00;">${escapeHtml(data.fullName)} — UŽ ODBAVENO</div>${tshirt}<div style="font-size:13px;font-weight:bold;">${escapeHtml(data.message)}</div>${badgesWrap(`${paidBadge}<span class="badge-tag badge-yellow">🕒 Původní čas: ${escapeHtml(data.scannedAt || '')}</span>`)}`;
+    card.innerHTML = `<div style="font-size:32px;">⚠️</div><div style="font-size:18px;font-weight:bold;color:#8a4b00;">${escapeHtml(data.fullName)} — UŽ ODBAVENO</div>${tshirt}<div style="font-size:13px;font-weight:bold;">${escapeHtml(data.message)}</div>${badgesWrap(`${paidBadge}<span class="badge-tag badge-yellow">🕒 Původní čas: ${escapeHtml(data.scannedAt || '')}</span>`)}${cardBtn}`;
   } else if (data.status === 'ineligible') {
     card.className = 'kiosk-scan-result-card scan-error';
-    card.innerHTML = `<div style="font-size:32px;">⛔</div><div style="font-size:18px;font-weight:bold;color:#8b0000;">${escapeHtml(data.fullName)}</div><div style="font-size:13px;font-weight:bold;color:#8b0000;">${escapeHtml(data.reason || data.message)}</div>${badgesWrap(paidBadge)}<button type="button" class="win-btn btn-default" onclick="forceLastKioskModeScan()" style="margin-top:8px;padding:6px 12px;font-size:12px;">⚠️ Přesto vydat</button>`;
+    card.innerHTML = `<div style="font-size:32px;">⛔</div><div style="font-size:18px;font-weight:bold;color:#8b0000;">${escapeHtml(data.fullName)}</div><div style="font-size:13px;font-weight:bold;color:#8b0000;">${escapeHtml(data.reason || data.message)}</div>${badgesWrap(paidBadge)}<button type="button" class="win-btn btn-default" onclick="forceLastKioskModeScan()" style="margin-top:8px;padding:6px 12px;font-size:12px;">⚠️ Přesto vydat</button>${cardBtn}`;
   } else {
     card.className = 'kiosk-scan-result-card scan-error';
     card.innerHTML = `<div style="font-size:32px;">❓</div><div style="font-size:16px;font-weight:bold;color:#8b0000;">Neznámá NFC karta</div><div style="font-size:12px;">${escapeHtml(data.message || 'Visačka není přiřazena žádnému účastníkovi.')}</div>`;
   }
+}
+
+/**
+ * Opens a read-only preview of the participant's whole /kiosk card in one reused window
+ * (preview=1: no staff scan, no read receipts; the app forbids framing, so no iframe).
+ * @param {string} uid
+ */
+export function openKioskCardPreview(uid) {
+  const cleanUid = String(uid || '').trim();
+  if (!cleanUid || typeof window === 'undefined' || typeof window.open !== 'function') return;
+  window.open(`/kiosk?uid=${encodeURIComponent(cleanUid)}&preview=1`, 'mcKioskCardPreview', 'width=1040,height=820');
 }
 
 function renderKioskScanHistory() {
@@ -342,6 +356,7 @@ if (typeof window !== 'undefined') {
     submitKioskModeScan,
     executeKioskModeScan,
     forceLastKioskModeScan,
-    activateIphoneStaffMode
+    activateIphoneStaffMode,
+    openKioskCardPreview
   });
 }

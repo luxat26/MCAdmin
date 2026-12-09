@@ -574,7 +574,7 @@ export function initKioskTerminal() {
   if (typeof localStorage !== 'undefined') {
     try { savedStaffMode = (localStorage.getItem('mc_kiosk_staff_mode') || '').trim(); } catch {}
   }
-  if (initialUid && initialUid.trim() && !savedStaffMode) {
+  if (initialUid && initialUid.trim() && (!savedStaffMode || isPreviewParam)) {
     kioskState.isDirectPassMode = true;
     kioskState.isPreviewMode = isPreviewParam;
     lookupParticipantByUid(initialUid.trim(), { updateHistory: false, directPass: true, preview: isPreviewParam });
