@@ -8,6 +8,7 @@ import {
 import { extractKioskUidInput, loadKioskParticipants } from './nfc-kiosk.js';
 import { vibrateNfc, hasWebNfcSupport, extractUidFromNdefEvent } from './nfc-pairing.js';
 import { canManageCustomModes } from './nfc-modes-modal.js';
+import { canEditKioskLinks } from './nfc-links-modal.js';
 
 export {
   vibrateNfc,
@@ -77,9 +78,12 @@ function renderKioskModeTabs() {
   const addBtn = canManageCustomModes()
     ? `<button type="button" class="win-btn" id="kioskAddModeBtn" onclick="openCreateKioskModeDialog()" style="padding:2px 8px; font-size:11px; font-weight:bold;">➕ Nový režim</button>`
     : '';
+  const linksBtn = canEditKioskLinks()
+    ? `<button type="button" class="win-btn" id="kioskLinksBtn" onclick="openKioskLinksDialog()" style="padding:2px 8px; font-size:11px; font-weight:bold;" title="Rychlé odkazy dole na kartě /kiosk">🔗 Odkazy</button>`
+    : '';
   const kioskBtn = `<button type="button" class="win-btn btn-default" id="kioskOpenPublicTerminalBtn" onclick="openPublicKioskTerminal()" style="padding:2px 8px; font-size:11px; font-weight:bold;" title="Otevřít veřejný terminál (/kiosk)">🖥️ Kiosek</button>`;
 
-  bar.innerHTML = `<div class="kiosk-mode-tabs-scroll">${tabsHtml}</div><div class="kiosk-mode-bar-actions">${addBtn}${kioskBtn}</div>`;
+  bar.innerHTML = `<div class="kiosk-mode-tabs-scroll">${tabsHtml}</div><div class="kiosk-mode-bar-actions">${addBtn}${linksBtn}${kioskBtn}</div>`;
 }
 
 /** Updates the active scanner mode header (title, rules badges, delete button for custom modes). */

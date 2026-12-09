@@ -9,6 +9,7 @@ import { FIELDS } from '../../fields.js';
 import { buildFieldOptionSets, resolveWorkshopBlockDetails } from '../../domain/catalog-options.js';
 import { loadProgramCatalogs } from './catalog-usage.repo.js';
 import { eventDays } from '../../domain/edition-days.js';
+import { getKioskLinks } from './kiosk-links.repo.js';
 import {
   getPublicLiveMessagesForRegistration,
   getRegistrationLiveMailSummaries,
@@ -129,6 +130,7 @@ export function findParticipantCardByUid(uid) {
   card.is_checked_in = Boolean(row.checked_in_at);
   card.tshirt_picked_up = Boolean(String(row.tshirt_picked_up_at ?? '').trim());
   card.event_days = eventDays(row.form_event_start, row.form_event_end);
+  card.quick_links = getKioskLinks(row.form_id);
 
   let liveMessages = getPublicLiveMessagesForRegistration(row.id);
   const legacyMsg = String(row.kiosk_message ?? '').trim();

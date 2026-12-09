@@ -22,6 +22,7 @@ import {
 } from '../../services/kiosk-events.service.js';
 import { actorOf } from '../../auth.js';
 import { getCurrentEditionFormId } from '../../db/repos/forms.repo.js';
+import { getKioskLinks, saveKioskLinks } from '../../db/repos/kiosk-links.repo.js';
 import { requirePermission } from './middleware.js';
 
 export const kioskRouter = express.Router();
@@ -107,6 +108,28 @@ kioskRouter.post(
     }
   }
 );
+
+// ============================================ RYCHLÉ ODKAZY NA KARTĚ /kiosk ===
+const resolveLinksFormId = (raw) => {
+  const num = Number(raw);
+  return Number.isInteger(num) && num > 0 ? num : getCurrentEditionFormId();
+};
+
+kioskRouter.get('/kiosk/links', requireKioskAccess, (req, res) => {
+  const formId = resolveLinksFormId(req.query.formId || req.query.form_id);
+  res.json({ ok: true, formId, links: getKioskLinks(formId) });
+});
+
+kioskRouter.put('/kiosk/links', requireKioskAccess, requireKioskEdit, (req, res) => {
+  try {
+    const formId = resolveLinksFormId(req.body?.formId);
+    const links = saveKioskLinks(formId, req.body?.links, actorOf(req.user));
+    broadcastKioskChange({ type: 'links_updated', formId });
+    res.json({ ok: true, formId, links });
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+  }
+});
 
 // =========================================== KIOSK MODES & CHECKPOINT SCANS ===
 kioskRouter.get('/kiosk/modes', requireKioskAccess, (req, res) => {
