@@ -3,7 +3,7 @@
 // =============================================================================
 
 import { db, tx, kvGet, kvSet } from '../../db.js';
-import { updateEnvFile } from '../../config.js';
+import { updateEnvFile, isRealEmailAllowed } from '../../config.js';
 import { nowLocal } from '../../validate.js';
 
 export const DEFAULT_EMAIL_CONFIG = {
@@ -44,7 +44,7 @@ export function getEmailConfig() {
   if (!merged.smtpPass && process.env.SMTP_PASS) merged.smtpPass = process.env.SMTP_PASS;
   if (!merged.senderEmail) merged.senderEmail = merged.smtpUser || process.env.SMTP_FROM || '';
   if (!merged.bankAccount && process.env.BANK_ACCOUNT) merged.bankAccount = process.env.BANK_ACCOUNT;
-  if (!merged.smtpUser || !merged.smtpPass) {
+  if (!merged.smtpUser || !merged.smtpPass || !isRealEmailAllowed()) {
     merged.simulationMode = true;
   }
   return merged;
