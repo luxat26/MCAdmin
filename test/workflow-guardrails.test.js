@@ -9,6 +9,16 @@ import { generateContextMap } from '../scripts/gen-context-map.js';
 import { runFastGuardrailChecks, LEGACY_MONOLITHS, checkBootloaderTwins } from '../scripts/check-codebase.js';
 import os from 'node:os';
 
+const ROOT = process.cwd();
+const CHARTER_ROLES = [
+  'orchestrator',
+  'spec-architect',
+  'backend-agent',
+  'frontend-agent',
+  'integrations-agent',
+  'verify-agent'
+];
+
 describe('CLAUDE.md a GEMINI.md jsou vždy totožné', () => {
   it('v repozitáři jsou oba soubory bajtově shodné', () => {
     assert.equal(checkBootloaderTwins(ROOT), null);
@@ -28,16 +38,6 @@ describe('CLAUDE.md a GEMINI.md jsou vždy totožné', () => {
     }
   });
 });
-
-const ROOT = process.cwd();
-const CHARTER_ROLES = [
-  'orchestrator',
-  'spec-architect',
-  'backend-agent',
-  'frontend-agent',
-  'integrations-agent',
-  'verify-agent'
-];
 
 describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails', () => {
   it('verifies governance docs, ADRs (ADR-001..ADR-009), line budgets, and Role Charters exist within size budget', () => {

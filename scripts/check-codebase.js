@@ -84,11 +84,6 @@ function collectFiles(rootDir, dirRel, extensions, acc = []) {
 }
 
 /**
- * Runs all in-memory architectural, governance, UTF-8, layer, line-cap, HTML ID and version checks.
- * @param {string} [rootDir=process.cwd()]
- * @returns {{ errors: string[], warnings: string[], jsFiles: string[], textFiles: string[] }}
- */
-/**
  * CLAUDE.md and GEMINI.md are the same bootloader for two agents and must stay identical.
  * @returns {string | null} error message, or null when they match (line endings ignored)
  */
@@ -104,6 +99,11 @@ export function checkBootloaderTwins(rootDir = process.cwd()) {
   return null;
 }
 
+/**
+ * Runs all in-memory architectural, governance, UTF-8, layer, line-cap, HTML ID and version checks.
+ * @param {string} [rootDir=process.cwd()]
+ * @returns {{ errors: string[], warnings: string[], jsFiles: string[], textFiles: string[] }}
+ */
 export function runFastGuardrailChecks(rootDir = process.cwd()) {
   const errors = [];
   const warnings = [];

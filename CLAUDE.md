@@ -1,6 +1,6 @@
 # CLAUDE.md / GEMINI.md – MCAdmin Bootloader (Lean Autopilot v3)
 
-> **`CLAUDE.md` a `GEMINI.md` musí být vždy bajtově totožné** (kontroluje `npm.cmd run check`). Měníš-li jeden, zkopíruj ho do druhého.
+> **`CLAUDE.md` a `GEMINI.md` musí být vždy totožné** (konce řádků CRLF/LF se neřeší) (kontroluje `npm.cmd run check`). Měníš-li jeden, zkopíruj ho do druhého.
 
 > **Krok 0 (2-souborový start nového chatu):**
 > 1. Přečti **`TODOLIST.md`** (`<= 80` ř. – Hot State, aktivní fronta, posledních 5 PR).
@@ -32,12 +32,12 @@
 ## 3. Lean Autopilot (2 úrovně) & Skills
 Sdílené workflow a role jsou v `.agents/skills/` a `.agents/charters/`:
 * **Skills:** `gh-autopilot-pipeline`, `gh-issue-worker`, `gh-qa-review`, `gh-spec-breakdown`, `karpathy-guidelines` (v `.agents/skills/<name>/SKILL.md`).
-* **Tier 1 (Fast Track):** 1–3 soubory, UI/CSS tweak, texty, jasný bugfix bez DB migrací a Auth/RBAC → větev → implementace → čerstvý read-only `verify-agent` (subagent přes `Agent` tool) → PR & merge.
-* **Tier 2 (Full Pipeline):** Nové funkce, DB migrace, Auth/RBAC, multi-file epiky → Issue (`Closes #ID`) → Dev → čerstvý `verify-agent` → PR, značky & limit 3 kol (`ADR-008`).
-* **Nezávislé ověření:** `verify-agent` **nikdy neupravuje `src/` ani `public/**`**; při nálezu `blocker`/`major` vrací `verdict=verify-reject`.
+* **Tier 1 (Fast Track):** 1–3 soubory, UI/CSS tweak, texty, jasný bugfix bez DB migrací a Auth/RBAC → větev → implementace → čerstvý read-only `verify-agent` → PR s checklistem → 1 review & merge.
+* **Tier 2 (Full Pipeline):** Nové funkce, DB migrace, Auth/RBAC, multi-file epiky → Issue (`Closes #ID`; jen u více-issue epiků přes `spec-architect`, 1 jasné Issue založí Orchestrátor) → Dev → čerstvý `verify-agent` → PR, značky & limit 3 kol (`ADR-008`).
+* **Nezávislé ověření:** `verify-agent` (QA + Review v 1 čistém průchodu) **nikdy neupravuje `src/` ani `public/**`**; při nálezu `blocker`/`major` vrací `verdict=verify-reject`.
 * **Podle nástroje:**
   * *Claude Code:* `verify-agent` = subagent přes `Agent` tool.
-  * *Gemini:* Lazy Bootstrap – přes `define_subagent` definovat jen role potřebné pro úkol (`.agents/charters/README.md` §3), do `Prompt` předat cíl, `file:line` kotvy, AC a 2–3 relevantní ADR, ukončené subagenty ihned `kill`. Modely: Tier 1 a rutinní Dev `flash`; DB/Auth/Arch `verify-agent` a složitý Dev `inherit` / `pro`. Běží-li hlavní chat na **Argonu** (nebo ne-Hydrogen modelu), nespouštět subagenty s `"inherit"` bez souhlasu uživatele.
+  * *Gemini:* Lazy Bootstrap – přes `define_subagent` definovat jen role potřebné pro úkol (`.agents/charters/README.md` §3), do `Prompt` předat cíl, `file:line` kotvy, AC a 2–3 relevantní ADR, ukončené subagenty ihned `kill`. Modely: Tier 1 a rutinní Dev `flash`; DB/Auth/Arch `verify-agent` a složitý Dev `inherit` / `pro`. Běží-li hlavní chat na **Argonu** (nebo ne-Hydrogen modelu), nespouštět subagenty s `"inherit"` bez výslovného souhlasu uživatele.
 
 ---
 
