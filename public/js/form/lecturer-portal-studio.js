@@ -33,7 +33,8 @@ const currentStudioFormId = () => Number(studio.currentForm?.id) || null;
 // ------------------------------------------------------------ Pure helpers ----
 // Znak `|` uvnitř textu se zapisuje jako `\|`, aby nerozdělil řádek na části (#174).
 const escapePipe = (s) => String(s).replace(/\|/g, '\\|');
-const splitOptionLine = (line) => line.split(/(?<!\\)\|/).map((s) => s.replace(/\\\|/g, '|').trim());
+// Bez lookbehind (starší Safari): `\|` se dočasně nahradí znakem NUL, který v textarea nebývá.
+const splitOptionLine = (line) => line.replace(/\\\|/g, '\u0000').split('|').map((s) => s.replace(/\u0000/g, '|').trim());
 
 /**
  * Možnosti → text pro textarea: řádek „hodnota | popisek CS | popisek EN | popis CS | popis EN“ (prázdné konce vynechá).

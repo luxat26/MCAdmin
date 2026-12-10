@@ -261,7 +261,8 @@ function normalizeAnswerValue(field, raw, lang) {
   if (field.type === 'select' || field.type === 'yes_no' || field.type === 'choice_cards') {
     if (!text) return { ok: true, value: '' };
     const hit = field.options.find((o) => fold(o.value) === fold(text));
-    return hit ? { ok: true, value: hit.value } : { ok: false, error: msg.options(label, field.options.map((o) => o.value).join(', ')) };
+    const allowed = field.options.map((o) => (lang === 'en' && o.label?.en) || o.value).join(', ');
+    return hit ? { ok: true, value: hit.value } : { ok: false, error: msg.options(label, allowed) };
   }
   if (field.maxLength && text.length > field.maxLength) return { ok: false, error: msg.maxLength(label, field.maxLength) };
   if (field.maxWords && countWords(text) > field.maxWords) return { ok: false, error: msg.maxWords(label, field.maxWords) };

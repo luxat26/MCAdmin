@@ -287,7 +287,7 @@ export async function toggleWorkshopArchived(index) {
   const nextArchived = !ws.archived;
   if (ws.id && portalState.isEditMode && portalState.token) {
     try {
-      const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, workshops: [{ id: ws.id, archived: nextArchived }] } });
+      const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, lang: portalState.lang, workshops: [{ id: ws.id, archived: nextArchived }] } });
       const updated = (res.workshops || []).find((w) => w.id === ws.id);
       ws.archived = updated ? Boolean(updated.archived) : nextArchived;
       portalState.formError = '';

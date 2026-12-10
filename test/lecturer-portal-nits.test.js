@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import { getCurrentEditionFormId } from '../src/db.js';
 import { buildDefaultLecturerPortalSchema, validateLecturerPortalAnswer } from '../src/domain/lecturer-portal-schema.js';
 import { findLecturerPortalSchema, setLecturerPortalOpen } from '../src/db/repos/lecturer-portal-schema.repo.js';
+import { deleteLecturerAccount, findLecturerAccountByEmail } from '../src/db/repos/lecturer-portal.repo.js';
+import { deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import { formatPortalOptionsText, parsePortalOptionsText } from '../public/js/form/lecturer-portal-studio.js';
 import { portalFetch, resetPortalStateForTest } from '../public/js/lecturer.js';
 import { FILE_TYPES } from '../public/js/lecturer/schema-fields.js';
@@ -35,8 +37,8 @@ test('#174 Server: chyby polí v angličtině s anglickým popiskem, bez lang z�
   const cs = validateLecturerPortalAnswer({ schema, entity: 'workshop', input: { name: 'WS' } });
   assert.match(cs.errors.recording_consent, /^Vyplňte „/);
 
-  const badOption = validateLecturerPortalAnswer({ schema, entity: 'workshop', input: { category: 'Sport' }, isPartial: true, lang: 'en' });
-  assert.match(badOption.errors.category, /allowed values are/);
+  const badOption = validateLecturerPortalAnswer({ schema, entity: 'workshop', input: { recording_consent: 'Maybe' }, isPartial: true, lang: 'en' });
+  assert.match(badOption.errors.recording_consent, /allowed values are Yes, No\.$/, 'EN chyba vypíše anglické možnosti');
   const tooLong = validateLecturerPortalAnswer({ schema, entity: 'lecturer', input: { note: 'x'.repeat(501) }, isPartial: true, lang: 'en' });
   assert.match(tooLong.errors.note, /at most 500 characters/);
   const words = Array.from({ length: 251 }, (_, i) => `w${i}`).join(' ');
@@ -44,16 +46,25 @@ test('#174 Server: chyby polí v angličtině s anglickým popiskem, bez lang z�
   assert.match(tooManyWords.errors.brief_description, /at most 250 words/);
   const objectValue = validateLecturerPortalAnswer({ schema, entity: 'lecturer', input: { note: { a: 1 } }, isPartial: true, lang: 'en' });
   assert.match(objectValue.errors.note, /invalid value/);
+
+  // Bez anglického popisku se v EN chybě použije český
+  consent.label.en = '';
+  const fallback = validateLecturerPortalAnswer({ schema, entity: 'workshop', input: { name: 'WS' }, lang: 'en' });
+  assert.equal(fallback.errors.recording_consent, `Please fill in “${consent.label.cs}”.`);
 });
 
-test('#174 API: zavřený portál vrátí kód PORTAL_CLOSED a EN chyby polí při submit', async () => {
+test('#174 API: zavřený portál vrátí kód PORTAL_CLOSED a EN chyby polí při submit i úpravě', async () => {
   const formId = getCurrentEditionFormId();
   const wasOpen = findLecturerPortalSchema(formId).isOpen !== false;
-  const post = (url, body) => fetch(`${BASE}${url}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', 'X-Forwarded-For': `10.174.0.${Math.floor(Math.random() * 250) + 1}` },
+  let ip = 0;
+  const call = (method, url, body) => fetch(`${BASE}${url}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', 'X-Forwarded-For': `10.174.1.${(ip++ % 250) + 1}` },
     body: JSON.stringify(body),
   });
+  const post = (url, body) => call('POST', url, body);
+  const email = `nits-put-${Date.now()}@example.test`;
+  let created = null;
   try {
     setLecturerPortalOpen(true, { actor: 'Test', formId });
     const invalid = await post('/api/lecturer-portal/submit', {
@@ -64,12 +75,29 @@ test('#174 API: zavřený portál vrátí kód PORTAL_CLOSED a EN chyby polí p�
     assert.match(invalidBody.error, /^Workshop 1: Please fill in/);
     assert.match(invalidBody.errors['workshops.0.recording_consent'], /Please fill in/);
 
+    // Úprava přes PUT /session: nový workshop bez povinného pole → EN chyba
+    const ok = await post('/api/lecturer-portal/submit', {
+      email, lang: 'en', lecturer: { name: 'Nit Put' }, workshops: [{ name: 'WS nit put', recording_consent: 'Ne' }],
+    });
+    assert.equal(ok.status, 200, await ok.clone().text());
+    created = await ok.json();
+    const put = await call('PUT', '/api/lecturer-portal/session', { token: created.token, lang: 'en', workshops: [{ name: 'WS nit put 2' }] });
+    assert.equal(put.status, 400);
+    assert.match((await put.json()).errors['workshops.0.recording_consent'], /^Workshop 1: Please fill in/);
+    const putCs = await call('PUT', '/api/lecturer-portal/session', { token: created.token, workshops: [{ name: 'WS nit put 2' }] });
+    assert.match((await putCs.json()).errors['workshops.0.recording_consent'], /^Workshop 1: Vyplňte/);
+
     setLecturerPortalOpen(false, { actor: 'Test', formId });
     const closed = await post('/api/lecturer-portal/lookup', { email: 'nits@example.test', lang: 'en' });
     assert.equal(closed.status, 403);
     assert.equal((await closed.json()).code, 'PORTAL_CLOSED');
   } finally {
     setLecturerPortalOpen(wasOpen, { actor: 'Test', formId });
+    if (created) {
+      for (const ws of created.workshops || []) { try { deleteRow('workshops', ws.id, 'Test cleanup', { formId }); } catch {} }
+      try { deleteLecturerAccount(findLecturerAccountByEmail(email, { formId }).id, { actor: 'Test cleanup' }); } catch {}
+      try { deleteRow('lecturers', created.lecturer.id, 'Test cleanup', { formId }); } catch {}
+    }
   }
 });
 
@@ -83,8 +111,6 @@ test('#174 Klient: odpověď PORTAL_CLOSED ukáže hlášku v jazyce portálu', 
     globalThis.fetch = origFetch;
     resetPortalStateForTest('cs');
   }
-  const source = fs.readFileSync('public/js/lecturer.js', 'utf8');
-  assert.match(source, /method: 'PUT', body: \{ token: portalState\.token, lang: portalState\.lang/, 'úprava posílá jazyk pro chyby serveru');
 });
 
 test('#174 FILE_TYPES je definovaný jen v schema-fields.js', () => {
