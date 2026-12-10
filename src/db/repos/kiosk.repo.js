@@ -306,6 +306,11 @@ export function updateKioskData(registrationId, options = {}) {
 
     if (targetUid !== undefined) {
       const cleanUid = String(targetUid ?? '').trim().slice(0, 120);
+      if (cleanUid.toUpperCase() === 'GUEST') {
+        const err = new Error('UID GUEST je vyhrazené pro kartu hosta na /kiosk.');
+        err.status = 400;
+        throw err;
+      }
       if (cleanUid) {
         const collision = db
           .prepare('SELECT id FROM registrations WHERE LOWER(nfc_uid) = LOWER(?) AND id != ?')
