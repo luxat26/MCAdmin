@@ -33,6 +33,7 @@ function renderLinkRows() {
           <input type="text" class="win-input" data-field="icon" value="${escapeHtml(l.icon)}" maxlength="16" style="width:42px; text-align:center;" aria-label="Ikona odkazu ${i + 1}">
           <input type="text" class="win-input" data-field="label" value="${escapeHtml(l.label)}" maxlength="40" placeholder="Název" style="width:150px;" aria-label="Název odkazu ${i + 1}">
           <input type="url" class="win-input" data-field="url" value="${escapeHtml(l.url)}" maxlength="500" placeholder="https://…" style="flex:1; min-width:0;" aria-label="Adresa odkazu ${i + 1}">
+          <label title="Účastníkům s angličtinou ukázat jako první a zvýrazněný (např. Linkstream – překlady)" style="white-space:nowrap;"><input type="checkbox" class="win-checkbox" data-field="en"${l.en ? ' checked' : ''} aria-label="Zvýraznit odkaz ${i + 1} pro angličtinu"> EN</label>
           <button type="button" class="win-btn" onclick="moveKioskLink(${i}, -1)" ${i === 0 ? 'disabled' : ''} title="Posunout nahoru" style="padding:1px 6px;">↑</button>
           <button type="button" class="win-btn" onclick="moveKioskLink(${i}, 1)" ${i === last ? 'disabled' : ''} title="Posunout dolů" style="padding:1px 6px;">↓</button>
           <button type="button" class="win-btn" onclick="removeKioskLink(${i})" title="Odebrat odkaz" style="padding:1px 6px;">✕</button>
@@ -48,7 +49,7 @@ function onLinkInput(event) {
   const row = event.target?.closest?.('.kiosk-link-row');
   if (!field || !row) return;
   const item = draftLinks[Number(row.dataset.index)];
-  if (item) item[field] = event.target.value;
+  if (item) item[field] = field === 'en' ? Boolean(event.target.checked) : event.target.value;
 }
 
 function setSaveEnabled(enabled) {
@@ -75,7 +76,7 @@ export async function openKioskLinksDialog() {
     const data = await res.json();
     if (!res.ok) throw new Error(data?.error || 'Nepodařilo se načíst odkazy.');
     draftFormId = data.formId;
-    draftLinks = (data.links || []).map((l) => ({ icon: l.icon, label: l.label, url: l.url }));
+    draftLinks = (data.links || []).map((l) => ({ icon: l.icon, label: l.label, url: l.url, en: l.en === true }));
     const form = (adminState.adminForms || []).find((f) => Number(f.id) === Number(data.formId));
     const sub = document.getElementById('kioskLinksSubtitle');
     if (sub) sub.textContent = `Ročník: ${form?.title || `#${data.formId}`} – tlačítka dole na kartě /kiosk, v tomto pořadí.`;

@@ -6,6 +6,8 @@
 //  caches only the static /kiosk shell, never `/api/*`.
 // =============================================================================
 
+import { kt } from './kiosk-i18n.js';
+
 export const KIOSK_CARD_CACHE_KEY = 'mc_kiosk_card_cache';
 export const KIOSK_SW_URL = '/kiosk-sw.js';
 
@@ -49,25 +51,27 @@ export function loadKioskCardCache(uid, { storage = globalThis.localStorage } = 
  * "Offline – data k 14:05" (same day) or "Offline – data k 26. 3. 14:05" (older data).
  * @param {string} savedAt ISO timestamp
  * @param {Date} [now]
+ * @param {'cs'|'en'} [lang='cs']
  * @returns {string}
  */
-export function kioskOfflineBannerText(savedAt, now = new Date()) {
+export function kioskOfflineBannerText(savedAt, now = new Date(), lang = 'cs') {
   const d = new Date(savedAt);
-  if (Number.isNaN(d.getTime())) return 'Offline – uložená data';
+  if (Number.isNaN(d.getTime())) return kt(lang, 'offlineSaved');
   const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
   const sameDay = d.toDateString() === now.toDateString();
-  return `Offline – data k ${sameDay ? '' : `${d.getDate()}. ${d.getMonth() + 1}. `}${time}`;
+  return kt(lang, 'offlineAt', { time: `${sameDay ? '' : `${d.getDate()}. ${d.getMonth() + 1}. `}${time}` });
 }
 
 /**
  * Banner markup above the card (empty when the card is live).
  * @param {string|null} savedAt
  * @param {(val: unknown) => string} escapeHtml
+ * @param {'cs'|'en'} [lang='cs']
  * @returns {string}
  */
-export function renderKioskOfflineBannerHtml(savedAt, escapeHtml) {
+export function renderKioskOfflineBannerHtml(savedAt, escapeHtml, lang = 'cs') {
   if (!savedAt) return '';
-  return `<div class="kiosk-offline-banner" id="kioskOfflineBanner" role="status">📶 ${escapeHtml(kioskOfflineBannerText(savedAt))}</div>`;
+  return `<div class="kiosk-offline-banner" id="kioskOfflineBanner" role="status">📶 ${escapeHtml(kioskOfflineBannerText(savedAt, new Date(), lang))}</div>`;
 }
 
 /**
