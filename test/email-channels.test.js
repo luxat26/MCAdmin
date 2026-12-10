@@ -76,6 +76,7 @@ test('E-mailové kanály: formuláře (forms) odděleně od týmové schránky (
       smtpUser: prevCfg.smtpUser,
       smtpPass: prevCfg.smtpPass,
       senderEmail: prevCfg.senderEmail,
+      senderName: prevCfg.senderName,
       autoConfirmEnabled: prevCfg.autoConfirmEnabled
     });
     team.server.close();
