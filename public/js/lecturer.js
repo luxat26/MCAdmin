@@ -5,7 +5,7 @@
 import { MAX_IMAGE_SIDE, MAX_ATTACHMENT_BYTES, MAX_WORKSHOP_ATTACHMENTS, normalizeLang, t, countWords } from './lecturer/i18n.js';
 import {
   escapeHtml, loc, emptyFieldValue, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue,
-  formatFieldForSummary, renderPortalField, readFieldFromDom,
+  formatFieldForSummary, renderPortalField, readFieldFromDom, FILE_TYPES,
 } from './lecturer/schema-fields.js';
 
 export { escapeHtml };
@@ -17,7 +17,6 @@ const WS_ATT_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png', 'applicat
 // Fixed columns of the special field types (see src/domain/lecturer-portal-schema.js).
 const PHOTO_KEY = 'photo_attachment_id';
 const ATT_KEY = 'attachment_ids';
-const FILE_TYPES = new Set(['photo', 'attachments']);
 
 const valuesFor = (fields, entity, pick) => Object.fromEntries(fields.filter((f) => f.entity === entity).map((f) => [f.key, pick(f)]));
 
@@ -55,7 +54,7 @@ export async function portalFetch(url, { method = 'GET', body = undefined } = {}
   const res = await fetch(url, init);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data?.error || t(portalState.lang, 'errGenericNetwork'));
+    const err = new Error(data?.code === 'PORTAL_CLOSED' ? t(portalState.lang, 'portalClosed') : (data?.error || t(portalState.lang, 'errGenericNetwork')));
     err.status = res.status;
     err.payload = data;
     throw err;
@@ -288,7 +287,7 @@ export async function toggleWorkshopArchived(index) {
   const nextArchived = !ws.archived;
   if (ws.id && portalState.isEditMode && portalState.token) {
     try {
-      const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, workshops: [{ id: ws.id, archived: nextArchived }] } });
+      const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, lang: portalState.lang, workshops: [{ id: ws.id, archived: nextArchived }] } });
       const updated = (res.workshops || []).find((w) => w.id === ws.id);
       ws.archived = updated ? Boolean(updated.archived) : nextArchived;
       portalState.formError = '';
@@ -331,7 +330,7 @@ export async function handlePortalSubmit(event) {
   }));
   try {
     if (portalState.isEditMode) {
-      const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, lecturer: lecturerPayload, workshops: workshopsPayload } });
+      const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload } });
       portalState.editUrl = ''; hydrateSessionPayload(res); portalState.emailSent = true;
     } else {
       const res = await portalFetch('/api/lecturer-portal/submit', { method: 'POST', body: { email: portalState.email, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload, website: '' } });

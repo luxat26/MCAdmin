@@ -232,40 +232,62 @@ export function listVisibleLecturerPortalFields(schema, entity) {
 const isEmptyAnswer = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
 const countWords = (text) => String(text ?? '').trim().split(/\s+/).filter(Boolean).length;
 
-function normalizeAnswerValue(field, raw) {
-  const label = field.label.cs;
+// Chyby odpovědí lektora v jazyce portálu (#174); `l` = popisek pole v tomtéž jazyce.
+const ANSWER_ERRORS = {
+  cs: {
+    invalid: (l) => `„${l}“ má neplatnou hodnotu.`,
+    options: (l, list) => `„${l}“: povolené hodnoty jsou ${list}.`,
+    maxLength: (l, max) => `„${l}“ může mít nejvýš ${max} znaků.`,
+    maxWords: (l, max) => `„${l}“ může mít nejvýš ${max} slov.`,
+    required: (l) => `Vyplňte „${l}“.`,
+  },
+  en: {
+    invalid: (l) => `“${l}” has an invalid value.`,
+    options: (l, list) => `“${l}”: allowed values are ${list}.`,
+    maxLength: (l, max) => `“${l}” can have at most ${max} characters.`,
+    maxWords: (l, max) => `“${l}” can have at most ${max} words.`,
+    required: (l) => `Please fill in “${l}”.`,
+  },
+};
+
+function normalizeAnswerValue(field, raw, lang) {
+  const msg = ANSWER_ERRORS[lang];
+  const label = (lang === 'en' && field.label.en) || field.label.cs;
   // Fotku, přílohy a čísla kontroluje router (vlastnictví, limity) a číselník (typ sloupce).
   if (field.type === 'photo' || field.type === 'attachments' || field.type === 'number') return { ok: true, value: raw };
-  if (isObject(raw) || Array.isArray(raw)) return { ok: false, error: `„${label}“ má neplatnou hodnotu.` };
+  if (isObject(raw) || Array.isArray(raw)) return { ok: false, error: msg.invalid(label) };
   const text = raw === null || raw === undefined ? '' : String(raw).replace(/\r\n/g, '\n').trim();
 
   if (field.type === 'select' || field.type === 'yes_no' || field.type === 'choice_cards') {
     if (!text) return { ok: true, value: '' };
     const hit = field.options.find((o) => fold(o.value) === fold(text));
-    return hit ? { ok: true, value: hit.value } : { ok: false, error: `„${label}“: povolené hodnoty jsou ${field.options.map((o) => o.value).join(', ')}.` };
+    const allowed = field.options.map((o) => (lang === 'en' && o.label?.en) || o.value).join(', ');
+    return hit ? { ok: true, value: hit.value } : { ok: false, error: msg.options(label, allowed) };
   }
-  if (field.maxLength && text.length > field.maxLength) return { ok: false, error: `„${label}“ může mít nejvýš ${field.maxLength} znaků.` };
-  if (field.maxWords && countWords(text) > field.maxWords) return { ok: false, error: `„${label}“ může mít nejvýš ${field.maxWords} slov.` };
+  if (field.maxLength && text.length > field.maxLength) return { ok: false, error: msg.maxLength(label, field.maxLength) };
+  if (field.maxWords && countWords(text) > field.maxWords) return { ok: false, error: msg.maxWords(label, field.maxWords) };
   return { ok: true, value: text };
 }
 
 /**
  * Zvaliduje odpověď lektora (profil nebo jeden workshop) podle schématu.
  * Neznámé a skryté klíče zahodí. `isPartial` (úprava) kontroluje povinnost jen u poslaných klíčů.
- * @param {{ schema: { fields: object[] }, entity: 'lecturer'|'workshop', input: unknown, isPartial?: boolean }} [options={}]
+ * `lang` = jazyk chybových hlášek (jiný než 'en' → čeština).
+ * @param {{ schema: { fields: object[] }, entity: 'lecturer'|'workshop', input: unknown, isPartial?: boolean, lang?: string }} [options={}]
  * @returns {{ valid: boolean, data: Record<string, unknown>, errors: Record<string, string> }}
  */
-export function validateLecturerPortalAnswer({ schema, entity, input, isPartial = false } = {}) {
+export function validateLecturerPortalAnswer({ schema, entity, input, isPartial = false, lang = 'cs' } = {}) {
   const source = isObject(input) ? input : {};
   const data = {};
   const errors = {};
+  const msgLang = lang === 'en' ? 'en' : 'cs';
   for (const field of listVisibleLecturerPortalFields(schema, entity)) {
-    const requiredError = `Vyplňte „${field.label.cs}“.`;
+    const requiredError = ANSWER_ERRORS[msgLang].required((msgLang === 'en' && field.label.en) || field.label.cs);
     if (!Object.prototype.hasOwnProperty.call(source, field.key)) {
       if (!isPartial && field.required) errors[field.key] = requiredError;
       continue;
     }
-    const result = normalizeAnswerValue(field, source[field.key]);
+    const result = normalizeAnswerValue(field, source[field.key], msgLang);
     if (!result.ok) errors[field.key] = result.error;
     else if (field.required && isEmptyAnswer(result.value)) errors[field.key] = requiredError;
     else data[field.key] = result.value;

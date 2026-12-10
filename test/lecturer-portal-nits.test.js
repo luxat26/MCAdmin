@@ -1,0 +1,120 @@
+// Nity lektorského portálu (#174): `|` v textu možností, chyby serveru v EN, jediný FILE_TYPES.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { getCurrentEditionFormId } from '../src/db.js';
+import { buildDefaultLecturerPortalSchema, validateLecturerPortalAnswer } from '../src/domain/lecturer-portal-schema.js';
+import { findLecturerPortalSchema, setLecturerPortalOpen } from '../src/db/repos/lecturer-portal-schema.repo.js';
+import { deleteLecturerAccount, findLecturerAccountByEmail } from '../src/db/repos/lecturer-portal.repo.js';
+import { deleteRow } from '../src/db/repos/catalog-rows.repo.js';
+import { formatPortalOptionsText, parsePortalOptionsText } from '../public/js/form/lecturer-portal-studio.js';
+import { portalFetch, resetPortalStateForTest } from '../public/js/lecturer.js';
+import { FILE_TYPES } from '../public/js/lecturer/schema-fields.js';
+import { t } from '../public/js/lecturer/i18n.js';
+
+const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
+const findField = (schema, entity, key) => schema.fields.find((f) => f.entity === entity && f.key === key);
+
+test('#174 Studio: znak | v textu možnosti se zapíše jako \\| a po načtení zůstane celý', () => {
+  const options = [
+    { value: 'A|B', label: { cs: 'Kreativní | ruční', en: 'Creative | craft' }, desc: { cs: 'Barvy | papír', en: '' } },
+    { value: 'C', label: { cs: 'C', en: '' }, desc: { cs: '', en: '' } },
+  ];
+  const text = formatPortalOptionsText(options);
+  assert.equal(text, 'A\\|B | Kreativní \\| ruční | Creative \\| craft | Barvy \\| papír\nC');
+  assert.deepEqual(parsePortalOptionsText(text), options);
+  // Bez zpětného lomítka se `|` dál chová jako oddělovač
+  assert.deepEqual(parsePortalOptionsText('X | Iks | Ex'), [{ value: 'X', label: { cs: 'Iks', en: 'Ex' }, desc: { cs: '', en: '' } }]);
+  const html = fs.readFileSync('public/index.html', 'utf8');
+  assert.match(html, /\\\|/, 'nápověda ve Studiu vysvětlí zápis \\|');
+});
+
+test('#174 Server: chyby polí v angličtině s anglickým popiskem, bez lang zůstává čeština', () => {
+  const schema = buildDefaultLecturerPortalSchema();
+  const consent = findField(schema, 'workshop', 'recording_consent');
+  const missing = validateLecturerPortalAnswer({ schema, entity: 'workshop', input: { name: 'WS' }, lang: 'en' });
+  assert.equal(missing.errors.recording_consent, `Please fill in “${consent.label.en}”.`);
+  const cs = validateLecturerPortalAnswer({ schema, entity: 'workshop', input: { name: 'WS' } });
+  assert.match(cs.errors.recording_consent, /^Vyplňte „/);
+
+  const badOption = validateLecturerPortalAnswer({ schema, entity: 'workshop', input: { recording_consent: 'Maybe' }, isPartial: true, lang: 'en' });
+  assert.match(badOption.errors.recording_consent, /allowed values are Yes, No\.$/, 'EN chyba vypíše anglické možnosti');
+  const tooLong = validateLecturerPortalAnswer({ schema, entity: 'lecturer', input: { note: 'x'.repeat(501) }, isPartial: true, lang: 'en' });
+  assert.match(tooLong.errors.note, /at most 500 characters/);
+  const words = Array.from({ length: 251 }, (_, i) => `w${i}`).join(' ');
+  const tooManyWords = validateLecturerPortalAnswer({ schema, entity: 'workshop', input: { brief_description: words }, isPartial: true, lang: 'en' });
+  assert.match(tooManyWords.errors.brief_description, /at most 250 words/);
+  const objectValue = validateLecturerPortalAnswer({ schema, entity: 'lecturer', input: { note: { a: 1 } }, isPartial: true, lang: 'en' });
+  assert.match(objectValue.errors.note, /invalid value/);
+
+  // Bez anglického popisku se v EN chybě použije český
+  consent.label.en = '';
+  const fallback = validateLecturerPortalAnswer({ schema, entity: 'workshop', input: { name: 'WS' }, lang: 'en' });
+  assert.equal(fallback.errors.recording_consent, `Please fill in “${consent.label.cs}”.`);
+});
+
+test('#174 API: zavřený portál vrátí kód PORTAL_CLOSED a EN chyby polí při submit i úpravě', async () => {
+  const formId = getCurrentEditionFormId();
+  const wasOpen = findLecturerPortalSchema(formId).isOpen !== false;
+  let ip = 0;
+  const call = (method, url, body) => fetch(`${BASE}${url}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', 'X-Forwarded-For': `10.174.1.${(ip++ % 250) + 1}` },
+    body: JSON.stringify(body),
+  });
+  const post = (url, body) => call('POST', url, body);
+  const email = `nits-put-${Date.now()}@example.test`;
+  let created = null;
+  try {
+    setLecturerPortalOpen(true, { actor: 'Test', formId });
+    const invalid = await post('/api/lecturer-portal/submit', {
+      email: `nits-${Date.now()}@example.test`, lang: 'en', lecturer: { name: 'Nit' }, workshops: [{ name: 'WS nit' }],
+    });
+    assert.equal(invalid.status, 400);
+    const invalidBody = await invalid.json();
+    assert.match(invalidBody.error, /^Workshop 1: Please fill in/);
+    assert.match(invalidBody.errors['workshops.0.recording_consent'], /Please fill in/);
+
+    // Úprava přes PUT /session: nový workshop bez povinného pole → EN chyba
+    const ok = await post('/api/lecturer-portal/submit', {
+      email, lang: 'en', lecturer: { name: 'Nit Put' }, workshops: [{ name: 'WS nit put', recording_consent: 'Ne' }],
+    });
+    assert.equal(ok.status, 200, await ok.clone().text());
+    created = await ok.json();
+    const put = await call('PUT', '/api/lecturer-portal/session', { token: created.token, lang: 'en', workshops: [{ name: 'WS nit put 2' }] });
+    assert.equal(put.status, 400);
+    assert.match((await put.json()).errors['workshops.0.recording_consent'], /^Workshop 1: Please fill in/);
+    const putCs = await call('PUT', '/api/lecturer-portal/session', { token: created.token, workshops: [{ name: 'WS nit put 2' }] });
+    assert.match((await putCs.json()).errors['workshops.0.recording_consent'], /^Workshop 1: Vyplňte/);
+
+    setLecturerPortalOpen(false, { actor: 'Test', formId });
+    const closed = await post('/api/lecturer-portal/lookup', { email: 'nits@example.test', lang: 'en' });
+    assert.equal(closed.status, 403);
+    assert.equal((await closed.json()).code, 'PORTAL_CLOSED');
+  } finally {
+    setLecturerPortalOpen(wasOpen, { actor: 'Test', formId });
+    if (created) {
+      for (const ws of created.workshops || []) { try { deleteRow('workshops', ws.id, 'Test cleanup', { formId }); } catch {} }
+      try { deleteLecturerAccount(findLecturerAccountByEmail(email, { formId }).id, { actor: 'Test cleanup' }); } catch {}
+      try { deleteRow('lecturers', created.lecturer.id, 'Test cleanup', { formId }); } catch {}
+    }
+  }
+});
+
+test('#174 Klient: odpověď PORTAL_CLOSED ukáže hlášku v jazyce portálu', async () => {
+  const origFetch = globalThis.fetch;
+  try {
+    resetPortalStateForTest('en');
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: 'Lektorský portál je uzavřený.', code: 'PORTAL_CLOSED' }), { status: 403 });
+    await assert.rejects(portalFetch('/api/lecturer-portal/lookup', { method: 'POST', body: {} }), (err) => err.message === t('en', 'portalClosed'));
+  } finally {
+    globalThis.fetch = origFetch;
+    resetPortalStateForTest('cs');
+  }
+});
+
+test('#174 FILE_TYPES je definovaný jen v schema-fields.js', () => {
+  assert.deepEqual([...FILE_TYPES].sort(), ['attachments', 'photo']);
+  const source = fs.readFileSync('public/js/lecturer.js', 'utf8');
+  assert.doesNotMatch(source, /const FILE_TYPES\s*=/);
+});

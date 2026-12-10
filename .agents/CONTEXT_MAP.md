@@ -29,5 +29,5 @@
 ## 4. Rychlé vyhledávání & Testy (`test/`)
 
 - **Hledání definic a referencí:** `npm.cmd run find -- <dotaz>` (`--dir src|public|test`, `--exports`, `--limit 40`)
-- **Testovací sady:** celkem **97** sad v `test/*.test.js` · cíleně `npm.cmd test -- test/<soubor>.test.js` (`--verbose` pro plný výpis)
+- **Testovací sady:** celkem **98** sad v `test/*.test.js` · cíleně `npm.cmd test -- test/<soubor>.test.js` (`--verbose` pro plný výpis)
 - **Plná verifikace:** `npm.cmd run check && npm.cmd test`
