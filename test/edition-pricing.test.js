@@ -160,3 +160,45 @@ test('#243 API: nový ročník má Ceník, /api/forms vrací ceník a registrace
     deleteForm(formId);
   }
 });
+
+test('#243 verify: Ceník upravený přes repo + dieta s příplatkem → getFormPricing, klon ročníku přebírá ceník', async () => {
+  const { findCatalog, listRows } = await import('../src/db/repos/catalogs.repo.js');
+  const { updateRow, createRow } = await import('../src/db/repos/catalog-rows.repo.js');
+  const { getFormPricing, invalidateCatalogState } = await import('../src/services/catalog-options.service.js');
+  const stamp = Date.now();
+  let formA = null;
+  let formB = null;
+  try {
+    formA = createForm({ slug: `cenik-verify-a-${stamp}`, title: `Ceník verify A ${stamp}` });
+    assert.equal(getFormPricing(formA).priceList, null, 'kostra bez ceny Standard = legacy výpočet');
+
+    const pricing = findCatalog('pricing', { formId: formA });
+    for (const row of listRows(pricing.id)) {
+      const p = PRICES_2027[row.data.code];
+      if (!p) continue;
+      const input = { ...p };
+      if (input.amount_czk !== undefined) input.amount_czk = String(input.amount_czk); // jako z UI
+      updateRow(pricing.id, row.id, input, 'Test', { formId: formA });
+    }
+    const diets = findCatalog('diets', { formId: formA });
+    createRow(diets.id, { name: 'Bezlepková', surcharge: 'ano' }, 'Test', { formId: formA });
+    createRow(diets.id, { name: 'Bez omezení', surcharge: false }, 'Test', { formId: formA });
+    invalidateCatalogState(formA);
+
+    const a = getFormPricing(formA);
+    assert.equal(a.priceList.fees[0].amount, 700);
+    assert.equal(a.priceList.fees[0].until, '2027-01-31');
+    assert.deepEqual(a.specialDiets, ['Bezlepková']);
+    const price = computePrice({ meals: PLAN_2027, diet: 'Bezlepková' }, { priceList: a.priceList, today: '2027-01-15', specialDiets: a.specialDiets });
+    assert.equal(price.total, 700 + 1220 + 300);
+
+    formB = createForm({ slug: `cenik-verify-b-${stamp}`, title: `Ceník verify B ${stamp}`, cloneCatalogsFrom: formA, actor: 'Test' });
+    invalidateCatalogState(formB);
+    const b = getFormPricing(formB);
+    assert.deepEqual(b.priceList, a.priceList, 'klon ročníku přebírá vyplněný ceník');
+    assert.equal(listRows(findCatalog('pricing', { formId: formB }).id).length, PRICE_LIST_ROWS.length, 'klon bez duplicitních řádků');
+  } finally {
+    if (formB) deleteForm(formB);
+    if (formA) deleteForm(formA);
+  }
+});
