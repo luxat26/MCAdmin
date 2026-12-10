@@ -129,12 +129,11 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
         <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="clearInternalSelectedBed('${targetRootId}', ${isBuilderMode})">Zrušit / Změnit</button>
       </div>
     `;
-  } else {
+  } else if (!isBuilderMode) {
     selectionBannerHtml = `
       <div class="acc-selection-banner" style="background: #fffbeb; border-color: #fde68a; margin-bottom: 8px;">
         <div class="acc-selection-info" style="color: #92400e; font-size: 11px;">
-          <span style="font-size: 14px;">ℹ️</span>
-          <span>${isBuilderMode ? 'Živá mapa obsazenosti pokojů. Kliknutím na volné lůžko (+) můžete vyzkoušet interakci.' : 'Zatím nemáte vybráno lůžko. Klikněte níže na volné lůžko (+) nebo zvolte vlastní ubytování.'}</span>
+          <span>Zatím nemáte vybráno lůžko.</span>
         </div>
       </div>
     `;

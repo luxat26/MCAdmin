@@ -49,7 +49,7 @@ function renderList() {
     if (!seen.has(r.id)) { seen.add(r.id); rows.push({ ...r, candidate: false }); }
   }
   if (rows.length === 0) {
-    box.innerHTML = '<div class="pay-empty">Nic nenalezeno. Zadejte jméno nebo příjmení.</div>';
+    box.innerHTML = '<div class="pay-empty">Nic nenalezeno.</div>';
     return;
   }
   const body = rows.map((r) => `

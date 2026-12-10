@@ -130,13 +130,6 @@
         </div>
 
         <div style="padding: 16px; background: var(--w98-gray);">
-          <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 16px;">
-            <div style="font-size: 38px;">💻</div>
-            <div style="font-size: 12px; line-height: 1.4;">
-              Interní rozhraní pro vedoucí a organizátory (správa registrací, databází a editor formulářů). Přihlaste se účtem Google nebo vyberte testovací účet.
-            </div>
-          </div>
-
           <!-- Login error notice (e.g. Google OAuth callback error) -->
           <div id="loginErrorAlert" style="display: none; background: #ffe0e0; border: 2px solid #a00000; color: #800000; padding: 8px 10px; font-size: 12px; margin-bottom: 12px; line-height: 1.4;"></div>
 
@@ -161,7 +154,7 @@
           <!-- Dev / Localhost Quick Login -->
           <div class="dev-login-box" id="devLoginBox" style="display: none;">
             <div style="font-weight: bold; margin-bottom: 8px; font-size: 11px;">
-              🎭 Rychlé přihlášení (1 kliknutím otestujete různé úrovně oprávnění):
+              🎭 Rychlé přihlášení:
             </div>
             <div style="display: flex; flex-direction: column; gap: 5px;" id="devLoginButtons">
               <button class="win-btn" onclick="devSwitchTo('superadmin@test.local')">
@@ -1380,7 +1373,6 @@
             <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px;">
               <div>
                 <h3 style="margin: 0;">💾 Zálohy</h3>
-                <p style="font-size: 11px; color: #444; margin: 2px 0 0 0;">Automatické zálohy denně ve 3:00 (DB, CSV, JSON).</p>
               </div>
               <button type="button" class="win-btn btn-default" onclick="createBackupNow()">
                 <span>📦 Nová záloha</span>
@@ -1983,7 +1975,7 @@
       <div class="admin-content-area catalogs-layout">
         <nav class="catalogs-list border-sunken" id="catalogsList" aria-label="Číselníky"></nav>
         <div class="catalogs-main">
-          <div class="catalogs-head"><h2 id="catalogTitle">Číselníky</h2><p id="catalogDesc"></p></div>
+          <div class="catalogs-head"><h2 id="catalogTitle">Číselníky</h2></div>
           <div class="catalogs-toolbar">
             <select class="win-select" id="catalogsFormSelect" aria-label="Ročník / Databáze" onchange="onCatalogsFormChange(this.value)"></select>
             <button type="button" class="win-btn" id="catalogNewRowBtn" onclick="newCatalogRow()">➕ Nový záznam</button>
@@ -2286,7 +2278,6 @@
                 📱 iPhone skener
               </button>
             </div>
-            <div id="kioskWebNfcHint" style="font-size: 11px; color: #444;">Android: Spustit skener • iPhone: iPhone skener • PC: USB čtečka</div>
 
             <form id="kioskModeScanForm" onsubmit="submitKioskModeScan(event)" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px;">
               <input

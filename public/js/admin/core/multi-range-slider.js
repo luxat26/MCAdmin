@@ -284,7 +284,7 @@ export function mountMultiRangeSlider(hostEl, config) {
         <div class="win-range-track" data-empty="${numRanges.length === 0 ? '1' : '0'}">
           ${segmentsHtml}
         </div>
-        ${numRanges.length > 0 ? `<div class="win-range-chips-row">${chipsHtml}</div>` : '<div style="font-size:10px; color:#555; margin:3px 0;">Filtr není aktivní – táhněte po ose nebo klikněte na Přidat úsek.</div>'}
+        ${numRanges.length > 0 ? `<div class="win-range-chips-row">${chipsHtml}</div>` : '<div style="font-size:10px; color:#555; margin:3px 0;">Filtr není aktivní.</div>'}
         <div class="win-range-actions">
           <button type="button" class="win-btn win-range-add-btn" style="padding:1px 6px; font-size:10px;">➕ Přidat úsek</button>
           ${emptyCount > 0 ? `

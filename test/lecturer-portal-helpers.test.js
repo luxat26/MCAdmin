@@ -38,12 +38,17 @@ describe('Lecturer Portal i18n, word counter, equipment & slots helpers', () => 
     assert.deepEqual(parseEquipmentNote('Projektor; HDMI kabel'), { hasProjector: true, otherText: 'HDMI kabel' });
     assert.deepEqual(parseEquipmentNote('Mikrofon'), { hasProjector: false, otherText: 'Mikrofon' });
 
-    const serialized = serializePreferredSlots({ selectedSlots: ['Sobota odpoledne', 'Pátek dopoledne'], extraNote: 'jen do 17:00', options: SLOT_OPTIONS });
-    assert.equal(serialized, 'Pátek dopoledne, Sobota odpoledne, jen do 17:00');
-    assert.deepEqual(parsePreferredSlots('FRIDAY MORNING, sobota odpoledne, jen do 17:00', SLOT_OPTIONS), {
-      selectedSlots: ['Pátek dopoledne', 'Sobota odpoledne'],
+    const serialized = serializePreferredSlots({ selectedSlots: ['Sobota dopoledne', 'Pátek dopoledne'], extraNote: 'jen do 17:00', options: SLOT_OPTIONS });
+    assert.equal(serialized, 'Pátek dopoledne, Sobota dopoledne, jen do 17:00');
+    assert.deepEqual(parsePreferredSlots('FRIDAY MORNING, saturday morning, jen do 17:00', SLOT_OPTIONS), {
+      selectedSlots: ['Pátek dopoledne', 'Sobota dopoledne'],
       extraNote: 'jen do 17:00',
     });
+  });
+
+  it('offers Saturday morning (not afternoon) among the default preferred slots', () => {
+    assert.deepEqual(SLOT_OPTIONS.map((o) => o.value), ['Pátek dopoledne', 'Pátek odpoledne', 'Sobota dopoledne', 'Neděle dopoledne', 'Neděle odpoledne']);
+    assert.equal(SLOT_OPTIONS.find((o) => o.value === 'Sobota dopoledne').label.en, 'Saturday morning');
   });
 });
 

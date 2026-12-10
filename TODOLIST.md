@@ -36,6 +36,7 @@
 
 ### P2 – Střední priorita
 * **🍽️ Strava lektorů – potřeba vyřešit:** rozhodnout, jestli lektoři stravu na místě platí. Ceník (PR #244) počítá jen registrace účastníků; u lektora se ukládá jen Ano/Ne (`meals_wanted`). Pokud platí, doplnit ve Studiu k poli „Zájem o stravu na místě“ nápovědu s cenou (snídaně / oběd / večeře, kdy a jak se platí).
+* **🔒 Zamknout výchozí sloupce číselníků (Tier 2, DB migrace):** seed zakládá některé výchozí sloupce jako vlastní (`locked: false` v `src/domain/catalog-seed.js`), takže v dialogu Sloupce jdou přejmenovat a nabízí se Odebrat. Cíl: všechny výchozí sloupce systémové (🔒), měnit / mazat jdou jen sloupce přidané uživatelem; migrace `is_locked = 1` pro existující ročníky. Předtím prověřit každý sloupec: Workshopy → Poznámka pro techniku (portál „Technika & vybavení“, Rozpis místností, e-mail lektorovi), Lektoři → Poznámka (portál, e-mail), Ubytovací objekty → Zkratka, Popis a Pokoje → Štítek, Barva štítku (výběr ubytování), Strava → Pro kuchyň (kód nečte), Ceník → Položka.
 
 ### P3 – Poznámky na později
 * **📧 Okrajové případy kanálů e-mailů ([#246](https://github.com/luxat26/MCAdmin/issues/246)):** `verifySmtp()` při nastaveném jen `EMAIL_RELAY_FORMS_*` (bez `EMAIL_RELAY_*`) ověří SMTP místo forms relay; selhání pingu forms relay shodí celé „Ověřit spojení“ i při funkčním týmovém relay (vracet stav každého relay zvlášť).

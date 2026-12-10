@@ -161,23 +161,19 @@ export function switchKioskView(viewKey = 'list') {
 function updateWebNfcScannerButtonUI() {
   if (typeof document === 'undefined') return;
   const btn = document.getElementById('kioskWebNfcToggleBtn');
-  const hint = document.getElementById('kioskWebNfcHint');
   if (!btn) return;
   if (!hasWebNfcSupport()) {
     btn.disabled = true;
     btn.textContent = '📱 Jen Android Chrome';
-    if (hint) hint.textContent = 'iPhone: použij tlačítko „iPhone skener“ • PC: USB čtečka';
     return;
   }
   btn.disabled = false;
   if (activeNfcScanController) {
     btn.textContent = '🟢 Skener aktivní (zastavit)';
     btn.classList.add('btn-default');
-    if (hint) hint.textContent = 'Přikládej NFC karty k telefonu.';
   } else {
     btn.textContent = '📡 Spustit skener';
     btn.classList.remove('btn-default');
-    if (hint) hint.textContent = 'Android: Spustit skener • iPhone: iPhone skener • PC: USB čtečka';
   }
 }
 

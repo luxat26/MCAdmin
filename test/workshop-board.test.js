@@ -12,6 +12,7 @@ import {
   buildWorkshopBoardRows,
   filterWorkshopBoardRows,
   sortWorkshopBoardRows,
+  renderWorkshopBoardGrid,
   renderWorkshopCardPreviewHtml
 } from '../public/js/admin/windows/workshop-board.js';
 
@@ -48,11 +49,22 @@ const fx = {
     { id: 24, data: { name: 'Starý', lecturers: [] }, archived: '2026-01-01' }
   ] },
   terms: { rows: [
-    { id: 31, data: { block: 2, workshop: 21 } },
-    { id: 32, data: { block: 1, workshop: 21 } },
+    { id: 31, data: { block: 2, workshop: 21, capacity: 40 } },
+    { id: 32, data: { block: 1, workshop: 21, capacity: 25 } },
     { id: 33, data: { block: 1, workshop: 22 } }
   ] }
 };
+
+test('Kapacita termínu jako pevný sloupec: hodnota, prázdná u workshopu bez termínu, řazení', () => {
+  const rows = buildWorkshopBoardRows(fx);
+  assert.deepEqual(rows.map((r) => [r.key, r.capacity]), [['t:33', null], ['t:32', 25], ['t:31', 40], ['w:23', null], ['w:24', null]]);
+  assert.deepEqual(sortWorkshopBoardRows(rows, { key: 'capacity', dir: 'desc' }).map((r) => r.key).slice(0, 2), ['t:31', 't:32']);
+
+  const table = { innerHTML: '' };
+  renderWorkshopBoardGrid(table, { catalogsState: { sorts: new Map(), selectedRowId: null }, details: fx });
+  assert.match(table.innerHTML, /<th data-sort-key="block">Blok<\/th><th data-sort-key="capacity">Kapacita<\/th>/);
+  assert.match(table.innerHTML, /<td class="catalog-num">40<\/td>/);
+});
 
 test('#21: řádek = termín, workshop bez termínu má vlastní řádek, řazení podle bloků', () => {
   const rows = buildWorkshopBoardRows(fx);

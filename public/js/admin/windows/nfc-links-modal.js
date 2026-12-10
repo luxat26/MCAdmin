@@ -25,7 +25,7 @@ function renderLinkRows() {
   const box = typeof document !== 'undefined' ? document.getElementById('kioskLinksList') : null;
   if (!box) return;
   if (!draftLinks.length) {
-    box.innerHTML = '<div style="color:#666; padding:6px;">Zatím žádné odkazy. Přidejte třeba Registrovnu nebo Linkstream (překlady).</div>';
+    box.innerHTML = '<div style="color:#666; padding:6px;">Zatím žádné odkazy.</div>';
   } else {
     const last = draftLinks.length - 1;
     box.innerHTML = draftLinks

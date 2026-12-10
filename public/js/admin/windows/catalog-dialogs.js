@@ -249,8 +249,7 @@ export function openNewCatalogDialog() {
   openCatalogDialog('Nová tabulka', `
     <div class="catalog-form-row"><label for="catalogNewName">Název *</label><input type="text" class="win-input" id="catalogNewName" maxlength="80" placeholder="Např. Dobrovolníci"></div>
     <div class="catalog-form-row"><label for="catalogNewGroup">Skupina</label><input type="text" class="win-input" id="catalogNewGroup" maxlength="40" list="catalogGroupOptions" placeholder="Vlastní">
-      <datalist id="catalogGroupOptions">${groups.map((g) => `<option value="${escapeHtml(g)}">`).join('')}</datalist></div>
-    <p class="catalog-dialog-text">Tabulka dostane sloupec „Název“. Další sloupce přidáte přes „Sloupce…“.</p>`, [
+      <datalist id="catalogGroupOptions">${groups.map((g) => `<option value="${escapeHtml(g)}">`).join('')}</datalist></div>`, [
     { label: 'Vytvořit', primary: true, onClick: async () => {
       const created = await requestJson(API, {
         method: 'POST',
