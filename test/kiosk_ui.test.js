@@ -143,7 +143,7 @@ test('NFC Kiosek UI – čistá čekací plocha v kiosk.html a skrytý iPhone re
   assert.match(welcomeSection, /class="kiosk-nfc-radar"/);
   assert.match(welcomeSection, /🪪/);
   assert.match(welcomeSection, /<h1 class="kiosk-hero-title">Přilož visačku<\/h1>/);
-  assert.equal(/<(button|input|form|details|summary|fieldset|p)\b/i.test(welcomeSection), false);
+  assert.equal(/<(button|input|form|details|summary|fieldset|p)\b/i.test(welcomeSection.replace(/<button[^>]*id="kioskGuestBtn"[\s\S]*?<\/button>/, '')), false, 'jediné tlačítko je 👤 Host (test/kiosk-guest.test.js)');
 
   for (const forbidden of [
     'kioskStaffToggleBtn',

@@ -10,6 +10,8 @@ import { buildFieldOptionSets, resolveWorkshopBlockDetails } from '../../domain/
 import { loadProgramCatalogs } from './catalog-usage.repo.js';
 import { eventDays } from '../../domain/edition-days.js';
 import { getKioskLinks } from './kiosk-links.repo.js';
+import { findFormById, getCurrentEditionFormId } from './forms.repo.js';
+import { buildKioskGuestProgram } from '../../domain/kiosk-guest-program.js';
 import {
   getPublicLiveMessagesForRegistration,
   getRegistrationLiveMailSummaries,
@@ -153,6 +155,23 @@ export function findParticipantCardByUid(uid) {
     card.workshop_details = resolveWorkshopBlockDetails(card, optionSets, { live: true }).kioskBlocks;
   }
   return card;
+}
+
+/**
+ * Guest card for /kiosk (`?guest=1`, UID `GUEST`): current edition's quick links and program, no personal data.
+ * @returns {object|null}
+ */
+export function findKioskGuestCard() {
+  const form = findFormById(getCurrentEditionFormId());
+  if (!form) return null;
+  return {
+    is_guest: true,
+    form_id: form.id,
+    form_title: form.title || '',
+    event_days: eventDays(form.event_start, form.event_end),
+    quick_links: getKioskLinks(form.id),
+    program: buildKioskGuestProgram(loadProgramCatalogs(form.id), { eventStart: form.event_start })
+  };
 }
 
 /**

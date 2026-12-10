@@ -603,6 +603,12 @@ html, body {
 .kiosk-quick-links { margin-top: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 .kiosk-quick-link { padding: 12px 16px; font-size: 15px; text-decoration: none; justify-content: flex-start; }
 
+/* Guest card (/kiosk?guest=1, 👤 Host, UID GUEST) */
+.kiosk-guest-btn { padding: 10px 22px; font-size: 16px; }
+.kiosk-guest-program { margin-top: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; align-items: start; }
+.kiosk-guest-program-empty { margin-top: 18px; }
+.kiosk-guest-program .lg-bento-title .lg-ws-meta-item { margin-left: 6px; vertical-align: middle; }
+
 @media (max-width: 820px) {
   .kiosk-desktop-wrap { padding: 10px; }
   .kiosk-card-grid { grid-template-columns: 1fr; }

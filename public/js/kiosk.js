@@ -12,10 +12,13 @@ import {
 } from './kiosk-live-mail.js';
 import { buildKioskDayFilter, isKioskPaymentOk, kioskDayBannerText } from './kiosk-day.js';
 import { renderKioskLinksHtml } from './kiosk-links.js';
+import { KIOSK_GUEST_UID, isKioskGuestUid, renderKioskGuestCardHtml } from './kiosk-guest.js';
+import { THEME_STORAGE_KEY, applyKioskTheme, toggleKioskTheme } from './kiosk-theme.js';
+
+export { applyKioskTheme, toggleKioskTheme };
 
 export const KIOSK_AUTO_RESET_SECONDS = 25;
 const HID_BUFFER_TIMEOUT_MS = 2500;
-const THEME_STORAGE_KEY = 'mc_public_theme';
 
 const WORKSHOP_BLOCK_LABELS = [
   { key: 'ws_block1', label: 'Pátek dopoledne 1. část (Blok 1)' },
@@ -77,54 +80,12 @@ export function extractUidFromRawInput(rawInput) {
 }
 
 /**
- * Applies the Liquid Glass color theme ('light' or 'dark') to the document root and updates the toggle button.
- * @param {string} [theme='light']
- * @returns {'light'|'dark'}
- */
-export function applyKioskTheme(theme = 'light') {
-  const normalized = theme === 'dark' ? 'dark' : 'light';
-  if (typeof document !== 'undefined') {
-    const root = document.documentElement;
-    if (root && typeof root.setAttribute === 'function') {
-      if (normalized === 'dark') root.setAttribute('data-theme', 'dark');
-      else if (typeof root.removeAttribute === 'function') root.removeAttribute('data-theme');
-    }
-    const btn = document.getElementById('kioskThemeToggleBtn');
-    if (btn) {
-      btn.textContent = normalized === 'dark' ? '☀️' : '🌙';
-      if (typeof btn.setAttribute === 'function') {
-        btn.setAttribute('aria-pressed', normalized === 'dark' ? 'true' : 'false');
-        btn.setAttribute('title', normalized === 'dark' ? 'Světlý režim' : 'Tmavý režim');
-      }
-    }
-  }
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, normalized);
-    } catch {
-      // Ignore storage errors in restricted environments
-    }
-  }
-  return normalized;
-}
-
-/**
- * Toggles between Light Airy Liquid Glass and Deep Aurora Dark Glass themes.
- * @returns {'light'|'dark'}
- */
-export function toggleKioskTheme() {
-  const isDark =
-    typeof document !== 'undefined' &&
-    document.documentElement?.getAttribute?.('data-theme') === 'dark';
-  return applyKioskTheme(isDark ? 'light' : 'dark');
-}
-
-/**
  * Builds the HTML markup for the complete participant card (Mode 2).
  * @param {object} card
  * @returns {string}
  */
 export function renderParticipantCardHtml(card = {}) {
+  if (card.is_guest) return renderKioskGuestCardHtml(card, { showAll: kioskState.showAllDays, escapeHtml, withFooter: !kioskState.isDirectPassMode });
   const fullName = `${card.first_name || ''} ${card.last_name || ''}`.trim() || 'Účastník';
   const seqLabel = card.seq_id ? `#${card.seq_id}` : `#${card.id || '?'}`;
   const formTitle = card.form_title ? ` • ${escapeHtml(card.form_title)}` : '';
@@ -456,13 +417,14 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
     return null;
   }
 
-  if (!skipStaff && typeof window !== 'undefined' && typeof window.__kioskStaffInterceptUid === 'function') {
+  const isGuest = isKioskGuestUid(uid);
+  if (!isGuest && !skipStaff && typeof window !== 'undefined' && typeof window.__kioskStaffInterceptUid === 'function') {
     const handled = await window.__kioskStaffInterceptUid(uid);
     if (handled) return null;
   }
 
   try {
-    const res = await fetch(`/api/kiosk/lookup?uid=${encodeURIComponent(uid)}&_t=${Date.now()}`);
+    const res = await fetch(isGuest ? `/api/kiosk/guest?_t=${Date.now()}` : `/api/kiosk/lookup?uid=${encodeURIComponent(uid)}&_t=${Date.now()}`);
     const data = await res.json();
     if (!res.ok || !data?.card) {
       showKioskError(data?.error || 'Visačka s tímto kódem nebyla nalezena.');
@@ -475,7 +437,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
     kioskState.isPreviewMode = Boolean(preview);
     kioskState.showAllDays = false;
     if (updateHistory && typeof window !== 'undefined' && window.history?.replaceState) {
-      window.history.replaceState(null, '', `/kiosk?uid=${encodeURIComponent(uid)}`);
+      window.history.replaceState(null, '', isGuest ? '/kiosk?guest=1' : `/kiosk?uid=${encodeURIComponent(uid)}`);
     }
 
     if (typeof document !== 'undefined') {
@@ -492,7 +454,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
 
     if (kioskState.isDirectPassMode) stopKioskCountdown();
     else startKioskCountdown(KIOSK_AUTO_RESET_SECONDS);
-    connectKioskCardLiveEvents(uid, () => refreshKioskCardSilently(kioskState, renderParticipantCardHtml));
+    if (!isGuest) connectKioskCardLiveEvents(uid, () => refreshKioskCardSilently(kioskState, renderParticipantCardHtml));
     return data.card;
   } catch (err) {
     showKioskError(`Chyba komunikace se serverem: ${err.message}`);
@@ -568,13 +530,13 @@ export function initKioskTerminal() {
   window.addEventListener('keydown', handleKioskGlobalKeydown);
 
   const params = new URLSearchParams(window.location.search || '');
-  const initialUid = params.get('uid');
+  const initialUid = params.get('uid') || (params.get('guest') === '1' ? KIOSK_GUEST_UID : '');
   const isPreviewParam = params.get('preview') === '1' || params.get('preview') === 'true';
   let savedStaffMode = '';
   if (typeof localStorage !== 'undefined') {
     try { savedStaffMode = (localStorage.getItem('mc_kiosk_staff_mode') || '').trim(); } catch {}
   }
-  if (initialUid && initialUid.trim() && (!savedStaffMode || isPreviewParam)) {
+  if (initialUid && initialUid.trim() && (!savedStaffMode || isPreviewParam || isKioskGuestUid(initialUid))) {
     kioskState.isDirectPassMode = true;
     kioskState.isPreviewMode = isPreviewParam;
     lookupParticipantByUid(initialUid.trim(), { updateHistory: false, directPass: true, preview: isPreviewParam });
