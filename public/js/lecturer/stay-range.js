@@ -71,7 +71,13 @@ export function parseStay(raw) {
   return { from: from.iso, fromPart: from.part, to: to.iso, toPart: to.part, legacy: '' };
 }
 
-const czDate = (iso) => { const d = isoToDate(iso); return d ? `${d.getUTCDate()}. ${d.getUTCMonth() + 1}. ${d.getUTCFullYear()}` : iso; };
+const dateLabel = (iso, lang) => {
+  const d = isoToDate(iso);
+  if (!d) return iso;
+  return lang === 'en'
+    ? `${d.getUTCDate()} ${MONTHS_EN[d.getUTCMonth()]} ${d.getUTCFullYear()}`
+    : `${d.getUTCDate()}. ${d.getUTCMonth() + 1}. ${d.getUTCFullYear()}`;
+};
 
 /** Client check of a stay value ('' = ok; emptiness is checked by the generic required rule). @param {object} field @param {object} value @param {'cs'|'en'} lang */
 export function stayError(field, value, lang) {
@@ -81,7 +87,7 @@ export function stayError(field, value, lang) {
   if (to < from || (to === from && (PART_RANK[value?.toPart] ?? 99) < (PART_RANK[value?.fromPart] ?? -1))) return t(lang, 'errStayOrder');
   const min = field?.minDate || '', max = field?.maxDate || '';
   if ((min && (from < min || to < min)) || (max && (from > max || to > max))) {
-    return t(lang, 'errStayRange', { from: czDate(min || from), to: czDate(max || to) });
+    return t(lang, 'errStayRange', { from: dateLabel(min || from, lang), to: dateLabel(max || to, lang) });
   }
   return '';
 }
@@ -93,7 +99,7 @@ function sideHtml(field, value, side, { id, lang, errCls }) {
   const options = STAY_PARTS.map((p) => `<option value="${esc(p.value)}"${p.value === part ? ' selected' : ''}>${esc(lang === 'en' ? p.en : p.value)}</option>`).join('');
   return `<div class="lec-stay-side"><label class="field-label" for="${id}-${side}">${esc(t(lang, side === 'from' ? 'stayArrival' : 'stayDeparture'))}</label>`
     + `<input class="field-input${errCls}" id="${id}-${side}" type="date"${bounds} value="${esc(date)}">`
-    + `<select class="field-select" id="${id}-${side}-part"><option value="">${esc(t(lang, 'stayPartPlaceholder'))}</option>${options}</select></div>`;
+    + `<select class="field-select" id="${id}-${side}-part" aria-label="${esc(t(lang, side === 'from' ? 'stayArrivalPart' : 'stayDeparturePart'))}"><option value="">${esc(t(lang, 'stayPartPlaceholder'))}</option>${options}</select></div>`;
 }
 
 /** HTML of the stay control (2 calendars + part of day, hidden original text). */

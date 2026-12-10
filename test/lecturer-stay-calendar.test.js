@@ -44,6 +44,12 @@ test('Doména: typ pole „stay“ pro dobu pobytu lektora', async (t) => {
     assert.equal(upgraded.type, 'stay');
     assert.equal(upgraded.label.cs, 'Kdy přijedete?');
     assert.equal(upgraded.required, true);
+
+    const odd = buildDefaultLecturerPortalSchema();
+    Object.assign(findField(odd, 'lecturer', 'stay_duration'), { type: 'slots', options: [{ value: 'Pátek' }] });
+    const oddResult = validateLecturerPortalSchema(odd);
+    assert.equal(oddResult.valid, true, oddResult.errors.join(' '));
+    assert.equal(findField(oddResult.data, 'lecturer', 'stay_duration').type, 'stay');
   });
 
   await t.test('typ stay patří jen ke sloupci lecturer.stay_duration', () => {
@@ -103,6 +109,7 @@ test('Klient: kalendář příjezdu a odjezdu', async (t) => {
     assert.match(validateFieldValue(field, { ...full, from: '2027-03-27', fromPart: 'večer', to: '2027-03-27', toPart: 'dopoledne' }, 'cs'), /dřív než příjezd/);
     assert.match(validateFieldValue(field, { ...full, to: '2027-03-30' }, 'cs'), /25\. 3\. 2027 – 29\. 3\. 2027/);
     assert.match(validateFieldValue(field, { ...full, to: '' }, 'en'), /arrival and departure/);
+    assert.match(validateFieldValue(field, { ...full, to: '2027-03-30' }, 'en'), /25 Mar 2027 – 29 Mar 2027/);
     assert.equal(validateFieldValue(stayField({ minDate: '', maxDate: '' }), { ...full, to: '2027-04-02' }, 'cs'), '');
     assert.match(validateFieldValue(stayField({ required: true }), emptyFieldValue(field), 'cs'), /Vyplňte/);
     assert.equal(validateFieldValue(field, parseStay('Pátek – Neděle'), 'cs'), '');
@@ -116,6 +123,7 @@ test('Klient: kalendář příjezdu a odjezdu', async (t) => {
     assert.match(html, /Příjezd/);
     assert.match(html, /Odjezd/);
     assert.match(html, /<option value="dopoledne">dopoledne<\/option>/);
+    assert.match(html, /aria-label="Část dne příjezdu"/);
     assert.match(html, /Původně zadáno: Pátek &lt;b&gt;večer&lt;\/b&gt;/);
     assert.ok(!html.includes('<b>večer</b>'));
 

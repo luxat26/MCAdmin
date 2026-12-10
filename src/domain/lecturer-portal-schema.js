@@ -36,7 +36,8 @@ const FIXED_TYPE_KEYS = {
   photo: 'lecturer.photo_attachment_id', attachments: 'workshop.attachment_ids', equipment: 'workshop.note', stay: 'lecturer.stay_duration',
 };
 const FIXED_KEY_TYPES = Object.fromEntries(Object.entries(FIXED_TYPE_KEYS).map(([type, key]) => [key, type]));
-// Schémata uložená před zavedením kalendáře (#252) mají dobu pobytu jako text – při čtení se převede.
+// Schémata uložená před zavedením kalendáře (#252) mají dobu pobytu jako text – při čtení se převede
+// (jakýkoli uložený typ, aby neplatné pole nezahodilo celé schéma ze Studia).
 const LEGACY_TEXT_KEYS = new Set(['lecturer.stay_duration']);
 const MANDATORY_KEYS = { 'lecturer.name': 'Jméno lektora', 'workshop.name': 'Název workshopu' };
 // Klíče, které portál a číselníky používají pro metadata řádku a účtu – nesmí z nich být otázka.
@@ -161,7 +162,7 @@ function cleanField(raw, index, errors) {
   if (RESERVED_PORTAL_KEYS.includes(key)) errors.push(`${where}: klíč „${key}“ je rezervovaný.`);
   const fullKey = `${entity}.${key}`;
   const rawType = String(raw.type ?? '');
-  const type = rawType === 'text' && LEGACY_TEXT_KEYS.has(fullKey) ? FIXED_KEY_TYPES[fullKey] : rawType;
+  const type = LEGACY_TEXT_KEYS.has(fullKey) ? FIXED_KEY_TYPES[fullKey] : rawType;
   if (!LECTURER_PORTAL_FIELD_TYPES.includes(type)) errors.push(`${where}: neznámý typ pole „${type}“.`);
 
   const label = cleanLocalized(raw.label, 200);
