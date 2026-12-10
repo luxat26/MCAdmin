@@ -40,7 +40,7 @@ describe('CLAUDE.md a GEMINI.md jsou vždy totožné', () => {
 });
 
 describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails', () => {
-  it('verifies governance docs, ADRs (ADR-001..ADR-009), line budgets, and Role Charters exist within size budget', () => {
+  it('verifies governance docs, ADRs (ADR-001..ADR-010), line budgets, and Role Charters exist within size budget', () => {
     const governanceFiles = [
       'GEMINI.md',
       'TODOLIST.md',
@@ -66,7 +66,7 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
     assert.ok(geminiLines <= 90, `GEMINI.md (${geminiLines} lines) must stay <= 90 lines`);
 
     const decisions = fs.readFileSync(path.join(ROOT, '.agents/DECISIONS.md'), 'utf8');
-    for (const adr of ['ADR-001', 'ADR-002', 'ADR-003', 'ADR-004', 'ADR-005', 'ADR-006', 'ADR-007', 'ADR-008', 'ADR-009']) {
+    for (const adr of ['ADR-001', 'ADR-002', 'ADR-003', 'ADR-004', 'ADR-005', 'ADR-006', 'ADR-007', 'ADR-008', 'ADR-009', 'ADR-010']) {
       assert.ok(decisions.includes(adr), `.agents/DECISIONS.md must document ${adr}`);
     }
 

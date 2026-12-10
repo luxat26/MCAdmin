@@ -4,79 +4,31 @@ Tento soubor zaznamenává chronologickou historii všech verzí, architektonick
 
 ---
 
-## [Issue #65] – 2026-11-22: Víceúsekové a chytré filtry sloupců + úklid lišty Registrací
-* **Doména & API (`src/domain/column-filters.js`, `src/routes/admin.js`, `src/sheets.js`)**: Čistý modul Vrstvy 0 pro víceúsekové OR filtry (`created_at` po dnech, `birth_date` datum/věk, `total_price`, vlastní `date`/`number`), `includeEmpty`, textové režimy (`contains`, `not_contains`, `starts_with`, `empty`, `not_empty`) a čipy (`count >= 2`, `ADR-003` `_meta`).
-* **UI (`multi-range-slider.js`, `filter-controls.js`, `admin.html`, `win98.css`, `admin.js`)**: Jednoosý Win98 slider s inline úpravou, dropdown `📤 Export ▾`, odebrán `#refreshBtn` i popisky pohledů, přepínače přesunuty do `.preset-views-bar`.
+## [v2.8.0] – 2026-12-10: Číselníky, ročníky (MC2027), lektorský portál, Platby, rozšířený kiosek & e-mail relay (PR #66–#237)
+* **Cíl milníku**: Připravit systém na více ročníků (MC2026 → MC2027 proběhne 25.–29. 3. 2027), nahradit pevné hodnoty číselníky, otevřít lektorský portál, zpracovat platby z výpisu a dotáhnout kiosek pro provoz na akci. Detaily jsou v jednotlivých PR.
+* **Workflow & architektura**:
+  * Lean Autopilot v3 s jedním `verify-agent`, automatická `CONTEXT_MAP.md` a Hot Handover ([PR #67](https://github.com/luxat26/MCAdmin/pull/67)), skill `karpathy-guidelines` ([PR #71](https://github.com/luxat26/MCAdmin/pull/71)), `CLAUDE.md` = `GEMINI.md` ([PR #218](https://github.com/luxat26/MCAdmin/pull/218)).
+  * Modularizace pod strop 600 ř./modul ([PR #91](https://github.com/luxat26/MCAdmin/pull/91), [#96](https://github.com/luxat26/MCAdmin/pull/96), [#98](https://github.com/luxat26/MCAdmin/pull/98), [#100](https://github.com/luxat26/MCAdmin/pull/100), [#134](https://github.com/luxat26/MCAdmin/pull/134)) a Fáze 4a–4d: `src/sheets.js`, `admin.js`, `form.js`, `#recordEditForm` ze SSOT `FIELDS` ([PR #136](https://github.com/luxat26/MCAdmin/pull/136), [#159](https://github.com/luxat26/MCAdmin/pull/159), [#162](https://github.com/luxat26/MCAdmin/pull/162), [#165](https://github.com/luxat26/MCAdmin/pull/165)); izolované paralelní testy na dynamickém portu ([PR #130](https://github.com/luxat26/MCAdmin/pull/130)).
+* **📚 Číselníky** (epic #102, [PR #104](https://github.com/luxat26/MCAdmin/pull/104)–[#118](https://github.com/luxat26/MCAdmin/pull/118), [#148](https://github.com/luxat26/MCAdmin/pull/149)): workshopy, lektoři, místnosti, časové bloky, strava, trička, ubytování; kaskáda přejmenování, Time-Travel, aliasy, vlastní `select` pole. Natrvalo (`catalogs_live = true`, průvodce migrace odebrán v [PR #177](https://github.com/luxat26/MCAdmin/pull/177); návrat jen tag `pre-catalogs-2026-11-24` + záloha DB). Virtuální tabulka Workshopy po termínech s detailem vizitky ([PR #206](https://github.com/luxat26/MCAdmin/pull/206)), rozpis místností a techniky ([PR #156](https://github.com/luxat26/MCAdmin/pull/156)), hlídač dopadu zrušení workshopu ([PR #154](https://github.com/luxat26/MCAdmin/pull/154)).
+* **🗂️ Ročníky**: číselníky, lektorské účty a schéma portálu po ročnících (migrace `019_catalogs_per_form`, `ADR-010`, [PR #195](https://github.com/luxat26/MCAdmin/pull/195)), vlastní otázky po ročnících ([PR #197](https://github.com/luxat26/MCAdmin/pull/197)), data akce `event_start`/`event_end` (migrace `020`, [PR #199](https://github.com/luxat26/MCAdmin/pull/199)), ⭐ aktuální ročník všude ([PR #202](https://github.com/luxat26/MCAdmin/pull/202)), převzetí ubytování/strav/triček/polí z jiného ročníku ([PR #221](https://github.com/luxat26/MCAdmin/pull/221)), Google Sheets tabulka pro každý ročník (migrace `022`, [PR #231](https://github.com/luxat26/MCAdmin/pull/231)).
+* **📝 Registrační formulář**: podmínky formuláře `hide`/`hide_section`/`set`/`discount` + `all`/`any` (#121, migrace `013`, [PR #125](https://github.com/luxat26/MCAdmin/pull/125)–[#138](https://github.com/luxat26/MCAdmin/pull/138)), výpočet ceny na serveru ([PR #137](https://github.com/luxat26/MCAdmin/pull/137)), vizitky workshopů ([PR #153](https://github.com/luxat26/MCAdmin/pull/153)), sourozenecká sleva ([PR #201](https://github.com/luxat26/MCAdmin/pull/201)), barvy MC `#FFD501`/`#364348`/`#191816` ve veřejném UI ([PR #210](https://github.com/luxat26/MCAdmin/pull/210), [#212](https://github.com/luxat26/MCAdmin/pull/212)), Form Studio jen editor ([PR #178](https://github.com/luxat26/MCAdmin/pull/178)), čistá plocha `/` s podadresami modulů ([PR #168](https://github.com/luxat26/MCAdmin/pull/168)).
+* **🎤 Lektorský portál `/lektori`**: schéma, přílohy, účty, CZ/EN Magic-Link e-maily, UI ze schématu upravitelného ve Studiu (migrace `015`, `016`, `023`; [PR #150](https://github.com/luxat26/MCAdmin/pull/150)–[#152](https://github.com/luxat26/MCAdmin/pull/152), [#180](https://github.com/luxat26/MCAdmin/pull/180)–[#184](https://github.com/luxat26/MCAdmin/pull/184), [#234](https://github.com/luxat26/MCAdmin/pull/234)); `GET /api/program` pro web akce s Bearer `PROGRAM_API_TOKEN` ([PR #188](https://github.com/luxat26/MCAdmin/pull/188)).
+* **💰 Platby** (epic #192, migrace `017`, `018`, [PR #193](https://github.com/luxat26/MCAdmin/pull/193)): import xlsx výpisu od účetní, párování podle jména a částky, stavy `Nedoplatek`/`Přeplatek`, splatnost a upomínky, právo `canPayments`. Odloženo: EUR.
+* **🪪 NFC kiosek `/kiosk`**: režimy účastníka po dvojkliku ([PR #94](https://github.com/luxat26/MCAdmin/pull/94)), zjednodušený režim „jen dnešní den“ ([PR #208](https://github.com/luxat26/MCAdmin/pull/208)), rychlé odkazy ([PR #222](https://github.com/luxat26/MCAdmin/pull/222)), 🔐 Admin a 🪪 Karta ve skeneru ([PR #223](https://github.com/luxat26/MCAdmin/pull/223)), 🍽️ výdej jídla S/O/V se zvukem skeneru (migrace `021`, [PR #225](https://github.com/luxat26/MCAdmin/pull/225)), 👤 Guest mód ([PR #227](https://github.com/luxat26/MCAdmin/pull/227)), 📶 offline karta s Service Workerem `/kiosk-sw.js` ([PR #228](https://github.com/luxat26/MCAdmin/pull/228)).
+* **✉️ Pošta & provoz**: Pošta Live na kartě účastníka s potvrzením přečtení ([PR #70](https://github.com/luxat26/MCAdmin/pull/70), [#76](https://github.com/luxat26/MCAdmin/pull/76)), tickety zpětné vazby + CLI `npm.cmd run tickets` ([PR #73](https://github.com/luxat26/MCAdmin/pull/73), [#80](https://github.com/luxat26/MCAdmin/pull/80)), jednosměrná synchronizace do Google Sheets ([PR #87](https://github.com/luxat26/MCAdmin/pull/87)), Google Apps Script relay při blokovaném SMTP ([PR #213](https://github.com/luxat26/MCAdmin/pull/213)), skutečný e-mail jen na Railway a se souhlasem uživatele ([PR #215](https://github.com/luxat26/MCAdmin/pull/215), [#216](https://github.com/luxat26/MCAdmin/pull/216), [#226](https://github.com/luxat26/MCAdmin/pull/226)).
+* **🖥️ Win98 admin**: tlačítko Zpět a gesta na mobilu přes History API ([PR #92](https://github.com/luxat26/MCAdmin/pull/92)), řazení kliknutím na hlavičku ([PR #95](https://github.com/luxat26/MCAdmin/pull/95)), klávesová navigace a editace dvojklikem ([PR #126](https://github.com/luxat26/MCAdmin/pull/126)), produkční tickety #9–#28.
+* **Ověření**: `npm.cmd run check` = 0 chyb, `npm.cmd test` = `875/875` testů v 97 sadách.
 
 ---
 
-## [Issue #63] – 2026-11-22: Odstranění návodných popisků a zdlouhavých vysvětlivek z UI
-* **Čisté rozhraní (`public/js/admin/core/toast.js`, `public/css/win98.css`, `public/admin.html`, `public/js/admin.js`, `public/index.html`)**: Z Win98 hover náhledů (`#winHoverTooltip`) odstraněna patička `Kliknutím…` (jen `💬 Poznámka` a `✉️ Pošta (<n>)`), zkrácen popisek duplicit (`🛡️ Vynechat duplicity`), z modálu `👁️ Sloupce a filtry` odstraněn modrý návodný banner a výkladové věty a zjednoteny popisky v Poště, Statistice, Servisu, Exportu Sheets a Studiu formulářů.
-
----
-
-## [Issue #61] – 2026-11-22: Win98 hover náhledy, proklik bubliny do 7. karty a stránkování Vše
-* **Win98 hover popovery (`public/js/admin/core/toast.js`, `public/css/win98.css`, `public/js/admin.js`)**: Nativní `title` tooltipy na ikonách pošty (`✉️`) a poznámkové bubliny (`💬`/`+💬`/`.note-col-cell`) nahrazeny za autentické plovoucí Win98 okénko `#winHoverTooltip` (`buildNoteHoverTooltipHtml`, `buildEmailHoverTooltipHtml` s `escapeHtml`).
-* **Proklik do 7. karty & stránkování `Vše` (`public/admin.html`, `public/js/admin.js`, `src/routes/admin.js`)**: Kliknutí na bublinu poznámky otevře rovnou 7. záložku karty účastníka (`modal-sec-notes-mail`) se zaměřením `#m_internal_note`; zastaralý `#internalNoteModalBackdrop` odstraněn. Do `#pageSizeSelect` pod `250` přidáno `Vše` (`pageSize=all`).
-
----
-
-## [Issue #59] – 2026-11-22: Odhlášení a info o uživateli pouze na hlavní ploše, čisté názvy oken modulů
-* **Hlavní plocha & odlehčení UI (`public/admin.html`, `public/index.html`, `public/css/win98.css`, `public/js/admin/core/api.js`, `public/js/admin.js`, `public/js/form.js`, `public/js/admin/windows/service-window.js`)**:
-  - Přidáno kompaktní Win98 okno **`👤 Přihlášený uživatel`** přímo na hlavní plochu (`#desktopUserWindow`, `#studioDesktopUserWindow`) přes sdílený helper `applyDesktopUserWindow()` + `formatDesktopUserRoleLabel()` včetně zlatého rámečku `.root-owner-frame`.
-  - Odstraněna duplicitní tlačítka **Odhlásit** i odznaky účtu z hlaviček oken modulů (`#logoutBtn`, `#serviceLogoutBtn`, `#userBadgeEmail`, `#serviceUserBadge`, `#formsManagerUserBadge`) — odhlášení zůstává na ploše přes dvířka (`#desktopIconLogout` / `#studioDesktopIconLogout`) a na `#pendingAlert`.
-  - Titlebary oken zobrazují pouze čistý název modulu bez `- <uživatel>` (`Administrativa`, `Servis`, `Databáze`, `Formulář a studio`). Ověřeno v `test/root-owner-superadmin.test.js` a `test/form_studio.test.js`.
-
----
-
-## [Issue #57] – 2026-11-22: Historie e-mailů s trackováním, 3. switch Pošta, 7. záložka účastníka a filtr Ještě nedostali
-* **DB & Repozitář (`007_email_history`, `src/db/repos/email-history.repo.js`, `src/email.js`)**: Nové tabulky `email_campaigns` a `email_logs` ukládají hromadné kampaně i auto-potvrzení (vč. `simulated` a `template_key`). `sendBulkEmails` podporuje `skipAlreadySent` (`customSubject`/`customBody`), testovací e-maily se nelogují.
-* **UI Administrativy (`public/js/admin/windows/email-history.js`, `public/admin.html`, `public/js/admin.js`)**: Podzáložka `Pošta → 📜 Historie` (Master–Detail, hledání příjemců, mazání simulací/kampaní), 3. přepínač `✉️ Pošta` s odznakem počtu a tooltipem předmětů, 7. záložka karty účastníka `💬 7. Poznámka & Pošta`, filtr `_email_history` (`🚫 Ještě nedostali` / `✅ Už dostali`) a checkbox `#emailSkipAlreadySent`. Striktně skryto bez práva `canEmail` (`ADR-003`); ověřeno `test/email-history.test.js` (`288/288` OK).
-
----
-
-## [Issue #55] – 2026-11-22: Root Owner (`superadmin^2`), izolace superadminů & zpřísnění `qa-agent` charty
-* **Bezpečnostní hierarchie (`src/auth.js`, `src/routes/admin.js`)**: Exportován `ROOT_OWNER_EMAIL` (`tomasekluksik@gmail.com`) a `isRootOwner(user)`. Účet Root Ownera je neměnný a nesmazatelný pro kohokoliv (`403` na `PATCH`/`approve`/`DELETE`); běžní `superadmin` účty si navzájem nemohou měnit role ani povyšovat na `superadmin` (výhradní právo Root Ownera).
-* **Zlatý rámeček UI (`public/css/win98.css`, `public/js/admin.js`)**: Třída `.root-owner-frame` s `👑` kolem jména v tabulce `Servis → Uživatelé` i hlavičkách oken; zamčené akce `🔒` u chráněných účtů.
-* **Governance & QA (`.agents/charters/qa-agent.md`, `orchestrator.md`, `GEMINI.md`)**: Povinná kontrola integrity s normami (`ADR-001`–`004`, `CODING_STANDARDS.md`) před otevřením PR; ověřeno `test/root-owner-superadmin.test.js` (`278/278` testů OK).
-
----
-
-## [Issue #53] – 2026-11-21: Interní poznámky vedoucích, lišta přepínačů a barevné rozlišení plateb
-* **Cíl milníku**: Zpřehlednit nástrojovou lištu záložky Registrace v Administrativě, zavést globální interní poznámky k účastníkům (bez synchronizace do Google Sheets a exportů) a přidat barevné rozlišení neuhrazených registrací s filtrem v modálu Sloupce.
-* **Klíčové změny**:
-  * **Odstranění duplicit a rozšiřitelná lišta přepínačů (`public/admin.html`, `public/css/win98.css`, `public/js/admin.js`)**:
-    - Odstraněno tlačítko `📇 Detail` (`#btnOpenCardToolbar`) – detail účastníka se otevírá dvojklikem na řádek; odstraněno tlačítko `✉️ E-mail` (`#btnMailFiltered`) v horní liště Registrací.
-    - Nahrazeno lištou přepínačů `#registrationsSwitchesBar` vlevo od exportních tlačítek (stav v `localStorage`, výchozí oba VYP): `💬 Poznámky` (`#switchShowNotes`) a `🎨 Platby` (`#switchPaymentColors`).
-  * **Globální interní poznámky (`006_internal_notes` v `src/db/migrations.js`, `src/db.js`, `src/routes/admin.js`)**:
-    - Nový sloupec `registrations.internal_note` viditelný pro všechny vedoucí v Administrativě, editovatelný pouze s právem `canEdit` / `superadmin` (jinak `403`), auditovaný v `audit_log` (Time-Travel kompatibilní) a vyloučený ze synchronizace Google Sheets i z CSV/XLSX exportů.
-    - Při vypnutém přepínači `💬 Poznámky` se u jména zobrazuje ikona `💬` s tooltipem (a `+💬` po najetí pro `canEdit`); při zapnutém samostatný sloupec `💬 Poznámka`. Kliknutím se otevírá rychlý Win98 dialog `#internalNoteModalBackdrop`, úprava je možná i v kartě účastníka (`#m_internal_note`).
-  * **Barevné rozlišení plateb & filtr (`src/domain/payment-status.js`, `src/routes/admin.js`, `public/js/admin.js`)**:
-    - Čistý doménový modul Vrstvy 0 `computePaymentColor(record)`: **zelená** (`Zaplaceno` nebo `0 Kč`), **oranžová** (nezaplaceno do 7 dnů od `created_at`), **červená** (nezaplaceno déle než 7 dnů od `created_at`).
-    - Pastelové podbarvení řádků při zapnutém přepínači `🎨 Platby` + sekce filtru podle barev (`_payment_color`) v modálu **👁️ Sloupce** s živými počty; kompletní ochrana dle práva ke sloupci `payment_status` (`ADR-003`).
-  * **Ověření**: Přidána sada testů `test/admin-notes-payment-colors.test.js` (`npm.cmd run check` = 0 chyb, `npm.cmd test` = `271/271` testů OK).
-
----
-
-## [v2.7.0+ (PR #45–#51)] – 2026-11-20: Fullscreen Win98 UI, NFC Kiosek stanoviště, Web NFC 1-tap, SSE Live Sync, iPhone skener & sjednocení textů
-* **Cíl milníku**: Dotáhnout provozní ergonomii pro reálné nasazení na akci — odstranit vizuální balast, zrychlit otevírání oken, přeměnit **NFC Kiosek** na plnohodnotný mobilní i desktopový nástroj pro párování a stanoviště (Android + iPhone + USB) s real-time synchronizací a vyčistit všechny texty napříč celým webem.
-* **Klíčové změny**:
-  * **Liquid Glass Controls Polish ([PR #45](https://github.com/luxat26/MCAdmin/pull/45))**: 100% Liquid Glass scrollbary, vlastní výběrové roletky a kalendář v `public/js/participant/liquid-controls.js`, `public/css/participant.css` a `public/css/kiosk.css`.
-  * **Fullscreen Win98 okna bez spodní lišty ([PR #47](https://github.com/luxat26/MCAdmin/pull/47))**:
-    - Zrušena spodní lišta `#winTaskbar`, `#startMenu` a minimalizace; každé okno má nahoře jen křížek `×` bez spodních tlačítek „Zavřít“, přidána ikona **Odhlásit** na ploše.
-    - **Databáze** a **NFC Kiosek** přepracovány do plnohodnotných fullscreen oken (`100vw × 100vh`) sladěných s Administrativou a Servisem.
-    - Okamžité synchronní otevírání všech oken + paralelní prefetch (`Promise.all`) a O(1) výběr řádku v tabulce Kiosku.
-  * **NFC Kiosek stanoviště, 1-tap Web NFC & vlastní režimy ([PR #48](https://github.com/luxat26/MCAdmin/pull/48))**:
-    - DB migrace `005_kiosk_modes` (`registrations.tshirt_picked_up_at`, tabulky `kiosk_modes` a `kiosk_mode_logs`) + repozitář Vrstvy 1 `src/db/repos/kiosk-modes.repo.js` + endpointy v `src/routes/admin/kiosk.routes.js` + test `test/kiosk_modes.test.js`.
-    - Vestavěné režimy **Dorazil** a **Trička** (velikost/barva + platba + kontrola objednávky + ruční výjimka `force: true`) a **vlastní režimy organizátorů** (tvorba/mazání jen `superadmin` / `canService`, volitelná kontrola platby a libovolného sloupce registrace).
-    - **1-tap mobilní párování** v Android Chrome (`public/js/admin/windows/nfc-scanner.js`): vygeneruje `MC-XXXXXXXX`, zapíše NDEF URL `/kiosk?uid=...` (funkční i pro iPhony účastníků) a uloží do DB bez označení „Dorazil“.
-  * **Mobilní NFC UX & anti-reopen guard ([PR #49](https://github.com/luxat26/MCAdmin/pull/49))**:
-    - Sloučení KPI počtů přímo do filtračních tlačítek, přesun tlačítka **🖥️ Kiosek** vedle **➕ Nový režim**, zelená fajfka + vibrace + 4s Web NFC foreground guard po zápisu tagu (Android neotevře čerstvě zapsanou URL) a responzivní mobilní Master–Detail rozvržení (`← Zpět`).
-  * **Real-time SSE synchronizace ([PR #50](https://github.com/luxat26/MCAdmin/pull/50))**:
-    - Služba Vrstvy 2 `src/services/kiosk-events.service.js` (`GET /api/admin/kiosk/events`) a klient `public/js/admin/windows/kiosk-live.js` — okamžitá živá synchronizace pípnutí i úprav mezi mobily a PC bez ztráty fokusu v polích.
-  * **iPhone Safari režim obsluhy & celowebový audit textů ([PR #51](https://github.com/luxat26/MCAdmin/pull/51))**:
-    - Nový modul `public/js/kiosk-staff.js` + tlačítko **📱 iPhone skener**: přihlášená obsluha na iPhonu po klepnutí na iOS NFC banner rovnou odbaví režim *Dorazil / Trička / vlastní* s velkou barevnou kartou výsledku a okamžitým SSE propisem na PC.
-    - Kompletní zjednodušení a sjednocení textů napříč celým webem (emoji přepínače motivu `🌙`/`☀️`, `🟢 Otevřeno` / `🔴 Uzavřeno`, `📡 Přiřadit NFC`, `📡 Spustit skener`, jednotné `🔄 Obnovit`, `💾 Uložit`, `💾 Vytvořit`).
+## [v2.7.x (PR #45–#66)] – 2026-11-20 až 2026-11-22: Fullscreen Win98, NFC stanoviště, poznámky, historie e-mailů, Root Owner & chytré filtry
+*Zhuštěno 2026-12-10 kvůli limitu 24 KB; plné znění v Git historii tohoto souboru.*
+* **Fullscreen Win98 & NFC kiosek (PR #45–#51)**: okna bez spodní lišty, Liquid Glass ovládací prvky veřejného UI, režimy stanoviště Dorazil / Trička / vlastní (migrace `005_kiosk_modes`), 1-tap Web NFC párování na Androidu, SSE živá synchronizace (`kiosk-events.service.js`), iPhone režim obsluhy (`kiosk-staff.js`), sjednocení textů.
+* **Interní poznámky & barvy plateb (#53)**: `registrations.internal_note` (migrace `006`, mimo Sheets i exporty, editace jen `canEdit`), přepínače `💬 Poznámky` / `🎨 Platby`, L0 `computePaymentColor()` s filtrem `_payment_color`.
+* **Root Owner (#55)**: neměnný a nesmazatelný účet `ROOT_OWNER_EMAIL` (`isRootOwner()`), superadmini si navzájem nemění role, zlatý rámeček `.root-owner-frame`.
+* **Historie e-mailů (#57)**: tabulky `email_campaigns` / `email_logs` (migrace `007`), podzáložka `📜 Historie`, přepínač `✉️ Pošta`, 7. záložka karty účastníka a filtr „Ještě nedostali“.
+* **Čistší UI (#59, #61, #63)**: odhlášení a info o uživateli jen na ploše, Win98 hover náhledy `#winHoverTooltip`, proklik bubliny poznámky do 7. karty, stránkování `Vše`, odstranění návodných textů.
+* **Chytré filtry (#65)**: L0 `src/domain/column-filters.js` (víceúsekové OR filtry dat a čísel, textové režimy, čipy), jednoosý Win98 slider, dropdown `📤 Export ▾`.
 
 ---
 

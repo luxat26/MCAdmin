@@ -5,7 +5,7 @@
 > **Krok 0 (2-souborový start nového chatu):**
 > 1. Přečti **`TODOLIST.md`** (`<= 80` ř. – Hot State, aktivní fronta, posledních 5 PR).
 > 2. Přečti **`.agents/CONTEXT_MAP.md`** (strojová GPS mapa s `file:line` kotvami).
-> * **Just-in-Time čtení:** `.agents/DECISIONS.md` (`ADR-001`–`ADR-009`), `.agents/CODING_STANDARDS.md`, `src/AGENTS.md` a `public/AGENTS.md` čti až když danou oblast upravuješ.
+> * **Just-in-Time čtení:** `.agents/DECISIONS.md` (`ADR-001`–`ADR-010`), `.agents/CODING_STANDARDS.md`, `src/AGENTS.md` a `public/AGENTS.md` čti až když danou oblast upravuješ.
 > * **`CHANGELOG.md` je studený archiv** — při běžném startu se nečte (aktualizuje se jen při releasu verze).
 
 ---
@@ -23,8 +23,8 @@
 ## 2. Coding Discipline (Karpathy Guidelines)
 > Plná pravidla: `.agents/skills/karpathy-guidelines/SKILL.md`. *Tradeoff:* opatrnost má přednost před rychlostí; u triviálních 1řádkových oprav použij zdravý rozum.
 * **Think Before Coding:** Než začneš psát kód, explicitně uveď předpoklady, nejasnosti/tradeoffy a případné jednodušší alternativy — nikdy nehádej potichu.
-* **Simplicity First:** Minimum kódu řešící zadání — žádné spekulativní abstrakce, nevyžádaná konfigurace ani ošetřování nemožných stavů *(nikdy ale nezjednodušuj pryč invarianty `ADR-001`–`009`!)*.
-* **Surgical Changes:** Měň jen řádky související se zadáním (obzvlášť v monolitech `admin.js`/`form.js`/`sheets.js`); nereformátuj okolní kód/komentáře; maž jen osiřelý kód vzniklý TVÝMI úpravami.
+* **Simplicity First:** Minimum kódu řešící zadání — žádné spekulativní abstrakce, nevyžádaná konfigurace ani ošetřování nemožných stavů *(nikdy ale nezjednodušuj pryč invarianty `ADR-001`–`010`!)*.
+* **Surgical Changes:** Měň jen řádky související se zadáním (obzvlášť ve velkých souborech `public/admin.html` a `public/css/win98.css`); nereformátuj okolní kód/komentáře; maž jen osiřelý kód vzniklý TVÝMI úpravami.
 * **Goal-Driven Execution:** U bugfixů nejdřív napiš reprodukující padající test (`npm.cmd test -- test/<soubor>.test.js`), pak oprav; u vícekrokové práce uveď stručný plán `krok → ověření`.
 
 ---

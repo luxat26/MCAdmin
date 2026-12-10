@@ -120,12 +120,10 @@ Jakmile skript hlásí `Všechno v pořádku 🎉`:
    npm start
    ```
 2. Otevřete v prohlížeči administraci: [http://localhost:3000/admin](http://localhost:3000/admin).
-3. Přejděte na záložku **🔄 Google Sheets Sync**.
-4. Klikněte na **⚠️ Přepsat Sheets podle DB** (Force Push).
-   - Server automaticky v tabulce založí list `Registrace`.
-   - Vytvoří hlavičky všech 22 sloupců.
-   - Nahraje všech 500 registrací s jejich ID.
-5. Od té chvíle běží obousměrný sync:
-   - Nová registrace z webu se ihned zapíše do Google Sheets.
-   - Úpravy buněk v Sheets se každých 60 s stáhnou do databáze (při konfliktu vyhrává hodnota v Sheets).
-   - Pokud v Sheets smažete řádek, databáze jej ochrání a při další synchronizaci jej obnoví (mazat lze bezpečně pouze ve webovém adminu).
+3. Otevřete **🛠️ Servis → Google Sheets Sync**.
+4. Klikněte na **⚠️ Přepsat Sheets** (Force Push) – server založí chybějící listy, zapíše hlavičky a všechny registrace s jejich ID.
+5. Od té chvíle běží jednosměrný sync **DB → Sheets** (od PR #87):
+   - Každá změna v administraci (nová registrace, úprava, smazání) se do Sheets propíše při další synchronizaci (`SYNC_INTERVAL_SECONDS`).
+   - Úpravy přímo v Sheets se do databáze **nestahují** a další sync je přepíše – data upravujte jen v administraci.
+   - Řádky smazaných registrací sync z tabulky odstraní (`deleted_registrations`, `ADR-002`).
+6. **Více ročníků:** ročník #1 bez vlastní tabulky používá `GOOGLE_SHEET_ID` (listy `Registrace` + `Workshopy`). Další ročník dostane vlastní tabulku: založte ji, nasdílejte e-mailu service accountu jako Editor a vložte odkaz ve **📁 Správě databází → ✏️ Upravit** (listy `Účastníci` + `Workshopy`). Ročník bez tabulky se nesynchronizuje.

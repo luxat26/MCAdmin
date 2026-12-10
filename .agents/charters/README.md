@@ -5,9 +5,9 @@ Tento dokument definuje pravidla společná pro všechny role: hierarchii norem,
 ---
 
 ## 1. Hierarchie norem (co platí při konfliktu)
-1. Výslovné rozhodnutí uživatele → 2. `.agents/DECISIONS.md` (`ADR-001`–`009`) → 3. `GEMINI.md` → 4. `.agents/CODING_STANDARDS.md` → 5. `src/AGENTS.md` / `public/AGENTS.md` → 6. `.agents/charters/<role>.md` → 7. Text Issue / PR.
+1. Výslovné rozhodnutí uživatele → 2. `.agents/DECISIONS.md` (`ADR-001`–`010`) → 3. `CLAUDE.md` / `GEMINI.md` (totožné) → 4. `.agents/CODING_STANDARDS.md` → 5. `src/AGENTS.md` / `public/AGENTS.md` → 6. `.agents/charters/<role>.md` → 7. Text Issue / PR.
 * Nižší úroveň smí pravidla **zpřísnit, nikdy změkčit**. Pravidlo nikde nezapsané **není pravidlo** (navrhni `NORM_GAP`).
-* Behaviorální zásady v `.agents/skills/karpathy-guidelines/SKILL.md` doplňují `GEMINI.md`, ale nesmí nikdy oslabit invarianty `ADR-001`–`009`.
+* Behaviorální zásady v `.agents/skills/karpathy-guidelines/SKILL.md` doplňují `CLAUDE.md` / `GEMINI.md`, ale nesmí nikdy oslabit invarianty `ADR-001`–`010`.
 
 ---
 

@@ -14,7 +14,6 @@ export const FORM_SECTIONS = [
 ];
 
 export const RULE_OPS = ['eq', 'neq', 'in', 'contains', 'empty', 'not_empty'];
-export const RULE_ACTIONS = ['hide', 'hide_section', 'set', 'discount'];
 const VALUELESS_OPS = new Set(['empty', 'not_empty']);
 const MAX_RULES = 100;
 const MAX_ACTIONS = 20;

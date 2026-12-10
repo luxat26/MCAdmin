@@ -17,7 +17,7 @@ Spouští se pro **Tier 2 více-issue epiky** (pro 1 jasné Issue stačí Orches
 ## 3. Povinné čtení
 1. [`TODOLIST.md`](../../TODOLIST.md) & [`.agents/CONTEXT_MAP.md`](../CONTEXT_MAP.md)
 2. [`.agents/charters/README.md`](README.md) (protokol a velikost Issue)
-3. Just-in-Time dle dotčených vrstev: [`.agents/DECISIONS.md`](../DECISIONS.md) (`ADR-001`–`009`)
+3. Just-in-Time dle dotčených vrstev: [`.agents/DECISIONS.md`](../DECISIONS.md) (`ADR-001`–`010`)
 
 ## 4. Pracovní postup
 1. Ověří `TODOLIST.md` a `CONTEXT_MAP.md`, aby nevznikly duplicitní Issues a správně určil závislosti.

@@ -10,11 +10,6 @@ export const MEAL_VIEW = 'meal';
 
 const mealState = { day: '', type: '', manual: false, eventDays: [], issued: null };
 
-/** @returns {{ day: string, type: string, manual: boolean, eventDays: object[], issued: number|null }} */
-export function getMealState() {
-  return mealState;
-}
-
 function formParam() {
   const raw = adminState.currentFormId;
   return raw && raw !== 'all' ? `formId=${encodeURIComponent(String(raw))}&` : '';
