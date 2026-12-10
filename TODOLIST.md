@@ -38,6 +38,8 @@
 * Žádná otevřená položka (backlog z `porada0812` hotový v `v2.8.0`).
 
 ### P3 – Poznámky na později
+* **📅 Lektorský formulář – výběr data v kalendáři:** portál dnes nemá typ pole `date` (`public/js/lecturer/schema-fields.js` zná `text`, `slots`, `select`…), datum se píše textem. Přidat typ `date` (nativní `<input type="date">`, CS/EN) do Studia i portálu; upřesnit s uživatelem, o které pole jde.
+* **📧 Okrajové případy kanálů e-mailů ([#246](https://github.com/luxat26/MCAdmin/issues/246)):** `verifySmtp()` při nastaveném jen `EMAIL_RELAY_FORMS_*` (bez `EMAIL_RELAY_*`) ověří SMTP místo forms relay; selhání pingu forms relay shodí celé „Ověřit spojení“ i při funkčním týmovém relay (vracet stav každého relay zvlášť).
 * **📊 Statistiky, tickety a externí integrace (čeká na podklady):** úpravy statistik a formuláře podle ticketů; případná integrace s Registrovnou (Honza Smutný) a webem přes `GET /api/program` (Oliver).
 * **API programu pro web ([#187](https://github.com/luxat26/MCAdmin/issues/187), odloženo):** na Railway nastavit `PROGRAM_API_TOKEN` (min. 16 znaků), předat správci webu bezpečně, zjistit další pole. Běží nad ⭐ aktuálním ročníkem.
 * **💶 Platby v EUR** (odloženo z epicu #192).
