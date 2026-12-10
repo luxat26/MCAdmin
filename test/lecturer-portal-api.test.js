@@ -99,6 +99,15 @@ test('lecturer-email.service: CZ/EN šablony, XSS ochrana, URL z config.baseUrl 
   assert.match(confEn.html, /CANCELLED/);
   assert.ok(confEn.text.includes(urlEn));
 
+  // Potvrzení po úpravě přes osobní odkaz má vlastní předmět a úvod
+  const updCs = buildLecturerConfirmationEmail({ lang: 'cs', lecturer: { name: 'Jan' }, workshops: [], editUrl: urlCs, isUpdate: true });
+  assert.match(updCs.subject, /Úprava podkladů lektora \(Jan\)/);
+  assert.match(updCs.text, /změny jsme uložili/);
+  assert.doesNotMatch(updCs.subject, /Potvrzení podkladů/);
+  const updEn = buildLecturerConfirmationEmail({ lang: 'en', lecturer: { name: 'John' }, workshops: [], editUrl: urlEn, isUpdate: true });
+  assert.match(updEn.subject, /Lecturer Submission Updated \(John\)/);
+  assert.match(updEn.text, /changes have been saved/);
+
   const magicEn = buildLecturerMagicLinkEmail({ lang: 'en', lecturerName: `Jane ${xss}`, editUrl: urlEn });
   assert.match(magicEn.subject, /New Edit Link/);
   assert.ok(magicEn.text.includes(urlEn));
@@ -355,6 +364,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       });
       assert.equal(replaceRes.status, 200);
       const repBody = await replaceRes.json();
+      assert.equal(repBody.emailSent, true, 'uložení úprav pošle lektorovi potvrzení (simulace)');
       assert.deepEqual(repBody.attachments.map((a) => a.id).sort((a, b) => a - b), [photo2Id, pdf2Id].sort((a, b) => a - b));
       assert.equal((await fetch(`${BASE}/api/public/catalog-attachments/${photo1Id}`)).status, 404);
       assert.equal((await fetch(`${BASE}/api/public/catalog-attachments/${pdf1Id}`)).status, 404);

@@ -261,6 +261,7 @@ describe('Lecturer Portal UI E2E state & DOM flows (AC 1–AC 4)', () => {
 
   it('AC 3 & AC 4: Magic-Link load, non-blocking cancel/restore preserving edits, and invalid token recovery', async () => {
     const putBodies = [];
+    let putEmailSent = true;
     globalThis.fetch = async (url, init = {}) => {
       if (url.includes('token=bad-tok')) return new Response(JSON.stringify({ error: 'Neplatný odkaz.' }), { status: 401 });
       if (url.includes('token=good-tok') && (!init.method || init.method === 'GET')) {
@@ -278,7 +279,7 @@ describe('Lecturer Portal UI E2E state & DOM flows (AC 1–AC 4)', () => {
         putBodies.push(body);
         const archivedVal = typeof body.workshops[0].archived === 'boolean' ? body.workshops[0].archived : false;
         return new Response(JSON.stringify({
-          ok: true, email: 'lec@test.cz',
+          ok: true, email: 'lec@test.cz', emailSent: putEmailSent,
           lecturer: { id: 5, data: { name: 'Eva Upravená', lang: 'cs' } },
           workshops: [{ id: 51, archived: archivedVal, data: { name: 'Uložený WS', recording_consent: 'Ano' } }],
           attachments: [],
@@ -321,9 +322,17 @@ describe('Lecturer Portal UI E2E state & DOM flows (AC 1–AC 4)', () => {
     removeWorkshopCard(1);
     assert.equal(portalState.workshops.length, 1);
 
+    // Saving edits reports the server's real e-mail outcome (no false "e-mail sent" claim)
+    putEmailSent = false;
     await handlePortalSubmit();
     assert.equal(portalState.mode, 'success');
     assert.equal(putBodies.length, 3);
+    assert.equal(portalState.emailSent, false);
+
+    continueEditing();
+    putEmailSent = true;
+    await handlePortalSubmit();
+    assert.equal(portalState.emailSent, true);
   });
 
   it('validates duplicate workshop titles, missing recording consent, invalid emails, recovery miss, and PDF attachments', async () => {

@@ -80,10 +80,11 @@ export function buildLecturerEditUrl({ token, lang = 'cs', baseUrl = config.base
 
 /**
  * Sestaví dvojjazyčný (CZ/EN) potvrzovací e-mail s rekapitulací profilu, workshopů a Magic-Linkem.
- * @param {{ lang?: string, lecturer?: object, workshops?: object[], editUrl?: string }} [options={}]
+ * `isUpdate` = potvrzení úpravy přes osobní odkaz (vlastní předmět a úvod).
+ * @param {{ lang?: string, lecturer?: object, workshops?: object[], editUrl?: string, isUpdate?: boolean }} [options={}]
  * @returns {{ subject: string, text: string, html: string }}
  */
-export function buildLecturerConfirmationEmail({ lang = 'cs', lecturer = {}, workshops = [], editUrl = '', eventName = DEFAULT_EVENT_NAME } = {}) {
+export function buildLecturerConfirmationEmail({ lang = 'cs', lecturer = {}, workshops = [], editUrl = '', eventName = DEFAULT_EVENT_NAME, isUpdate = false } = {}) {
   const isEn = lang === 'en';
   const lec = lecturer?.data ?? lecturer ?? {};
   const wsList = Array.isArray(workshops) ? workshops : [];
@@ -117,14 +118,19 @@ export function buildLecturerConfirmationEmail({ lang = 'cs', lecturer = {}, wor
   });
 
   const lecName = String(lec.name || '').trim();
-  const subject = isEn
-    ? `${eventName} – Lecturer Submission Confirmation${lecName ? ` (${lecName})` : ''}`
-    : `${eventName} – Potvrzení podkladů lektora${lecName ? ` (${lecName})` : ''}`;
+  const subjectTitle = isEn
+    ? (isUpdate ? 'Lecturer Submission Updated' : 'Lecturer Submission Confirmation')
+    : (isUpdate ? 'Úprava podkladů lektora' : 'Potvrzení podkladů lektora');
+  const subject = `${eventName} – ${subjectTitle}${lecName ? ` (${lecName})` : ''}`;
 
   const greeting = isEn ? `Hello${lecName ? ` ${lecName}` : ''},` : `Dobrý den${lecName ? `, ${lecName}` : ''},`;
-  const intro = isEn
-    ? `thank you for submitting your lecturer details and workshop information for ${eventName}. Below is a summary of your saved details.`
-    : `děkujeme za vyplnění podkladů lektora a workshopů pro ${eventName}. Níže posíláme přehled uložených údajů.`;
+  const intro = isUpdate
+    ? (isEn
+      ? `your changes have been saved for ${eventName}. Below is the current summary of your details.`
+      : `vaše změny jsme uložili pro ${eventName}. Níže posíláme aktuální přehled údajů.`)
+    : (isEn
+      ? `thank you for submitting your lecturer details and workshop information for ${eventName}. Below is a summary of your saved details.`
+      : `děkujeme za vyplnění podkladů lektora a workshopů pro ${eventName}. Níže posíláme přehled uložených údajů.`);
   const editNote = isEn
     ? 'You can return and update your details or add/cancel workshops anytime using your personal edit link:'
     : 'Své údaje, workshopy i přílohy můžete kdykoliv upravit přes tento osobní odkaz:';
@@ -196,10 +202,10 @@ export function buildLecturerMagicLinkEmail({ lang = 'cs', lecturerName = '', ed
 
 /**
  * Odešle potvrzovací e-mail lektorovi přes transport v `src/email.js`. Při selhání zapíše redigovaný log a chybu vyhodí dál.
- * @param {{ email: string, lang?: string, lecturer?: object, workshops?: object[], editUrl?: string }} [options={}]
+ * @param {{ email: string, lang?: string, lecturer?: object, workshops?: object[], editUrl?: string, isUpdate?: boolean }} [options={}]
  */
-export function sendLecturerConfirmationEmail({ email, lang = 'cs', lecturer = {}, workshops = [], editUrl = '', eventName } = {}) {
-  const compiled = buildLecturerConfirmationEmail({ lang, lecturer, workshops, editUrl, eventName });
+export function sendLecturerConfirmationEmail({ email, lang = 'cs', lecturer = {}, workshops = [], editUrl = '', eventName, isUpdate = false } = {}) {
+  const compiled = buildLecturerConfirmationEmail({ lang, lecturer, workshops, editUrl, eventName, isUpdate });
   return sendWithRedactedLog({ email, ...compiled, errorPrefix: 'Potvrzovací e-mail lektora selhal pro' });
 }
 
