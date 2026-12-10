@@ -75,10 +75,6 @@ export function getPayment(id) {
   return db.prepare('SELECT * FROM payments WHERE id = ?').get(Number(id));
 }
 
-export function listPaymentsByImport(importId) {
-  return db.prepare('SELECT * FROM payments WHERE import_id = ? ORDER BY row_number, id').all(Number(importId));
-}
-
 /** Payments of non-reverted imports waiting for a decision. */
 export function listUnresolvedPayments() {
   return db.prepare(`

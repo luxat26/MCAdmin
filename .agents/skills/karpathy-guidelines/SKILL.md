@@ -4,7 +4,7 @@ description: >-
   Behavioral guidelines to reduce common LLM coding mistakes, adapted from
   multica-ai/andrej-karpathy-skills (MIT). Use when planning, writing, reviewing,
   or refactoring code in MCAdmin to surface assumptions, avoid overcomplication,
-  make surgical diffs (especially in legacy monoliths), and loop on verifiable criteria.
+  make surgical diffs (especially in large files like admin.html and win98.css), and loop on verifiable criteria.
 license: MIT
 ---
 
@@ -72,6 +72,6 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## 5. MCAdmin Project Mapping
 
-- **Never simplify away invariants:** `.agents/DECISIONS.md` (`ADR-001`–`009`) always takes precedence over *Simplicity First* (`tx()` with `BEGIN IMMEDIATE`, `deleted_registrations` tombstones, server-side `req.perms.columns`, 4-layer boundaries, `apiFetch()`, `escapeHtml()`).
-- **Legacy monolith hygiene:** When editing `public/js/admin.js`, `public/js/form.js`, `src/routes/admin.js`, or `src/sheets.js`, keep diffs strictly surgical around the `file:line` landmarks from `.agents/CONTEXT_MAP.md`.
+- **Never simplify away invariants:** `.agents/DECISIONS.md` (`ADR-001`–`010`) always takes precedence over *Simplicity First* (`tx()` with `BEGIN IMMEDIATE`, `deleted_registrations` tombstones, server-side `req.perms.columns`, 4-layer boundaries, `apiFetch()`, `escapeHtml()`).
+- **Large-file hygiene:** When editing `public/admin.html` or `public/css/win98.css`, keep diffs strictly surgical around the `file:line` landmarks from `.agents/CONTEXT_MAP.md`.
 - **Fast verification loop:** Reproduce bugs first via targeted `npm.cmd test -- test/<suite>.test.js`, then run `npm.cmd run check && npm.cmd test` once before handoff.

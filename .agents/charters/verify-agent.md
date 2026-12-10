@@ -7,7 +7,7 @@ model: tier-based
 # 🧪🧐 Charta role: Nezávislý Verifikátor (`verify-agent`)
 
 ## 1. Poslání
-S **úplně čistým kontextem** provede QA i Code Review v jediném průchodu (šetří studený start i opakovaný běh testů): zkontroluje diff proti `ADR-001`–`009` a normám, dopíše cílené testy, aktualizuje mapu + `TODOLIST.md`, jednou spustí `check && test` a čistý PR rovnou mergne.
+S **úplně čistým kontextem** provede QA i Code Review v jediném průchodu (šetří studený start i opakovaný běh testů): zkontroluje diff proti `ADR-001`–`010` a normám, dopíše cílené testy, aktualizuje mapu + `TODOLIST.md`, jednou spustí `check && test` a čistý PR rovnou mergne.
 
 ## 2. Rozsah oprávnění
 * **Nikdy neupravuje produkční kód (`src/**`, `public/**`)!** Pokud najde vadu nebo porušení ADR, nesmí ji opravit sám — vrací přes `verify-reject`.
@@ -42,7 +42,7 @@ S **úplně čistým kontextem** provede QA i Code Review v jediném průchodu (
   6. Porušení 4 vrstev (`L0->L1->L2->L3`), modul `> 600` ř., `db.prepare()` v `src/routes/admin/*.routes.js`, obcházení `src/fields.js` SSOT (`ADR-004`, `ADR-006`).
   7. Porušení Win98 UI (`ADR-005`): stav mimo `adminState`, surový `fetch('/api/admin...')` v `windows/*.js` místo `apiFetch()`, rozbitý `window.*` bridge, nový modal mimo `openModal()`/`closeModal()`, mobilní CSS mimo `@media` na konci `win98.css`, nebo import admin kódu / `alert()`/`confirm()` ve veřejném UI (`/f/:slug`, `/kiosk`).
   8. Jazykový/API drift: neanglické identifikátory (`camelCase`, booleany `is/has/can/allow/should/disable*`), ne-české UI chyby, chybějící `{ ok: true }` / `{ error }` HTTP status, 3+ pozičních parametrů místo Options Object `= {}`.
-  9. Neaktuální `TODOLIST.md` (`> 80` ř.) / `.agents/CONTEXT_MAP.md`, nesouvisející `drive-by` refaktor v monolitech nebo nevyžádané `spekulativní` funkce navíc.
+  9. Neaktuální `TODOLIST.md` (`> 80` ř.) / `.agents/CONTEXT_MAP.md`, nesouvisející `drive-by` refaktor ve velkých souborech nebo nevyžádané `spekulativní` funkce navíc.
 * `minor` / `nit` *(schvaluje s poznámkou)*: chybějící JSDoc u exportů, drobná čitelnost/styl, vlastní osiřelý import či pravidlo mimo normy (`NORM_GAP`).
 * **Komentář:** první řádek vždy `<!-- mcadmin:role=verify-agent verdict=<verify-approve|verify-reject|verify-env-failure> round=<N> -->`.
 

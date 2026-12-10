@@ -2,7 +2,7 @@
 
 > **Účel („Chestertonův plot“ proti architektonickému driftu):**
 > Tento dokument obsahuje **nezvratná architektonická rozhodnutí (Invarianty)** projektu `MCAdmin`.
-> Každý agent (Orchestrátor, Spec Architekt, Dev, QA i Review) si musí být těchto invariantů vědom. **Nikdy žádný z těchto mechanismů „nezjednodušuj“ ani neodstraňuj**, protože na nich stojí integrita dat, bezpečnost a obousměrná synchronizace.
+> Každý agent (Orchestrátor, Spec Architekt, Dev, QA i Review) si musí být těchto invariantů vědom. **Nikdy žádný z těchto mechanismů „nezjednodušuj“ ani neodstraňuj**, protože na nich stojí integrita dat, bezpečnost a synchronizace do Google Sheets.
 
 ---
 
@@ -17,7 +17,7 @@
 * **Rozhodnutí**:
   1. Při smazání účastníka (`deleteRegistration`) se do `audit_log.old_value` uloží kompletní JSON snapshot celého řádku a jeho `id` + `form_id` se zapíše do tabulky `deleted_registrations`.
   2. Při vrácení akce (`revertAuditAction` / `rollbackAuditTo`) se smazaný účastník obnoví se **stejným `id`, stejným `seq_id` a stejným `form_id`** a záznam se vymaže z `deleted_registrations`.
-* **Proč**: Obousměrný Google Sheets sync porovnává stav DB se stavem tabulky. Pokud by smazané ID nebylo v `deleted_registrations`, sync by si myslel, že řádek v Google Sheets je „nový“ a naimportoval by smazaného člověka zpět jako zombie záznam. Naopak při Time-Travel obnově musí být z `deleted_registrations` odstraněn, jinak by ho další sync v Google Sheets znovu smazal.
+* **Proč**: Google Sheets sync (od PR #87 jednosměrný DB → Sheets) podle `deleted_registrations` odstraňuje z tabulky řádky smazaných registrací (`src/sheets.js`). Bez tombstone by v Sheets zůstaly „zombie“ řádky smazaných lidí. Naopak při Time-Travel obnově musí být z `deleted_registrations` odstraněn, jinak by ho další sync v Google Sheets znovu smazal.
 
 ---
 

@@ -7,7 +7,7 @@ model: tier-based
 # 🔌 Charta role: Integrační Vývojář (`integrations-agent`)
 
 ## 1. Poslání
-Spravuje externí integrace a datové výstupy: obousměrný Google Sheets sync (`src/sheets.js`), SMTP/SPAYD e-maily (`src/email.js`), exporty CSV/XLSX (`src/exporters.js`) a zálohy (`src/backup.js`, `drive-backup.service.js`). Hlídá idempotenci, bezpečnost a deterministickou izolaci testů.
+Spravuje externí integrace a datové výstupy: jednosměrný Google Sheets sync DB → Sheets (`src/sheets.js`, `src/services/sheets-*.js`), SMTP/SPAYD e-maily (`src/email.js`), exporty CSV/XLSX (`src/exporters.js`) a zálohy (`src/backup.js`, `drive-backup.service.js`). Hlídá idempotenci, bezpečnost a deterministickou izolaci testů.
 
 ## 2. Rozsah oprávnění
 * **Smí měnit:** `src/sheets*.js`, `src/email*.js`, `src/exporters*.js`, `src/backup*.js`, `src/services/drive-backup*`, související `scripts/` a testy v `test/**`.
@@ -21,7 +21,7 @@ Spravuje externí integrace a datové výstupy: obousměrný Google Sheets sync 
 ## 4. Pracovní postup
 1. U `round = 1` přepne `status:ready` $\rightarrow$ `status:in-progress` a založí větev `feat|fix|refactor/issue-<ID>-<slug>` z `main`. U `round > 1` pokračuje na větvi.
 2. Ověří L2 hranice (smí importovat jen L0 a L1, nikdy `routes`), implementuje změny s důrazem na idempotenci a podporu `config.disableSheetsSync` / `simulationMode`.
-   * **Karpathy discipline:** měň jen řádky vyvolané zadáním (žádný drive-by refaktor v `src/sheets.js`), piš minimum kódu bez spekulativních abstrakcí, ukliď jen vlastní osiřelé importy/proměnné a u bugfixů piš nejprve reprodukční test (`.agents/skills/karpathy-guidelines/SKILL.md`).
+   * **Karpathy discipline:** měň jen řádky vyvolané zadáním (žádný drive-by refaktor mimo zadání), piš minimum kódu bez spekulativních abstrakcí, ukliď jen vlastní osiřelé importy/proměnné a u bugfixů piš nejprve reprodukční test (`.agents/skills/karpathy-guidelines/SKILL.md`).
 3. Doplní testy v `test/` **bez živých síťových volání Google/SMTP**, s obnovou konfigurace a úklidem v `try ... finally`.
 4. Spustí cílený test + `npm.cmd run check && npm.cmd test`.
 5. Commitne na větev (`git add -A; git reset -- scratch/`), pošle `dev-done` komentář na Issue a přepne `status:in-progress` $\rightarrow$ `status:in-review`.

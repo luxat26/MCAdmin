@@ -1,8 +1,8 @@
 {
   "name": "mc-registrace",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "private": true,
-  "description": "Registrační formulář s adminem, oprávněními po sloupcích a obousměrnou synchronizací do Google Sheets (retro Win98 UI).",
+  "description": "Registrační formulář s adminem, oprávněními po sloupcích a synchronizací do Google Sheets (retro Win98 UI).",
   "type": "module",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
