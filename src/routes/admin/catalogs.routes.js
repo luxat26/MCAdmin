@@ -21,6 +21,7 @@ import { saveWorkshopDetail } from '../../services/workshop-detail.service.js';
 import { requestSync } from '../../sheets.js';
 import {
   isCatalogsLive, setCatalogsLive, invalidateCatalogState, getCatalogOccupancy, getProgramRowImpact, getProgramSchedule,
+  getProgramRoster,
 } from '../../services/catalog-options.service.js';
 import { listLecturerEmailsByRowIds } from '../../db/repos/lecturer-portal.repo.js';
 import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
@@ -82,6 +83,16 @@ catalogsRouter.put('/live', requireSuperadmin, (req, res) => {
 // Rozpis místností & přípravy (issue #146): smí každý aktivní admin, jen programová data
 // a počty bez kontaktů a účastníků (ADR-003). Musí být před /:catalogId.
 catalogsRouter.get('/program-schedule', (req, res) => respond(res, () => getProgramSchedule(Number(req.query.formId) || getCurrentEditionFormId())));
+
+// Jmenný rozpis workshopů: osobní údaje → jen s právem vidět jméno a příjmení, bloky jen
+// z viditelných sloupců (ADR-003). Musí být před /:catalogId.
+catalogsRouter.get('/program-roster', (req, res) => {
+  const cols = req.perms?.columns || [];
+  if (!cols.includes('first_name') || !cols.includes('last_name')) {
+    return res.status(403).json({ error: 'Jmenný rozpis vyžaduje právo vidět jméno a příjmení účastníků.' });
+  }
+  return respond(res, () => getProgramRoster(Number(req.query.formId) || getCurrentEditionFormId(), cols));
+});
 
 /** Obohatí detail číselníku `lecturers` o e-maily pouze pro oprávněné role (ADR-003). */
 function enrichCatalogDetail(detail, perms) {
