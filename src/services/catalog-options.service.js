@@ -10,7 +10,9 @@ import { tx, audit, kvGet, kvSet } from '../db.js';
 import { FIELDS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { findCatalog, listColumns, listRows } from '../db/repos/catalogs.repo.js';
 import { getCurrentEditionFormId, findFormById } from '../db/repos/forms.repo.js';
-import { countFieldValues, countShirtOrders, listOccupiedBeds, listFieldValueCounts, loadProgramCatalogs } from '../db/repos/catalog-usage.repo.js';
+import {
+  countFieldValues, countShirtOrders, listOccupiedBeds, listFieldValueCounts, loadProgramCatalogs, listParticipantNamesByFieldValue,
+} from '../db/repos/catalog-usage.repo.js';
 import { buildProgramSchedule } from '../domain/workshop-logistics.js';
 import {
   buildFieldOptionSets, requiredCatalogSlugs, findOptionItem, findWorkshopItem, withOccupancy, findShirtVariant, shirtKey, buildAliasMap,
@@ -370,6 +372,35 @@ export function getProgramSchedule(formId) {
   const targetFormId = normalizeFormId(formId);
   const eventStart = findFormById(targetFormId)?.event_start || '';
   return { formId: targetFormId, ...buildProgramSchedule(loadProgramCatalogs(targetFormId), getCatalogOccupancy('workshop_terms', targetFormId), { eventStart }) };
+}
+
+/**
+ * Jmenný rozpis workshopů: účastníci po termínech (ID řádku Termínů workshopů), seřazení podle příjmení.
+ * Párování hodnot je stejné jako u obsazenosti, takže počet jmen odpovídá sloupci „Přihlášeno“.
+ * Bloky (`ws_blockN`), které uživatel v registracích nevidí, vynechá (ADR-003); archivované termíny také.
+ * @param {number} formId
+ * @param {string[]} allowedColumns
+ * @returns {{ formId: number, byTermId: Record<number, Array<{ firstName: string, lastName: string }>> }}
+ */
+export function getProgramRoster(formId, allowedColumns = []) {
+  const targetFormId = normalizeFormId(formId);
+  const state = getCatalogState(targetFormId);
+  const allowed = new Set(allowedColumns);
+  const byTermId = {};
+  for (const f of FIELDS) {
+    const items = state.optionSets[f.key];
+    if (f.catalogSource?.catalog !== 'workshop_terms' || !items || !allowed.has(f.key)) continue;
+    const termIdByValue = new Map(items.filter((i) => !i.archived).map((i) => [i.value.toLowerCase(), i.rowId]));
+    for (const p of listParticipantNamesByFieldValue(targetFormId, f.key)) {
+      const termId = termIdByValue.get(p.value.trim().toLowerCase());
+      if (termId) (byTermId[termId] ||= []).push({ firstName: p.firstName.trim(), lastName: p.lastName.trim() });
+    }
+  }
+  const coll = new Intl.Collator('cs', { sensitivity: 'base' });
+  for (const list of Object.values(byTermId)) {
+    list.sort((a, b) => coll.compare(a.lastName, b.lastName) || coll.compare(a.firstName, b.firstName));
+  }
+  return { formId: targetFormId, byTermId };
 }
 
 /** Konfigurace ubytování pro daný formulář (číselník při catalogs_live, jinak ruční). */

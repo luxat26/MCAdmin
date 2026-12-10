@@ -2455,6 +2455,8 @@ tr.selected .catalog-full { color: #fff; }
 .ws-log-table tr.ws-log-full td { background: #fde8e8; }
 .ws-log-time, .ws-log-where { color: #404040; font-size: 11px; }
 .ws-log-empty { color: #808080; padding: 12px; }
+.ws-roster-meta { margin: 0 0 4px; color: #404040; font-size: 11px; }
+.ws-roster-table td:first-child, .ws-roster-table th:first-child { width: 32px; text-align: right; }
 #wsLogisticsPrintArea { display: none; }
 
 @media print {
@@ -2475,6 +2477,12 @@ tr.selected .catalog-full { color: #fff; }
   #wsLogisticsPrintArea .ws-log-table th,
   #wsLogisticsPrintArea .ws-log-table td { display: table-cell; width: auto; }
   #wsLogisticsPrintArea .ws-log-table td::before { content: none; }
+  #wsLogisticsPrintArea .ws-roster-card { break-after: page; page-break-after: always; }
+  #wsLogisticsPrintArea .ws-roster-card:last-child { break-after: auto; page-break-after: auto; }
+  #wsLogisticsPrintArea .ws-roster-meta { color: #000; font-size: 13px; }
+  #wsLogisticsPrintArea .ws-roster-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  #wsLogisticsPrintArea .ws-roster-table th,
+  #wsLogisticsPrintArea .ws-roster-table td { border: 1px solid #000; padding: 4px 6px; background: none; }
   #wsLogisticsPrintArea .ws-door-card { break-after: page; page-break-after: always; text-align: center; padding-top: 10mm; }
   #wsLogisticsPrintArea .ws-door-card:last-child { break-after: auto; page-break-after: auto; }
   #wsLogisticsPrintArea .ws-door-card h1 { font-size: 44px; margin: 0 0 6px; }
