@@ -377,7 +377,7 @@ export function getProgramSchedule(formId) {
 /**
  * Jmenný rozpis workshopů: účastníci po termínech (ID řádku Termínů workshopů), seřazení podle příjmení.
  * Párování hodnot je stejné jako u obsazenosti, takže počet jmen odpovídá sloupci „Přihlášeno“.
- * Bloky (`ws_blockN`), které uživatel v registracích nevidí, vynechá (ADR-003).
+ * Bloky (`ws_blockN`), které uživatel v registracích nevidí, vynechá (ADR-003); archivované termíny také.
  * @param {number} formId
  * @param {string[]} allowedColumns
  * @returns {{ formId: number, byTermId: Record<number, Array<{ firstName: string, lastName: string }>> }}
@@ -390,7 +390,7 @@ export function getProgramRoster(formId, allowedColumns = []) {
   for (const f of FIELDS) {
     const items = state.optionSets[f.key];
     if (f.catalogSource?.catalog !== 'workshop_terms' || !items || !allowed.has(f.key)) continue;
-    const termIdByValue = new Map(items.map((i) => [i.value.toLowerCase(), i.rowId]));
+    const termIdByValue = new Map(items.filter((i) => !i.archived).map((i) => [i.value.toLowerCase(), i.rowId]));
     for (const p of listParticipantNamesByFieldValue(targetFormId, f.key)) {
       const termId = termIdByValue.get(p.value.trim().toLowerCase());
       if (termId) (byTermId[termId] ||= []).push({ firstName: p.firstName.trim(), lastName: p.lastName.trim() });

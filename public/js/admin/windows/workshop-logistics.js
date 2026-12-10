@@ -17,8 +17,9 @@ const NO_ROOM = 'Bez místnosti';
 const logisticsState = { data: null, roster: null, mode: 'rooms', day: '', room: '' };
 const MODES = ['rooms', 'blocks', 'names'];
 
-/** Jmenný rozpis smí jen uživatel, který v registracích vidí jméno i příjmení. */
-export const canSeeRoster = (columns) => ['first_name', 'last_name'].every((c) => (columns || []).includes(c));
+/** Jmenný rozpis smí jen uživatel s modulem Administrativa, který v registracích vidí jméno i příjmení. */
+export const canSeeRoster = (columns, permissions) => Boolean(permissions?.superadmin || permissions?.accessAdmin)
+  && ['first_name', 'last_name'].every((c) => (columns || []).includes(c));
 
 // ------------------------------------------------ Pure helpers (testované) ----
 
@@ -138,9 +139,12 @@ export function renderRosterHtml(entries, byTermId = {}) {
     const people = byTermId?.[e.termId] || [];
     const meta = [[e.blockCode, e.day, e.part].filter(Boolean).join(' '), e.time,
       e.roomName ? [e.roomCode, e.roomName].filter(Boolean).join(' – ') : NO_ROOM, (e.lecturers || []).join(', ')].filter(Boolean).join(' · ');
+    const taken = Number(e.taken) || 0;
+    // Prázdný seznam při nenulové obsazenosti = blok, jehož sloupec uživatel v registracích nevidí.
+    const empty = taken > 0 ? `Přihlášeno ${taken}, ale tento blok v registracích nevidíte.` : 'Zatím nikdo přihlášený.';
     const list = people.length
       ? `<table class="win-table ws-roster-table" data-no-sort><thead><tr><th>#</th><th>Příjmení</th><th>Jméno</th></tr></thead><tbody>${people.map((p, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(p.lastName)}</td><td>${escapeHtml(p.firstName)}</td></tr>`).join('')}</tbody></table>`
-      : '<p class="ws-log-empty">Zatím nikdo přihlášený.</p>';
+      : `<p class="ws-log-empty">${empty}</p>`;
     return `
     <section class="ws-log-group ws-roster-card">
       <h3 class="ws-log-group-title">${escapeHtml(e.workshopName)} <span class="ws-log-group-sub">(${people.length}${e.capacity === null || e.capacity === undefined ? '' : ` / ${escapeHtml(e.capacity)}`})</span></h3>
@@ -173,7 +177,7 @@ function renderLogistics() {
   if (logisticsState.room && !rooms.includes(logisticsState.room)) logisticsState.room = '';
   fillSelect($('wsLogisticsDay'), data.days, logisticsState.day, 'Všechny dny');
   fillSelect($('wsLogisticsRoom'), rooms, logisticsState.room, 'Všechny místnosti');
-  const showNames = canSeeRoster(adminState.availableColumns);
+  const showNames = canSeeRoster(adminState.availableColumns, adminState.currentUser?.permissions);
   if (!showNames && logisticsState.mode === 'names') logisticsState.mode = 'rooms';
   for (const btn of document.querySelectorAll('[data-ws-log-mode]')) {
     if (btn.dataset.wsLogMode === 'names') btn.style.display = showNames ? '' : 'none';
@@ -193,9 +197,12 @@ function renderLogistics() {
   }
 }
 
+/** Jmenný rozpis patří k právě zobrazenému ročníku (po přepnutí může dorazit pozdní odpověď). */
+const rosterReady = () => Boolean(logisticsState.roster && logisticsState.roster.formId === logisticsState.data?.formId);
+
 function renderCurrentView(entries) {
   if (logisticsState.mode === 'names') {
-    return logisticsState.roster ? renderRosterHtml(entries, logisticsState.roster.byTermId) : '<p class="ws-log-empty">Načítám jmenný rozpis…</p>';
+    return rosterReady() ? renderRosterHtml(entries, logisticsState.roster.byTermId) : '<p class="ws-log-empty">Načítám jmenný rozpis…</p>';
   }
   return renderScheduleHtml(groupSchedule(entries, logisticsState.mode), logisticsState.mode);
 }
@@ -209,8 +216,10 @@ async function getJson(url) {
 
 async function loadRoster(formId) {
   try {
-    logisticsState.roster = await getJson(`/api/admin/catalogs/program-roster?formId=${formId}`);
+    const roster = await getJson(`/api/admin/catalogs/program-roster?formId=${formId}`);
+    if (roster.formId === logisticsState.data?.formId) logisticsState.roster = roster;
   } catch (err) {
+    if (formId !== logisticsState.data?.formId) return;
     logisticsState.roster = null;
     logisticsState.mode = 'rooms';
     showActionToast('Jmenný rozpis se nepodařilo načíst: ' + err.message, 'error');
@@ -223,7 +232,7 @@ export async function refreshWorkshopLogistics() {
     const data = await getJson(`/api/admin/catalogs/program-schedule?formId=${formId}`);
     logisticsState.data = data;
     logisticsState.roster = null;
-    if (logisticsState.mode === 'names') await loadRoster(formId);
+    if (logisticsState.mode === 'names') await loadRoster(data.formId);
     syncFormSelectors();
     renderLogistics();
   } catch (err) {
@@ -265,7 +274,7 @@ export function closeWorkshopLogisticsWindow() {
 export async function setWorkshopLogisticsMode(mode) {
   logisticsState.mode = MODES.includes(mode) ? mode : 'rooms';
   renderLogistics();
-  if (logisticsState.mode === 'names' && !logisticsState.roster && logisticsState.data) {
+  if (logisticsState.mode === 'names' && !rosterReady() && logisticsState.data) {
     await loadRoster(logisticsState.data.formId);
     renderLogistics();
   }
@@ -282,6 +291,10 @@ export function setWorkshopLogisticsFilter(key, value) {
  */
 export function printWorkshopLogistics(kind = 'list') {
   if (!logisticsState.data) return;
+  if (kind === 'list' && logisticsState.mode === 'names' && !rosterReady()) {
+    showActionToast('Jmenný rozpis se ještě načítá – zkuste tisk za chvíli.', 'error');
+    return;
+  }
   let area = $(PRINT_AREA_ID);
   if (!area) {
     area = document.createElement('div');

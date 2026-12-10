@@ -84,9 +84,10 @@ catalogsRouter.put('/live', requireSuperadmin, (req, res) => {
 // a počty bez kontaktů a účastníků (ADR-003). Musí být před /:catalogId.
 catalogsRouter.get('/program-schedule', (req, res) => respond(res, () => getProgramSchedule(Number(req.query.formId) || getCurrentEditionFormId())));
 
-// Jmenný rozpis workshopů: osobní údaje → jen s právem vidět jméno a příjmení, bloky jen
-// z viditelných sloupců (ADR-003). Musí být před /:catalogId.
-catalogsRouter.get('/program-roster', (req, res) => {
+// Jmenný rozpis workshopů: osobní údaje → jen s modulem Administrativa a právem vidět jméno
+// a příjmení, bloky jen z viditelných sloupců (ADR-003). Musí být před /:catalogId.
+const canSeeParticipants = requirePermission('accessAdmin', 'Nemáte oprávnění k modulu Administrativa.');
+catalogsRouter.get('/program-roster', canSeeParticipants, (req, res) => {
   const cols = req.perms?.columns || [];
   if (!cols.includes('first_name') || !cols.includes('last_name')) {
     return res.status(403).json({ error: 'Jmenný rozpis vyžaduje právo vidět jméno a příjmení účastníků.' });
