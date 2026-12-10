@@ -71,11 +71,11 @@ const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArr
  * Při úpravě (`isUpdate`) se povinnost u lektora a existujících workshopů hlídá jen u poslaných klíčů.
  * Neobjektové vstupy nechá beze změny – jejich tvar odmítne následná validace.
  */
-function applyPortalSchema({ lecturer, workshops = [], isUpdate = false, formId = getCurrentEditionFormId() }) {
+function applyPortalSchema({ lecturer, workshops = [], isUpdate = false, formId = getCurrentEditionFormId(), lang = 'cs' }) {
   const schema = findLecturerPortalSchema(formId);
   const errors = {};
   const pick = (entity, input, { path, prefix = '', isPartial }) => {
-    const result = validateLecturerPortalAnswer({ schema, entity, input, isPartial });
+    const result = validateLecturerPortalAnswer({ schema, entity, input, isPartial, lang });
     for (const [key, message] of Object.entries(result.errors)) errors[`${path}.${key}`] = `${prefix}${message}`;
     return result.data;
   };
@@ -197,7 +197,7 @@ const editionEventName = (formId) => findFormById(formId)?.title || undefined;
 
 const isPortalClosed = () => findLecturerPortalSchema(getCurrentEditionFormId()).isOpen === false;
 lecturerRouter.use('/api/lecturer-portal', (req, res, next) => (
-  req.method !== 'GET' && isPortalClosed() ? res.status(403).json({ error: PORTAL_CLOSED_MSG }) : next()
+  req.method !== 'GET' && isPortalClosed() ? res.status(403).json({ error: PORTAL_CLOSED_MSG, code: 'PORTAL_CLOSED' }) : next()
 ));
 
 lecturerRouter.get('/api/lecturer-portal/schema', (req, res) => {
@@ -252,7 +252,7 @@ lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb'
     if (!Array.isArray(body.workshops) || body.workshops.length < 1) throw new CatalogError('Přidejte alespoň jeden workshop.', 400);
 
     const editionFormId = getCurrentEditionFormId();
-    const schemaClean = applyPortalSchema({ lecturer: body.lecturer, workshops: body.workshops, formId: editionFormId });
+    const schemaClean = applyPortalSchema({ lecturer: body.lecturer, workshops: body.workshops, formId: editionFormId, lang: body.lang });
     const claimed = new Set();
     const validLecturer = validateLecturerPayload(schemaClean.lecturer, null, claimed);
     if (!validLecturer.lang && (body.lang === 'cs' || body.lang === 'en')) validLecturer.lang = body.lang;
@@ -298,6 +298,7 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
       workshops: body.workshops || [],
       isUpdate: true,
       formId: session.account.formId,
+      lang: body.lang,
     });
     const claimed = new Set();
     const validLecturer = hasLecturer

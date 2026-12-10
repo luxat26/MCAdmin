@@ -31,6 +31,11 @@ const portal = { schema: null, formId: null, active: false, editing: null, dirty
 const currentStudioFormId = () => Number(studio.currentForm?.id) || null;
 
 // ------------------------------------------------------------ Pure helpers ----
+// Znak `|` uvnitř textu se zapisuje jako `\|`, aby nerozdělil řádek na části (#174).
+const escapePipe = (s) => String(s).replace(/\|/g, '\\|');
+// Bez lookbehind (starší Safari): `\|` se dočasně nahradí znakem NUL, který v textarea nebývá.
+const splitOptionLine = (line) => line.replace(/\\\|/g, '\u0000').split('|').map((s) => s.replace(/\u0000/g, '|').trim());
+
 /**
  * Možnosti → text pro textarea: řádek „hodnota | popisek CS | popisek EN | popis CS | popis EN“ (prázdné konce vynechá).
  * @param {{ value: string, label?: { cs?: string, en?: string }, desc?: { cs?: string, en?: string } }[]} options
@@ -40,7 +45,7 @@ export function formatPortalOptionsText(options = []) {
   return options.map((o) => {
     const parts = [o.value, o.label?.cs === o.value ? '' : (o.label?.cs || ''), o.label?.en || '', o.desc?.cs || '', o.desc?.en || ''];
     while (parts.length > 1 && !parts.at(-1)) parts.pop();
-    return parts.join(' | ');
+    return parts.map(escapePipe).join(' | ');
   }).join('\n');
 }
 
@@ -51,7 +56,7 @@ export function formatPortalOptionsText(options = []) {
  */
 export function parsePortalOptionsText(text) {
   return String(text ?? '').split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
-    const [value = '', cs = '', en = '', descCs = '', descEn = ''] = line.split('|').map((s) => s.trim());
+    const [value = '', cs = '', en = '', descCs = '', descEn = ''] = splitOptionLine(line);
     return { value, label: { cs: cs || value, en }, desc: { cs: descCs, en: descEn } };
   }).filter((o) => o.value);
 }
