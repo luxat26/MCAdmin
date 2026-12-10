@@ -32,8 +32,8 @@ export function withWorkshopBoard(list) {
   for (const c of list || []) {
     if (!WORKSHOP_BOARD_SLUGS.includes(c.slug)) { out.push(c); continue; }
     if (out.some((x) => x.id === WORKSHOP_BOARD_ID)) continue;
-    const terms = (list || []).find((x) => x.slug === 'workshop_terms');
-    out.push({ id: WORKSHOP_BOARD_ID, slug: 'workshop_board', name: 'Workshopy', group: c.group, activeRows: terms?.activeRows ?? c.activeRows, isSystem: true });
+    const workshops = (list || []).find((x) => x.slug === 'workshops');
+    out.push({ id: WORKSHOP_BOARD_ID, slug: 'workshop_board', name: 'Workshopy', group: c.group, activeRows: workshops?.activeRows ?? c.activeRows, isSystem: true });
   }
   return out;
 }

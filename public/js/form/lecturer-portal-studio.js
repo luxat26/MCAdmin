@@ -221,16 +221,6 @@ export async function toggleLecturerPortalOpen() {
   }
 }
 
-export async function copyLecturerPortalLink() {
-  const url = `${window.location.origin}${PORTAL_PATH}`;
-  try {
-    await navigator.clipboard.writeText(url);
-    showActionToast('Odkaz pro lektory zkopírován!');
-  } catch {
-    showActionToast(`Odkaz: ${url}`);
-  }
-}
-
 export function openLecturerPortalPreview() {
   window.open(PORTAL_PATH, '_blank');
 }
