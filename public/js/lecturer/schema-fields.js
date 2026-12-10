@@ -7,7 +7,7 @@
 import { t, countWords, formatFileSize } from './i18n.js';
 
 const OPTION_TYPES = new Set(['select', 'yes_no', 'choice_cards']);
-const FILE_TYPES = new Set(['photo', 'attachments']);
+export const FILE_TYPES = new Set(['photo', 'attachments']);
 const WIDE_TYPES = new Set(['textarea', 'choice_cards', 'slots', 'equipment', 'photo', 'attachments']);
 // Keeps the pre-schema layout of the default fields; new simple fields are half width.
 const WIDE_KEYS = new Set(['lecturer.note', 'workshop.name', 'workshop.recording_consent']);
