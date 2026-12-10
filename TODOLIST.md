@@ -48,7 +48,7 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
-| PR (tento) | **Úklid projektu: release v2.8.0, dokumentace, agentní instrukce, CI, mrtvé exporty** | 🔄 Rozpracováno |
+| [PR #238](https://github.com/luxat26/MCAdmin/pull/238) | **Úklid projektu: release v2.8.0, dokumentace, agentní instrukce, mrtvé exporty** | ✅ Merged |
 | [PR #236](https://github.com/luxat26/MCAdmin/pull/236) | **Tickety #27 & #28: počet Workshopů v Číselníkách, bez tlačítka Kopírovat ve Studiu** | ✅ Merged |
 | [PR #234](https://github.com/luxat26/MCAdmin/pull/234) | **Tickety #25 & #26: koncept ticketu, lektorský formulář CZ/ENG bez nápověd (#233)** | ✅ Merged |
 | [PR #231](https://github.com/luxat26/MCAdmin/pull/231) | **Sheets: tabulka pro každý ročník (Účastníci + Workshopy) a oprava grid limits (#230)** | ✅ Merged |
