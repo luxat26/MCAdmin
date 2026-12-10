@@ -14,6 +14,7 @@ import { buildKioskDayFilter, isKioskPaymentOk, kioskDayBannerText } from './kio
 import { renderKioskLinksHtml } from './kiosk-links.js';
 import { KIOSK_GUEST_UID, isKioskGuestUid, renderKioskGuestCardHtml } from './kiosk-guest.js';
 import { THEME_STORAGE_KEY, applyKioskTheme, toggleKioskTheme } from './kiosk-theme.js';
+import { loadKioskCardCache, registerKioskServiceWorker, renderKioskOfflineBannerHtml, saveKioskCardCache } from './kiosk-offline.js';
 
 export { applyKioskTheme, toggleKioskTheme };
 
@@ -38,6 +39,7 @@ export const kioskState = {
   isDirectPassMode: false,
   isPreviewMode: false,
   showAllDays: false,
+  offlineSavedAt: null,
   countdownRemaining: KIOSK_AUTO_RESET_SECONDS,
   isCountdownPaused: false,
   countdownTimer: null,
@@ -85,7 +87,8 @@ export function extractUidFromRawInput(rawInput) {
  * @returns {string}
  */
 export function renderParticipantCardHtml(card = {}) {
-  if (card.is_guest) return renderKioskGuestCardHtml(card, { showAll: kioskState.showAllDays, escapeHtml, withFooter: !kioskState.isDirectPassMode });
+  const offlineBanner = renderKioskOfflineBannerHtml(kioskState.offlineSavedAt, escapeHtml);
+  if (card.is_guest) return offlineBanner + renderKioskGuestCardHtml(card, { showAll: kioskState.showAllDays, escapeHtml, withFooter: !kioskState.isDirectPassMode });
   const fullName = `${card.first_name || ''} ${card.last_name || ''}`.trim() || 'Účastník';
   const seqLabel = card.seq_id ? `#${card.seq_id}` : `#${card.id || '?'}`;
   const formTitle = card.form_title ? ` • ${escapeHtml(card.form_title)}` : '';
@@ -156,7 +159,7 @@ export function renderParticipantCardHtml(card = {}) {
          </button>
        </div>`;
 
-  return `
+  return `${offlineBanner}
     <div class="lg-wallet-pass kiosk-card-header" id="kioskCardHeaderBox">
       <div class="kiosk-card-identity">
         <div class="kiosk-card-avatar">🪪</div>
@@ -423,6 +426,9 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
     if (handled) return null;
   }
 
+  const canCache = Boolean(directPass) && !preview; // personal phone only, never the shared terminal
+  let card = null;
+  let offlineSavedAt = null;
   try {
     const res = await fetch(isGuest ? `/api/kiosk/guest?_t=${Date.now()}` : `/api/kiosk/lookup?uid=${encodeURIComponent(uid)}&_t=${Date.now()}`);
     const data = await res.json();
@@ -430,9 +436,22 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
       showKioskError(data?.error || 'Visačka s tímto kódem nebyla nalezena.');
       return null;
     }
+    card = data.card;
+    if (canCache) saveKioskCardCache(uid, card);
+  } catch (err) {
+    const cached = canCache ? loadKioskCardCache(uid) : null;
+    if (!cached) {
+      showKioskError(`Chyba komunikace se serverem: ${err.message}`);
+      return null;
+    }
+    card = cached.card;
+    offlineSavedAt = cached.savedAt;
+  }
 
+  try {
     kioskState.currentUid = uid;
-    kioskState.currentCard = data.card;
+    kioskState.currentCard = card;
+    kioskState.offlineSavedAt = offlineSavedAt;
     kioskState.isDirectPassMode = Boolean(directPass);
     kioskState.isPreviewMode = Boolean(preview);
     kioskState.showAllDays = false;
@@ -445,19 +464,24 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
       setElDisplay('kioskErrorBox', 'none');
       setElDisplay('kioskWelcomeView', 'none');
       const cardContentEl = document.getElementById('kioskCardContent');
-      if (cardContentEl) cardContentEl.innerHTML = renderParticipantCardHtml(data.card);
-      syncKioskDayToggle(data.card);
+      if (cardContentEl) cardContentEl.innerHTML = renderParticipantCardHtml(card);
+      syncKioskDayToggle(card);
       setElDisplay('kioskCardView', 'block');
       syncKioskChrome(!kioskState.isDirectPassMode);
-      await markKioskLiveMessagesReadIfVisible(kioskState);
+      if (!offlineSavedAt) await markKioskLiveMessagesReadIfVisible(kioskState);
     }
 
     if (kioskState.isDirectPassMode) stopKioskCountdown();
     else startKioskCountdown(KIOSK_AUTO_RESET_SECONDS);
-    if (!isGuest) connectKioskCardLiveEvents(uid, () => refreshKioskCardSilently(kioskState, renderParticipantCardHtml));
-    return data.card;
+    if (!isGuest && !offlineSavedAt) {
+      connectKioskCardLiveEvents(uid, async () => {
+        const fresh = await refreshKioskCardSilently(kioskState, renderParticipantCardHtml);
+        if (fresh && canCache) saveKioskCardCache(uid, fresh);
+      });
+    }
+    return card;
   } catch (err) {
-    showKioskError(`Chyba komunikace se serverem: ${err.message}`);
+    showKioskError(`Chyba při zobrazení karty: ${err.message}`);
     return null;
   }
 }
@@ -540,6 +564,13 @@ export function initKioskTerminal() {
     kioskState.isDirectPassMode = true;
     kioskState.isPreviewMode = isPreviewParam;
     lookupParticipantByUid(initialUid.trim(), { updateHistory: false, directPass: true, preview: isPreviewParam });
+    if (!isPreviewParam) {
+      registerKioskServiceWorker();
+      // Back online after showing the cached card → load live data again.
+      window.addEventListener('online', () => {
+        if (kioskState.offlineSavedAt && kioskState.currentUid) lookupParticipantByUid(kioskState.currentUid, { updateHistory: false, directPass: true });
+      });
+    }
   } else if (!savedStaffMode) {
     setKioskIdleMode(true);
   }
