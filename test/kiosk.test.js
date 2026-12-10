@@ -143,6 +143,12 @@ test('NFC Kiosek – Repozitář Vrstvy 1 (src/db/repos/kiosk.repo.js) a Time-Tr
         },
         (err) => err.status === 409 && /již přiřazeno/i.test(err.message)
       );
+
+      // UID GUEST je vyhrazené pro kartu hosta (/kiosk?guest=1)
+      assert.throws(
+        () => updateKioskData(regId2, { nfcUid: ' guest ', actor: 'superadmin@test.local' }),
+        (err) => err.status === 400 && /vyhrazen/i.test(err.message)
+      );
     });
 
     await t.test('findParticipantCardByUid() vrátí pouze KIOSK_PUBLIC_FIELDS + form_title + is_checked_in a žádná citlivá pole', () => {

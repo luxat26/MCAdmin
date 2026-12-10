@@ -10,6 +10,8 @@ import { buildFieldOptionSets, resolveWorkshopBlockDetails } from '../../domain/
 import { loadProgramCatalogs } from './catalog-usage.repo.js';
 import { eventDays } from '../../domain/edition-days.js';
 import { getKioskLinks } from './kiosk-links.repo.js';
+import { findFormById, getCurrentEditionFormId } from './forms.repo.js';
+import { buildKioskGuestProgram } from '../../domain/kiosk-guest-program.js';
 import {
   getPublicLiveMessagesForRegistration,
   getRegistrationLiveMailSummaries,
@@ -156,6 +158,23 @@ export function findParticipantCardByUid(uid) {
 }
 
 /**
+ * Guest card for /kiosk (`?guest=1`, UID `GUEST`): current edition's quick links and program, no personal data.
+ * @returns {object|null}
+ */
+export function findKioskGuestCard() {
+  const form = findFormById(getCurrentEditionFormId());
+  if (!form) return null;
+  return {
+    is_guest: true,
+    form_id: form.id,
+    form_title: form.title || '',
+    event_days: eventDays(form.event_start, form.event_end),
+    quick_links: getKioskLinks(form.id),
+    program: buildKioskGuestProgram(loadProgramCatalogs(form.id), { eventStart: form.event_start })
+  };
+}
+
+/**
  * Lists participants for the Admin NFC Kiosk & Attendance window with summary KPI counts, status filter, search, and column blindness (ADR-003).
  * @param {{ formId?: number|string|null, filter?: string, search?: string, allowedColumns?: string[] }} [options={}]
  * @returns {{ summary: { total: number, paired: number, unpaired: number, checkedIn: number, withMessage: number }, participants: object[], rows: object[], total: number }}
@@ -287,6 +306,11 @@ export function updateKioskData(registrationId, options = {}) {
 
     if (targetUid !== undefined) {
       const cleanUid = String(targetUid ?? '').trim().slice(0, 120);
+      if (cleanUid.toUpperCase() === 'GUEST') {
+        const err = new Error('UID GUEST je vyhrazené pro kartu hosta na /kiosk.');
+        err.status = 400;
+        throw err;
+      }
       if (cleanUid) {
         const collision = db
           .prepare('SELECT id FROM registrations WHERE LOWER(nfc_uid) = LOWER(?) AND id != ?')

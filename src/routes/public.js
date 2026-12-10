@@ -1,6 +1,6 @@
 import express from 'express';
 import { db, tx, audit, insertRegistration, getRegistration, allForms, getForm, getFormBySlug } from '../db.js';
-import { findParticipantCardByUid } from '../db/repos/kiosk.repo.js';
+import { findParticipantCardByUid, findKioskGuestCard } from '../db/repos/kiosk.repo.js';
 import { markLiveMessagesReadByUid } from '../db/repos/live-mail.repo.js';
 import { registerPublicCardSseClient, broadcastLiveMailChange } from '../services/kiosk-events.service.js';
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
@@ -44,6 +44,12 @@ publicRouter.get('/api/kiosk/lookup', (req, res) => {
   if (!card) {
     return res.status(404).json({ error: 'Visačka s tímto kódem nebyla nalezena nebo ještě není spárovaná s účastníkem.' });
   }
+  res.json({ ok: true, card });
+});
+
+publicRouter.get('/api/kiosk/guest', (_req, res) => {
+  const card = findKioskGuestCard();
+  if (!card) return res.status(404).json({ error: 'Aktuální ročník nebyl nalezen.' });
   res.json({ ok: true, card });
 });
 

@@ -3,6 +3,7 @@
 // =============================================================================
 
 import { escapeHtml, lookupParticipantByUid, resetKioskToWelcome, stopKioskCountdown } from './kiosk.js';
+import { isKioskGuestUid } from './kiosk-guest.js';
 
 export const STAFF_MODE_STORAGE_KEY = 'mc_kiosk_staff_mode';
 
@@ -211,7 +212,7 @@ export async function initKioskStaffSupport() {
     renderStaffBar();
 
     const initialUid = params.get('uid');
-    if (staffActiveSlug && initialUid && initialUid.trim()) {
+    if (staffActiveSlug && initialUid && initialUid.trim() && !isKioskGuestUid(initialUid)) {
       await runKioskStaffScan(initialUid.trim(), false);
     }
   } catch {}
