@@ -144,7 +144,7 @@ function renderEmailHistoryDetailPane() {
             </div>
             <div style="font-size: 11px; margin-top: 4px; display: flex; gap: 8px; align-items: center;">
               ${simBadge}
-              <span>✔ Odesláno: <b>${Number(c.sent_count || 0)}</b></span>
+              <span>${c.simulated ? '🧪 Simulováno (nic neodesláno)' : '✔ Odesláno'}: <b>${Number(c.sent_count || 0)}</b></span>
               ${Number(c.failed_count || 0) > 0 ? `<span style="color:#a00;">❌ Chyby: <b>${Number(c.failed_count)}</b></span>` : ''}
             </div>
           </div>
@@ -214,7 +214,7 @@ function renderEmailHistoryRecipientsTbody() {
   tbody.innerHTML = filtered.map((r) => {
     const seqDisplay = r.reg_seq_id || r.registration_id || '—';
     const statusBadge = r.status === 'sent'
-      ? '<span class="badge-tag badge-green">✔ Odesláno</span>'
+      ? (r.simulated ? '<span class="email-history-sim-badge">🧪 Simulováno</span>' : '<span class="badge-tag badge-green">✔ Odesláno</span>')
       : `<span class="badge-tag badge-red" title="${escapeHtml(r.error || '')}">❌ Chyba</span>`;
     const clickableName = r.registration_id
       ? `<a href="#" onclick="event.preventDefault(); openParticipantMailHistoryTab(${Number(r.registration_id)})" style="color: #000080; text-decoration: underline;">${escapeHtml(r.recipient_name || 'Účastník')}</a>`
@@ -302,7 +302,7 @@ export function renderParticipantEmailHistory(emailHistory, canEmail) {
   listEl.innerHTML = rows.map((item) => {
     const simBadge = item.simulated ? '<span class="email-history-sim-badge">🧪 Simulace</span>' : '';
     const statusBadge = item.status === 'sent'
-      ? '<span class="badge-tag badge-green">✔ Odesláno</span>'
+      ? (item.simulated ? '' : '<span class="badge-tag badge-green">✔ Odesláno</span>')
       : `<span class="badge-tag badge-red" title="${escapeHtml(item.error || '')}">❌ Chyba</span>`;
     const kindLabel = item.kind === 'autoconfirm' ? '🤖 Auto-potvrzení' : '📨 Pošta';
 

@@ -404,7 +404,9 @@ export async function sendAutoConfirmEmail(registration) {
       actor: 'Systém (Auto-e-mail)',
       action: 'email_autoconfirm',
       registrationId: registration.id,
-      note: `Potvrzovací e-mail odeslán na ${registration.email} (VS: ${compiled.vs}, ${compiled.amount} Kč)${res.simulated ? ' [Simulace]' : ''}`
+      note: res.simulated
+        ? `[Simulace] Potvrzovací e-mail pro ${registration.email} jen simulován – nic neodesláno (VS: ${compiled.vs}, ${compiled.amount} Kč)`
+        : `Potvrzovací e-mail odeslán na ${registration.email} (VS: ${compiled.vs}, ${compiled.amount} Kč)`
     });
 
     return res;
@@ -563,7 +565,9 @@ export async function sendBulkEmails({
   audit({
     actor,
     action: 'email_bulk',
-    note: `Hromadný e-mail: úspěšně odesláno ${results.sent} z ${results.total} příjemců${skipped ? ` (vynecháno duplicit: ${skipped})` : ''}${results.simulated ? ' [Simulace]' : ''}`
+    note: `${results.simulated
+      ? `[Simulace] Hromadný e-mail: nic neodesláno, simulováno ${results.sent} z ${results.total} příjemců`
+      : `Hromadný e-mail: úspěšně odesláno ${results.sent} z ${results.total} příjemců`}${skipped ? ` (vynecháno duplicit: ${skipped})` : ''}`
   });
 
   return results;

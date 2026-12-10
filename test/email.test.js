@@ -278,6 +278,16 @@ test('Email Modul: Odesílání a simulace (Dry-Run)', async (t) => {
     assert.equal(res.ok, true);
     assert.equal(res.simulated, true);
   });
+
+  await t.test('audit v simulaci netvrdí, že byl e-mail odeslán', () => {
+    const lastNote = (action) => db.prepare('SELECT note FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT 1').get(action)?.note || '';
+    for (const action of ['email_bulk', 'email_autoconfirm']) {
+      const note = lastNote(action);
+      assert.match(note, /simul/i, `${action}: ${note}`);
+      assert.match(note, /nic neodesláno/, `${action}: ${note}`);
+      assert.doesNotMatch(note, /(?<!ne)odeslán/i, `${action}: ${note}`);
+    }
+  });
 });
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
