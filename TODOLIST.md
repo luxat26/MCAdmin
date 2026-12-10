@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
   * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
@@ -51,8 +51,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #250](https://github.com/luxat26/MCAdmin/pull/250) | **Lektorský portál: potvrzovací e-mail „Úprava podkladů lektora“ po každém uložení (limit 20/10 min/IP), pravdivá hláška `emailSent`** | ✅ Merged |
 | [PR #247](https://github.com/luxat26/MCAdmin/pull/247) | **E-mailové kanály (#246): formuláře přes `EMAIL_RELAY_FORMS_*` s Reply-To na info, rozesílky přes týmový relay** | ✅ Merged |
 | [PR #244](https://github.com/luxat26/MCAdmin/pull/244) | **Ceník podle ročníku (#243): cenové vlny EB/Standard/Late, jídla po kusech, slevy student/sourozenec/nováček** | ✅ Merged |
 | [PR #241](https://github.com/luxat26/MCAdmin/pull/241) | **Jazyk účastníka CS/EN: pole `preferred_lang`, anglická karta `/kiosk`, EN odkazy (Linkstream)** | ✅ Merged |
 | [PR #240](https://github.com/luxat26/MCAdmin/pull/240) | **Jmenný rozpis účastníků na workshop (👥 v Rozpisu místností, tisk pro Kaču)** | ✅ Merged |
-| [PR #239](https://github.com/luxat26/MCAdmin/pull/239) | **Nity lektorského portálu (#174): `\|` v možnostech, EN chyby, `PORTAL_CLOSED`** | ✅ Merged |
