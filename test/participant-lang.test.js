@@ -53,6 +53,10 @@ test('kiosk-i18n: jazyk z karty, texty, pevné hodnoty a dny', () => {
   assert.equal(kv('en', 'Skupina 2'), 'Group 2');
   assert.equal(kv('en', 'Jsem účastník MC (přijedu na celou dobu)'), 'MC participant (whole event)');
   assert.equal(kv('en', 'Zelené'), 'Green');
+  assert.equal(kv('en', 'Vegetariánská/Veganská'), 'Vegetarian/Vegan');
+  assert.equal(kv('en', 'Sobotár'), 'Saturday only');
+  assert.equal(kv('en', 'Zpráva z MC 2026'), 'Message from MC 2026');
+  assert.equal(kv('cs', 'Zpráva z MC 2026'), 'Zpráva z MC 2026');
   assert.equal(kDayPart('cs', 'Pátek dopoledne'), 'Pátek dopoledne');
 });
 

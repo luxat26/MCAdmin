@@ -128,7 +128,7 @@ export function renderCardHtml(card = {}, { offlineSavedAt = null, showAllDays =
           <div class="kiosk-card-meta">
             <span>👥 <b>${t('group')}:</b> ${escapeHtml(kv(lang, card.participant_group || 'Účastník'))}</span>
             <span> • </span>
-            <span>🎫 <b>${t('ticket')}:</b> ${escapeHtml(card.ticket_type || 'Standard')}</span>
+            <span>🎫 <b>${t('ticket')}:</b> ${escapeHtml(kv(lang, card.ticket_type || 'Standard'))}</span>
           </div>
         </div>
       </div>

@@ -116,6 +116,7 @@ const VALUES_EN = new Map(Object.entries({
   'modré': 'Blue', 'modrá': 'Blue', 'šedé': 'Grey', 'šedá': 'Grey', 'červené': 'Red', 'červená': 'Red',
   'osobní vzkaz od organizátorů': 'Personal message from the organizers',
   'zpráva od organizátorů': 'Message from the organizers',
+  'vegetariánská/veganská': 'Vegetarian/Vegan', 'bezlepková': 'Gluten-free', lektor: 'Lecturer', 'sobotár': 'Saturday only',
 }));
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -155,7 +156,8 @@ export function kv(lang, value) {
   if (lang !== 'en') return text;
   const key = text.trim().toLowerCase();
   const group = /^skupina\s+(\d+)$/.exec(key);
-  return VALUES_EN.get(key) || (group ? `Group ${group[1]}` : text);
+  const fromEvent = /^zpráva z (.+)$/i.exec(text.trim()); // bulk Live default subject "Zpráva z MC 2026"
+  return VALUES_EN.get(key) || (group ? `Group ${group[1]}` : fromEvent ? `Message from ${fromEvent[1]}` : text);
 }
 
 /**
