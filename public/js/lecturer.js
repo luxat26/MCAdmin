@@ -331,7 +331,7 @@ export async function handlePortalSubmit(event) {
   try {
     if (portalState.isEditMode) {
       const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload } });
-      portalState.editUrl = ''; hydrateSessionPayload(res); portalState.emailSent = true;
+      portalState.editUrl = ''; hydrateSessionPayload(res); portalState.emailSent = Boolean(res.emailSent);
     } else {
       const res = await portalFetch('/api/lecturer-portal/submit', { method: 'POST', body: { email: portalState.email, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload, website: '' } });
       portalState.token = res.token || ''; portalState.editUrl = res.editUrl || ''; portalState.emailSent = Boolean(res.emailSent); portalState.isEditMode = true; hydrateSessionPayload(res);
