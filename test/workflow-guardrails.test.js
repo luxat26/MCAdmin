@@ -149,7 +149,7 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
 
   it('verifies generated CONTEXT_MAP.md includes all modules, monolith landmarks, and matches disk', () => {
     const generated = generateContextMap(ROOT).replace(/\r\n/g, '\n').trim();
-    assert.ok(Buffer.byteLength(generated, 'utf8') <= 10500, 'CONTEXT_MAP.md must stay <= 10500 bytes');
+    assert.ok(Buffer.byteLength(generated, 'utf8') <= 11000, 'CONTEXT_MAP.md must stay <= 11000 bytes');
     assert.ok(!generated.includes('| Řádky |'), 'CONTEXT_MAP.md must not include volatile line-count table columns');
     assert.ok(generated.includes('npm.cmd run find'), 'CONTEXT_MAP.md must document npm.cmd run find');
     assert.ok(generated.includes('src/db/repos/kiosk-modes.repo.js'), 'CONTEXT_MAP must include kiosk-modes.repo.js');

@@ -29,10 +29,11 @@
 
 ## ⏳ Aktivní fronta & Backlog
 
-> **Fronta produkčních ticketů (aktualizováno 2026-12-09):** uzavřené `#9–#14, #16, #17, #19, #20, #21`. Aktivní pořadí: `#15` (rozeslání portálu) → `#24` (MC Google Disk + Sheets) → `#18` (další UI podklady); `#22`, `#23` hotové v PR #221 (uzavřít po kontrole). Přepisy porad: `porady/` (mimo Git). **MC2027 proběhne 25.–29. 3. 2027.**
+> **Fronta produkčních ticketů (aktualizováno 2026-12-10):** uzavřené `#9–#14, #16, #17, #19, #20, #21`. Aktivní pořadí: `#15` (rozeslání portálu) → `#24` (MC Google Disk + Sheets) → `#18` (další UI podklady); `#25`, `#26` hotové v #233 (uzavřít po deployi); `#22`, `#23` hotové v PR #221 (uzavřít po kontrole). Přepisy porad: `porady/` (mimo Git). **MC2027 proběhne 25.–29. 3. 2027.**
 
 ### P1 – Nejvyšší priorita (produkční opravy)
 1. **Epic [#174](https://github.com/luxat26/MCAdmin/issues/174) – Lektorský portál jako upravitelný formulář (ticket #15)** – všechny 3 kroky sloučené (#171/PR #180, #172/PR #182, #173/PR #184); epic na GitHubu zatím otevřený. ⏰ Rozeslat lektorům **do ~15. 12. 2026**. Otázky = loňský Google formulář (odsouhlaseno 2026-12-04, na produkci nastaveno): povinné kategorii, anotaci, kapacitu, program, interakci, „pro koho“ a „co s sebou“; nápovědy CS/EN z loňska; popisky kategorií Životní styl / Osobní zkušenosti / Tajemství Bible / Na vlastní kůži (hodnoty beze změny); interakce Nízká / Průměrná / Vysoká; časy zatím loňské. E-maily už odcházejí (bod 5) – rozeslání jen se souhlasem uživatele. Pak ověřit na `/lektori`, ticket #15 uzavřít.
+   * **✅ Ticket #26 ([#233](https://github.com/luxat26/MCAdmin/issues/233)):** `/lektori` přepínač „CZ“ / „ENG“ (vlajky Windows kreslí jako „GB“); nápovědy (`help`) pryč z výchozího schématu a migrace `023_lecturer_portal_no_help` je po deployi smaže ve všech uložených schématech (placeholdery a popisy možností zůstávají). Po deployi ověřit na `/lektori`, ticket #26 uzavřít.
    * Zbylé nity: `|` v textu možnosti (formát `hodnota | CS | EN | popis CS | popis EN`) rozdělí text; 403 „portál je uzavřený“ a chyby polí ze serveru jsou jen česky; ztracená odpověď u „Nové otázky“ → pomůže obnovit stránku; `FILE_TYPES` duplicitní v `lecturer.js` a `schema-fields.js`; skrytý `lang` jde nastavit přes `body.lang` (záměrný fallback). Práva: sloupce přes schéma zakládá `canManageStudio` (rozhodnuto podle zadání #173).
 
 2. **Nasadit API programu pro web ([#187](https://github.com/luxat26/MCAdmin/issues/187)):** na Railway nastavit `PROGRAM_API_TOKEN` (min. 16 znaků), předat ho správci webu bezpečně (ne do frontendového JS); od něj zjistit, jaká další pole chce (např. `external_links`).
@@ -42,6 +43,7 @@
 
 ### P2 – Střední priorita (ubytování, kiosek & provoz z `porada0812`)
 * Žádná otevřená P2 položka z `porada0812`.
+* **✅ Ticket #25 ([#233](https://github.com/luxat26/MCAdmin/issues/233)):** koncept ticketu (kategorie, předmět, popis, obrázky) v `localStorage` `mc_feedback_draft:<userId>` (`feedback-draft.js`), smaže se odesláním / vyprázdněním; při plném úložišti jen text. Po odhlášení zůstává (záměr). `feedback-tickets.js` 595 ř. (u limitu). Po deployi ticket #25 uzavřít.
 * ✅ **Dřívější P2/P3 hotové:** [P2 👤📶](https://github.com/luxat26/MCAdmin/pull/228) Guest mód + offline karta · [P2 🔗](https://github.com/luxat26/MCAdmin/pull/222) rychlé odkazy · [P2 🔐](https://github.com/luxat26/MCAdmin/pull/223) Admin + 🪪 Karta · [P2 🍽️](https://github.com/luxat26/MCAdmin/pull/225) výdej jídla + zvuk · [#22/#23](https://github.com/luxat26/MCAdmin/pull/221) mapa lůžek + převzetí z ročníku · [#21](https://github.com/luxat26/MCAdmin/pull/206) Číselníky Workshopy · [#20](https://github.com/luxat26/MCAdmin/pull/208) Kiosk den · [#13](https://github.com/luxat26/MCAdmin/pull/176) řazení · [#170](https://github.com/luxat26/MCAdmin/pull/178) Studio · [#140](https://github.com/luxat26/MCAdmin/issues/140) vizitky/rozpis · Fáze 4a–4d (`sheets`, `admin`, `form`, `#recordEditForm`) · [#169](https://github.com/luxat26/MCAdmin/issues/169) migrace.
 
 ### P3 – Poznámky na později (udělat, ale ne dnes – Balíček 3 z `porada0812` & doplňky)
