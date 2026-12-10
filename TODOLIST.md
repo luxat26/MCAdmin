@@ -3,11 +3,11 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
-  * ceny po převzetí z MC2026 (Strava/Trička/Ubytování v Číselníkách ukazovaly 0 řádků);
-  * data akce u ročníku (✏️ Upravit ve Správě databází) a bloky Čt/Po v Číselníkách – bez nich kiosk ukazuje celou akci;
-  * sourozenecká sleva: zapnout ve Studiu pole `sibling_discount`/`sibling_first_name`/`sibling_last_name` + pravidlo slevy, ověřit na formuláři (stávající uživatelé nové sloupce v právech nemají);
+  * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
+  * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
+  * data akce u ročníku (✏️ Upravit ve Správě databází); BLOK5 přepnout na **Sobota dopoledne** (Číselníky + popisek pole ve Studiu);
   * kuchyni pro 🍽️ Jídlo dát právo na sloupce `diet`, `allergies`, `lunch_friday`, `lunch_sunday`;
   * jazyk účastníka (PR #241): ve Studiu zapnout pole `preferred_lang` a dát sloupec do práv rolí; v 🔗 odkazech kiosku zaškrtnout **EN** u Linkstreamu;
   * jmenný rozpis (PR #240): Kača potřebuje modul Administrativa a sloupce `first_name`, `last_name` a `ws_block*`.
@@ -48,8 +48,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #244](https://github.com/luxat26/MCAdmin/pull/244) | **Ceník podle ročníku (#243): cenové vlny EB/Standard/Late, jídla po kusech, slevy student/sourozenec/nováček** | ✅ Merged |
 | [PR #241](https://github.com/luxat26/MCAdmin/pull/241) | **Jazyk účastníka CS/EN: pole `preferred_lang`, anglická karta `/kiosk`, EN odkazy (Linkstream)** | ✅ Merged |
 | [PR #240](https://github.com/luxat26/MCAdmin/pull/240) | **Jmenný rozpis účastníků na workshop (👥 v Rozpisu místností, tisk pro Kaču)** | ✅ Merged |
 | [PR #239](https://github.com/luxat26/MCAdmin/pull/239) | **Nity lektorského portálu (#174): `\|` v možnostech, EN chyby, `PORTAL_CLOSED`** | ✅ Merged |
 | [PR #238](https://github.com/luxat26/MCAdmin/pull/238) | **Úklid projektu: release v2.8.0, dokumentace, agentní instrukce, mrtvé exporty** | ✅ Merged |
-| [PR #236](https://github.com/luxat26/MCAdmin/pull/236) | **Tickety #27 & #28: počet Workshopů v Číselníkách, bez tlačítka Kopírovat ve Studiu** | ✅ Merged |
