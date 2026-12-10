@@ -1,11 +1,30 @@
 /**
- * Relay přes Google Apps Script (HTTPS), když hosting blokuje SMTP. Zapíná se env proměnnými
- * EMAIL_RELAY_URL a EMAIL_RELAY_SECRET; skript je v tools/email-relay.gs.
+ * Relay přes Google Apps Script (HTTPS), když hosting blokuje SMTP; skript je v tools/email-relay.gs.
+ * Kanál `team` (týmová schránka) zapínají EMAIL_RELAY_URL a EMAIL_RELAY_SECRET, kanál `forms`
+ * (automatické e-maily z formulářů) EMAIL_RELAY_FORMS_URL a EMAIL_RELAY_FORMS_SECRET.
+ * Bez vlastního relay jde `forms` přes relay kanálu `team`.
+ * @param {'team' | 'forms'} [channel='team']
  * @returns {{ url: string, secret: string } | null}
  */
-export function getRelayConfig() {
-  const url = (process.env.EMAIL_RELAY_URL || '').trim();
-  const secret = (process.env.EMAIL_RELAY_SECRET || '').trim();
+export function getRelayConfig(channel = 'team') {
+  if (channel === 'forms') {
+    const formsRelay = readRelayEnv('EMAIL_RELAY_FORMS_URL', 'EMAIL_RELAY_FORMS_SECRET');
+    if (formsRelay) return formsRelay;
+  }
+  return readRelayEnv('EMAIL_RELAY_URL', 'EMAIL_RELAY_SECRET');
+}
+
+/**
+ * Vrátí relay jen pro kanál `forms` s vlastními proměnnými (bez fallbacku na `team`).
+ * @returns {{ url: string, secret: string } | null}
+ */
+export function getFormsOnlyRelayConfig() {
+  return readRelayEnv('EMAIL_RELAY_FORMS_URL', 'EMAIL_RELAY_FORMS_SECRET');
+}
+
+function readRelayEnv(urlKey, secretKey) {
+  const url = (process.env[urlKey] || '').trim();
+  const secret = (process.env[secretKey] || '').trim();
   return url && secret ? { url, secret } : null;
 }
 
@@ -41,6 +60,19 @@ export async function callRelay(relay, payload) {
 }
 
 /**
+ * Ověří relay kanálu `forms` a vrátí jeho účet a zbývající denní kvótu.
+ * @param {{ url: string, secret: string }} relay
+ */
+export async function pingFormsRelay(relay) {
+  try {
+    const data = await callRelay(relay, { action: 'ping' });
+    return { user: data.account || '', remainingQuota: data.remainingQuota };
+  } catch (err) {
+    throw new Error(`Relay formulářů: ${err.message}`);
+  }
+}
+
+/**
  * Rozdělí hlavičku From ve tvaru `"Jméno" <email>` na jméno a adresu.
  * @param {string} from
  */
@@ -64,7 +96,8 @@ export function createRelayTransport(relay) {
         subject: opts.subject,
         html: opts.html,
         text: opts.text,
-        ...parseFromHeader(opts.from)
+        ...parseFromHeader(opts.from),
+        ...(opts.replyTo ? { replyTo: opts.replyTo } : {})
       });
       return {
         messageId: `relay-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,

@@ -14,6 +14,11 @@
  *  5. URL webové aplikace (končí /exec) dát na Railway do EMAIL_RELAY_URL.
  *
  * Po úpravě skriptu: Nasadit → Spravovat nasazení → upravit → Verze: Nová (URL zůstane).
+ *
+ * Dva kanály = dvě nasazení téhož skriptu pod různými Google účty:
+ *  - týmová schránka (hromadné rozesílky, testovací e-mail) → EMAIL_RELAY_URL / EMAIL_RELAY_SECRET;
+ *  - formuláře (potvrzení registrace, e-maily lektorům) → EMAIL_RELAY_FORMS_URL / EMAIL_RELAY_FORMS_SECRET.
+ *    Aplikace u nich posílá replyTo = „E-mail odesílatele“, aby odpovědi šly do týmové schránky.
  */
 
 function doPost(e) {
@@ -43,6 +48,7 @@ function doPost(e) {
         if (aliases.indexOf(fromEmail) !== -1) options.from = fromEmail;
         else options.replyTo = fromEmail;
       }
+      if (payload.replyTo) options.replyTo = String(payload.replyTo);
       GmailApp.sendEmail(payload.to, payload.subject, payload.text || '', options);
       return reply_({ ok: true });
     }

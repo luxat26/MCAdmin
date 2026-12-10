@@ -16,6 +16,7 @@
   * Formát pole `meals` („Pátek (S, O, V)…“) pro nárok na jídlo v kiosku.
   * Service Worker kiosku na mobilu: otevřít svůj odkaz → režim letadlo → obnovit (vestavěný prohlížeč SW nepovolí). Při změně cachovaných souborů zvážit zvýšení `CACHE_NAME` v `/kiosk-sw.js`.
 * **📚 Číselníky natrvalo:** `catalogs_live = true`, návrat jen přes tag `pre-catalogs-2026-11-24` + zálohu DB; `catalogs_live` nepřepínat ručně.
+* **📧 Kanály e-mailů ([#246](https://github.com/luxat26/MCAdmin/issues/246)) – nastavit po mergi:** `tools/email-relay.gs` nasadit pod `forms.missioncamp@gmail.com` → Railway `EMAIL_RELAY_FORMS_URL`/`_SECRET` (potvrzení registrace, e-maily lektorům, Reply-To na info) a pod `info.missioncamp@gmail.com` → přepsat `EMAIL_RELAY_URL`/`_SECRET` (hromadné rozesílky, test); v Nastavení e-mailu odesílatel `info.missioncamp@gmail.com`, „Ověřit spojení“ ukáže oba účty. V únoru se SMTP potřebuje i `SMTP_FORMS_*` (jinak `forms` jde přes info).
 * **📧 E-maily:** produkce posílá přes Google Apps Script relay (`tools/email-relay.gs`, `missioncamp7@gmail.com`, ~100 příjemců/den, `EMAIL_RELAY_URL`/`EMAIL_RELAY_SECRET` na Railway). Od února Railway Pro → smazat `EMAIL_RELAY_*` a vrátit SMTP. 🔴 **Každé skutečné odeslání jen se souhlasem uživatele** (CLAUDE.md §1); mimo Railway kód vždy vynutí simulaci (`isRealEmailAllowed()`).
 * **Moduly u limitu 600 ř.:** `feedback-tickets.js` 595, `src/auth.js` 587, `live-mail.repo.js` 584 – při další úpravě nejdřív rozdělit.
 * **Známé drobnosti (neškodné):** serverové fallbacky `|| 1` na ročník (`admin.js`, `public.js`, `sheets-views.js`) a kiosk sken bez kontroly ročníku (UI posílá `formId`); `column-values` a Sheets pohledy bez sloupců mohou vrátit klíče vlastních otázek jiného ročníku; `/api/program` nevrací data akce.
@@ -37,6 +38,8 @@
 * Žádná otevřená položka (backlog z `porada0812` hotový v `v2.8.0`).
 
 ### P3 – Poznámky na později
+* **📅 Lektorský formulář – výběr data v kalendáři:** portál dnes nemá typ pole `date` (`public/js/lecturer/schema-fields.js` zná `text`, `slots`, `select`…), datum se píše textem. Přidat typ `date` (nativní `<input type="date">`, CS/EN) do Studia i portálu; upřesnit s uživatelem, o které pole jde.
+* **📧 Okrajové případy kanálů e-mailů ([#246](https://github.com/luxat26/MCAdmin/issues/246)):** `verifySmtp()` při nastaveném jen `EMAIL_RELAY_FORMS_*` (bez `EMAIL_RELAY_*`) ověří SMTP místo forms relay; selhání pingu forms relay shodí celé „Ověřit spojení“ i při funkčním týmovém relay (vracet stav každého relay zvlášť).
 * **📊 Statistiky, tickety a externí integrace (čeká na podklady):** úpravy statistik a formuláře podle ticketů; případná integrace s Registrovnou (Honza Smutný) a webem přes `GET /api/program` (Oliver).
 * **API programu pro web ([#187](https://github.com/luxat26/MCAdmin/issues/187), odloženo):** na Railway nastavit `PROGRAM_API_TOKEN` (min. 16 znaků), předat správci webu bezpečně, zjistit další pole. Běží nad ⭐ aktuálním ročníkem.
 * **💶 Platby v EUR** (odloženo z epicu #192).
