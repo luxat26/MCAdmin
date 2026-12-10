@@ -31,7 +31,7 @@ function columnsDialogBody({ detail, list, describe, typeLabels }) {
     </tr>`).join('');
   const targets = list.filter((x) => x.id !== detail.id).map((x) => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('');
   return `
-    <div class="win-table-container catalog-col-table"><table class="win-table" data-no-sort><thead><tr><th>Sloupec</th><th>Typ</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="win-table-container catalog-col-table"><table class="win-table" data-no-sort><thead><tr><th>Sloupec</th><th>Typ</th><th>Akce</th></tr></thead><tbody>${rows}</tbody></table></div>
     <fieldset class="win-fieldset"><legend class="win-legend">Přidat sloupec</legend>
       <div class="catalog-col-add">
         <input type="text" class="win-input" id="catalogNewColLabel" placeholder="Např. Potřebuje plátno" aria-label="Název nového sloupce" maxlength="80">

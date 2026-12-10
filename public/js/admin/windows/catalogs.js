@@ -401,7 +401,7 @@ function renderCatalogGrid() {
     const formTitle = adminState.adminForms.find((f) => f.id === formId)?.title || `#${formId}`;
     status.innerHTML = pane(`${rows.length} záznamů`) + pane(`${detail.columns.length} sloupců`)
       + (archived ? pane(`${archived} archivovaných`) : '')
-      + (occ ? pane(`${occ.label} za formulář: ${formTitle}`) : '') + pane(canWriteCatalogs() ? 'Dvojklik = upravit' : 'Jen pro čtení');
+      + (occ ? pane(`${occ.label} za formulář: ${formTitle}`) : '') + (canWriteCatalogs() ? '' : pane('Jen pro čtení'));
   }
 }
 
@@ -410,8 +410,8 @@ function renderBoardGrid(table) {
   const status = document.getElementById('catalogsStatus');
   if (!status) return;
   const pane = (text) => `<span class="win-status-pane">${escapeHtml(text)}</span>`;
-  status.innerHTML = pane(`${visible} řádků (řádek = termín)`) + (archived ? pane(`${archived} archivovaných`) : '')
-    + pane(canWriteCatalogs() ? 'Dvojklik = detail workshopu' : 'Jen pro čtení');
+  status.innerHTML = pane(`${visible} řádků`) + (archived ? pane(`${archived} archivovaných`) : '')
+    + (canWriteCatalogs() ? '' : pane('Jen pro čtení'));
 }
 
 function boardContext() {
@@ -442,9 +442,6 @@ function renderCatalogsWindow() {
   const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
   setText('catalogsWindowTitle', formObj ? `Číselníky – ${formObj.title}` : 'Číselníky');
   setText('catalogTitle', isBoard() ? 'Workshopy' : (detail?.name || 'Číselníky'));
-  setText('catalogDesc', isBoard()
-    ? 'Program · řádek = termín (workshop + blok), dvojklik otevře detail s lektory a místností'
-    : (detail ? `${detail.group || 'Ostatní'} · ${detail.isSystem ? 'systémová tabulka' : 'vlastní tabulka'}` : ''));
   const btn = (id, show, disabled = false) => {
     const el = document.getElementById(id);
     if (!el) return;

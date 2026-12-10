@@ -42,7 +42,7 @@ export function withWorkshopBoard(list) {
  * Řádky tabulky Workshopy: jeden na termín, workshop bez termínu má řádek s prázdným blokem.
  * Řazeno podle pořadí bloků, pak názvu; bez termínu na konci.
  * @param {{ workshops: object, terms: object, blocks?: object|null, lecturers?: object|null }} details
- * @returns {Array<{ key: string, termId: number|null, workshopId: number, name: string, lecturers: string, block: string, blockOrder: number, archived: boolean }>}
+ * @returns {Array<{ key: string, termId: number|null, workshopId: number, name: string, lecturers: string, block: string, blockOrder: number, capacity: number|null, archived: boolean }>}
  */
 export function buildWorkshopBoardRows({ workshops, terms, blocks = null, lecturers = null }) {
   const blockRows = blocks?.rows || [];
@@ -57,11 +57,13 @@ export function buildWorkshopBoardRows({ workshops, terms, blocks = null, lectur
     if (!t.archived) withTerm.add(w.id);
     const b = byId(blocks, t.data?.block);
     const order = b ? blockRows.indexOf(b) : blockRows.length;
-    rows.push({ key: `t:${t.id}`, termId: t.id, workshopId: w.id, name: String(w.data?.name ?? ''), lecturers: lecturerNames(w), block: blockLabel(b), blockOrder: order, archived: !!t.archived });
+    const rawCapacity = t.data?.capacity;
+    const capacity = rawCapacity === null || rawCapacity === undefined || rawCapacity === '' || !Number.isFinite(Number(rawCapacity)) ? null : Number(rawCapacity);
+    rows.push({ key: `t:${t.id}`, termId: t.id, workshopId: w.id, name: String(w.data?.name ?? ''), lecturers: lecturerNames(w), block: blockLabel(b), blockOrder: order, capacity, archived: !!t.archived });
   }
   for (const w of workshops?.rows || []) {
     if (withTerm.has(w.id)) continue;
-    rows.push({ key: `w:${w.id}`, termId: null, workshopId: w.id, name: String(w.data?.name ?? ''), lecturers: lecturerNames(w), block: '', blockOrder: blockRows.length + 1, archived: !!w.archived });
+    rows.push({ key: `w:${w.id}`, termId: null, workshopId: w.id, name: String(w.data?.name ?? ''), lecturers: lecturerNames(w), block: '', blockOrder: blockRows.length + 1, capacity: null, archived: !!w.archived });
   }
   return rows.sort((a, b) => a.blockOrder - b.blockOrder || a.name.localeCompare(b.name, 'cs'));
 }
@@ -72,14 +74,15 @@ export function filterWorkshopBoardRows(rows, { search = '', showArchived = fals
   return (rows || []).filter((r) => (showArchived || !r.archived) && (!q || fold(`${r.name} ${r.lecturers} ${r.block}`).includes(q)));
 }
 
-/** Řazení podle sloupce (`name` | `lecturers` | `block`); bez řazení pořadí bloků. */
+/** Řazení podle sloupce (`name` | `lecturers` | `block` | `capacity`); bez řazení pořadí bloků. Prázdná kapacita vždy na konci. */
 export function sortWorkshopBoardRows(rows, sort) {
   if (!sort?.key) return rows;
   const dir = sort.dir === 'desc' ? -1 : 1;
-  const value = (r) => (sort.key === 'block' ? r.blockOrder : fold(r[sort.key]));
+  const value = (r) => (sort.key === 'block' ? r.blockOrder : sort.key === 'capacity' ? r.capacity : fold(r[sort.key]));
   return [...rows].sort((a, b) => {
     const va = value(a);
     const vb = value(b);
+    if (va === null || vb === null) return va === vb ? 0 : va === null ? 1 : -1;
     return (typeof va === 'number' ? va - vb : va.localeCompare(vb, 'cs')) * dir;
   });
 }
@@ -114,15 +117,16 @@ export function renderWorkshopBoardGrid(table, ctx) {
   const sort = catalogsState.sorts.get(WORKSHOP_BOARD_ID) || null;
   const all = buildWorkshopBoardRows(details);
   const rows = sortWorkshopBoardRows(filterWorkshopBoardRows(all, catalogsState), sort);
-  const head = [['name', 'Název'], ['lecturers', 'Lektor'], ['block', 'Blok']]
+  const head = [['name', 'Název'], ['lecturers', 'Lektor'], ['block', 'Blok'], ['capacity', 'Kapacita']]
     .map(([k, l]) => `<th data-sort-key="${k}">${l}${catalogSortIndicator(sort, k)}</th>`).join('');
   const body = rows.map((r) => `
     <tr data-row-id="${escapeHtml(r.key)}" tabindex="0" class="${r.key === catalogsState.selectedRowId ? 'selected' : ''}${r.archived ? ' catalog-row-archived' : ''}">
       <td>${escapeHtml(r.name)}</td><td>${r.lecturers ? escapeHtml(r.lecturers) : '<span class="catalog-muted">—</span>'}</td>
       <td>${r.block ? escapeHtml(r.block) : '<span class="catalog-muted">bez termínu</span>'}</td>
+      <td class="catalog-num">${r.capacity === null ? '<span class="catalog-muted">—</span>' : escapeHtml(r.capacity)}</td>
     </tr>`).join('');
   const emptyText = all.length ? 'Nic neodpovídá hledání.' : 'Žádné workshopy. Přidejte první přes „Nový záznam“.';
-  table.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="3" class="catalog-empty">${emptyText}</td></tr>`}</tbody>`;
+  table.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="4" class="catalog-empty">${emptyText}</td></tr>`}</tbody>`;
   return { visible: rows.length, archived: all.filter((r) => r.archived).length };
 }
 
@@ -210,7 +214,6 @@ export function openWorkshopDetail(rowKey, ctx) {
       <div class="catalog-form-row"><label for="wsDetailCapacity">Kapacita</label><input type="number" step="1" min="0" class="win-input" id="wsDetailCapacity" value="${escapeHtml(term?.data?.capacity ?? '')}"></div>
       ${term ? `<div class="catalog-form-row"><label>Přihlášeno</label><span>${formatOccupancyCell(taken, term.data?.capacity, 'PLNO')}</span></div>` : ''}
       ${term ? '<div class="ws-detail-actions"><button type="button" class="win-btn" id="wsDetailAddTerm" title="Otevře nový termín tohoto workshopu (neuložené změny v tomto okně se zahodí)">➕ Přidat další termín…</button></div>' : ''}
-      ${addTermFor ? '<p class="catalog-info">Nový termín workshopu: vyberte blok a místnost.</p>' : ''}
     </fieldset>
     <fieldset class="ws-detail-section"><legend>🚪 Místnost</legend>
       <div class="catalog-form-row"><label for="wsDetailRoom">Místnost</label><select class="win-select" id="wsDetailRoom"><option value="">— bez místnosti —</option>${roomOptions}<option value="${NEW_ROOM}">➕ Nová místnost…</option></select></div>

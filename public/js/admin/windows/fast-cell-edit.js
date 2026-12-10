@@ -31,7 +31,7 @@ export function toggleFastEditMode() {
     const stEl = document.getElementById('adminStatusText');
     if (adminState.fastCellEditActive) {
       tableContainer.classList.add('edit-mode-active');
-      if (stEl) stEl.textContent = '✏️ Režim rychlých úprav buněk je AKTIVNÍ. Kliknutím na libovolnou buňku ji můžete okamžitě upravit.';
+      if (stEl) stEl.textContent = '✏️ Režim rychlých úprav buněk je AKTIVNÍ.';
     } else {
       tableContainer.classList.remove('edit-mode-active');
       if (stEl) stEl.textContent = 'Režim rychlých úprav vypnut.';

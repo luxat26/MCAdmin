@@ -82,8 +82,7 @@ function actionHtml(a, ai) {
   let params = '';
   if (a.action === 'hide') {
     const chosen = new Set(a.fields || []);
-    params = `<select class="win-select" data-act="hide-fields" multiple size="4" style="min-width: 220px;" ${dis}>${state.fields.map((f) => `<option value="${esc(f.key)}" ${chosen.has(f.key) ? 'selected' : ''}>${esc(f.label || f.key)}</option>`).join('')}</select>
-      <span style="font-size: 10px; color: #555;">Ctrl+klik = více otázek</span>`;
+    params = `<select class="win-select" data-act="hide-fields" multiple size="4" style="min-width: 220px;" ${dis}>${state.fields.map((f) => `<option value="${esc(f.key)}" ${chosen.has(f.key) ? 'selected' : ''}>${esc(f.label || f.key)}</option>`).join('')}</select>`;
   } else if (a.action === 'hide_section') {
     params = `<select class="win-select" data-act="section" ${dis}>${FORM_SECTIONS.map((s) => `<option value="${esc(s.id)}" ${s.id === a.section ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select>`;
   } else if (a.action === 'set') {

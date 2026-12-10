@@ -2361,7 +2361,6 @@ input, select, textarea, button {
 .catalogs-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
 .catalogs-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .catalogs-head h2 { font-size: 14px; margin: 0; }
-.catalogs-head p { margin: 0; color: #333; font-size: 11px; }
 .catalogs-toolbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .catalogs-toolbar .win-input { width: 160px; }
 .catalogs-grid-wrap { min-height: 0; }
@@ -2389,7 +2388,10 @@ tr.selected .catalog-full { color: #fff; }
 .catalog-warn { background: #fff7d6; border: 1px solid #b38f00; padding: 6px 8px; line-height: 1.4; }
 .catalog-info { background: #ffffe1; border: 1px solid #a0a0a0; padding: 6px 8px; line-height: 1.4; }
 .catalog-col-table { max-height: 260px; }
+.catalog-col-table td:nth-child(2) { white-space: normal; max-width: none; }
+.catalog-col-table .win-input { width: 150px; }
 .catalog-col-actions { white-space: nowrap; }
+.catalog-col-actions .win-btn { padding: 2px 8px; min-height: 21px; font-size: 11px; }
 .catalog-col-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .catalog-col-add .win-input { min-width: 0; flex: 1 1 160px; }
 
@@ -2642,7 +2644,6 @@ tr.selected .catalog-full { color: #fff; }
 .studio-page #builderModeView[hidden],
 .studio-page #lecturerPortalView[hidden],
 .studio-page .studio-topbar-sheet[hidden] { display: none; }
-.studio-page .portal-intro { font-size: 11px; margin: 0 0 8px; line-height: 1.4; }
 .studio-page .portal-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .studio-page .portal-edition-badge { font-size: 11px; }
 .studio-page .portal-edition-badge.is-non-current { color: #8a4b00; }

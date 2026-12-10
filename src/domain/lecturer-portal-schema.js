@@ -91,7 +91,7 @@ const DEFAULT_FIELDS = [
     placeholder: txt('Další časová poznámka (volitelné)', 'Additional timing note (optional)'),
     options: [
       opt('Pátek dopoledne', 'Pátek dopoledne', 'Friday morning'), opt('Pátek odpoledne', 'Pátek odpoledne', 'Friday afternoon'),
-      opt('Sobota odpoledne', 'Sobota odpoledne', 'Saturday afternoon'), opt('Neděle dopoledne', 'Neděle dopoledne', 'Sunday morning'),
+      opt('Sobota dopoledne', 'Sobota dopoledne', 'Saturday morning'), opt('Neděle dopoledne', 'Neděle dopoledne', 'Sunday morning'),
       opt('Neděle odpoledne', 'Neděle odpoledne', 'Sunday afternoon'),
     ],
   }],
