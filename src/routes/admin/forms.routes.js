@@ -18,8 +18,9 @@ import {
 } from '../../db.js';
 import { FIELDS, COLUMNS } from '../../fields.js';
 import { actorOf } from '../../auth.js';
+import { config } from '../../config.js';
 import { requireSuperadmin } from './middleware.js';
-import { requestSync, ensureCustomTab, removeSyncedViewByViewId } from '../../sheets.js';
+import { requestSync, removeSyncedViewByViewId } from '../../sheets.js';
 import { invalidateCatalogState } from '../../services/catalog-options.service.js';
 import { listViews, saveView, deleteView } from '../../db/repos/views.repo.js';
 import { getFormRules, saveFormRules } from '../../db/repos/form-rules.repo.js';
@@ -66,14 +67,7 @@ formsRouter.post('/forms', async (req, res) => {
   });
   const created = getForm(formId);
   audit({ actor: actorOf(req.user), action: 'form_create', note: `Nový formulář #${formId}: ${created.title} (List: ${created.sheet_tab})` });
-
-  // Vytvoříme záložku i v Google Sheets pokud jsou propojené
-  try {
-    await ensureCustomTab(created.sheet_tab);
-  } catch (e) {
-    console.warn('ensureCustomTab notice:', e.message);
-  }
-
+  // List v Google Sheets nezakládáme – nový ročník se syncuje až s vlastní tabulkou (#230).
   res.json({ ok: true, form: created });
 });
 
@@ -85,6 +79,13 @@ formsRouter.patch('/forms/:id', async (req, res) => {
   const body = req.body || {};
   const prev = getForm(id);
   if (!prev) return res.status(404).json({ error: 'Formulář nenalezen.' });
+  // Odkaz na Google tabulku posílá osobní údaje mimo MCAdmin → jen superadmin (#230).
+  if (body.sheetSpreadsheet !== undefined && !req.perms.superadmin) {
+    return res.status(403).json({ error: 'Google tabulku ročníku může nastavit jen superadmin.' });
+  }
+  if (id !== 1 && config.sheetId && String(body.sheetSpreadsheet ?? '').includes(config.sheetId)) {
+    return res.status(400).json({ error: 'Výchozí tabulku (GOOGLE_SHEET_ID) používá ročník #1 – založte pro tento ročník novou.' });
+  }
 
   try {
     const f = updateForm(id, {
@@ -97,15 +98,13 @@ formsRouter.patch('/forms/:id', async (req, res) => {
       fieldsConfig: body.fieldsConfig ?? body.fields_config,
       eventStart: body.eventStart,
       eventEnd: body.eventEnd,
+      sheetSpreadsheet: body.sheetSpreadsheet,
     });
     invalidateCatalogState(id);
-    if (f.sheet_tab && f.sheet_tab !== prev.sheet_tab) {
-      try {
-        await ensureCustomTab(f.sheet_tab);
-        requestSync();
-      } catch {}
-    }
-    audit({ actor: actorOf(req.user), action: 'form_update', note: `Upraven formulář #${id}: ${f.title} (List: ${f.sheet_tab}, Stav: ${f.is_active ? 'Otevřeno' : 'Uzavřeno'}${f.event_start ? `, Akce: ${f.event_start} – ${f.event_end}` : ''})` });
+    const spreadsheetChanged = (f.sheet_spreadsheet_id || '') !== (prev.sheet_spreadsheet_id || '');
+    if (spreadsheetChanged || f.sheet_tab !== prev.sheet_tab) requestSync(500);
+    const sheetNote = spreadsheetChanged ? `, Google tabulka: ${f.sheet_spreadsheet_id || 'odpojena'}` : '';
+    audit({ actor: actorOf(req.user), action: 'form_update', note: `Upraven formulář #${id}: ${f.title} (List: ${f.sheet_tab}, Stav: ${f.is_active ? 'Otevřeno' : 'Uzavřeno'}${f.event_start ? `, Akce: ${f.event_start} – ${f.event_end}` : ''}${sheetNote})` });
     res.json({ ok: true, form: f });
   } catch (e) {
     res.status(400).json({ error: e.message });

@@ -22,7 +22,6 @@ import {
   sheetsStatus,
   stopSyncScheduler,
   planOneWayTabSync,
-  ensureCustomTab,
   getExportSheetDefaults,
   removeSyncedViewByViewId,
   exportViewToSheet,
@@ -355,8 +354,6 @@ test('Modulární exporty: sheets-client.js, sheets-views.js a zpětně kompatib
   assert.equal(sheetsClient.q("Tab '1'"), "'Tab ''1'''");
   assert.equal(sheetsClient.colLetter(0), 'A');
   assert.equal(sheetsClient.colLetter(26), 'AA');
-  assert.ok(Array.isArray(sheetsClient.getHeaders()));
-  assert.equal(sheetsClient.getHeaders()[0], 'ID');
 
   for (const fnName of [
     'checkSheetsConfig',
@@ -366,7 +363,7 @@ test('Modulární exporty: sheets-client.js, sheets-views.js a zpětně kompatib
     'executeWithSheetsRetry',
     'requestSheetsApi',
     'ensureTabByName',
-    'ensureCustomTab',
+    'ensureGridColumns',
   ]) {
     assert.equal(typeof sheetsClient[fnName], 'function', `sheets-client.js musí exportovat ${fnName}`);
   }
@@ -384,7 +381,6 @@ test('Modulární exporty: sheets-client.js, sheets-views.js a zpětně kompatib
 
   assert.equal(isTransientSheetsError, sheetsClient.isTransientSheetsError);
   assert.equal(executeWithSheetsRetry, sheetsClient.executeWithSheetsRetry);
-  assert.equal(ensureCustomTab, sheetsClient.ensureCustomTab);
   assert.equal(getExportSheetDefaults, sheetsClient.getExportSheetDefaults);
   assert.equal(matchesViewFilters, sheetsViews.matchesViewFilters);
   assert.equal(removeSyncedViewByViewId, sheetsViews.removeSyncedViewByViewId);
@@ -395,8 +391,6 @@ test('Modulární exporty: sheets-client.js, sheets-views.js a zpětně kompatib
     config.disableSheetsSync = true;
     const cfg = sheetsClient.checkSheetsConfig();
     assert.equal(cfg.ok, false);
-    const customRes = await ensureCustomTab('TestTab');
-    assert.deepEqual(customRes, { ok: false, reason: 'Google Sheets není nakonfigurováno.' });
   } finally {
     config.disableSheetsSync = prevDisable;
   }

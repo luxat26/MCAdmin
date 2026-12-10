@@ -6,6 +6,7 @@ import { db, tx, audit, kvGet, kvSet, bumpSheetsSyncRevision } from '../../db.js
 import { nowLocal } from '../../validate.js';
 import { cloneCatalogStructure, seedFormCatalogStructure } from './catalog-clone.repo.js';
 import { normalizeEventDates } from '../../domain/edition-days.js';
+import { parseSpreadsheetId } from '../../domain/sheet-targets.js';
 
 function hydrateForm(f) {
   if (!f) return null;
@@ -205,15 +206,21 @@ export function createForm({
  * @param {object|string} [patch.fieldsConfig]
  * @param {string} [patch.eventStart] začátek akce (ISO datum, #198); mění se jen spolu s `eventEnd`
  * @param {string} [patch.eventEnd] konec akce (ISO datum)
+ * @param {string} [patch.sheetSpreadsheet] odkaz nebo ID Google tabulky ročníku (#230); '' = nesyncovat
  * @returns {object|null}
  */
-export function updateForm(id, { title, description, slug, sheetTab, isActive, layoutMode, fieldsConfig, eventStart, eventEnd } = {}) {
+export function updateForm(id, { title, description, slug, sheetTab, isActive, layoutMode, fieldsConfig, eventStart, eventEnd, sheetSpreadsheet } = {}) {
   return tx(() => {
     const f = findFormById(id);
     if (!f) return null;
     const dates = eventStart !== undefined || eventEnd !== undefined
       ? normalizeEventDates(eventStart, eventEnd)
       : { eventStart: f.event_start || '', eventEnd: f.event_end || '' };
+    const nextSpreadsheetId = sheetSpreadsheet !== undefined ? parseSpreadsheetId(sheetSpreadsheet) : (f.sheet_spreadsheet_id || '');
+    // Dva ročníky v jedné tabulce by si navzájem mazaly listy Účastníci/Workshopy (#230).
+    if (nextSpreadsheetId && db.prepare('SELECT 1 FROM forms WHERE sheet_spreadsheet_id = ? AND id != ?').get(nextSpreadsheetId, id)) {
+      throw new Error('Tuto Google tabulku už používá jiný ročník.');
+    }
     const nextLayout = 'steps';
     let nextCfg = f.fields_config || '{}';
     if (fieldsConfig !== undefined) {
@@ -249,7 +256,7 @@ export function updateForm(id, { title, description, slug, sheetTab, isActive, l
     db.prepare(`
       UPDATE forms
       SET title = ?, description = ?, slug = ?, sheet_tab = ?, is_active = ?, layout_mode = ?, fields_config = ?,
-          event_start = ?, event_end = ?
+          event_start = ?, event_end = ?, sheet_spreadsheet_id = ?
       WHERE id = ?
     `).run(
       title !== undefined && String(title).trim() !== '' ? String(title).trim() : f.title,
@@ -261,6 +268,7 @@ export function updateForm(id, { title, description, slug, sheetTab, isActive, l
       nextCfg,
       dates.eventStart,
       dates.eventEnd,
+      nextSpreadsheetId,
       id
     );
     bumpSheetsSyncRevision();
