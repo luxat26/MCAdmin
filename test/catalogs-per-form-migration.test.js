@@ -103,7 +103,7 @@ test('ADR-010 & 019: studený start (001->019), idempotence, FK check a guardy t
     assert.equal(memDb.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
 
     const catalogs = memDb.prepare('SELECT id, form_id, slug FROM catalogs ORDER BY id').all();
-    assert.equal(catalogs.length, 9);
+    assert.equal(catalogs.length, 10);
     assert.ok(catalogs.every((c) => c.form_id === 1));
 
     const schemaRow = memDb.prepare('SELECT value FROM kv WHERE key = ?').get('lecturer_portal_schema:1');
@@ -114,7 +114,7 @@ test('ADR-010 & 019: studený start (001->019), idempotence, FK check a guardy t
     // Idempotence opakovaného runMigrations i přímého migrateCatalogsPerForm
     assert.deepEqual(runMigrations(memDb, localTx, MIGRATIONS, localTxFkOff), []);
     localTxFkOff(() => migrateCatalogsPerForm(memDb));
-    assert.equal(memDb.prepare('SELECT COUNT(*) AS n FROM catalogs').get().n, 9);
+    assert.equal(memDb.prepare('SELECT COUNT(*) AS n FROM catalogs').get().n, 10);
   } finally {
     memDb.close();
   }
@@ -225,12 +225,12 @@ test('Migrace 019: golden parita při upgradu ze stavu 018->019 včetně více f
 
     // Extra formulář dostal čistou systémovou strukturu s kostrou 9 bloků a uzavřeným schématem
     const extraCatalogs = memDb.prepare('SELECT id, slug FROM catalogs WHERE form_id = ? ORDER BY id').all(extraFormId);
-    assert.equal(extraCatalogs.length, 9);
+    assert.equal(extraCatalogs.length, 10);
     const extraBlocksId = extraCatalogs.find((c) => c.slug === 'blocks').id;
     const extraBlockRows = memDb.prepare('SELECT data FROM catalog_rows WHERE catalog_id = ? ORDER BY sort_order').all(extraBlocksId);
     assert.equal(extraBlockRows.length, 9);
     assert.ok(extraBlockRows.every((r) => JSON.parse(r.data).time === ''));
-    const extraNonBlockRows = memDb.prepare('SELECT COUNT(*) AS n FROM catalog_rows r JOIN catalogs c ON c.id = r.catalog_id WHERE c.form_id = ? AND c.slug != ?').get(extraFormId, 'blocks').n;
+    const extraNonBlockRows = memDb.prepare('SELECT COUNT(*) AS n FROM catalog_rows r JOIN catalogs c ON c.id = r.catalog_id WHERE c.form_id = ? AND c.slug NOT IN (?, ?)').get(extraFormId, 'blocks', 'pricing').n;
     assert.equal(extraNonBlockRows, 0);
     const extraSchema = JSON.parse(memDb.prepare('SELECT value FROM kv WHERE key = ?').get(`lecturer_portal_schema:${extraFormId}`).value);
     assert.equal(extraSchema.isOpen, false);
@@ -261,7 +261,7 @@ test('L1 per-form číselníky: fail-loud bez formId, klon, křížové linky 40
     // 2. Nový formulář se seedem má čisté číselníky (kromě 9 bloků) a uzavřené schéma portálu
     formA = createForm({ slug: `edition-a-${stamp}`, title: `Ročník A ${stamp}` });
     const catalogsA = listCatalogs(formA);
-    assert.equal(catalogsA.length, 9);
+    assert.equal(catalogsA.length, 10);
     assert.equal(getCatalogDetail('blocks', { formId: formA }).rows.length, 9);
     assert.equal(getCatalogDetail('workshops', { formId: formA }).rows.length, 0);
     assert.equal(findLecturerPortalSchema(formA).isOpen, false);
@@ -295,7 +295,7 @@ test('L1 per-form číselníky: fail-loud bez formId, klon, křížové linky 40
     // 4. Klonování do formB: vlastní tabulky i sloupce se zkopírují, linky se přemapují, blocks bez time a bez archivovaných, ostatní 0 řádků, portál isOpen: false
     formB = createForm({ slug: `edition-b-${stamp}`, title: `Ročník B ${stamp}`, cloneCatalogsFrom: formA, actor: 'Test' });
     const catalogsB = listCatalogs(formB);
-    assert.equal(catalogsB.length, 10);
+    assert.equal(catalogsB.length, 11);
     const customB = catalogsB.find((c) => c.slug === customA.slug);
     assert.ok(customB);
     const customBDetail = getCatalogDetail(customB.id);

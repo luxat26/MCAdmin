@@ -13,7 +13,14 @@ export const participantAccState = {
   selectedHouseId: null,
   selectedBed: null,
   status: 'loading', // 'loading' | 'error' | 'ready' (#23)
+  pricing: null, // Ceník ročníku z /api/forms/:slug (#243): { priceList, specialDiets }
 };
+
+/** Dnešní datum prohlížeče (`RRRR-MM-DD`) pro náhled cenové vlny; rozhoduje server. */
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 let escapeHtml = (str) => String(str ?? '')
   .replace(/&/g, '&amp;')
@@ -307,6 +314,12 @@ function readVisibleControlValue(form, key) {
   return String(el.value ?? '').trim();
 }
 
+function readVisibleCheckbox(form, key) {
+  const el = form.elements?.[key];
+  if (!el || el.closest?.('.lg-field-hidden, .lg-rule-hidden')) return '';
+  return el.checked ? 'Ano' : '';
+}
+
 /**
  * Recomputes the live registration price breakdown and updates the hidden total_price input.
  * @param {{ discounts?: Array<object> }} [options]
@@ -325,6 +338,7 @@ export function updateLivePriceTally({ discounts } = {}) {
     : (form.elements?.accommodation_bed?.value ?? document.getElementById('f_accommodation_bed')?.value ?? '');
   const activeDiscounts = Array.isArray(discounts) ? discounts : getActiveRuleDiscounts(form);
 
+  const pricing = participantAccState.pricing || {};
   const { total, items } = computePrice({
     ticket_type: readVisibleControlValue(form, 'ticket_type') || 'Standard',
     tshirt_wanted: readVisibleControlValue(form, 'tshirt_wanted'),
@@ -332,7 +346,18 @@ export function updateLivePriceTally({ discounts } = {}) {
     hall_donation: readVisibleControlValue(form, 'hall_donation'),
     accommodation_house: accommodationHouse,
     accommodation_bed: accommodationBed,
-  }, { accommodationHouses: participantAccState.houses, discounts: activeDiscounts });
+    meals: readVisibleControlValue(form, 'meals'),
+    diet: readVisibleControlValue(form, 'diet'),
+    is_student: readVisibleCheckbox(form, 'is_student'),
+    sibling_discount: readVisibleCheckbox(form, 'sibling_discount'),
+    first_time: readVisibleCheckbox(form, 'first_time'),
+  }, {
+    accommodationHouses: participantAccState.houses,
+    discounts: activeDiscounts,
+    priceList: pricing.priceList || null,
+    today: localToday(),
+    specialDiets: pricing.specialDiets || [],
+  });
 
   const priceInput = form.elements?.total_price;
   if (priceInput) priceInput.value = String(total);

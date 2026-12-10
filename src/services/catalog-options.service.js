@@ -20,6 +20,7 @@ import {
   resolveWorkshopBlockDetails, buildCatalogStatsMeta,
 } from '../domain/catalog-options.js';
 import { checkRoomAudience } from '../domain/room-audience.js';
+import { buildPriceList } from '../domain/pricing.js';
 
 const CATALOGS_LIVE_KEY = 'catalogs_live';
 
@@ -62,6 +63,7 @@ function buildBaseCatalogState(formId) {
     tshirts: catalogs.tshirts || null,
     houses: catalogs.houses || null,
     roomsAccommodation: catalogs.rooms_accommodation || null,
+    pricing: loadCatalogDetail('pricing', formId),
     fieldOptions,
   };
 }
@@ -426,6 +428,24 @@ export function getAccommodationHouses(formId, fieldsConfig = {}) {
  */
 export function getAccommodationPricingHouses(formId, fieldsConfig = {}) {
   return getAccommodationConfigs(normalizeFormId(formId), fieldsConfig);
+}
+
+/**
+ * Ceník ročníku pro výpočet ceny (#243): `priceList` je null, dokud není vyplněná cena Standard;
+ * `specialDiets` = názvy diet s příplatkem speciální stravy.
+ * @param {number} formId
+ * @returns {{ priceList: ReturnType<typeof buildPriceList>, specialDiets: string[] }}
+ */
+export function getFormPricing(formId) {
+  const state = getCatalogState(normalizeFormId(formId));
+  const dietRows = state.catalogs.diets?.rows || [];
+  return {
+    priceList: buildPriceList(state.pricing?.rows || []),
+    specialDiets: dietRows
+      .filter((r) => !r.archived && r.data?.surcharge === true)
+      .map((r) => String(r.data?.name ?? '').trim())
+      .filter(Boolean),
+  };
 }
 
 /** Zda má ubytovací objekt neomezenou kapacitu (bez kolize lůžek). */

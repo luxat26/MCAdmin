@@ -165,6 +165,13 @@ export function cloneCatalogStructure({ sourceFormId, targetFormId, actor = 'Sys
       insertFallbackBlocks(targetBlocksId, now);
     }
 
+    // Ceník (#243) se přebírá celý jako výchozí podklad pro nový ročník.
+    const sourcePricing = sourceCatalogs.find((c) => c.slug === 'pricing');
+    if (sourcePricing) {
+      const pricingRows = db.prepare("SELECT data, sort_order FROM catalog_rows WHERE catalog_id = ? AND archived_at = '' ORDER BY sort_order, id").all(sourcePricing.id);
+      for (const r of pricingRows) insertRowStmt.run(idMap.get(sourcePricing.id), r.data, r.sort_order, now, now);
+    }
+
     const rawSourceSchema = kvGet(`lecturer_portal_schema:${numSource}`, null);
     const validated = rawSourceSchema ? validateLecturerPortalSchema(rawSourceSchema) : null;
     const baseSchema = validated?.valid ? validated.data : buildDefaultLecturerPortalSchema();

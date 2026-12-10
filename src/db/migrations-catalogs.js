@@ -3,7 +3,7 @@
 //  a idempotentní naplnění systémových číselníků z src/fields.js.
 // =============================================================================
 
-import { buildSystemCatalogSeed } from '../domain/catalog-seed.js';
+import { buildSystemCatalogSeed, PRICING_CATALOG, DIET_SURCHARGE_COLUMN } from '../domain/catalog-seed.js';
 import { buildDefaultLecturerPortalSchema } from '../domain/lecturer-portal-schema.js';
 import { nowLocal } from '../validate.js';
 
@@ -119,8 +119,8 @@ export function seedSystemCatalogs(db) {
 }
 
 /**
- * Založí pro daný formulář čistou systémovou strukturu číselníků (9 tabulek + sloupce,
- * kostru 9 bloků BLOK1–BLOK9 v `blocks`, ostatní tabulky s 0 řádky) a uzavřené
+ * Založí pro daný formulář čistou systémovou strukturu číselníků (10 tabulek + sloupce,
+ * kostru 9 bloků BLOK1–BLOK9 v `blocks` a položek Ceníku, ostatní tabulky s 0 řádky) a uzavřené
  * výchozí schéma lektorského portálu v `kv`. Běží nad předanou instancí `db`.
  * @param {import('node:sqlite').DatabaseSync} db
  * @param {number} targetFormId
@@ -177,9 +177,9 @@ export function seedFormCatalogStructureOnDb(db, targetFormId) {
       );
     });
 
-    if (cat.slug === 'blocks') {
+    if (cat.slug === 'blocks' || cat.slug === 'pricing') {
       cat.rows.forEach((row, i) => {
-        const data = { ...row.data, time: '' };
+        const data = cat.slug === 'blocks' ? { ...row.data, time: '' } : { ...row.data };
         insRow.run(catalogId, JSON.stringify(data), (i + 1) * 10, now, now);
       });
     }
@@ -281,5 +281,43 @@ export function migrateCatalogsPerForm(db) {
   `).all(defaultFormId);
   for (const f of extraForms) {
     seedFormCatalogStructureOnDb(db, f.id);
+  }
+}
+
+/**
+ * Migrace 024 (#243): doplní všem ročníkům číselník „Ceník“ s kostrou položek
+ * a do Stravy sloupec „Příplatek speciální strava“. Opakované volání je no-op.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function migratePricingCatalog(db) {
+  const now = nowLocal();
+  const hasCatalog = db.prepare('SELECT id FROM catalogs WHERE form_id = ? AND slug = ?');
+  const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM catalogs WHERE form_id = ?');
+  const insCatalog = db.prepare(`
+    INSERT INTO catalogs (form_id, slug, name, group_name, is_system, unique_keys, sort_order, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
+  `);
+  const insColumn = db.prepare(`
+    INSERT OR IGNORE INTO catalog_columns (catalog_id, key, label, type, options, link_catalog_id, link_multi, is_locked, is_required, sort_order)
+    VALUES (?, ?, ?, ?, ?, NULL, 0, ?, ?, ?)
+  `);
+  const insRow = db.prepare('INSERT INTO catalog_rows (catalog_id, data, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?)');
+  const insertColumn = (catalogId, c, sortOrder) => insColumn.run(
+    catalogId, c.key, c.label, c.type, JSON.stringify(c.options || []), c.locked ? 1 : 0, c.required ? 1 : 0, sortOrder,
+  );
+
+  for (const { id: formId } of db.prepare('SELECT id FROM forms ORDER BY id').all()) {
+    if (hasCatalog.get(formId, PRICING_CATALOG.slug)) continue;
+    const catalogId = Number(insCatalog.run(
+      formId, PRICING_CATALOG.slug, PRICING_CATALOG.name, PRICING_CATALOG.group,
+      JSON.stringify(PRICING_CATALOG.uniqueKeys), maxOrder.get(formId).m + 10, now, now,
+    ).lastInsertRowid);
+    PRICING_CATALOG.columns.forEach((c, i) => insertColumn(catalogId, c, (i + 1) * 10));
+    PRICING_CATALOG.rows.forEach((row, i) => insRow.run(catalogId, JSON.stringify(row.data), (i + 1) * 10, now, now));
+  }
+
+  const colMax = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM catalog_columns WHERE catalog_id = ?');
+  for (const { id } of db.prepare("SELECT id FROM catalogs WHERE slug = 'diets'").all()) {
+    insertColumn(id, DIET_SURCHARGE_COLUMN, colMax.get(id).m + 10);
   }
 }

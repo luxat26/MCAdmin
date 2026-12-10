@@ -1,17 +1,133 @@
 // =============================================================================
-//  Layer 0 Domain: výpočet ceny registrace (issue #122)
+//  Layer 0 Domain: výpočet ceny registrace (issue #122, ceník ročníku #243)
 //  Čistý modul bez závislostí (ZERO imports) – stejný soubor běží na serveru
 //  i v prohlížeči (/js/shared/pricing.js), aby byl výpočet ceny SSOT.
 // =============================================================================
 
+export const MEAL_TYPES = Object.freeze([{ key: 'S', label: 'Snídaně' }, { key: 'O', label: 'Oběd' }, { key: 'V', label: 'Večeře' }]);
+const MEAL_DAYS = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
+const foldDay = (v) => String(v ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+const DAY_BY_FOLD = new Map(MEAL_DAYS.map((d) => [foldDay(d), d]));
+
 /**
- * Výchozí ceníkové položky Mission Campu (Kč).
+ * Přečte jídla z textu ve formátu pole `meals` („Pátek (S, O, V), Pondělí (S)“),
+ * stejně jako kiosk (`parseMealEntitlements` v kiosk-meals.js).
+ * @param {string} text
+ * @returns {{ byDay: Record<string, string[]> }}
+ */
+function parseMealEntitlements({ meals } = {}) {
+  const byDay = {};
+  for (const m of String(meals ?? '').matchAll(/([\p{L}]+)\s*\(([^)]*)\)/gu)) {
+    const day = DAY_BY_FOLD.get(foldDay(m[1]));
+    if (!day) continue;
+    for (const type of m[2].split(/[\s,;]+/).map((p) => p.trim().toUpperCase())) {
+      if (!['S', 'O', 'V'].includes(type)) continue;
+      byDay[day] = byDay[day] || [];
+      if (!byDay[day].includes(type)) byDay[day].push(type);
+    }
+  }
+  return { byDay };
+}
+
+/**
+ * Výchozí ceníkové položky Mission Campu (Kč) pro ročník bez vyplněného ceníku.
  */
 export const PRICING_DEFAULTS = Object.freeze({
   standardFee: 1100,
   saturdayFee: 350,
   tshirtFee: 350,
 });
+
+/** Kostra řádků číselníku „Ceník“ (kód je pevný, částky doplní organizátor). */
+export const PRICE_LIST_ROWS = Object.freeze([
+  { code: 'fee_eb', name: 'Přihláška Early Bird (Platí do = poslední den)' },
+  { code: 'fee_standard', name: 'Přihláška Standard (vyplněním se ceník zapne)' },
+  { code: 'fee_late', name: 'Přihláška Late' },
+  { code: 'fee_saturday', name: 'Přihláška sobotář' },
+  { code: 'discount_student', name: 'Sleva student (z přihlášky)' },
+  { code: 'discount_sibling', name: 'Sleva sourozenec (z přihlášky)' },
+  { code: 'discount_first_time', name: 'Sleva nový účastník (z přihlášky)' },
+  { code: 'meal_breakfast', name: 'Snídaně (za kus)' },
+  { code: 'meal_lunch', name: 'Oběd (za kus)' },
+  { code: 'meal_dinner', name: 'Večeře (za kus)' },
+  { code: 'meal_plan', name: 'Nabídka jídel (sloupec Hodnota)', value: 'Pátek (S, O, V), Sobota (S, O, V), Neděle (S, O, V), Pondělí (S)' },
+  { code: 'special_diet', name: 'Příplatek speciální strava' },
+  { code: 'tshirt', name: 'Tričko' },
+]);
+
+const MEAL_PRICE_CODES = { S: 'meal_breakfast', O: 'meal_lunch', V: 'meal_dinner' };
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isoDate = (v) => (ISO_DATE_RE.test(String(v ?? '').trim()) ? String(v).trim() : '');
+
+/**
+ * Sestaví ceník ročníku z řádků číselníku `pricing`.
+ * Vrací null, dokud není vyplněná cena `fee_standard` (ročník pak počítá jako dřív).
+ * @param {Array<{ data?: object, archived?: boolean }>} [rows=[]]
+ * @returns {null | { fees: Array<{ key: string, label: string, amount: number|null, until: string }>, saturdayFee: number, discounts: { student: number, sibling: number, firstTime: number }, mealPrices: Record<string, number>, mealPlan: Record<string, string[]>, specialDiet: number, tshirt: number }}
+ */
+export function buildPriceList(rows = []) {
+  const byCode = new Map();
+  for (const r of rows || []) {
+    if (!r || r.archived) continue;
+    const d = r.data || {};
+    const code = String(d.code ?? '').trim();
+    if (code && !byCode.has(code)) byCode.set(code, d);
+  }
+  const amount = (code) => toFinitePrice(byCode.get(code)?.amount_czk);
+  const standard = amount('fee_standard');
+  if (standard === null) return null;
+  const until = (code) => isoDate(byCode.get(code)?.valid_until);
+  const mealPlan = parseMealEntitlements({ meals: byCode.get('meal_plan')?.value }).byDay;
+  return {
+    fees: [
+      { key: 'eb', label: 'Early Bird', amount: amount('fee_eb'), until: until('fee_eb') },
+      { key: 'standard', label: 'Standard', amount: standard, until: until('fee_standard') },
+      { key: 'late', label: 'Late', amount: amount('fee_late'), until: '' },
+    ],
+    saturdayFee: amount('fee_saturday') ?? PRICING_DEFAULTS.saturdayFee,
+    discounts: {
+      student: amount('discount_student') ?? 0,
+      sibling: amount('discount_sibling') ?? 0,
+      firstTime: amount('discount_first_time') ?? 0,
+    },
+    mealPrices: Object.fromEntries(Object.entries(MEAL_PRICE_CODES).map(([t, code]) => [t, amount(code) ?? 0])),
+    mealPlan,
+    specialDiet: amount('special_diet') ?? 0,
+    tshirt: amount('tshirt') ?? PRICING_DEFAULTS.tshirtFee,
+  };
+}
+
+/**
+ * Cenová vlna přihlášky podle data odeslání (`today` = `RRRR-MM-DD`, „Platí do“ včetně).
+ * @param {{ fees: Array<{ key: string, label: string, amount: number|null, until: string }> }} priceList
+ * @param {string} today
+ * @returns {{ key: string, label: string, amount: number, until: string }}
+ */
+export function resolveFeeTier(priceList, today) {
+  const [eb, standard, late] = priceList.fees;
+  const day = isoDate(today);
+  if (eb.amount !== null && eb.until && day && day <= eb.until) return eb;
+  if (!standard.until || !day || day <= standard.until || late.amount === null) return standard;
+  return late;
+}
+
+/**
+ * Jídla vybraná v rámci nabídky ročníku ve formátu pole `meals` (čte ho kiosk).
+ * Jídla mimo nabídku vynechá, dny řadí podle nabídky a jídla jako S, O, V.
+ * @param {string} mealsText
+ * @param {Record<string, string[]>} mealPlan
+ * @returns {string}
+ */
+export function normalizeMealsForPlan(mealsText, mealPlan = {}) {
+  const chosen = parseMealEntitlements({ meals: mealsText }).byDay;
+  return Object.keys(mealPlan || {})
+    .map((day) => {
+      const types = MEAL_TYPES.map((t) => t.key).filter((t) => (mealPlan[day] || []).includes(t) && (chosen[day] || []).includes(t));
+      return types.length ? `${day} (${types.join(', ')})` : '';
+    })
+    .filter(Boolean)
+    .join(', ');
+}
 
 function cleanRoomName(name) {
   return String(name ?? '').trim().replace(/^Pokoj\s*-\s*/i, 'Pokoj ');
@@ -71,62 +187,119 @@ export function resolveAccommodationPrice(values, accommodationHouses = []) {
 }
 
 /**
+ * Sleva týmu podle značky v textu volby `team_role`: „-100%“, „-50%“, „-N %“ nebo „-N Kč“;
+ * značka „tričko zdarma“ dá tričko za 0 Kč.
+ * @param {string} teamRole
+ * @param {number} fee
+ * @returns {{ amount: number, freeTshirt: boolean }}
+ */
+function resolveTeamBenefit(teamRole, fee) {
+  const percent = /-\s*(\d+)\s*%/.exec(teamRole);
+  const czk = /-\s*(\d+)\s*Kč/i.exec(teamRole);
+  let amount = 0;
+  if (percent) amount = Math.round(fee * Math.min(100, Number(percent[1])) / 100);
+  else if (czk) amount = Number(czk[1]);
+  return { amount: Math.max(0, Math.min(fee, amount)), freeTshirt: /tričko zdarma/i.test(teamRole) };
+}
+
+const isYes = (v) => v === true || String(v ?? '').trim() === 'Ano';
+
+/**
+ * Jídla a příplatek za speciální stravu podle ceníku ročníku.
+ * @returns {Array<{ kind: string, label: string, amount: number }>}
+ */
+function mealItems(values, priceList, specialDiets) {
+  const chosen = parseMealEntitlements({ meals: normalizeMealsForPlan(values?.meals, priceList.mealPlan) }).byDay;
+  const items = [];
+  let count = 0;
+  for (const type of MEAL_TYPES) {
+    const n = Object.values(chosen).filter((types) => types.includes(type.key)).length;
+    if (!n) continue;
+    count += n;
+    items.push({ kind: 'meal', label: `${type.label} ${n}×`, amount: n * priceList.mealPrices[type.key] });
+  }
+  const diet = String(values?.diet ?? '').trim().toLowerCase();
+  const special = count > 0 && diet && (specialDiets || []).some((d) => String(d).trim().toLowerCase() === diet);
+  if (special && priceList.specialDiet > 0) {
+    items.push({ kind: 'special_diet', label: `Speciální strava (${String(values.diet).trim()})`, amount: priceList.specialDiet });
+  }
+  return items;
+}
+
+/**
  * Spočítá celkovou cenu registrace a rozpis položek (v Kč, nikdy záporná).
+ * Bez `priceList` (ročník nemá vyplněný ceník) počítá podle `PRICING_DEFAULTS`.
  * @param {Record<string, unknown>} [values={}]
- * @param {{ accommodationHouses?: Array<object>, discounts?: Array<{ label?: string, amount?: number, percent?: number }> }} [options={}]
+ * @param {{ accommodationHouses?: Array<object>, discounts?: Array<{ label?: string, amount?: number, percent?: number }>, priceList?: ReturnType<typeof buildPriceList>, today?: string, specialDiets?: string[] }} [options={}]
  * @returns {{ total: number, items: Array<{ kind: string, label: string, amount: number, ticketType?: string, discountLabel?: string, houseName?: string }> }}
  */
-export function computePrice(values = {}, { accommodationHouses = [], discounts = [] } = {}) {
+export function computePrice(values = {}, { accommodationHouses = [], discounts = [], priceList = null, today = '', specialDiets = [] } = {}) {
   const ticketType = String(values?.ticket_type ?? '').trim() || 'Standard';
-  const baseFee = ticketType.toLowerCase().includes('sobot')
-    ? PRICING_DEFAULTS.saturdayFee
-    : PRICING_DEFAULTS.standardFee;
+  const isSaturday = ticketType.toLowerCase().includes('sobot');
+  let baseFee;
+  let baseLabel = `Základní konferenční poplatek (${ticketType})`;
+  if (!priceList) {
+    baseFee = isSaturday ? PRICING_DEFAULTS.saturdayFee : PRICING_DEFAULTS.standardFee;
+  } else if (isSaturday) {
+    baseFee = priceList.saturdayFee;
+    baseLabel = 'Přihláška sobotář';
+  } else {
+    const tier = resolveFeeTier(priceList, today);
+    baseFee = tier.amount;
+    baseLabel = `Přihláška ${tier.label}`;
+  }
 
   const teamRole = String(values?.team_role ?? '').trim();
-  let teamDiscount = 0;
-  if (teamRole.includes('-100%')) teamDiscount = baseFee;
-  else if (teamRole.includes('-50%')) teamDiscount = Math.round(baseFee * 0.5);
-  else if (teamRole.includes('-200 Kč')) teamDiscount = Math.min(baseFee, 200);
-  const teamDiscountLabel = teamDiscount > 0 ? teamRole : '';
-  const effectiveConferenceFee = Math.max(0, baseFee - teamDiscount);
+  const team = resolveTeamBenefit(teamRole, baseFee);
+  let effectiveConferenceFee = Math.max(0, baseFee - team.amount);
+
+  const items = [{ kind: 'base', label: baseLabel, ticketType, amount: baseFee }];
+  if (team.amount > 0) {
+    items.push({ kind: 'team_discount', label: `Sleva (${teamRole})`, discountLabel: teamRole, amount: -team.amount });
+  }
+  if (priceList) {
+    const editionDiscounts = [
+      ['is_student', 'student', 'Sleva student'],
+      ['sibling_discount', 'sibling', 'Sleva sourozenec'],
+      ['first_time', 'firstTime', 'Sleva nový účastník'],
+    ];
+    for (const [field, key, label] of editionDiscounts) {
+      if (!isYes(values?.[field])) continue;
+      const applied = Math.max(0, Math.min(effectiveConferenceFee, Math.round(priceList.discounts[key])));
+      if (applied <= 0) continue;
+      effectiveConferenceFee -= applied;
+      items.push({ kind: 'edition_discount', label, discountLabel: label, amount: -applied });
+    }
+  }
 
   const acc = resolveAccommodationPrice(values, accommodationHouses);
-  const tshirtWanted = String(values?.tshirt_wanted ?? '').trim() === 'Ano';
-  const tshirtFee = tshirtWanted ? PRICING_DEFAULTS.tshirtFee : 0;
-
-  const hallMatch = String(values?.hall_donation ?? '').match(/(\d+)/);
-  const hallDonationFee = hallMatch ? Math.max(0, Number(hallMatch[1])) : 0;
-
-  const items = [
-    {
-      kind: 'base',
-      label: `Základní konferenční poplatek (${ticketType})`,
-      ticketType,
-      amount: baseFee,
-    },
-  ];
-  if (teamDiscount > 0) {
-    items.push({
-      kind: 'team_discount',
-      label: `Sleva (${teamDiscountLabel})`,
-      discountLabel: teamDiscountLabel,
-      amount: -teamDiscount,
-    });
-  }
   items.push({
     kind: 'accommodation',
     label: `Ubytování (${acc.houseName || 'Zatím nevybráno'})`,
     houseName: acc.houseName,
     amount: acc.amount,
   });
+
+  const meals = priceList ? mealItems(values, priceList, specialDiets) : [];
+  items.push(...meals);
+  const mealsFee = meals.reduce((sum, i) => sum + i.amount, 0);
+
+  const tshirtWanted = String(values?.tshirt_wanted ?? '').trim() === 'Ano';
+  const tshirtPrice = priceList ? priceList.tshirt : PRICING_DEFAULTS.tshirtFee;
+  const tshirtFee = tshirtWanted && !team.freeTshirt ? tshirtPrice : 0;
   if (tshirtFee > 0) {
-    items.push({ kind: 'tshirt', label: 'Oficiální tričko MC2026', amount: tshirtFee });
+    items.push({ kind: 'tshirt', label: priceList ? 'Tričko' : 'Oficiální tričko MC2026', amount: tshirtFee });
+  } else if (tshirtWanted && team.freeTshirt) {
+    items.push({ kind: 'tshirt', label: 'Tričko (zdarma pro tým)', amount: 0 });
   }
+
+  const hallMatch = String(values?.hall_donation ?? '').match(/(\d+)/);
+  const hallDonationFee = hallMatch ? Math.max(0, Number(hallMatch[1])) : 0;
   if (hallDonationFee > 0) {
     items.push({ kind: 'donation', label: 'Dobrovolný dar na provoz haly', amount: hallDonationFee });
   }
 
-  let runningTotal = effectiveConferenceFee + acc.amount + tshirtFee + hallDonationFee;
+  let runningTotal = effectiveConferenceFee + acc.amount + mealsFee + tshirtFee + hallDonationFee;
   for (const d of discounts || []) {
     if (!d) continue;
     const { label, amount, percent } = d;

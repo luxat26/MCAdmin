@@ -5,13 +5,14 @@ import { markLiveMessagesReadByUid } from '../db/repos/live-mail.repo.js';
 import { registerPublicCardSseClient, broadcastLiveMailChange } from '../services/kiosk-events.service.js';
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
 import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, buildEffectiveField } from '../fields.js';
-import { validateRegistration } from '../validate.js';
+import { validateRegistration, nowLocal } from '../validate.js';
 import { resolveRules, buildFieldGroups } from '../domain/form-rules.js';
-import { computePrice } from '../domain/pricing.js';
+import { computePrice, normalizeMealsForPlan } from '../domain/pricing.js';
 import { withSiblingRule, checkSiblingReference, SIBLING_NAME_FIELDS } from '../domain/sibling-discount.js';
 import { getFormRules } from '../db/repos/form-rules.repo.js';
 import {
   getCatalogState, getFieldOptionsMeta, checkRegistrationLimits, getAccommodationHouses, getAccommodationPricingHouses, isUnlimitedAccommodationHouse,
+  getFormPricing,
 } from '../services/catalog-options.service.js';
 import { requestSync } from '../sheets.js';
 import { sendAutoConfirmEmail } from '../email.js';
@@ -164,6 +165,8 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
     fieldsConfig: isOrganizer ? cfg : undefined,
     // Podmíněná logika (issue #121): účastník dostane jen zapnutá pravidla, Form Studio všechna.
     rules: isOrganizer ? rules : rules.filter((r) => r.enabled !== false),
+    // Ceník ročníku (#243) pro živý rozpis ceny a výběr jídel; null = výpočet jako dřív.
+    pricing: getFormPricing(f.id),
   });
 });
 
@@ -246,9 +249,15 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
     }
 
     const ruleDiscounts = resolveRules(formRules, v.data, fieldGroups).discounts;
+    // Ceník ročníku (#243): jídla mimo nabídku se neuloží, cenovou vlnu určuje datum serveru.
+    const { priceList, specialDiets } = getFormPricing(form.id);
+    if (priceList && Object.keys(priceList.mealPlan).length && v.data.meals !== undefined) v.data.meals = normalizeMealsForPlan(v.data.meals, priceList.mealPlan);
     const priceResult = computePrice(v.data, {
       accommodationHouses: getAccommodationPricingHouses(form.id, form.fieldsConfig),
       discounts: ruleDiscounts,
+      priceList,
+      today: nowLocal().slice(0, 10),
+      specialDiets,
     });
     v.data.total_price = String(priceResult.total);
 

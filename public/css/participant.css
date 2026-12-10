@@ -373,6 +373,26 @@ html, body {
 .checkbox-card input[type="checkbox"].has-error { border-color: var(--danger); background: var(--danger-bg); }
 .checkbox-card-text { font-size: 14px; color: var(--text-main); line-height: 1.45; }
 
+/* Výběr jídel podle Ceníku ročníku (#243) */
+.meal-picker { display: flex; flex-direction: column; gap: 8px; }
+.meal-picker-row { display: grid; grid-template-columns: 90px repeat(3, 1fr); gap: 8px; align-items: center; }
+.meal-picker-day { font-size: 14px; font-weight: 600; color: var(--text-main); }
+.meal-picker-cell { padding: 9px 11px; }
+.meal-picker-all {
+  align-self: flex-start;
+  padding: 8px 14px;
+  border-radius: var(--radius-input);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-subtle);
+  color: var(--text-main);
+  cursor: pointer;
+}
+.meal-picker-all:hover { border-color: var(--accent); }
+@media (max-width: 520px) {
+  .meal-picker-row { grid-template-columns: 1fr 1fr 1fr; }
+  .meal-picker-day { grid-column: 1 / -1; }
+}
+
 /* ==========================================================================
    Custom Liquid Glass Select Dropdown & Calendar Date Picker
    ========================================================================== */
