@@ -10,7 +10,7 @@ const keyForForm = (formId) => `kiosk_links:${Number(formId)}`;
 /**
  * Returns the stored quick links of an edition (empty list when none or unreadable).
  * @param {number|string} formId
- * @returns {{ label: string, icon: string, url: string }[]}
+ * @returns {{ label: string, icon: string, url: string, en?: true }[]}
  */
 export function getKioskLinks(formId) {
   const stored = kvGet(keyForForm(formId), []);
@@ -26,7 +26,7 @@ export function getKioskLinks(formId) {
  * @param {number|string} formId
  * @param {unknown} rawLinks
  * @param {string} [actor='Admin']
- * @returns {{ label: string, icon: string, url: string }[]}
+ * @returns {{ label: string, icon: string, url: string, en?: true }[]}
  */
 export function saveKioskLinks(formId, rawLinks, actor = 'Admin') {
   const numId = Number(formId);

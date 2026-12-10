@@ -4,6 +4,8 @@
 //  ročníku), den workshopu je `workshop_details[key].day` z Časových bloků.
 // =============================================================================
 
+import { kt, kDate, kDayPart } from './kiosk-i18n.js';
+
 /** Jídla vázaná na konkrétní den (ostatní stravovací údaje platí celou akci). */
 export const MEAL_DAY_FIELDS = [
   { key: 'lunch_friday', day: 'Pátek' },
@@ -76,17 +78,17 @@ export function buildKioskDayFilter(card = {}, { today = localIsoDate(), showAll
 }
 
 /**
- * Text proužku nad kartou: „📅 Dnes · Pátek 26. 3.“ nebo „🗓️ Celý zbytek akce od 26. 3.“.
+ * Text proužku nad kartou: „📅 Dnes · Pátek 26. 3.“ nebo „🗓️ Celý zbytek akce od 26. 3.“ (EN: „📅 Today · Friday 26 Mar“).
  * @param {{ date: string, day: string }|null} focusDay
- * @param {{ today?: string, showAll?: boolean }} [options]
+ * @param {{ today?: string, showAll?: boolean, lang?: 'cs'|'en' }} [options]
  * @returns {string} prázdný řetězec bez dat akce
  */
-export function kioskDayBannerText(focusDay, { today = localIsoDate(), showAll = false } = {}) {
+export function kioskDayBannerText(focusDay, { today = localIsoDate(), showAll = false, lang = 'cs' } = {}) {
   if (!focusDay) return '';
   const [, month, day] = focusDay.date.split('-').map(Number);
-  const dateText = `${day}. ${month}.`;
-  if (showAll) return `🗓️ Celý zbytek akce od ${dateText}`;
-  return `📅 ${focusDay.date === today ? 'Dnes · ' : ''}${focusDay.day} ${dateText}`;
+  const dateText = kDate(lang, day, month);
+  if (showAll) return `🗓️ ${kt(lang, 'restFrom', { date: dateText })}`;
+  return `📅 ${focusDay.date === today ? `${kt(lang, 'today')} · ` : ''}${kDayPart(lang, focusDay.day)} ${dateText}`;
 }
 
 /**

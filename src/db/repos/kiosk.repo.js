@@ -54,7 +54,8 @@ export const KIOSK_PUBLIC_FIELDS = [
   'tshirt_size',
   'tshirt_color',
   'small_group_pref',
-  'team_role'
+  'team_role',
+  'preferred_lang'
 ];
 
 /**

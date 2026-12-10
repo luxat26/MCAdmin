@@ -2,6 +2,8 @@
 //  Public Kiosk Live Mail Inbox Renderer & Real-Time SSE Client
 // =============================================================================
 
+import { kioskLang, kt, kv } from './kiosk-i18n.js';
+
 let activeEventSource = null;
 let activeVisibilityHandler = null;
 const inFlightReadKeys = new Set();
@@ -16,13 +18,15 @@ const inFlightReadKeys = new Set();
  * @returns {string}
  */
 export function renderKioskLiveMessagesHtml(card = {}, escapeHtml = (v) => String(v ?? '')) {
+  const lang = kioskLang(card);
+  const defaultSubject = kt(lang, 'personalMessage');
   let messages = Array.isArray(card?.live_messages) ? card.live_messages : [];
   const legacyText = String(card?.kiosk_message || '').trim();
   if (messages.length === 0 && legacyText) {
     messages = [
       {
         id: 0,
-        subject: 'Osobní vzkaz od organizátorů',
+        subject: defaultSubject,
         body: legacyText,
         sent_at: ''
       }
@@ -32,17 +36,18 @@ export function renderKioskLiveMessagesHtml(card = {}, escapeHtml = (v) => Strin
   if (!messages.length) return '';
 
   const latest = messages[0];
-  const latestSubject = String(latest.subject || '').trim() || 'Osobní vzkaz od organizátorů';
+  // Server fills a Czech default subject; on English cards it is translated (kv).
+  const latestSubject = kv(lang, String(latest.subject || '').trim() || defaultSubject);
   const latestBody = String(latest.body || '').trim();
   const latestTime = String(latest.sent_at || '').trim();
 
   const older = messages.slice(1);
   const olderHtml = older.length
     ? `<details class="kiosk-older-messages" id="kioskOlderMessagesBox">
-         <summary class="kiosk-older-messages-summary">📜 Starší zprávy (${older.length})</summary>
+         <summary class="kiosk-older-messages-summary">📜 ${kt(lang, 'olderMessages')} (${older.length})</summary>
          <div class="kiosk-older-messages-list">
            ${older.map((msg) => {
-             const s = String(msg.subject || '').trim() || 'Zpráva od organizátorů';
+             const s = kv(lang, String(msg.subject || '').trim() || kt(lang, 'organizerMessage'));
              const b = String(msg.body || '').trim();
              const t = String(msg.sent_at || '').trim();
              return `<article class="kiosk-older-message-item">

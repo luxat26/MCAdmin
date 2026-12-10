@@ -24,8 +24,9 @@ function badRequest(message) {
 /**
  * Validates and normalizes the organizer-edited list of kiosk quick links (order = array order).
  * Only absolute http(s) URLs are accepted, so a link can never run script on the card.
+ * `en: true` = highlighted first on cards of English-speaking participants (e.g. Linkstream – translations).
  * @param {unknown} raw
- * @returns {{ label: string, icon: string, url: string }[]}
+ * @returns {{ label: string, icon: string, url: string, en?: true }[]}
  */
 export function normalizeKioskLinks(raw) {
   if (!Array.isArray(raw)) throw badRequest('Odkazy musí být seznam.');
@@ -48,6 +49,6 @@ export function normalizeKioskLinks(raw) {
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       throw badRequest(`Odkaz č. ${n}: adresa musí začínat https:// nebo http://.`);
     }
-    return { label, icon, url: parsed.href };
+    return { label, icon, url: parsed.href, ...(item?.en === true ? { en: true } : {}) };
   });
 }
