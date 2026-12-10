@@ -18,6 +18,7 @@ const baseCard = {
   id: 7, seq_id: 12, first_name: 'John', last_name: 'Smith', participant_group: 'Účastník', ticket_type: 'Standard',
   payment_status: 'Čeká na platbu', accommodation_house: '', accommodation_bed: '', stay_dates: '', diet: '',
   meals: '', tshirt_wanted: 'Ano', tshirt_size: 'M', tshirt_color: 'Černá', ws_block1: 'Zpěv',
+  workshop_group: 'Skupina 1', small_group_pref: 'Ne',
   workshop_details: { ws_block1: { label: 'Zpěv', day: 'Pátek', part: 'dopoledne', time: '9:00', whatToBring: 'Bible' } },
   quick_links: [
     { label: 'Registrovna', icon: '📝', url: 'https://example.org/reg' },
@@ -31,7 +32,7 @@ test('Pole preferred_lang: výběr Čeština / English, ve výchozím stavu vypn
   assert.equal(field.type, 'select');
   assert.deepEqual(field.options, ['Čeština', 'English']);
   assert.equal(field.defaultEnabled, false);
-  assert.match(field.formLabel, /Preferred language/);
+  assert.match(field.label, /Preferred language/, 'výběr vykresluje label – dvojjazyčný text musí být v něm');
   assert.ok(KIOSK_PUBLIC_FIELDS.includes('preferred_lang'));
 });
 
@@ -48,7 +49,10 @@ test('kiosk-i18n: jazyk z karty, texty, pevné hodnoty a dny', () => {
   assert.equal(kv('en', 'Čeká na platbu'), 'Awaiting payment');
   assert.equal(kv('en', 'Vegetarián'), 'Vegetarián', 'obsah organizátorů zůstává');
   assert.equal(kv('cs', 'Ano'), 'Ano');
-  assert.equal(kDayPart('en', 'Pátek dopoledne 1. část (Blok 1)'), 'Friday morning part 1 (Blok 1)');
+  assert.equal(kDayPart('en', 'Pátek dopoledne 1. část (Blok 1)'), 'Friday morning part 1 (Block 1)');
+  assert.equal(kv('en', 'Skupina 2'), 'Group 2');
+  assert.equal(kv('en', 'Jsem účastník MC (přijedu na celou dobu)'), 'MC participant (whole event)');
+  assert.equal(kv('en', 'Zelené'), 'Green');
   assert.equal(kDayPart('cs', 'Pátek dopoledne'), 'Pátek dopoledne');
 });
 
@@ -57,10 +61,10 @@ test('Karta /kiosk: anglicky pro English, česky beze změny pro ostatní', () =
   try {
     Object.assign(kioskState, { isDirectPassMode: false, showAllDays: false, offlineSavedAt: null });
     const en = renderParticipantCardHtml({ ...baseCard, preferred_lang: 'English' });
-    for (const text of ['Accommodation', 'Meals', 'Workshops', 'Time block', 'Not checked in', 'Payment: Awaiting payment', 'Next participant', 'Friday morning', 'Bring: Bible', 'Yes (M, Černá)', 'Participant']) {
+    for (const text of ['Accommodation', 'Meals', 'Workshops', 'Time block', 'Not checked in', 'Payment: Awaiting payment', 'Next participant', 'Friday morning', 'Bring: Bible', 'Yes (M, Black)', 'Participant', 'Workshops (Group 1)', '<td>No</td>']) {
       assert.ok(en.includes(text), `EN karta obsahuje „${text}“`);
     }
-    for (const text of ['Ubytování', 'Strava', 'Časový blok', 'Další účastník', 'Nepřítomen']) {
+    for (const text of ['Ubytování', 'Strava', 'Časový blok', 'Další účastník', 'Nepřítomen', 'Skupina 1', 'Černá']) {
       assert.ok(!en.includes(text), `EN karta neobsahuje „${text}“`);
     }
     assert.match(en, /lang="en"/);
@@ -102,8 +106,19 @@ test('Pomocné texty karty v angličtině: proužek dne, offline a vzkazy', () =
   const now = new Date(2027, 2, 26, 15, 0);
   assert.equal(kioskOfflineBannerText(new Date(2027, 2, 26, 14, 5).toISOString(), now, 'en'), 'Offline – data as of 14:05');
   assert.equal(kioskOfflineBannerText(new Date(2027, 2, 26, 14, 5).toISOString(), now), 'Offline – data k 14:05');
+  assert.equal(kioskOfflineBannerText(new Date(2027, 2, 25, 14, 5).toISOString(), now, 'en'), 'Offline – data as of 25 Mar 14:05');
   const inbox = renderKioskLiveMessagesHtml({ preferred_lang: 'English', kiosk_message: 'Hi', live_messages: [] }, escapeHtml);
   assert.match(inbox, /Personal message from the organizers/);
+  // Server always sends a subject; its Czech default is translated, an organizer's own subject stays
+  const serverMsgs = [
+    { id: 2, subject: 'Osobní vzkaz od organizátorů', body: 'Come to the info desk', sent_at: '' },
+    { id: 1, subject: 'Změna místnosti', body: 'B2', sent_at: '' },
+  ];
+  const enInbox = renderKioskLiveMessagesHtml({ preferred_lang: 'English', live_messages: serverMsgs }, escapeHtml);
+  assert.match(enInbox, /📡 Personal message from the organizers/);
+  assert.match(enInbox, /Older messages \(1\)/);
+  assert.match(enInbox, /Změna místnosti/);
+  assert.match(renderKioskLiveMessagesHtml({ live_messages: serverMsgs }, escapeHtml), /📡 Osobní vzkaz od organizátorů/);
 });
 
 test('kiosk.js rozdělen: karta v kiosk-card.js, oba moduly pod 600 řádků', () => {

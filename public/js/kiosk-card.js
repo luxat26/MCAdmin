@@ -106,7 +106,7 @@ export function renderCardHtml(card = {}, { offlineSavedAt = null, showAllDays =
 
   const tshirtSummary =
     String(card.tshirt_wanted || '').toLowerCase() === 'ano' || card.tshirt_size || card.tshirt_color
-      ? `${kv(lang, card.tshirt_wanted || 'Ano')} (${card.tshirt_size || '—'}, ${card.tshirt_color || '—'})`
+      ? `${kv(lang, card.tshirt_wanted || 'Ano')} (${card.tshirt_size || '—'}, ${kv(lang, card.tshirt_color || '—')})`
       : kv(lang, card.tshirt_wanted || 'Neobjednáno');
   const showTshirt = !card.tshirt_picked_up;
 
@@ -161,7 +161,7 @@ export function renderCardHtml(card = {}, { offlineSavedAt = null, showAllDays =
               ${lunchFriday ? `<tr><th>${t('lunchFriday')}</th><td>${escapeHtml(kv(lang, lunchFriday))}</td></tr>` : ''}
               ${lunchSunday ? `<tr><th>${t('lunchSunday')}</th><td>${escapeHtml(kv(lang, lunchSunday))}</td></tr>` : ''}
               <tr><th>${t('mealList')}</th><td>${escapeHtml(kv(lang, card.meals || 'Standardní'))}</td></tr>
-              ${sobotarMeals ? `<tr><th>${t('saturday')}</th><td>${escapeHtml(sobotarMeals)}</td></tr>` : ''}
+              ${sobotarMeals ? `<tr><th>${t('saturday')}</th><td>${escapeHtml(kv(lang, sobotarMeals))}</td></tr>` : ''}
             </tbody>
           </table>
         </section>
@@ -171,7 +171,7 @@ export function renderCardHtml(card = {}, { offlineSavedAt = null, showAllDays =
           <table class="lg-detail-table">
             <tbody>
               ${showTshirt ? `<tr><th>${t('tshirt')}</th><td><b>${escapeHtml(tshirtSummary)}</b></td></tr>` : ''}
-              ${showSmallGroup ? `<tr><th>${t('smallGroup')}</th><td>${escapeHtml(smallGroup)}</td></tr>` : ''}
+              ${showSmallGroup ? `<tr><th>${t('smallGroup')}</th><td>${escapeHtml(kv(lang, smallGroup))}</td></tr>` : ''}
               ${showTeamRole ? `<tr><th>${t('team')}</th><td>${escapeHtml(teamRole)}</td></tr>` : ''}
             </tbody>
           </table>
@@ -180,7 +180,7 @@ export function renderCardHtml(card = {}, { offlineSavedAt = null, showAllDays =
 
       <div class="kiosk-card-col">
         <section class="lg-bento-card">
-          <h3 class="lg-bento-title">📚 ${t('workshops')} (${escapeHtml(card.workshop_group || t('allBlocks'))})</h3>
+          <h3 class="lg-bento-title">📚 ${t('workshops')} (${escapeHtml(card.workshop_group ? kv(lang, card.workshop_group) : t('allBlocks'))})</h3>
           <div class="lg-ws-group-pill">
             <span>${t('group')}:</span>
             <span>${escapeHtml(kv(lang, card.workshop_group || 'Nepřiřazeno'))}</span>

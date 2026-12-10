@@ -4,9 +4,7 @@
 //  ročníku), den workshopu je `workshop_details[key].day` z Časových bloků.
 // =============================================================================
 
-import { kt, kDayPart } from './kiosk-i18n.js';
-
-const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+import { kt, kDate, kDayPart } from './kiosk-i18n.js';
 
 /** Jídla vázaná na konkrétní den (ostatní stravovací údaje platí celou akci). */
 export const MEAL_DAY_FIELDS = [
@@ -88,7 +86,7 @@ export function buildKioskDayFilter(card = {}, { today = localIsoDate(), showAll
 export function kioskDayBannerText(focusDay, { today = localIsoDate(), showAll = false, lang = 'cs' } = {}) {
   if (!focusDay) return '';
   const [, month, day] = focusDay.date.split('-').map(Number);
-  const dateText = lang === 'en' ? `${day} ${MONTHS_EN[month - 1] || month}` : `${day}. ${month}.`;
+  const dateText = kDate(lang, day, month);
   if (showAll) return `🗓️ ${kt(lang, 'restFrom', { date: dateText })}`;
   return `📅 ${focusDay.date === today ? `${kt(lang, 'today')} · ` : ''}${kDayPart(lang, focusDay.day)} ${dateText}`;
 }

@@ -35,6 +35,8 @@ const TEXTS = {
     noWorkshopToday: 'Na tento den nemáte žádný workshop.',
     noWorkshop: 'Zatím nemáte zvolený žádný workshop.',
     nextParticipant: 'Další účastník',
+    next: 'Další',
+    close: 'Zavřít',
     restOfEvent: 'Celý zbytek akce',
     todayOnly: 'Jen dnešní den',
     restFrom: 'Celý zbytek akce od {date}',
@@ -79,6 +81,8 @@ const TEXTS = {
     noWorkshopToday: 'You have no workshop on this day.',
     noWorkshop: 'You have not chosen any workshop yet.',
     nextParticipant: 'Next participant',
+    next: 'Next',
+    close: 'Close',
     restOfEvent: 'Rest of the event',
     todayOnly: 'Today only',
     restFrom: 'Rest of the event from {date}',
@@ -96,18 +100,30 @@ const TEXTS = {
   },
 };
 
-// Common fixed values of the card (exact match, case-insensitive) → English.
+// Common fixed values of the card (exact match, case-insensitive) → English: defaults, fixed field
+// options (src/fields.js), payment states, usual T-shirt colours and the server's default message subjects.
 const VALUES_EN = new Map(Object.entries({
   ano: 'Yes', ne: 'No', neuvedeno: 'Not specified', 'nepřiřazeno': 'Not assigned', 'celá akce': 'Whole event',
   'bez omezení': 'No restrictions', 'standardní': 'Standard', 'neobjednáno': 'Not ordered', 'účastník': 'Participant',
   zaplaceno: 'Paid', 'čeká na platbu': 'Awaiting payment', nedoplatek: 'Underpaid', 'přeplatek': 'Overpaid',
+  'jsem účastník mc (přijedu na celou dobu)': 'MC participant (whole event)',
+  'jsem lektor workshopu (přijedu na omezenou dobu)': 'Workshop lecturer (part of the event)',
+  'přijedu jen na sobotu': 'Saturday only',
+  'jsem organizátor (core team)': 'Organizer (CORE team)',
+  'ano - skupinku si vyberu sám': 'Yes – I will choose my group',
+  'ano - chci být náhodně přiřazen': 'Yes – assign me randomly',
+  'zelené': 'Green', 'zelená': 'Green', 'bílé': 'White', 'bílá': 'White', 'černé': 'Black', 'černá': 'Black',
+  'modré': 'Blue', 'modrá': 'Blue', 'šedé': 'Grey', 'šedá': 'Grey', 'červené': 'Red', 'červená': 'Red',
+  'osobní vzkaz od organizátorů': 'Personal message from the organizers',
+  'zpráva od organizátorů': 'Message from the organizers',
 }));
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // Day and day-part words used by the program blocks (Pátek dopoledne 1. část → Friday morning part 1).
 const WORDS_EN = new Map(Object.entries({
   'pondělí': 'Monday', 'úterý': 'Tuesday', 'středa': 'Wednesday', 'čtvrtek': 'Thursday', 'pátek': 'Friday',
   sobota: 'Saturday', 'neděle': 'Sunday', 'ráno': 'early morning', dopoledne: 'morning', poledne: 'noon',
-  odpoledne: 'afternoon', 'večer': 'evening', 'celý': 'whole', den: 'day',
+  odpoledne: 'afternoon', 'večer': 'evening', 'celý': 'whole', den: 'day', blok: 'Block',
 }));
 
 /**
@@ -137,7 +153,18 @@ export function kt(lang, key, vars = {}) {
 export function kv(lang, value) {
   const text = String(value ?? '');
   if (lang !== 'en') return text;
-  return VALUES_EN.get(text.trim().toLowerCase()) || text;
+  const key = text.trim().toLowerCase();
+  const group = /^skupina\s+(\d+)$/.exec(key);
+  return VALUES_EN.get(key) || (group ? `Group ${group[1]}` : text);
+}
+
+/**
+ * Short date: "26. 3." in Czech, "26 Mar" in English.
+ * @param {'cs'|'en'} lang @param {number} day @param {number} month 1–12
+ * @returns {string}
+ */
+export function kDate(lang, day, month) {
+  return lang === 'en' ? `${day} ${MONTHS_EN[month - 1] || month}` : `${day}. ${month}.`;
 }
 
 /**

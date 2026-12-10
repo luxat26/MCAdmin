@@ -2,7 +2,7 @@
 //  Public Kiosk Live Mail Inbox Renderer & Real-Time SSE Client
 // =============================================================================
 
-import { kioskLang, kt } from './kiosk-i18n.js';
+import { kioskLang, kt, kv } from './kiosk-i18n.js';
 
 let activeEventSource = null;
 let activeVisibilityHandler = null;
@@ -36,7 +36,8 @@ export function renderKioskLiveMessagesHtml(card = {}, escapeHtml = (v) => Strin
   if (!messages.length) return '';
 
   const latest = messages[0];
-  const latestSubject = String(latest.subject || '').trim() || defaultSubject;
+  // Server fills a Czech default subject; on English cards it is translated (kv).
+  const latestSubject = kv(lang, String(latest.subject || '').trim() || defaultSubject);
   const latestBody = String(latest.body || '').trim();
   const latestTime = String(latest.sent_at || '').trim();
 
@@ -46,7 +47,7 @@ export function renderKioskLiveMessagesHtml(card = {}, escapeHtml = (v) => Strin
          <summary class="kiosk-older-messages-summary">📜 ${kt(lang, 'olderMessages')} (${older.length})</summary>
          <div class="kiosk-older-messages-list">
            ${older.map((msg) => {
-             const s = String(msg.subject || '').trim() || kt(lang, 'organizerMessage');
+             const s = kv(lang, String(msg.subject || '').trim() || kt(lang, 'organizerMessage'));
              const b = String(msg.body || '').trim();
              const t = String(msg.sent_at || '').trim();
              return `<article class="kiosk-older-message-item">

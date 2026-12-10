@@ -62,7 +62,6 @@ export function renderParticipantCardHtml(card = {}) {
   return renderCardHtml(card, kioskState);
 }
 
-
 function syncKioskDayToggle(card) {
   const btn = typeof document !== 'undefined' ? document.getElementById('kioskDayModeToggleBtn') : null;
   if (!btn) return;
@@ -110,6 +109,10 @@ function updateCountdownDom() {
   if (pauseBtn) pauseBtn.textContent = pauseText;
   const bottomPauseBtn = document.getElementById('kioskCardBottomPauseBtn');
   if (bottomPauseBtn) bottomPauseBtn.textContent = pauseText;
+  const nextBtn = document.getElementById('kioskResetBtn');
+  if (nextBtn) nextBtn.textContent = `🔄 ${kt(lang, 'next')}`;
+  const closeBtn = document.getElementById('kioskTitleResetBtn');
+  for (const attr of ['title', 'aria-label']) closeBtn?.setAttribute?.(attr, kt(lang, 'close'));
 }
 
 /**

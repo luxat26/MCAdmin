@@ -242,7 +242,7 @@ export const BASE_FIELDS = [
   { key: 'birth_date', label: 'Datum narození', type: 'date', required: false, group: 'personal', sensitive: true },
   { key: 'gender', label: 'Pohlaví', type: 'select', required: false, group: 'personal', options: ['Muž', 'Žena'] },
   // Jazyk karty /kiosk (CS/EN); ve výchozím stavu vypnuté, zapíná se ve Form Studiu.
-  { key: 'preferred_lang', label: 'Preferovaný jazyk', type: 'select', required: false, group: 'personal', options: ['Čeština', 'English'], defaultEnabled: false, formLabel: 'Preferovaný jazyk / Preferred language' },
+  { key: 'preferred_lang', label: 'Preferovaný jazyk / Preferred language', type: 'select', required: false, group: 'personal', options: ['Čeština', 'English'], defaultEnabled: false },
 
   // --- Adresa ---
   { key: 'street', label: 'Ulice', type: 'text', required: false, group: 'address', max: 100 },

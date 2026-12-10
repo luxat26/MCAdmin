@@ -6,7 +6,7 @@
 //  caches only the static /kiosk shell, never `/api/*`.
 // =============================================================================
 
-import { kt } from './kiosk-i18n.js';
+import { kt, kDate } from './kiosk-i18n.js';
 
 export const KIOSK_CARD_CACHE_KEY = 'mc_kiosk_card_cache';
 export const KIOSK_SW_URL = '/kiosk-sw.js';
@@ -59,7 +59,7 @@ export function kioskOfflineBannerText(savedAt, now = new Date(), lang = 'cs') {
   if (Number.isNaN(d.getTime())) return kt(lang, 'offlineSaved');
   const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
   const sameDay = d.toDateString() === now.toDateString();
-  return kt(lang, 'offlineAt', { time: `${sameDay ? '' : `${d.getDate()}. ${d.getMonth() + 1}. `}${time}` });
+  return kt(lang, 'offlineAt', { time: `${sameDay ? '' : `${kDate(lang, d.getDate(), d.getMonth() + 1)} `}${time}` });
 }
 
 /**
