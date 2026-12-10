@@ -5,7 +5,7 @@
 import { nowLocal } from '../validate.js';
 import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
 import { migrateCatalogs, migrateCatalogAliases, migrateCatalogsPerForm } from './migrations-catalogs.js';
-import { migrateLecturerPortal, seedLecturerPortalSchema } from './migrations-lecturer.js';
+import { migrateLecturerPortal, seedLecturerPortalSchema, stripLecturerPortalHelp } from './migrations-lecturer.js';
 import { migratePayments, seedPaymentTemplates } from './migrations-payments.js';
 import { WEEKDAYS } from '../domain/edition-days.js';
 
@@ -112,6 +112,11 @@ export const MIGRATIONS = [
       const formCols = new Set(db.prepare('PRAGMA table_info(forms)').all().map((c) => c.name));
       if (!formCols.has('sheet_spreadsheet_id')) db.exec("ALTER TABLE forms ADD COLUMN sheet_spreadsheet_id TEXT NOT NULL DEFAULT ''");
     }
+  },
+  {
+    // Ticket #26: vysvětlující nápovědy lektorského portálu pryč, organizátoři si je doplní ve Studiu.
+    name: '023_lecturer_portal_no_help',
+    up: stripLecturerPortalHelp
   }
 ];
 

@@ -17,6 +17,25 @@ export function seedLecturerPortalSchema(db) {
 }
 
 /**
+ * Migrace 023: smaže vysvětlující nápovědy (`help`) ve všech uložených schématech
+ * portálu (globální klíč i `lecturer_portal_schema:<formId>`), ticket #26.
+ * Ostatní části schématu nechá; nečitelný JSON přeskočí.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function stripLecturerPortalHelp(db) {
+  const rows = db.prepare('SELECT key, value FROM kv WHERE key = ? OR key LIKE ?')
+    .all(LECTURER_PORTAL_SCHEMA_KV_KEY, `${LECTURER_PORTAL_SCHEMA_KV_KEY}:%`);
+  const update = db.prepare('UPDATE kv SET value = ? WHERE key = ?');
+  for (const row of rows) {
+    let schema;
+    try { schema = JSON.parse(row.value); } catch { continue; }
+    if (!Array.isArray(schema?.fields)) continue;
+    for (const field of schema.fields) if (field && typeof field === 'object') field.help = { cs: '', en: '' };
+    update.run(JSON.stringify(schema), row.key);
+  }
+}
+
+/**
  * Vytvoří tabulky `lecturer_accounts` a `catalog_attachments` a doplní
  * systémové sloupce do existujících číselníků `lecturers` a `workshops`.
  * Běží uvnitř tx() z runMigrations(); opakované volání je 100% idempotentní.

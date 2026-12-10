@@ -56,9 +56,7 @@ const DEFAULT_FIELDS = [
     options: [opt('cs', 'Čeština (cs)', 'Czech (cs)'), opt('en', 'Angličtina (en)', 'English (en)')],
   }],
   ['lecturer', 'note', 'text', txt('Poznámka pro tým (ubytování, doprava…)', 'Note for the organizing team'), { placeholder: txt('Volitelná poznámka pro organizátory', 'Optional note (accommodation, travel…)') }],
-  ['lecturer', 'photo_attachment_id', 'photo', txt('Fotka lektora (max. 1 obrázek)', 'Lecturer photo (max 1 image)'), {
-    help: txt('Fotku před nahráním automaticky zmenšíme (max. 1200 px, do 2 MB).', 'Your photo is automatically resized before upload (max 1200 px, up to 2 MB).'),
-  }],
+  ['lecturer', 'photo_attachment_id', 'photo', txt('Fotka lektora (max. 1 obrázek)', 'Lecturer photo (max 1 image)')],
   ['workshop', 'name', 'text', txt('Název workshopu', 'Workshop title'), { required: true, placeholder: txt('Stručný a výstižný název', 'Clear and concise title') }],
   ['workshop', 'category', 'choice_cards', txt('Kategorie workshopu', 'Workshop category'), {
     options: [
@@ -84,7 +82,6 @@ const DEFAULT_FIELDS = [
   ['workshop', 'target_audience', 'textarea', txt('Pro koho je workshop vhodný', 'Who is this workshop suitable for?'), { placeholder: txt('např. pro vedoucí mládeže, studenty, manželské páry…', 'e.g. youth leaders, students, married couples…') }],
   ['workshop', 'programme_detail', 'textarea', txt('Podrobný program pro organizační tým', 'Detailed programme for the team'), { placeholder: txt('Osnova, časové rozvržení a organizační požadavky', 'Outline, timing, and organizational notes') }],
   ['workshop', 'preferred_slots', 'slots', txt('Preferované časy', 'Preferred time slots'), {
-    help: txt('Vyberte všechny vyhovující bloky, případně dopište poznámku.', 'Select all suitable slots and optionally add a note.'),
     placeholder: txt('Další časová poznámka (volitelné)', 'Additional timing note (optional)'),
     options: [
       opt('Pátek dopoledne', 'Pátek dopoledne', 'Friday morning'), opt('Pátek odpoledne', 'Pátek odpoledne', 'Friday afternoon'),
@@ -95,12 +92,9 @@ const DEFAULT_FIELDS = [
   ['workshop', 'note', 'equipment', txt('Technika & vybavení', 'Equipment & technical needs'), { placeholder: txt('např. HDMI kabel, 2 mikrofony, flipchart…', 'e.g. HDMI cable, 2 microphones, flipchart…') }],
   ['workshop', 'recording_consent', 'yes_no', txt('Souhlas s nahráváním', 'Recording consent'), {
     required: true,
-    help: txt('Souhlasíte s pořízením audio/video záznamu vašeho workshopu?', 'Do you agree to audio/video recording of your workshop?'),
   }],
   ['workshop', 'external_links', 'textarea', txt('Odkazy / videa / materiály online', 'External links / videos'), { placeholder: txt('https://… (každý odkaz na nový řádek)', 'https://… (one link per line)') }],
-  ['workshop', 'attachment_ids', 'attachments', txt('Přílohy k workshopu (max. 5 souborů)', 'Workshop attachments (max 5 files)'), {
-    help: txt('Obrázky (WEBP, JPEG, PNG – automaticky zmenšíme) nebo PDF, max. 2 MB/soubor.', 'Images (WEBP, JPEG, PNG – automatically resized) or PDF, max 2 MB per file.'),
-  }],
+  ['workshop', 'attachment_ids', 'attachments', txt('Přílohy k workshopu (max. 5 souborů)', 'Workshop attachments (max 5 files)')],
 ];
 
 /**

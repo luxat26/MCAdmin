@@ -3,6 +3,7 @@
 // =============================================================================
 
 import { apiFetch, escapeHtml, fmtDate, showActionToast, adminState, updateAdminState, openModal, closeModal } from '../core/index.js';
+import { saveFeedbackDraft, restoreFeedbackDraft, bindFeedbackDraftInputs } from './feedback-draft.js';
 
 const MAX_ATTACHMENTS = 3;
 const MAX_IMAGE_DIM = 1600;
@@ -79,6 +80,8 @@ export function syncDesktopFeedbackWindow(user) {
     updateAdminState({ feedbackMyTickets: [], feedbackDraftAttachments: [], feedbackShowResolved: false });
     return;
   }
+  restoreFeedbackDraft();
+  bindFeedbackDraftInputs();
   renderFeedbackDraftAttachments();
   loadMyFeedbackTickets();
   if (hasServiceAccess(user)) loadServiceFeedbackBadge();
@@ -200,6 +203,7 @@ export function renderFeedbackDraftAttachments() {
   if (typeof document === 'undefined') return;
   const box = document.getElementById('fbDraftAttachmentsBox');
   if (!box) return;
+  saveFeedbackDraft();
   const list = Array.isArray(adminState.feedbackDraftAttachments) ? adminState.feedbackDraftAttachments : [];
   if (!list.length) {
     box.innerHTML = '';
