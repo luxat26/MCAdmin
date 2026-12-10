@@ -12,7 +12,7 @@ import { focusApp, closeApp, minimizeApp, toggleMaximizeApp, loadPublicForms, up
 import { loadInternalAccommodation, selectInternalHouse, selectInternalBed, clearInternalSelectedBed, toggleBuilderAccommodationMap, renderInternalAccommodationPicker } from './form/accommodation-studio.js';
 import { filterBuilderByCategory, filterBuilderFields, renderFormBuilder, onBuilderRowToggle, builderToggleAllFields, saveFormBuilderConfig, openEditFieldModal, updateOptionsCounter, closeEditFieldModal, onEditFieldTypeChange, onModalDeleteFieldClick, submitEditFieldModal, deleteFieldFromBuilder } from './form/builder-fields.js';
 import { openAddCustomFieldModal, closeAddCustomFieldModal, onCustomFieldTypeChange, submitAddCustomField, deleteCustomQuestion } from './form/custom-field-modal.js';
-import { initLecturerPortalStudio, isLecturerPortalActive, copyLecturerPortalLink, openLecturerPortalPreview, toggleLecturerPortalOpen } from './form/lecturer-portal-studio.js';
+import { initLecturerPortalStudio, isLecturerPortalActive, openLecturerPortalPreview, toggleLecturerPortalOpen } from './form/lecturer-portal-studio.js';
 
 window.showActionToast = showActionToast;
 
@@ -44,24 +44,6 @@ function showAboutDialog() {
 }
 
 // ----------------------------------------- Participant Link & Status Controls ----
-async function copyParticipantLink(customSlug) {
-  if (isLecturerPortalActive()) return copyLecturerPortalLink();
-  const slug = customSlug || studio.currentForm?.slug || 'hlavni-2026';
-  const url = `${window.location.origin}/f/${slug}`;
-  try {
-    await navigator.clipboard.writeText(url);
-    showActionToast('Odkaz pro účastníky zkopírován!');
-  } catch {
-    const temp = document.createElement('input');
-    temp.value = url;
-    document.body.appendChild(temp);
-    temp.select();
-    document.execCommand('copy');
-    document.body.removeChild(temp);
-    showActionToast('Odkaz pro účastníky zkopírován!');
-  }
-}
-
 function openParticipantPreview(customSlug) {
   if (isLecturerPortalActive()) return openLecturerPortalPreview();
   const slug = customSlug || studio.currentForm?.slug || 'hlavni-2026';
@@ -168,7 +150,6 @@ window.showModal = showModal;
 window.closeModal = closeModal;
 window.onSelectPublicForm = onSelectPublicForm;
 window.onSelectStudioMode = onSelectStudioMode;
-window.copyParticipantLink = copyParticipantLink;
 window.openParticipantPreview = openParticipantPreview;
 window.toggleFormActiveQuick = toggleFormActiveQuick;
 window.onBuilderRowToggle = onBuilderRowToggle;

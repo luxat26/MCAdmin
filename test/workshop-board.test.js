@@ -91,7 +91,15 @@ test('#21: levý seznam – Workshopy a Termíny nahradí jedna položka, Lekto�
   assert.deepEqual(out.map((c) => c.slug), ['blocks', 'lecturers', 'rooms', 'workshop_board', 'diets']);
   const board = out.find((c) => c.id === WORKSHOP_BOARD_ID);
   assert.equal(board.name, 'Workshopy');
-  assert.equal(board.activeRows, 12);
+  assert.equal(board.activeRows, 7);
+});
+
+test('#28: počet u Workshopů = aktivní workshopy, i když ještě nemají termín', () => {
+  const out = withWorkshopBoard([
+    { id: 4, slug: 'workshops', name: 'Workshopy', group: 'Program', activeRows: 2 },
+    { id: 5, slug: 'workshop_terms', name: 'Termíny workshopů', group: 'Program', activeRows: 0 }
+  ]);
+  assert.equal(out.find((c) => c.id === WORKSHOP_BOARD_ID).activeRows, 2);
 });
 
 test('#21: vizitka v detailu escapuje text a fotku bere z prvního lektora s fotkou', () => {
