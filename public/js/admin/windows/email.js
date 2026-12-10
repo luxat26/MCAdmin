@@ -356,10 +356,12 @@ export async function triggerBulkSend() {
     if (progInner) progInner.style.width = '100%';
     if (progPct) progPct.textContent = '100 %';
 
-    const simNote = data.simulated ? ' [Simulace]' : '';
     const skippedNote = data.skipped ? ` (vynecháno ${data.skipped} duplicit)` : '';
-    showActionToast(`Hromadná pošta: Odesláno ${data.sent} z ${data.total} příjemců${skippedNote}${simNote}`);
-    if (progText) progText.textContent = `Dokončeno: Odesláno ${data.sent} z ${data.total} zpráv${skippedNote}${simNote}.`;
+    const doneText = data.simulated
+      ? `🧪 Simulace – nic neodesláno: simulováno ${data.sent} z ${data.total}`
+      : `Odesláno ${data.sent} z ${data.total}`;
+    showActionToast(`Hromadná pošta: ${doneText} příjemců${skippedNote}`);
+    if (progText) progText.textContent = `Dokončeno: ${doneText} zpráv${skippedNote}.`;
 
     await loadEmailHistoryCampaigns();
     window.loadRegistrations?.(false);

@@ -240,7 +240,9 @@ emailRouter.post('/email/test', requireEmailPerm, async (req, res) => {
     audit({
       actor: actorOf(req.user),
       action: 'email_test',
-      note: `Testovací e-mail odeslán na ${to}${sendRes.simulated ? ' [Simulace]' : ''}`
+      note: sendRes.simulated
+        ? `[Simulace] Testovací e-mail pro ${to} jen simulován – nic neodesláno`
+        : `Testovací e-mail odeslán na ${to}`
     });
 
     res.json({
