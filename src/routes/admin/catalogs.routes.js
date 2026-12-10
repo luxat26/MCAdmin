@@ -45,6 +45,7 @@ function respondWrite(res, action) {
     const result = action();
     invalidateCatalogState(result?.formId ?? null);
     broadcastAllPublicCardsUpdate();
+    requestSync(); // list Workshopy v Google Sheets ročníku (#230)
     return result;
   });
 }

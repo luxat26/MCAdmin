@@ -1913,6 +1913,10 @@
               <label for="renameFormEventEnd" style="font-size: 10px; display: block; font-weight: bold;">Konec akce:</label>
               <input type="date" id="renameFormEventEnd" class="win-input" style="font-size: 11px;">
             </div>
+            <div id="renameFormSpreadsheetWrap">
+              <label for="renameFormSpreadsheet" style="font-size: 10px; display: block; font-weight: bold;">Google tabulka ročníku (odkaz):</label>
+              <input type="url" id="renameFormSpreadsheet" class="win-input" style="width: 100%; font-size: 11px;" placeholder="https://docs.google.com/spreadsheets/d/…" title="Prázdné = ročník se nesyncuje. Tabulku nasdílejte service accountu jako Editor (Servis → Google Sheets Sync).">
+            </div>
             <div style="display: flex; gap: 4px;">
               <button type="button" class="win-btn btn-default" style="padding: 3px 8px; font-size: 11px;" onclick="submitRenameForm()">💾 Uložit</button>
               <button type="button" class="win-btn" style="padding: 3px 6px; font-size: 11px;" onclick="closeRenameFormBox()">Storno</button>

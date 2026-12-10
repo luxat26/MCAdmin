@@ -4,16 +4,10 @@
 import fs from 'node:fs';
 import { GoogleAuth } from 'google-auth-library';
 import { config } from '../config.js';
-import { COLUMNS } from '../fields.js';
+import { gridColumnExpansion } from '../domain/sheet-targets.js';
 
 export const ACTOR = 'Google Sheets';
 export const API = 'https://sheets.googleapis.com/v4/spreadsheets';
-
-/**
- * Returns the canonical column header row for Google Sheets main tabs.
- * @returns {string[]}
- */
-export const getHeaders = () => ['ID', ...COLUMNS.map((c) => c.label)];
 
 /**
  * Quotes a Google Sheets tab name for A1 range notation.
@@ -83,7 +77,7 @@ export function checkSheetsConfig() {
         : 'Synchronizace vypnuta (DISABLE_SHEETS_SYNC)',
     };
   }
-  if (!config.sheetId) return { ok: false, reason: 'Chybí GOOGLE_SHEET_ID v souboru .env' };
+  // GOOGLE_SHEET_ID už není povinné: každý ročník má vlastní tabulku (#230).
   if (config.serviceAccountJson) {
     return parseServiceAccountCredentials()
       ? { ok: true, reason: null }
@@ -203,57 +197,38 @@ export async function requestSheetsApi({ method = 'GET', url, data } = {}) {
 }
 
 /**
- * Ensures a tab with the given title exists in the primary Google Sheet and returns its sheetId.
+ * Ensures a tab with the given title exists in the given spreadsheet and returns its grid (#230).
+ * @param {string} spreadsheetId
  * @param {string} tabTitle
- * @returns {Promise<number>}
+ * @returns {Promise<{ sheetId: number, columnCount: number }>}
  */
-export async function ensureTabByName(tabTitle) {
-  const meta = await requestSheetsApi({ method: 'GET', url: `${API}/${config.sheetId}?fields=sheets.properties` });
+export async function ensureTabByName(spreadsheetId, tabTitle) {
+  const meta = await requestSheetsApi({ method: 'GET', url: `${API}/${spreadsheetId}?fields=sheets.properties` });
   const found = meta.sheets?.find((s) => s.properties.title === tabTitle);
-  if (found) return found.properties.sheetId;
+  if (found) return { sheetId: found.properties.sheetId, columnCount: found.properties.gridProperties?.columnCount };
   const r = await requestSheetsApi({
     method: 'POST',
-    url: `${API}/${config.sheetId}:batchUpdate`,
+    url: `${API}/${spreadsheetId}:batchUpdate`,
     data: {
       requests: [{ addSheet: { properties: { title: tabTitle, gridProperties: { frozenRowCount: 1 } } } }],
     },
   });
-  return r.replies[0].addSheet.properties.sheetId;
+  const props = r.replies[0].addSheet.properties;
+  return { sheetId: props.sheetId, columnCount: props.gridProperties?.columnCount };
 }
 
 /**
- * Ensures a custom form tab exists in the primary Google Sheet and initializes its header row if newly created.
- * @param {string} tabTitle
- * @returns {Promise<{ ok: boolean, reason?: string, error?: string }>}
+ * Rozšíří mřížku listu, aby šlo zapsat `neededColumns` sloupců (jinak „exceeds grid limits“, #230).
+ * @param {string} spreadsheetId
+ * @param {{ sheetId: number, columnCount?: number }} grid
+ * @param {number} neededColumns
+ * @returns {Promise<void>}
  */
-export async function ensureCustomTab(tabTitle) {
-  if (!checkSheetsConfig().ok) return { ok: false, reason: 'Google Sheets není nakonfigurováno.' };
-  try {
-    const headers = getHeaders();
-    const meta = await requestSheetsApi({ method: 'GET', url: `${API}/${config.sheetId}?fields=sheets.properties` });
-    const found = meta.sheets?.find((s) => s.properties.title === tabTitle);
-    if (!found) {
-      await requestSheetsApi({
-        method: 'POST',
-        url: `${API}/${config.sheetId}:batchUpdate`,
-        data: {
-          requests: [{ addSheet: { properties: { title: tabTitle, gridProperties: { frozenRowCount: 1 } } } }],
-        },
-      });
-      const range = `${q(tabTitle)}!A1:${colLetter(headers.length - 1)}1`;
-      await requestSheetsApi({
-        method: 'PUT',
-        url: `${API}/${config.sheetId}/values/${enc(range)}?valueInputOption=RAW`,
-        data: {
-          range,
-          values: [headers],
-        },
-      });
-    }
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e.message };
-  }
+export async function ensureGridColumns(spreadsheetId, grid, neededColumns) {
+  const request = gridColumnExpansion(grid, neededColumns);
+  if (!request) return;
+  await requestSheetsApi({ method: 'POST', url: `${API}/${spreadsheetId}:batchUpdate`, data: { requests: [request] } });
+  grid.columnCount = neededColumns;
 }
 
 /**

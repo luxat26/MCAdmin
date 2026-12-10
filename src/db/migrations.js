@@ -104,6 +104,14 @@ export const MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS idx_kiosk_meal_logs_meal ON kiosk_meal_logs(meal_day, meal_type);
       `);
     }
+  },
+  {
+    // Vlastní Google tabulka pro každý ročník (issue #230); '' = ročník se nesyncuje (kromě #1 → GOOGLE_SHEET_ID)
+    name: '022_form_spreadsheet',
+    up(db) {
+      const formCols = new Set(db.prepare('PRAGMA table_info(forms)').all().map((c) => c.name));
+      if (!formCols.has('sheet_spreadsheet_id')) db.exec("ALTER TABLE forms ADD COLUMN sheet_spreadsheet_id TEXT NOT NULL DEFAULT ''");
+    }
   }
 ];
 

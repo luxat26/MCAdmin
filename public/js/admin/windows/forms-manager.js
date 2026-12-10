@@ -272,6 +272,17 @@ function formatEventRange(start, end) {
   return `${fmt(start, start.slice(0, 4) !== end.slice(0, 4))} – ${fmt(end, true)}`;
 }
 
+const spreadsheetUrl = (id) => `https://docs.google.com/spreadsheets/d/${id}/edit`;
+
+/** Kam se ročník syncuje (#230): vlastní tabulka, výchozí tabulka (#1), nebo nikam. */
+function sheetCell(f) {
+  if (f.sheet_spreadsheet_id) {
+    return `📊 <a href="${escapeHtml(spreadsheetUrl(f.sheet_spreadsheet_id))}" target="_blank" rel="noopener"><b>Tabulka ročníku ↗</b></a>`;
+  }
+  if (f.id === 1) return `📊 <b>${escapeHtml(f.sheet_tab)}</b> <span style="color: #808080;">(výchozí tabulka)</span>`;
+  return '<span style="color: #808080;">nesyncuje se</span>';
+}
+
 function renderFormsManagerTable() {
   const tbody = document.getElementById('formsManagerTableBody');
   if (!tbody) return;
@@ -294,7 +305,7 @@ function renderFormsManagerTable() {
           ${isCurrentEdition ? ' <span class="badge-tag badge-yellow" title="Aktuální ročník pro lektorský portál a /api/program">⭐ Aktuální ročník</span>' : ''}
         </td>
         <td><code>/f/${escapeHtml(f.slug)}</code></td>
-        <td>📊 <b>${escapeHtml(f.sheet_tab)}</b></td>
+        <td>${sheetCell(f)}</td>
         <td style="white-space: nowrap;">${f.event_start ? escapeHtml(formatEventRange(f.event_start, f.event_end)) : '<span style="color: #808080;">nezadáno</span>'}</td>
         <td style="text-align: center;"><span class="badge-tag badge-blue">${cnt}</span></td>
         <td style="text-align: center;">
@@ -342,6 +353,8 @@ export function openRenameFormBox(formId) {
   document.getElementById('renameFormSheetTab').value = f.sheet_tab || '';
   document.getElementById('renameFormEventStart').value = f.event_start || '';
   document.getElementById('renameFormEventEnd').value = f.event_end || '';
+  document.getElementById('renameFormSpreadsheet').value = f.sheet_spreadsheet_id ? spreadsheetUrl(f.sheet_spreadsheet_id) : '';
+  document.getElementById('renameFormSpreadsheetWrap').style.display = getUserPermissionsFlags().isSuper ? '' : 'none';
   const box = document.getElementById('renameFormBox');
   if (box) box.style.display = 'block';
   document.getElementById('renameFormTitle')?.focus();
@@ -359,6 +372,9 @@ export async function submitRenameForm() {
   const sheetTab = document.getElementById('renameFormSheetTab').value.trim();
   const eventStart = document.getElementById('renameFormEventStart').value;
   const eventEnd = document.getElementById('renameFormEventEnd').value;
+  const prevForm = adminState.adminForms.find((x) => x.id === id);
+  const spreadsheetInput = document.getElementById('renameFormSpreadsheet').value.trim();
+  const prevSpreadsheet = prevForm?.sheet_spreadsheet_id ? spreadsheetUrl(prevForm.sheet_spreadsheet_id) : '';
   if (!id || !title || !slug || !sheetTab) {
     showActionToast('Vyplňte název, URL kód i list v Sheets', 'error');
     return;
@@ -370,7 +386,11 @@ export async function submitRenameForm() {
   try {
     const res = await apiFetch(`/api/admin/forms/${id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ title, slug, sheetTab, eventStart, eventEnd }),
+      body: JSON.stringify({
+        title, slug, sheetTab, eventStart, eventEnd,
+        // Odkaz na tabulku posíláme jen při změně (smí ho měnit jen superadmin, #230).
+        ...(spreadsheetInput !== prevSpreadsheet ? { sheetSpreadsheet: spreadsheetInput } : {}),
+      }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Chyba při přejmenování databáze');

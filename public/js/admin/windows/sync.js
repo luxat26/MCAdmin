@@ -44,7 +44,10 @@ export async function loadSyncStatus() {
       titleEl.innerHTML = `🟢 Jednosměrná synchronizace (MCAdmin → Google Sheets): <span style="color:#007500; font-weight:bold;">AKTIVNÍ</span>`;
       detailsEl.innerHTML = `
         <div style="margin-bottom: 2px;">• <b>Robotický účet (Service Account):</b> <code>${escapeHtml(s.serviceAccountEmail || '')}</code></div>
-        <div style="margin-bottom: 2px;">• <b>Cílová tabulka:</b> <a href="${s.sheetUrl}" target="_blank" style="color:var(--w98-navy); font-weight:bold;">Otevřít tabulku v Google Sheets ↗</a> (List: <b>${escapeHtml(s.tab)}</b>)</div>
+        <div style="margin-bottom: 2px;">• <b>Tabulky ročníků</b> (ročník bez tabulky se nesyncuje – nastavíte ji ve Správě databází → ✏️ Upravit):</div>
+        ${(s.editions || []).length ? s.editions.map((e) => `
+          <div style="margin: 0 0 2px 14px;">◦ <b>${escapeHtml(e.title)}</b>: <a href="${escapeHtml(e.url)}" target="_blank" rel="noopener" style="color:var(--w98-navy); font-weight:bold;">Otevřít tabulku ↗</a> (listy: ${e.tabs.map((t) => `<b>${escapeHtml(t)}</b>`).join(', ')})</div>
+        `).join('') : '<div style="margin: 0 0 2px 14px; color: #808080;">Žádný ročník nemá nastavenou tabulku.</div>'}
         <div style="margin-bottom: 2px;">• <b>Poslední proběhlá synchronizace:</b> <b>${s.lastSyncAt || 'Zatím neproběhla'}</b> (Stav: <span style="color:${s.lastResult === 'ok' ? '#007500' : '#b00'}; font-weight:bold;">${s.lastResult === 'ok' ? 'V pořádku ✔' : s.lastError}</span>)</div>
         <div>• <b>Statistika posledního běhu:</b> Zapsáno do Sheets: <b>${s.lastStats?.appended || 0}</b> nových, <b>${s.lastStats?.toSheets || 0}</b> úprav, <b>${s.lastStats?.deletedRows || 0}</b> smazaných řádků</div>
       `;

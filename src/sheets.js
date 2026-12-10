@@ -16,8 +16,11 @@ import { COLUMNS, columnsForForm } from './fields.js';
 import { nowLocal } from './validate.js';
 import {
   API, q, colLetter, enc, checkSheetsConfig, serviceAccountEmail,
-  isTransientSheetsError, executeWithSheetsRetry, requestSheetsApi, ensureTabByName, ensureCustomTab, getExportSheetDefaults,
+  isTransientSheetsError, executeWithSheetsRetry, requestSheetsApi, ensureTabByName, ensureGridColumns, getExportSheetDefaults,
 } from './services/sheets-client.js';
+import { resolveFormSheetTarget, buildWorkshopSheet } from './domain/sheet-targets.js';
+import { findCatalog, listColumns, listRows } from './db/repos/catalogs.repo.js';
+import { listLecturerEmailsByRowIds } from './db/repos/lecturer-portal.repo.js';
 import {
   matchesViewFilters, autoDiscoverExistingSavedViewTabs, inspectExportedViewSheet,
   writeToExportedViewSheet, removeSyncedViewByViewId, exportViewToSheet,
@@ -38,10 +41,17 @@ let consecutiveTransientErrors = 0;
 export function sheetsStatus() {
   const configured = checkSheetsConfig();
   const syncStatus = kvGet('sync_status', {});
+  const editions = formSheetTargets().map(({ form, target }) => ({
+    formId: form.id,
+    title: form.title,
+    url: `https://docs.google.com/spreadsheets/d/${target.spreadsheetId}/edit`,
+    tabs: [target.participantsTab, target.workshopsTab],
+  }));
   return {
     configured: configured.ok,
     reason: configured.reason,
     sheetUrl: config.sheetId ? `https://docs.google.com/spreadsheets/d/${config.sheetId}/edit` : null,
+    editions,
     tab: config.sheetTab,
     intervalSeconds: config.syncIntervalSeconds,
     serviceAccountEmail: serviceAccountEmail(),
@@ -51,12 +61,15 @@ export function sheetsStatus() {
   };
 }
 
-const rowValues = (rec, colIdx, width) => {
-  const arr = new Array(width).fill('');
-  arr[colIdx.ID] = String(rec.seq_id || rec.id);
-  for (const c of COLUMNS) if (colIdx[c.key] !== undefined) arr[colIdx[c.key]] = rec[c.key] ?? '';
-  return arr;
-};
+/** Přepíše celý list hlavičkou a záznamy (klíč řádku = sloupec ID). */
+async function overwriteTab(spreadsheetId, tabName, columns, records) {
+  const grid = await ensureTabByName(spreadsheetId, tabName);
+  const headers = ['ID', ...columns.map((c) => c.label)];
+  const values = [headers, ...records.map((r) => [String(r.seq_id || r.id), ...columns.map((c) => r[c.key] ?? '')])];
+  await ensureGridColumns(spreadsheetId, grid, headers.length);
+  await requestSheetsApi({ method: 'POST', url: `${API}/${spreadsheetId}/values/${enc(q(tabName))}:clear`, data: {} });
+  await requestSheetsApi({ method: 'PUT', url: `${API}/${spreadsheetId}/values/${enc(q(tabName) + '!A1')}?valueInputOption=RAW`, data: { values } });
+}
 
 /**
  * Naplánuje sync brzy po změně na webu (sloučí víc změn do jednoho běhu).
@@ -194,38 +207,64 @@ export function planOneWayTabSync({
   };
 }
 
-/** Jednosměrně promítne jeden formulář (databázi) do jeho dedikovaného listu v Google Sheets. */
-async function syncFormTab(form, deletedGlobalIds, stats) {
-  const tabName = (form.id === 1 ? (form.sheet_tab || config.sheetTab) : form.sheet_tab) || config.sheetTab;
-  const sheetId = await ensureTabByName(tabName);
+/** Ročníky, které se syncují, s jejich cílovou tabulkou a listy (#230). */
+function formSheetTargets() {
+  return allForms()
+    .map((form) => ({ form, target: resolveFormSheetTarget(form, config.sheetId) }))
+    .filter((x) => x.target);
+}
+
+/** Číselníky ročníku pro list Workshopy, včetně tabulek, na které odkazují sloupce workshopů. */
+export function loadWorkshopSheet(form) {
+  const workshops = findCatalog('workshops', { formId: form.id });
+  if (!workshops) return { columns: [], records: [] };
+  const withColumns = (cat) => ({
+    ...cat,
+    columns: listColumns(cat.id).map((c) => ({ ...c, linkSlug: c.linkCatalogId ? findCatalog(c.linkCatalogId)?.slug : undefined })),
+    rows: listRows(cat.id),
+  });
+  const catalogs = { workshops: withColumns(workshops) };
+  const slugs = new Set(['lecturers', 'blocks', 'rooms', 'workshop_terms']);
+  for (const c of catalogs.workshops.columns) if (c.linkSlug) slugs.add(c.linkSlug);
+  for (const slug of slugs) {
+    const cat = findCatalog(slug, { formId: form.id });
+    if (cat) catalogs[slug] = withColumns(cat);
+  }
+  const lecturerEmails = listLecturerEmailsByRowIds((catalogs.lecturers?.rows || []).map((r) => r.id));
+  return buildWorkshopSheet(catalogs, { lecturerEmails, eventStart: form.event_start || '' });
+}
+
+/** Jednosměrně promítne záznamy do jednoho listu (klíč řádku = sloupec ID). */
+async function syncTab({ spreadsheetId, tabName, columns, records, deletedSeqSet = new Set(), deletedGlobalIds = new Set(), isPrimaryForm = false }, stats) {
+  const grid = await ensureTabByName(spreadsheetId, tabName);
   const read = await requestSheetsApi({
     method: 'GET',
-    url: `${API}/${config.sheetId}/values/${enc(q(tabName))}?valueRenderOption=FORMATTED_VALUE`,
+    url: `${API}/${spreadsheetId}/values/${enc(q(tabName))}?valueRenderOption=FORMATTED_VALUE`,
   });
   const rows = read.values ?? [];
-
-  const formRecs = allRegistrations(form.id);
-  const deletedSeqSet = new Set(kvGet(`deleted_seq_form_${form.id}`, []).map(Number));
 
   const plan = planOneWayTabSync({
     header: rows[0] ?? [],
     rows,
-    formRecs,
-    columns: columnsForForm(COLUMNS, form.fieldsConfig),
+    formRecs: records,
+    columns,
     deletedSeqSet,
     deletedGlobalIds,
-    isPrimaryForm: form.id === 1,
+    isPrimaryForm,
     tabName,
   });
 
   stats.toSheets += plan.statsDelta.toSheets;
   stats.appended += plan.statsDelta.appended;
 
+  // Nové sloupce (pole formuláře, sloupec číselníku) se musí vejít do mřížky listu.
+  await ensureGridColumns(spreadsheetId, grid, plan.header.length);
+
   // ---- zápisy do Sheets pro tento list: buňky -> mazání řádků -> přidání řádků ----
   for (let i = 0; i < plan.cellWrites.length; i += 500) {
     await requestSheetsApi({
       method: 'POST',
-      url: `${API}/${config.sheetId}/values:batchUpdate`,
+      url: `${API}/${spreadsheetId}/values:batchUpdate`,
       data: {
         valueInputOption: 'RAW',
         data: plan.cellWrites.slice(i, i + 500),
@@ -235,10 +274,10 @@ async function syncFormTab(form, deletedGlobalIds, stats) {
   if (plan.rowsToDelete.length) {
     const requests = [...plan.rowsToDelete]
       .sort((a, b) => b - a)
-      .map((idx) => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: idx, endIndex: idx + 1 } } }));
+      .map((idx) => ({ deleteDimension: { range: { sheetId: grid.sheetId, dimension: 'ROWS', startIndex: idx, endIndex: idx + 1 } } }));
     await requestSheetsApi({
       method: 'POST',
-      url: `${API}/${config.sheetId}:batchUpdate`,
+      url: `${API}/${spreadsheetId}:batchUpdate`,
       data: { requests },
     });
     stats.deletedRows += plan.rowsToDelete.length;
@@ -246,10 +285,30 @@ async function syncFormTab(form, deletedGlobalIds, stats) {
   if (plan.toAppend.length) {
     await requestSheetsApi({
       method: 'POST',
-      url: `${API}/${config.sheetId}/values/${enc(q(tabName) + '!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+      url: `${API}/${spreadsheetId}/values/${enc(q(tabName) + '!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
       data: { values: plan.toAppend },
     });
   }
+}
+
+/** Promítne ročník do jeho tabulky: list účastníků a list Workshopy (#230). */
+async function syncFormTabs(form, target, deletedGlobalIds, stats) {
+  await syncTab({
+    spreadsheetId: target.spreadsheetId,
+    tabName: target.participantsTab,
+    columns: columnsForForm(COLUMNS, form.fieldsConfig),
+    records: allRegistrations(form.id),
+    deletedSeqSet: new Set(kvGet(`deleted_seq_form_${form.id}`, []).map(Number)),
+    deletedGlobalIds,
+    isPrimaryForm: form.id === 1,
+  }, stats);
+  const workshopSheet = loadWorkshopSheet(form);
+  await syncTab({
+    spreadsheetId: target.spreadsheetId,
+    tabName: target.workshopsTab,
+    columns: workshopSheet.columns,
+    records: workshopSheet.records,
+  }, stats);
 }
 
 /**
@@ -278,6 +337,7 @@ export async function runSync({ force = true } = {}) {
     const deletedGlobalIds = new Set(db.prepare('SELECT id FROM deleted_registrations').all().map((r) => r.id));
 
     const forms = allForms();
+    const targets = formSheetTargets();
 
     // Objevíme případné dříve vyexportované listy uložených pohledů
     await autoDiscoverExistingSavedViewTabs(forms);
@@ -296,13 +356,9 @@ export async function runSync({ force = true } = {}) {
       activeViewsState.push({ sv, readState });
     }
 
-    // FÁZE 2: Jednosměrný push hlavních listů databází (MCAdmin DB -> Main Form Tabs)
-    const syncedTabs = new Set();
-    for (const f of forms) {
-      const tabName = (f.id === 1 ? (f.sheet_tab || config.sheetTab) : f.sheet_tab) || config.sheetTab;
-      if (syncedTabs.has(tabName)) continue;
-      syncedTabs.add(tabName);
-      await syncFormTab(f, deletedGlobalIds, stats);
+    // FÁZE 2: Jednosměrný push ročníků s vlastní tabulkou (MCAdmin DB -> Účastníci + Workshopy, #230)
+    for (const { form, target } of targets) {
+      await syncFormTabs(form, target, deletedGlobalIds, stats);
     }
 
     // FÁZE 3: Zápis aktuálního vyfiltrovaného stavu z DB do všech pohledových listů (DB -> View Sheets)
@@ -365,35 +421,16 @@ export async function forcePush(actor) {
   while (running) await new Promise((r) => setTimeout(r, 200));
   running = true;
   try {
-    const forms = allForms();
-    const pushedTabs = new Set();
     let totalRows = 0;
-
-    for (const f of forms) {
-      const tabName = (f.id === 1 ? (f.sheet_tab || config.sheetTab) : f.sheet_tab) || config.sheetTab;
-      if (pushedTabs.has(tabName)) continue;
-      pushedTabs.add(tabName);
-
-      await ensureTabByName(tabName);
-      const recs = allRegistrations(f.id);
-      totalRows += recs.length;
-
+    let tabCount = 0;
+    for (const { form, target } of formSheetTargets()) {
       // List ročníku obsahuje jen sloupce, které ročník používá (#196).
-      const formCols = columnsForForm(COLUMNS, f.fieldsConfig);
-      const headers = ['ID', ...formCols.map((c) => c.label)];
-      const colIdx = { ID: 0 };
-      formCols.forEach((c, i) => (colIdx[c.key] = i + 1));
-      const values = [headers, ...recs.map((r) => rowValues(r, colIdx, headers.length))];
-      await requestSheetsApi({
-        method: 'POST',
-        url: `${API}/${config.sheetId}/values/${enc(q(tabName))}:clear`,
-        data: {},
-      });
-      await requestSheetsApi({
-        method: 'PUT',
-        url: `${API}/${config.sheetId}/values/${enc(q(tabName) + '!A1')}?valueInputOption=RAW`,
-        data: { values },
-      });
+      const recs = allRegistrations(form.id);
+      totalRows += recs.length;
+      await overwriteTab(target.spreadsheetId, target.participantsTab, columnsForForm(COLUMNS, form.fieldsConfig), recs);
+      const workshopSheet = loadWorkshopSheet(form);
+      await overwriteTab(target.spreadsheetId, target.workshopsTab, workshopSheet.columns, workshopSheet.records);
+      tabCount += 2;
     }
 
     // Přepíšeme také všechny aktivní synchronizované pohledové listy
@@ -410,7 +447,7 @@ export async function forcePush(actor) {
     }
     kvSet('synced_view_sheets', syncedViews);
 
-    audit({ actor, action: 'force_push', note: `Listy v Google Sheets přepsány podle databáze (${totalRows} řádků v ${pushedTabs.size} listech)` });
+    audit({ actor, action: 'force_push', note: `Listy v Google Sheets přepsány podle databáze (${totalRows} registrací, ${tabCount} listů)` });
     const result = { lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: 'ok', lastError: null, lastStats: { forcePush: totalRows }, lastSyncedRev: getSheetsSyncRevision() };
     kvSet('sync_status', result);
     return result;
@@ -422,7 +459,6 @@ export async function forcePush(actor) {
 export {
   isTransientSheetsError,
   executeWithSheetsRetry,
-  ensureCustomTab,
   getExportSheetDefaults,
   matchesViewFilters,
   removeSyncedViewByViewId,
