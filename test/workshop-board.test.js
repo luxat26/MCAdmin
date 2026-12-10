@@ -59,6 +59,10 @@ test('Kapacita termínu jako pevný sloupec: hodnota, prázdná u workshopu bez 
   const rows = buildWorkshopBoardRows(fx);
   assert.deepEqual(rows.map((r) => [r.key, r.capacity]), [['t:33', null], ['t:32', 25], ['t:31', 40], ['w:23', null], ['w:24', null]]);
   assert.deepEqual(sortWorkshopBoardRows(rows, { key: 'capacity', dir: 'desc' }).map((r) => r.key).slice(0, 2), ['t:31', 't:32']);
+  // Prázdná kapacita zůstává na konci v obou směrech (jako ostatní tabulky číselníků).
+  assert.deepEqual(sortWorkshopBoardRows(rows, { key: 'capacity', dir: 'asc' }).map((r) => r.key).slice(0, 2), ['t:32', 't:31']);
+  const zero = buildWorkshopBoardRows({ ...fx, terms: { rows: [{ id: 35, data: { block: 1, workshop: 22, capacity: 0 } }, { id: 36, data: { block: 2, workshop: 22, capacity: '12' } }] } });
+  assert.deepEqual(zero.filter((r) => r.termId).map((r) => r.capacity), [0, 12]);
 
   const table = { innerHTML: '' };
   renderWorkshopBoardGrid(table, { catalogsState: { sorts: new Map(), selectedRowId: null }, details: fx });

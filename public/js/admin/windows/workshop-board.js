@@ -57,7 +57,8 @@ export function buildWorkshopBoardRows({ workshops, terms, blocks = null, lectur
     if (!t.archived) withTerm.add(w.id);
     const b = byId(blocks, t.data?.block);
     const order = b ? blockRows.indexOf(b) : blockRows.length;
-    const capacity = t.data?.capacity === null || t.data?.capacity === undefined || t.data?.capacity === '' ? null : Number(t.data.capacity);
+    const rawCapacity = t.data?.capacity;
+    const capacity = rawCapacity === null || rawCapacity === undefined || rawCapacity === '' || !Number.isFinite(Number(rawCapacity)) ? null : Number(rawCapacity);
     rows.push({ key: `t:${t.id}`, termId: t.id, workshopId: w.id, name: String(w.data?.name ?? ''), lecturers: lecturerNames(w), block: blockLabel(b), blockOrder: order, capacity, archived: !!t.archived });
   }
   for (const w of workshops?.rows || []) {
@@ -73,14 +74,15 @@ export function filterWorkshopBoardRows(rows, { search = '', showArchived = fals
   return (rows || []).filter((r) => (showArchived || !r.archived) && (!q || fold(`${r.name} ${r.lecturers} ${r.block}`).includes(q)));
 }
 
-/** Řazení podle sloupce (`name` | `lecturers` | `block` | `capacity`); bez řazení pořadí bloků. */
+/** Řazení podle sloupce (`name` | `lecturers` | `block` | `capacity`); bez řazení pořadí bloků. Prázdná kapacita vždy na konci. */
 export function sortWorkshopBoardRows(rows, sort) {
   if (!sort?.key) return rows;
   const dir = sort.dir === 'desc' ? -1 : 1;
-  const value = (r) => (sort.key === 'block' ? r.blockOrder : sort.key === 'capacity' ? (r.capacity ?? -1) : fold(r[sort.key]));
+  const value = (r) => (sort.key === 'block' ? r.blockOrder : sort.key === 'capacity' ? r.capacity : fold(r[sort.key]));
   return [...rows].sort((a, b) => {
     const va = value(a);
     const vb = value(b);
+    if (va === null || vb === null) return va === vb ? 0 : va === null ? 1 : -1;
     return (typeof va === 'number' ? va - vb : va.localeCompare(vb, 'cs')) * dir;
   });
 }

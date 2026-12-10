@@ -180,7 +180,7 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
           <button type="button" class="win-btn ${isChosen ? 'btn-default' : ''}" onclick="${isChosen
             ? `clearInternalSelectedBed('${targetRootId}', ${isBuilderMode})`
             : `selectInternalBed('${escapeHtml(curHouse.name)}', '${curHouse.id === 'nepotrebuji' ? 'Bez ubytování' : 'Vlastní ubytování'}', 0, 0, '${escapeHtml(curHouse.name)}', '${targetRootId}', ${isBuilderMode})`}"${isChosen ? ' title="Kliknutím výběr zrušíte"' : ''}>
-            ${isChosen ? '✓ Vybráno (kliknutím zrušit)' : `Zvolit ${escapeHtml(curHouse.shortName || curHouse.name)}`}
+            ${isChosen ? '✓ Vybráno' : `Zvolit ${escapeHtml(curHouse.shortName || curHouse.name)}`}
           </button>
         </div>
       </div>
