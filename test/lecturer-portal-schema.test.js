@@ -94,8 +94,8 @@ test('L0 validateLecturerPortalSchema: odmítne rozbité schéma s českou chybo
   expectInvalid((s) => { findField(s, 'workshop', 'name').required = false; }, /povinn/i);
   expectInvalid((s) => { s.fields = s.fields.filter((f) => !(f.entity === 'workshop' && f.key === 'name')); }, /chybí/i);
   expectInvalid((s) => { s.fields.push({ ...findField(s, 'lecturer', 'stay_duration') }); }, /dvakrát/);
-  expectInvalid((s) => { findField(s, 'lecturer', 'stay_duration').type = 'video'; }, /typ/i);
-  expectInvalid((s) => { findField(s, 'lecturer', 'stay_duration').type = 'photo'; }, /photo_attachment_id/);
+  expectInvalid((s) => { findField(s, 'lecturer', 'note').type = 'video'; }, /typ/i);
+  expectInvalid((s) => { findField(s, 'lecturer', 'note').type = 'photo'; }, /photo_attachment_id/);
   expectInvalid((s) => { findField(s, 'workshop', 'attachment_ids').type = 'text'; }, /attachments/);
   expectInvalid((s) => { findField(s, 'workshop', 'category').options = []; }, /možnost/);
   expectInvalid((s) => { findField(s, 'lecturer', 'note').maxLength = 5000; }, /500/);

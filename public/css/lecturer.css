@@ -133,6 +133,8 @@
 }
 .lec-add-row { display: flex; justify-content: center; margin-bottom: 8px; }
 .lec-equip-box { display: flex; flex-direction: column; gap: 10px; }
+.lec-stay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lec-stay-side { display: flex; flex-direction: column; gap: 6px; }
 
 /* Summary Card (Green Airy Success) */
 .lec-mail-status {
@@ -155,7 +157,7 @@
 .lec-ws-summary-meta { font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; }
 
 @media (max-width: 600px) {
-  .lec-choice-grid, .lec-choice-grid.is-cols-3 { grid-template-columns: 1fr; }
+  .lec-choice-grid, .lec-choice-grid.is-cols-3, .lec-stay-grid { grid-template-columns: 1fr; }
   .lec-ws-header { align-items: flex-start; flex-direction: column; }
   .lec-submit-footer { flex-direction: column; align-items: stretch; }
   .lec-submit-footer .btn { width: 100%; }

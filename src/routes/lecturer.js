@@ -204,7 +204,12 @@ lecturerRouter.use('/api/lecturer-portal', (req, res, next) => (
 lecturerRouter.get('/api/lecturer-portal/schema', (req, res) => {
   const editionFormId = getCurrentEditionFormId();
   const schema = findLecturerPortalSchema(editionFormId);
-  res.json({ ok: true, isOpen: schema.isOpen !== false, fields: listVisibleLecturerPortalFields(schema) });
+  // Kalendář pobytu (#252) omezí výběr na dny akce ročníku; bez dat akce je bez omezení.
+  const edition = findFormById(editionFormId);
+  const fields = listVisibleLecturerPortalFields(schema).map((f) => (f.type === 'stay'
+    ? { ...f, minDate: edition?.event_start || '', maxDate: edition?.event_end || edition?.event_start || '' }
+    : f));
+  res.json({ ok: true, isOpen: schema.isOpen !== false, fields });
 });
 
 lecturerRouter.post('/api/lecturer-portal/lookup', express.json({ limit: '16kb' }), async (req, res) => {

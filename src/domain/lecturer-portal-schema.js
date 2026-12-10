@@ -11,7 +11,7 @@ export const LECTURER_PORTAL_SCHEMA_KV_KEY = 'lecturer_portal_schema';
 export const LECTURER_PORTAL_ENTITIES = ['lecturer', 'workshop'];
 export const LECTURER_PORTAL_CATALOG_SLUGS = { lecturer: 'lecturers', workshop: 'workshops' };
 export const LECTURER_PORTAL_FIELD_TYPES = [
-  'text', 'textarea', 'number', 'select', 'yes_no', 'choice_cards', 'slots', 'equipment', 'photo', 'attachments',
+  'text', 'textarea', 'number', 'select', 'yes_no', 'choice_cards', 'slots', 'equipment', 'photo', 'attachments', 'stay',
 ];
 export const MAX_BRIEF_WORDS = 250;
 
@@ -27,16 +27,22 @@ export const CATALOG_TYPES_BY_FIELD_TYPE = {
   equipment: ['text', 'textarea'],
   photo: ['number'],
   attachments: ['text', 'textarea'],
+  stay: ['text', 'textarea'],
 };
 
 const OPTION_TYPES = new Set(['select', 'yes_no', 'choice_cards', 'slots']);
 // Zvláštní typy mají pevnou vazbu na sloupec, protože s ním počítá serverová logika příloh a techniky.
-const FIXED_TYPE_KEYS = { photo: 'lecturer.photo_attachment_id', attachments: 'workshop.attachment_ids', equipment: 'workshop.note' };
+const FIXED_TYPE_KEYS = {
+  photo: 'lecturer.photo_attachment_id', attachments: 'workshop.attachment_ids', equipment: 'workshop.note', stay: 'lecturer.stay_duration',
+};
 const FIXED_KEY_TYPES = Object.fromEntries(Object.entries(FIXED_TYPE_KEYS).map(([type, key]) => [key, type]));
+// Schémata uložená před zavedením kalendáře (#252) mají dobu pobytu jako text – při čtení se převede
+// (jakýkoli uložený typ, aby neplatné pole nezahodilo celé schéma ze Studia).
+const LEGACY_TEXT_KEYS = new Set(['lecturer.stay_duration']);
 const MANDATORY_KEYS = { 'lecturer.name': 'Jméno lektora', 'workshop.name': 'Název workshopu' };
 // Klíče, které portál a číselníky používají pro metadata řádku a účtu – nesmí z nich být otázka.
 export const RESERVED_PORTAL_KEYS = ['id', 'archived', 'email', 'token'];
-const TEXT_LIMITS = { text: 500, slots: 500, equipment: 500, textarea: 4000 };
+const TEXT_LIMITS = { text: 500, slots: 500, equipment: 500, stay: 500, textarea: 4000 };
 const MAX_WORDS_LIMIT = 2000;
 const MAX_FIELDS = 100;
 const KEY_RE = /^[a-z][a-z0-9_]{0,59}$/;
@@ -50,7 +56,7 @@ const txt = (cs = '', en = '') => ({ cs, en });
 
 const DEFAULT_FIELDS = [
   ['lecturer', 'name', 'text', txt('Jméno a příjmení', 'Full name'), { required: true, placeholder: txt('např. Jan Novák', 'e.g. John Doe') }],
-  ['lecturer', 'stay_duration', 'text', txt('Doba pobytu na MC', 'Stay duration at MC'), { placeholder: txt('např. Pátek večer – Neděle odpoledne', 'e.g. Friday evening – Sunday afternoon') }],
+  ['lecturer', 'stay_duration', 'stay', txt('Doba pobytu na MC', 'Stay duration at MC')],
   ['lecturer', 'meals_wanted', 'yes_no', txt('Zájem o stravu na místě', 'Meals on site')],
   ['lecturer', 'lang', 'select', txt('Preferovaný jazyk komunikace', 'Preferred communication language'), {
     options: [opt('cs', 'Čeština (cs)', 'Czech (cs)'), opt('en', 'Angličtina (en)', 'English (en)')],
@@ -154,14 +160,15 @@ function cleanField(raw, index, errors) {
   const key = String(raw.key ?? '').trim();
   if (key && !KEY_RE.test(key)) errors.push(`${where}: neplatný klíč „${key}“ (malá písmena, číslice a podtržítko).`);
   if (RESERVED_PORTAL_KEYS.includes(key)) errors.push(`${where}: klíč „${key}“ je rezervovaný.`);
-  const type = String(raw.type ?? '');
+  const fullKey = `${entity}.${key}`;
+  const rawType = String(raw.type ?? '');
+  const type = LEGACY_TEXT_KEYS.has(fullKey) ? FIXED_KEY_TYPES[fullKey] : rawType;
   if (!LECTURER_PORTAL_FIELD_TYPES.includes(type)) errors.push(`${where}: neznámý typ pole „${type}“.`);
 
   const label = cleanLocalized(raw.label, 200);
   const named = label.cs ? `Pole „${label.cs}“` : where;
   if (!label.cs) errors.push(`${where}: chybí český popisek.`);
 
-  const fullKey = `${entity}.${key}`;
   if (FIXED_TYPE_KEYS[type] && FIXED_TYPE_KEYS[type] !== fullKey) errors.push(`${named}: typ ${type} patří jen ke sloupci ${FIXED_TYPE_KEYS[type]}.`);
   if (FIXED_KEY_TYPES[fullKey] && FIXED_KEY_TYPES[fullKey] !== type) errors.push(`${named}: sloupec ${fullKey} musí mít typ ${FIXED_KEY_TYPES[fullKey]}.`);
 

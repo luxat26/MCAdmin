@@ -19,11 +19,12 @@ const CATALOG_NAMES = { lecturer: 'Lektoři', workshop: 'Workshopy' };
 const TYPE_LABELS = {
   text: 'Krátký text', textarea: 'Dlouhý text', number: 'Číslo', select: 'Výběr (seznam)', yes_no: 'Ano / Ne',
   choice_cards: 'Výběr (karty)', slots: 'Časové bloky', equipment: 'Technika', photo: 'Fotka', attachments: 'Přílohy',
+  stay: 'Pobyt (příjezd – odjezd)',
 };
 const NEW_FIELD_TYPES = ['text', 'textarea', 'number', 'select', 'yes_no', 'choice_cards'];
 const EDITABLE_OPTION_TYPES = new Set(['select', 'choice_cards', 'slots']);
 // Pevné typy se nedají znovu přidat (mají vazbu na konkrétní sloupec) → jen skrýt, ne odebrat.
-const FIXED_TYPES = new Set(['photo', 'attachments', 'equipment']);
+const FIXED_TYPES = new Set(['photo', 'attachments', 'equipment', 'stay']);
 const isMandatory = (f) => f.key === 'name';
 
 // `dirty` = neuložené změny; bez nich se schéma při každém otevření načte znovu (změny jiného admina).
