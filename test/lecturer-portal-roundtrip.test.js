@@ -9,6 +9,7 @@ import { schemaKeyForForm } from '../src/db/repos/lecturer-portal-schema.repo.js
 import {
   portalState, resetPortalStateForTest, loadPortalSchema, loadSessionByToken, handlePortalSubmit,
 } from '../public/js/lecturer.js';
+import { parseStay } from '../public/js/lecturer/stay-range.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 const FORM_ID = getCurrentEditionFormId();
@@ -49,7 +50,7 @@ describe('Lecturer Portal UI ↔ real server round trip (issue #172)', () => {
       assert.equal(await loadPortalSchema(), true);
       resetPortalStateForTest('cs', portalState.fields);
       Object.assign(portalState, { mode: 'form', email });
-      Object.assign(portalState.lecturer, { name: 'Eva Roundtrip', stay_duration: 'Pátek – Neděle', meals_wanted: 'Ano' });
+      Object.assign(portalState.lecturer, { name: 'Eva Roundtrip', stay_duration: parseStay('Pátek – Neděle'), meals_wanted: 'Ano' });
       Object.assign(portalState.workshops[0].values, {
         name: `Roundtrip WS ${Date.now()}`, recording_consent: 'Ano', category: 'Bible gems', interaction_rate: 'High',
         brief_description: 'Krátká anotace', preferred_slots: { selectedSlots: ['Neděle odpoledne', 'Pátek dopoledne'], extraNote: 'po 10:00' },
