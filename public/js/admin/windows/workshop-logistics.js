@@ -147,7 +147,7 @@ export function renderRosterHtml(entries, byTermId = {}) {
       : `<p class="ws-log-empty">${empty}</p>`;
     return `
     <section class="ws-log-group ws-roster-card">
-      <h3 class="ws-log-group-title">${escapeHtml(e.workshopName)} <span class="ws-log-group-sub">(${people.length}${e.capacity === null || e.capacity === undefined ? '' : ` / ${escapeHtml(e.capacity)}`})</span></h3>
+      <h3 class="ws-log-group-title">${escapeHtml(e.workshopName)} <span class="ws-log-group-sub">(${people.length || taken}${e.capacity === null || e.capacity === undefined ? '' : ` / ${escapeHtml(e.capacity)}`})</span></h3>
       <p class="ws-roster-meta">${escapeHtml(meta)}</p>
       ${list}
     </section>`;

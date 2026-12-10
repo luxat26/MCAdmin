@@ -102,6 +102,7 @@ test('Jmenný rozpis UI: render escapuje, prázdný termín a viditelnost režim
   assert.match(html, /BLOK1 Pátek dopoledne · 9:00 · A1 – Učebna · Jana/);
   assert.match(html, /Zatím nikdo přihlášený/);
   assert.match(html, /Přihlášeno 4, ale tento blok v registracích nevidíte\./);
+  assert.match(html, /Skrytý blok <span class="ws-log-group-sub">\(4 \/ 5\)/);
   assert.equal((html.match(/class="ws-log-group ws-roster-card"/g) || []).length, 3);
   assert.match(renderRosterHtml([], {}), /Žádné termíny/);
 
