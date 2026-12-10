@@ -3,19 +3,21 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * ceny po převzetí z MC2026 (Strava/Trička/Ubytování v Číselníkách ukazovaly 0 řádků);
   * data akce u ročníku (✏️ Upravit ve Správě databází) a bloky Čt/Po v Číselníkách – bez nich kiosk ukazuje celou akci;
   * sourozenecká sleva: zapnout ve Studiu pole `sibling_discount`/`sibling_first_name`/`sibling_last_name` + pravidlo slevy, ověřit na formuláři (stávající uživatelé nové sloupce v právech nemají);
-  * kuchyni pro 🍽️ Jídlo dát právo na sloupce `diet`, `allergies`, `lunch_friday`, `lunch_sunday`.
+  * kuchyni pro 🍽️ Jídlo dát právo na sloupce `diet`, `allergies`, `lunch_friday`, `lunch_sunday`;
+  * jazyk účastníka (PR #241): ve Studiu zapnout pole `preferred_lang` a dát sloupec do práv rolí; v 🔗 odkazech kiosku zaškrtnout **EN** u Linkstreamu;
+  * jmenný rozpis (PR #240): Kača potřebuje modul Administrativa a sloupce `first_name`, `last_name` a `ws_block*`.
 * **⚠️ Ověřit na produkci po deployi:**
   * Sheets: zmizení chyby `Range (Registrace!BS1) exceeds grid limits` a list `Workshopy` v tabulce MC2026; staré testovací listy smazat ručně. Přejmenovaný sloupec číselníku nechá v Sheets starý sloupec (smazat ručně).
   * Formát pole `meals` („Pátek (S, O, V)…“) pro nárok na jídlo v kiosku.
   * Service Worker kiosku na mobilu: otevřít svůj odkaz → režim letadlo → obnovit (vestavěný prohlížeč SW nepovolí). Při změně cachovaných souborů zvážit zvýšení `CACHE_NAME` v `/kiosk-sw.js`.
 * **📚 Číselníky natrvalo:** `catalogs_live = true`, návrat jen přes tag `pre-catalogs-2026-11-24` + zálohu DB; `catalogs_live` nepřepínat ručně.
 * **📧 E-maily:** produkce posílá přes Google Apps Script relay (`tools/email-relay.gs`, `missioncamp7@gmail.com`, ~100 příjemců/den, `EMAIL_RELAY_URL`/`EMAIL_RELAY_SECRET` na Railway). Od února Railway Pro → smazat `EMAIL_RELAY_*` a vrátit SMTP. 🔴 **Každé skutečné odeslání jen se souhlasem uživatele** (CLAUDE.md §1); mimo Railway kód vždy vynutí simulaci (`isRealEmailAllowed()`).
-* **Moduly u limitu 600 ř.:** `feedback-tickets.js` 595, `kiosk.js` 589, `src/auth.js` 587, `live-mail.repo.js` 584 – při další úpravě nejdřív rozdělit.
+* **Moduly u limitu 600 ř.:** `feedback-tickets.js` 595, `src/auth.js` 587, `live-mail.repo.js` 584 – při další úpravě nejdřív rozdělit.
 * **Známé drobnosti (neškodné):** serverové fallbacky `|| 1` na ročník (`admin.js`, `public.js`, `sheets-views.js`) a kiosk sken bez kontroly ročníku (UI posílá `formId`); `column-values` a Sheets pohledy bez sloupců mohou vrátit klíče vlastních otázek jiného ročníku; `/api/program` nevrací data akce.
 * **Prostředí:** ⚠️ `npm.cmd test` spouštěj přes **PowerShell** – v Bash sandboxu testovací server nenaběhne do 10 s. Testy běží izolovaně na dynamickém portu s DB `data/test-runner-<pid>.db`, `DISABLE_SHEETS_SYNC=1` a kompaktním výstupem (`--verbose` pro plný výpis). Port `3000` (živý náhled + `cloudflared` tunnel `task-1463`, nikdy nezabíjet) vlastní výhradně primární `MC` na `main`.
 * **Workflow & UI invarianty:** **Lean Autopilot v3** (Tier 1 / Tier 2). `CLAUDE.md` a `GEMINI.md` musí být vždy totožné (kontroluje `npm.cmd run check`). Nový modal MUSÍ přes `openModal()`/`closeModal()` (mobilní Zpět); mobilní CSS jen do `@media` na konci `win98.css` (`test/mobile-ui.test.js`); stav tabulky v `adminState` (`test/admin-state-migration.test.js`).
@@ -35,12 +37,10 @@
 * Žádná otevřená položka (backlog z `porada0812` hotový v `v2.8.0`).
 
 ### P3 – Poznámky na později
-* **🌐 Jazyk účastníka (CS/EN)** na přihlášce a kartě `/kiosk` (vč. zvýraznění odkazu na překlady / Linkstream).
-* **📋 Jmenný rozpis účastníků na workshop** (náhled/tisk v `🗓️ Rozpis místností` pro Kaču).
 * **📊 Statistiky, tickety a externí integrace (čeká na podklady):** úpravy statistik a formuláře podle ticketů; případná integrace s Registrovnou (Honza Smutný) a webem přes `GET /api/program` (Oliver).
 * **API programu pro web ([#187](https://github.com/luxat26/MCAdmin/issues/187), odloženo):** na Railway nastavit `PROGRAM_API_TOKEN` (min. 16 znaků), předat správci webu bezpečně, zjistit další pole. Běží nad ⭐ aktuálním ročníkem.
 * **💶 Platby v EUR** (odloženo z epicu #192).
-* **Nity lektorského portálu (#174):** `|` v textu možnosti rozdělí text; 403 „portál je uzavřený“ a chyby polí ze serveru jen česky; `FILE_TYPES` duplicitní v `lecturer.js` a `schema-fields.js`.
+* **Lektorský portál EN:** zbylé serverové hlášky jen česky (429 rate limit, 409 „registrace pro e-mail už existuje“, chyby příloh) – případně přes `code` mapovaný na klientu jako `PORTAL_CLOSED`.
 * *(Volitelné)* Read-only přístup tokenu `TICKETS_API_TOKEN` k `GET /api/admin/service-logs/export` (`npm.cmd run tickets -- logs`).
 
 ---
@@ -48,8 +48,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #241](https://github.com/luxat26/MCAdmin/pull/241) | **Jazyk účastníka CS/EN: pole `preferred_lang`, anglická karta `/kiosk`, EN odkazy (Linkstream)** | ✅ Merged |
+| [PR #240](https://github.com/luxat26/MCAdmin/pull/240) | **Jmenný rozpis účastníků na workshop (👥 v Rozpisu místností, tisk pro Kaču)** | ✅ Merged |
+| [PR #239](https://github.com/luxat26/MCAdmin/pull/239) | **Nity lektorského portálu (#174): `\|` v možnostech, EN chyby, `PORTAL_CLOSED`** | ✅ Merged |
 | [PR #238](https://github.com/luxat26/MCAdmin/pull/238) | **Úklid projektu: release v2.8.0, dokumentace, agentní instrukce, mrtvé exporty** | ✅ Merged |
 | [PR #236](https://github.com/luxat26/MCAdmin/pull/236) | **Tickety #27 & #28: počet Workshopů v Číselníkách, bez tlačítka Kopírovat ve Studiu** | ✅ Merged |
-| [PR #234](https://github.com/luxat26/MCAdmin/pull/234) | **Tickety #25 & #26: koncept ticketu, lektorský formulář CZ/ENG bez nápověd (#233)** | ✅ Merged |
-| [PR #231](https://github.com/luxat26/MCAdmin/pull/231) | **Sheets: tabulka pro každý ročník (Účastníci + Workshopy) a oprava grid limits (#230)** | ✅ Merged |
-| [PR #228](https://github.com/luxat26/MCAdmin/pull/228) | **Kiosk: 📶 offline cache karty na osobním mobilu (localStorage + Service Worker)** | ✅ Merged |
