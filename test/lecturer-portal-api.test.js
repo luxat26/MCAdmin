@@ -365,6 +365,14 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       assert.equal(replaceRes.status, 200);
       const repBody = await replaceRes.json();
       assert.equal(repBody.emailSent, true, 'uložení úprav pošle lektorovi potvrzení (simulace)');
+
+      // Limit e-mailů po úpravách: uložení projde vždy, potvrzení se po 20 za 10 min z jedné IP neposílá
+      let lastSpam = null;
+      for (let i = 0; i < 21; i++) {
+        lastSpam = await portalApi('PUT', '/api/lecturer-portal/session', { token: activeToken, workshops: [] }, { ip: '10.99.0.21' });
+        assert.equal(lastSpam.status, 200);
+      }
+      assert.equal((await lastSpam.json()).emailSent, false);
       assert.deepEqual(repBody.attachments.map((a) => a.id).sort((a, b) => a - b), [photo2Id, pdf2Id].sort((a, b) => a - b));
       assert.equal((await fetch(`${BASE}/api/public/catalog-attachments/${photo1Id}`)).status, 404);
       assert.equal((await fetch(`${BASE}/api/public/catalog-attachments/${pdf1Id}`)).status, 404);

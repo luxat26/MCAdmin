@@ -47,6 +47,7 @@ function createRateLimiter(maxPerWindow) {
 
 const isLookupLimited = createRateLimiter(20);
 const isSubmitLimited = createRateLimiter(15);
+const isUpdateEmailLimited = createRateLimiter(20);
 const isAttachmentLimited = createRateLimiter(40);
 
 /** Chyba validace podle schématu portálu; `errors` mapuje `lecturer.<key>` / `workshops.<i>.<key>` na zprávu. */
@@ -347,14 +348,17 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
     const fresh = findLecturerSessionByToken(token);
     const lang = (fresh?.lecturer?.data?.lang || body.lang) === 'en' ? 'en' : 'cs';
     let emailSent = false;
-    try {
-      await sendLecturerConfirmationEmail({
-        email: session.account.email, lang, lecturer: fresh?.lecturer, workshops: fresh?.workshops,
-        editUrl: buildLecturerEditUrl({ token, lang }), eventName: editionEventName(session.account.formId), isUpdate: true,
-      });
-      emailSent = true;
-    } catch {
-      emailSent = false;
+    // Saving is never blocked; only the confirmation e-mail is rate-limited (protects the forms relay quota).
+    if (!isUpdateEmailLimited(req.ip)) {
+      try {
+        await sendLecturerConfirmationEmail({
+          email: session.account.email, lang, lecturer: fresh?.lecturer, workshops: fresh?.workshops,
+          editUrl: buildLecturerEditUrl({ token, lang }), eventName: editionEventName(session.account.formId), isUpdate: true,
+        });
+        emailSent = true;
+      } catch {
+        emailSent = false;
+      }
     }
     return res.json({ ok: true, emailSent, ...sessionPayload(fresh) });
   } catch (err) {
