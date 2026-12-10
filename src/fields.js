@@ -310,6 +310,9 @@ export const BASE_FIELDS = [
   { key: 'sibling_discount', label: 'Sourozenecká sleva', type: 'bool', group: 'discounts', defaultEnabled: false, formLabel: 'Uplatňuji sourozeneckou slevu (sourozenec už je na akci přihlášený)' },
   { key: 'sibling_first_name', label: 'Jméno sourozence', type: 'text', required: false, group: 'discounts', max: 80, defaultEnabled: false },
   { key: 'sibling_last_name', label: 'Příjmení sourozence', type: 'text', required: false, group: 'discounts', max: 80, defaultEnabled: false },
+  // Slevy z ceníku ročníku (#243): výši určuje Ceník v Číselníkách, pole se zapínají ve Form Studiu.
+  { key: 'is_student', label: 'Student', type: 'bool', group: 'discounts', defaultEnabled: false, formLabel: 'Jsem student (studentská sleva)' },
+  { key: 'first_time', label: 'Nový účastník', type: 'bool', group: 'discounts', defaultEnabled: false, formLabel: 'Na Mission Campu jsem poprvé (sleva pro nové účastníky)' },
 
   // --- Finance a platby ---
   { key: 'total_price', label: 'Celková částka (Kč)', type: 'text', required: false, group: 'finance' },

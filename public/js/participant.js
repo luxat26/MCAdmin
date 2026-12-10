@@ -3,7 +3,8 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally, revalidateSelectedBedForGender } from './participant/accommodation-picker.js';
+import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally, revalidateSelectedBedForGender, participantAccState } from './participant/accommodation-picker.js';
+import { enhanceMealPicker } from './participant/meal-picker.js';
 import { updateConditionalFields, isFieldInDiscountRule } from './participant/form-rules-ui.js';
 import { enhanceLiquidControls, syncLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
 import { enhanceWorkshopCards, syncWorkshopCards, resetWorkshopCards } from './participant/workshop-cards.js';
@@ -82,6 +83,7 @@ export async function initParticipantForm() {
       descEl.style.display = 'none';
     }
 
+    participantAccState.pricing = formMeta.pricing || null;
     renderFormFields(formMeta.fields || []);
     setupLayoutMode(formMeta.layout_mode || 'steps');
 
@@ -158,7 +160,7 @@ function renderFormFields(fields) {
   wizardSteps.push({ id: 'consent', title: 'Dokončení', element: consentSec, fields: [...consentFields, { key: 'gdpr_consent', label: 'Souhlas GDPR', type: 'bool', required: true }] });
 
   const form = document.getElementById('participantForm');
-  const priceFields = ['tshirt_wanted', 'team_role', 'hall_donation', 'ticket_type'];
+  const priceFields = ['tshirt_wanted', 'team_role', 'hall_donation', 'ticket_type', 'meals'];
   form.addEventListener('input', (e) => {
     const name = e.target?.name;
     if (!name) return;
@@ -175,6 +177,7 @@ function renderFormFields(fields) {
     syncWorkshopCards(form, formMeta?.fields || []);
     updateLivePriceTally();
   });
+  enhanceMealPicker(form, formMeta?.pricing?.priceList?.mealPlan, escapeHtml);
   enhanceLiquidControls(form);
   updateConditionalFields(formMeta);
   enhanceWorkshopCards(form, mainFields);

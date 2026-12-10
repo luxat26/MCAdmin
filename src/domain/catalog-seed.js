@@ -7,6 +7,7 @@
 
 import { BASE_FIELDS, STATIC_OPTIONS, WORKSHOPS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { WEEKDAYS } from './edition-days.js';
+import { PRICE_LIST_ROWS } from './pricing.js';
 
 /** Překlepy ve zdrojových datech: stejný workshop zapsaný ve dvou blocích jinak. */
 export const WORKSHOP_TITLE_ALIASES = {
@@ -164,6 +165,25 @@ function buildProgramCatalogs() {
   ];
 }
 
+/** Sloupec Stravy: dieta s příplatkem „Speciální strava“ z ceníku (#243). */
+export const DIET_SURCHARGE_COLUMN = col('surcharge', 'Příplatek speciální strava', 'bool');
+
+/** Ceník ročníku (#243): pevné kódy položek, částky a data doplní organizátor. */
+export const PRICING_CATALOG = Object.freeze({
+  slug: 'pricing', name: 'Ceník', group: 'Služby', uniqueKeys: [['code']],
+  columns: [
+    col('code', 'Kód', 'text', { required: true }),
+    col('name', 'Položka', 'text', { locked: false }),
+    col('amount_czk', 'Cena Kč', 'number'),
+    col('valid_until', 'Platí do (RRRR-MM-DD)', 'text'),
+    col('value', 'Hodnota', 'text'),
+  ],
+  rows: PRICE_LIST_ROWS.map((r) => ({
+    ref: `price:${r.code}`,
+    data: { code: r.code, name: r.name, amount_czk: null, valid_until: '', value: r.value || '' },
+  })),
+});
+
 function buildServiceCatalogs() {
   const sizes = fieldOptions('tshirt_size');
   const colors = fieldOptions('tshirt_color');
@@ -174,9 +194,10 @@ function buildServiceCatalogs() {
   return [
     {
       slug: 'diets', name: 'Strava', group: 'Služby', uniqueKeys: [['name']],
-      columns: [col('name', 'Název', 'text', { required: true }), col('kitchen_note', 'Pro kuchyň', 'text', { locked: false })],
-      rows: fieldOptions('diet').map((name, i) => ({ ref: `diet:${i + 1}`, data: { name, kitchen_note: '' } })),
+      columns: [col('name', 'Název', 'text', { required: true }), col('kitchen_note', 'Pro kuchyň', 'text', { locked: false }), DIET_SURCHARGE_COLUMN],
+      rows: fieldOptions('diet').map((name, i) => ({ ref: `diet:${i + 1}`, data: { name, kitchen_note: '', surcharge: false } })),
     },
+    PRICING_CATALOG,
     {
       slug: 'tshirts', name: 'Trička', group: 'Služby', uniqueKeys: [['size', 'color']],
       columns: [
