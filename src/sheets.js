@@ -242,6 +242,16 @@ async function syncTab({ spreadsheetId, tabName, columns, records, deletedSeqSet
     url: `${API}/${spreadsheetId}/values/${enc(q(tabName))}?valueRenderOption=FORMATTED_VALUE`,
   });
   const rows = read.values ?? [];
+  // Cizí (ručně vytvořený) list stejného jména nesmažeme: MCAdmin vlastní jen list s „ID“ v A1 (#230).
+  if (rows.some((r) => (r ?? []).some((v) => String(v ?? '').trim() !== '')) && String(rows[0]?.[0] ?? '').trim() !== 'ID') {
+    insertServiceLog({
+      level: 'warn',
+      source: 'sheets',
+      message: `List „${tabName}“ přeskočen: nepatří MCAdminu (buňka A1 není „ID“). Přejmenujte ho nebo vyprázdněte.`,
+      details: `spreadsheet ${spreadsheetId}`,
+    });
+    return;
+  }
 
   const plan = planOneWayTabSync({
     header: rows[0] ?? [],

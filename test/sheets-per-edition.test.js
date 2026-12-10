@@ -189,3 +189,17 @@ test('loadWorkshopSheet(): list Workshopy z číselníků ročníku včetně nov
   assert.equal(value('Lektoři'), `Anna ${stamp}`);
   assert.equal(value('Pomůcky XY'), 'hlína');
 });
+
+test('updateForm(): jednu Google tabulku nesmí sdílet dva ročníky (#230)', async (t) => {
+  const { createForm, deleteForm, updateForm, getForm } = await import('../src/db.js');
+  const stamp = Date.now() + 2;
+  const a = createForm({ slug: `sheet-dup-a-${stamp}`, title: `Dup A ${stamp}` });
+  const b = createForm({ slug: `sheet-dup-b-${stamp}`, title: `Dup B ${stamp}` });
+  t.after(() => { deleteForm(a); deleteForm(b); });
+  const id = `${SHEET_ID}${stamp}`;
+  updateForm(a, { sheetSpreadsheet: id });
+  assert.throws(() => updateForm(b, { sheetSpreadsheet: `https://docs.google.com/spreadsheets/d/${id}/edit` }), /jiný ročník/);
+  assert.equal(getForm(b).sheet_spreadsheet_id, '');
+  updateForm(a, { sheetSpreadsheet: id, title: `Dup A2 ${stamp}` });
+  assert.equal(getForm(a).sheet_spreadsheet_id, id, 'vlastní tabulka se při další úpravě neodmítne');
+});

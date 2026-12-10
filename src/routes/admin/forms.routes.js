@@ -18,6 +18,7 @@ import {
 } from '../../db.js';
 import { FIELDS, COLUMNS } from '../../fields.js';
 import { actorOf } from '../../auth.js';
+import { config } from '../../config.js';
 import { requireSuperadmin } from './middleware.js';
 import { requestSync, removeSyncedViewByViewId } from '../../sheets.js';
 import { invalidateCatalogState } from '../../services/catalog-options.service.js';
@@ -81,6 +82,9 @@ formsRouter.patch('/forms/:id', async (req, res) => {
   // Odkaz na Google tabulku posílá osobní údaje mimo MCAdmin → jen superadmin (#230).
   if (body.sheetSpreadsheet !== undefined && !req.perms.superadmin) {
     return res.status(403).json({ error: 'Google tabulku ročníku může nastavit jen superadmin.' });
+  }
+  if (id !== 1 && config.sheetId && String(body.sheetSpreadsheet ?? '').includes(config.sheetId)) {
+    return res.status(400).json({ error: 'Výchozí tabulku (GOOGLE_SHEET_ID) používá ročník #1 – založte pro tento ročník novou.' });
   }
 
   try {
