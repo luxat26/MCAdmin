@@ -220,7 +220,8 @@ export async function testSmtpConnection() {
       if (statusEl) {
         statusEl.innerHTML = data.simulated
           ? '<span style="color:#b56500;">⚠️ Režim simulace (připraven pro bezpečný vývoj)</span>'
-          : `<span style="color:#007500;">✔ Spojení se SMTP (${escapeHtml(data.host)}) je funkční!${data.remainingQuota != null ? ` Dnes zbývá ${escapeHtml(String(data.remainingQuota))} e-mailů.` : ''}</span>`;
+          : `<span style="color:#007500;">✔ Spojení se SMTP (${escapeHtml(data.host)}) je funkční!${data.remainingQuota != null ? ` Dnes zbývá ${escapeHtml(String(data.remainingQuota))} e-mailů.` : ''}</span>`
+            + (data.forms ? `<br><span style="color:#007500;">✔ Týmová schránka: ${escapeHtml(data.user || '')} · Formuláře: ${escapeHtml(data.forms.user || '')}${data.forms.remainingQuota != null ? ` (dnes zbývá ${escapeHtml(String(data.forms.remainingQuota))})` : ''}</span>` : '');
       }
       showActionToast('Test SMTP proběhl v pořádku');
     } else {

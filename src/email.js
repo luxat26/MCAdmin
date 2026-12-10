@@ -14,7 +14,7 @@ import { formatCzDate } from './domain/payment-matching.js';
 import { getPaidTotal, getLastStatementDate } from './db/repos/payments.repo.js';
 import { getWorkshopTemplateVars } from './services/catalog-options.service.js';
 import { nowLocal } from './validate.js';
-import { getRelayConfig, callRelay, createRelayTransport } from './services/email-relay.js';
+import { getRelayConfig, getFormsOnlyRelayConfig, callRelay, pingFormsRelay, createRelayTransport } from './services/email-relay.js';
 import { isRealEmailAllowed } from './config.js';
 
 /**
@@ -225,8 +225,10 @@ function escapeHtmlExceptBr(str) {
 
 /**
  * Vytvoří nodemailer transporter nebo simulační mock.
+ * @param {object|null} [config]
+ * @param {'team'|'forms'} [channel='team'] kanál `forms` = automatické e-maily z formulářů (vlastní relay)
  */
-export function createTransporter(config = null) {
+export function createTransporter(config = null, channel = 'team') {
   const cfg = config || getEmailConfig();
 
   if (cfg.simulationMode || !cfg.smtpUser || !cfg.smtpPass || !isRealEmailAllowed()) {
@@ -246,7 +248,7 @@ export function createTransporter(config = null) {
     };
   }
 
-  const relay = getRelayConfig();
+  const relay = getRelayConfig(channel);
   if (relay) return createRelayTransport(relay);
 
   const port = Number(cfg.smtpPort) || 465;
@@ -291,12 +293,14 @@ export async function verifySmtp(config = null) {
   const relay = getRelayConfig();
   if (relay) {
     const data = await callRelay(relay, { action: 'ping' });
+    const formsRelay = getFormsOnlyRelayConfig();
     return {
       ok: true,
       simulated: false,
       host: 'Google Apps Script relay',
       user: data.account || cfg.smtpUser,
-      remainingQuota: data.remainingQuota
+      remainingQuota: data.remainingQuota,
+      ...(formsRelay ? { forms: await pingFormsRelay(formsRelay) } : {})
     };
   }
 
@@ -326,11 +330,12 @@ export async function verifySmtp(config = null) {
 }
 
 /**
- * Odešle jeden e-mail.
+ * Odešle jeden e-mail. Kanál `forms` (automatické e-maily z formulářů) jde přes vlastní relay
+ * a odpovědi směruje (Reply-To) na „E-mail odesílatele“ – týmovou schránku.
  */
-export async function sendEmail({ to, subject, html, text, config = null }) {
+export async function sendEmail({ to, subject, html, text, config = null, channel = 'team' }) {
   const cfg = config || getEmailConfig();
-  const transporter = createTransporter(cfg);
+  const transporter = createTransporter(cfg, channel);
 
   const senderName = cfg.senderName || 'MC 2026';
   const senderEmail = cfg.senderEmail || cfg.smtpUser || 'mc2026@gmail.com';
@@ -341,7 +346,8 @@ export async function sendEmail({ to, subject, html, text, config = null }) {
     to,
     subject,
     text,
-    html
+    html,
+    ...(channel === 'forms' ? { replyTo: senderEmail } : {})
   };
 
   const result = await transporter.sendMail(mailOptions);
@@ -375,7 +381,8 @@ export async function sendAutoConfirmEmail(registration) {
       subject: compiled.subject,
       html: compiled.html,
       text: compiled.text,
-      config: cfg
+      config: cfg,
+      channel: 'forms'
     });
 
     recordEmailCampaign({

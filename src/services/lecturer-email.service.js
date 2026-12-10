@@ -53,7 +53,7 @@ function renderCtaBox(editUrl, ctaLabel, introText = '') {
 
 async function sendWithRedactedLog({ email, subject, html, text, errorPrefix }) {
   try {
-    return await sendEmail({ to: email, subject, html, text });
+    return await sendEmail({ to: email, subject, html, text, channel: 'forms' });
   } catch (err) {
     insertServiceLog({
       level: 'error',

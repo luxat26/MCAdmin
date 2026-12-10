@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { sendEmail, verifySmtp, sendAutoConfirmEmail } from '../src/email.js';
+import { sendLecturerMagicLinkEmail } from '../src/services/lecturer-email.service.js';
+import { getEmailConfig, saveEmailConfig } from '../src/db.js';
+
+const TEAM_SECRET = 'team-relay-secret-1234567890';
+const FORMS_SECRET = 'forms-relay-secret-1234567890';
+
+/** Fake Apps Script web app (POST /exec → 302 → GET /echo with JSON), one per Google account. */
+function startFakeRelay(secret, account) {
+  const received = [];
+  let nextOutput = null;
+  const server = http.createServer((req, res) => {
+    if (req.method === 'POST' && req.url === '/exec') {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        const payload = JSON.parse(body);
+        received.push(payload);
+        if (payload.secret !== secret) nextOutput = { ok: false, error: 'Neplatné heslo relay.' };
+        else if (payload.action === 'ping') nextOutput = { ok: true, account, remainingQuota: account.startsWith('forms') ? 88 : 99 };
+        else nextOutput = { ok: true };
+        res.writeHead(302, { Location: '/echo' });
+        res.end();
+      });
+      return;
+    }
+    if (req.method === 'GET' && req.url === '/echo') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(nextOutput));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      resolve({ server, received, url: `http://127.0.0.1:${server.address().port}/exec` });
+    });
+  });
+}
+
+const liveConfig = {
+  simulationMode: false,
+  smtpUser: 'info@example.com',
+  smtpPass: 'app-pass',
+  senderName: 'MC Tým',
+  senderEmail: 'info@example.com'
+};
+
+const ENV_KEYS = ['EMAIL_RELAY_URL', 'EMAIL_RELAY_SECRET', 'EMAIL_RELAY_FORMS_URL', 'EMAIL_RELAY_FORMS_SECRET', 'RAILWAY_PUBLIC_DOMAIN'];
+
+test('E-mailové kanály: formuláře (forms) odděleně od týmové schránky (team)', async (t) => {
+  const team = await startFakeRelay(TEAM_SECRET, 'info@example.com');
+  const forms = await startFakeRelay(FORMS_SECRET, 'forms@example.com');
+  const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
+  const prevCfg = getEmailConfig();
+
+  const setFormsRelay = () => {
+    process.env.EMAIL_RELAY_FORMS_URL = forms.url;
+    process.env.EMAIL_RELAY_FORMS_SECRET = FORMS_SECRET;
+  };
+  process.env.EMAIL_RELAY_URL = team.url;
+  process.env.EMAIL_RELAY_SECRET = TEAM_SECRET;
+  setFormsRelay();
+  process.env.RAILWAY_PUBLIC_DOMAIN = 'mcadmin-test.up.railway.app'; // real transport only on Railway; relays here are fake
+
+  t.after(() => {
+    for (const k of ENV_KEYS) {
+      if (savedEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedEnv[k];
+    }
+    saveEmailConfig({
+      simulationMode: prevCfg.simulationMode,
+      smtpUser: prevCfg.smtpUser,
+      smtpPass: prevCfg.smtpPass,
+      senderEmail: prevCfg.senderEmail,
+      autoConfirmEnabled: prevCfg.autoConfirmEnabled
+    });
+    team.server.close();
+    forms.server.close();
+  });
+
+  await t.test('kanál forms jde přes forms relay s Reply-To na týmovou adresu', async () => {
+    const teamBefore = team.received.length;
+    const res = await sendEmail({ to: 'ucastnik@example.com', subject: 'Potvrzení', html: 'h', text: 't', config: liveConfig, channel: 'forms' });
+    assert.equal(res.simulated, false);
+    assert.equal(team.received.length, teamBefore);
+    const sent = forms.received.at(-1);
+    assert.equal(sent.action, 'send');
+    assert.equal(sent.to, 'ucastnik@example.com');
+    assert.equal(sent.replyTo, 'info@example.com');
+  });
+
+  await t.test('výchozí kanál team jde přes týmový relay bez Reply-To', async () => {
+    const formsBefore = forms.received.length;
+    await sendEmail({ to: 'ucastnik@example.com', subject: 'Rozesílka', html: 'h', text: 't', config: liveConfig });
+    assert.equal(forms.received.length, formsBefore);
+    const sent = team.received.at(-1);
+    assert.equal(sent.action, 'send');
+    assert.equal('replyTo' in sent, false);
+  });
+
+  await t.test('bez EMAIL_RELAY_FORMS_* jde kanál forms přes týmový relay (beze změny chování)', async () => {
+    delete process.env.EMAIL_RELAY_FORMS_URL;
+    delete process.env.EMAIL_RELAY_FORMS_SECRET;
+    try {
+      const formsBefore = forms.received.length;
+      await sendEmail({ to: 'a@example.com', subject: 's', html: 'h', text: 't', config: liveConfig, channel: 'forms' });
+      assert.equal(forms.received.length, formsBefore);
+      assert.equal(team.received.at(-1).to, 'a@example.com');
+      assert.equal(team.received.at(-1).replyTo, 'info@example.com');
+    } finally {
+      setFormsRelay();
+    }
+  });
+
+  await t.test('verifySmtp() ověří oba relaye a vrátí účet a kvótu každého', async () => {
+    const res = await verifySmtp(liveConfig);
+    assert.equal(res.user, 'info@example.com');
+    assert.equal(res.remainingQuota, 99);
+    assert.deepEqual(res.forms, { user: 'forms@example.com', remainingQuota: 88 });
+  });
+
+  await t.test('verifySmtp() bez forms relay nevrací údaje o kanálu forms', async () => {
+    delete process.env.EMAIL_RELAY_FORMS_URL;
+    try {
+      const res = await verifySmtp(liveConfig);
+      assert.equal(res.forms, undefined);
+    } finally {
+      setFormsRelay();
+    }
+  });
+
+  await t.test('automatické potvrzení registrace a lektorské e-maily používají kanál forms', async () => {
+    saveEmailConfig({ ...liveConfig, autoConfirmEnabled: true });
+    const teamBefore = team.received.length;
+
+    const formsBeforeAuto = forms.received.length;
+    const res = await sendAutoConfirmEmail({ first_name: 'Jana', last_name: 'Test', email: 'jana@example.com' });
+    assert.ok(res, 'automatické potvrzení se má odeslat');
+    assert.equal(forms.received.length, formsBeforeAuto + 1);
+    assert.equal(forms.received.at(-1).to, 'jana@example.com');
+    assert.equal(forms.received.at(-1).replyTo, 'info@example.com');
+
+    await sendLecturerMagicLinkEmail({ email: 'lektor@example.com', lecturerName: 'Lektor', editUrl: 'https://example.com/x' });
+    assert.equal(forms.received.at(-1).to, 'lektor@example.com');
+    assert.equal(forms.received.at(-1).replyTo, 'info@example.com');
+
+    assert.equal(team.received.length, teamBefore);
+  });
+});
