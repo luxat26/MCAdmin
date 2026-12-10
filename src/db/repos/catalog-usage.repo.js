@@ -1,6 +1,7 @@
 // =============================================================================
 //  Layer 1 Data Repository: obsazenost položek číselníků v registracích (epic #102).
-//  Vrací jen počty za formulář, žádná jména účastníků (ADR-003).
+//  Vrací jen počty za formulář, žádná jména účastníků (ADR-003). Výjimka:
+//  listParticipantNamesByFieldValue pro jmenný rozpis – volající hlídá práva ke sloupcům.
 // =============================================================================
 
 import { db } from '../../db.js';
@@ -57,6 +58,21 @@ export function countShirtOrders(formId) {
   const counts = new Map();
   for (const r of rows) addCount(counts, shirtKey(r.s, r.c), r.n);
   return counts;
+}
+
+/**
+ * Jména účastníků formuláře s neprázdnou hodnotou pole (jmenný rozpis workshopů).
+ * Jen jméno a příjmení; oprávnění ke sloupcům kontroluje router (ADR-003).
+ * @param {number} formId
+ * @param {string} fieldKey
+ * @returns {Array<{ value: string, firstName: string, lastName: string }>}
+ */
+export function listParticipantNamesByFieldValue(formId, fieldKey) {
+  if (!COLUMN_KEYS.includes(fieldKey) || !/^[a-z_][a-z0-9_]*$/.test(fieldKey)) throw new Error(`Neznámé pole: ${fieldKey}`);
+  return db.prepare(`
+    SELECT "${fieldKey}" AS value, first_name, last_name FROM registrations
+    WHERE form_id = ? AND TRIM("${fieldKey}") != ''
+  `).all(Number(formId)).map((r) => ({ value: String(r.value), firstName: String(r.first_name ?? ''), lastName: String(r.last_name ?? '') }));
 }
 
 /**

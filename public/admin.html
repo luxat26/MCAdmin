@@ -2021,6 +2021,7 @@
           <span class="win-range-mode-toggle" role="group" aria-label="Seskupení">
             <button type="button" class="win-btn active" data-ws-log-mode="rooms" aria-pressed="true" onclick="setWorkshopLogisticsMode('rooms')">🚪 Podle místností</button>
             <button type="button" class="win-btn" data-ws-log-mode="blocks" aria-pressed="false" onclick="setWorkshopLogisticsMode('blocks')">🕒 Podle bloků</button>
+            <button type="button" class="win-btn" data-ws-log-mode="names" aria-pressed="false" style="display: none;" onclick="setWorkshopLogisticsMode('names')" title="Kdo je přihlášený na který workshop (náhled i tisk, stránka na workshop)">👥 Jmenný rozpis</button>
           </span>
           <select class="win-select" id="wsLogisticsDay" aria-label="Den" onchange="setWorkshopLogisticsFilter('day', this.value)"><option value="">Všechny dny</option></select>
           <select class="win-select" id="wsLogisticsRoom" aria-label="Místnost" onchange="setWorkshopLogisticsFilter('room', this.value)"><option value="">Všechny místnosti</option></select>
