@@ -104,10 +104,19 @@ export function deleteAuditEntry(id) {
 }
 
 /**
- * Clears all entries from audit_log inside tx().
+ * Clears audit_log inside tx(), but keeps the delete snapshots of registrations that are still
+ * deleted (ADR-002), so Time-Travel can restore them later.
+ * @returns {number} Number of kept snapshot entries
  */
 export function clearAllAuditLogs() {
-  tx(() => db.prepare('DELETE FROM audit_log').run());
+  return tx(() => {
+    db.prepare(`
+      DELETE FROM audit_log
+      WHERE NOT (action = 'delete' AND old_value IS NOT NULL AND reverted_at IS NULL
+        AND registration_id IN (SELECT id FROM deleted_registrations))
+    `).run();
+    return db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n;
+  });
 }
 
 /**
@@ -161,6 +170,10 @@ export function revertAuditAction(auditId, actor) {
         rec = JSON.parse(entry.old_value);
       } catch {
         throw new Error('Nepodařilo se přečíst zálohu smazaných dat.');
+      }
+      const formId = Number(rec.form_id || 1);
+      if (!db.prepare('SELECT 1 FROM forms WHERE id = ?').get(formId)) {
+        throw new Error(`Databáze/ročník #${formId} této registrace byl smazán – registraci nelze obnovit (data zůstávají v audit logu).`);
       }
       const restoredSeq = restoreRegistration(rec)?.seq_id || rec.seq_id || rec.id;
       const renumbered = Number(restoredSeq) !== Number(rec.seq_id || rec.id) ? ` – původní #${rec.seq_id} mezitím patří jinému záznamu, nové číslo #${restoredSeq}` : '';

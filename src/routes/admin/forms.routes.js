@@ -167,9 +167,8 @@ formsRouter.delete('/forms/:id', (req, res) => {
   }
   const id = Number(req.params.id);
   try {
-    const deleted = deleteForm(id);
+    const deleted = deleteForm(id, { actor: actorOf(req.user) });
     invalidateCatalogState(id);
-    audit({ actor: actorOf(req.user), action: 'form_delete', note: `Smazána databáze/formulář #${deleted.id}: ${deleted.title} (${deleted.reg_count || 0} záznamů)` });
     res.json({ ok: true, deleted, forms: allForms() });
   } catch (e) {
     res.status(400).json({ error: e.message });

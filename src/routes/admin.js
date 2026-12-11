@@ -379,8 +379,10 @@ adminRouter.delete('/registrations/:id', (req, res) => {
   const id = Number(req.params.id);
   const rec = getRegistration(id);
   if (!rec) return res.status(404).json({ error: 'Registrace nenalezena.' });
-  deleteRegistration(id);
-  audit({ actor: actorOf(req.user), action: 'delete', registrationId: id, oldValue: JSON.stringify(rec), note: `${rec.first_name} ${rec.last_name} (#${rec.seq_id || rec.id})` });
+  tx(() => {
+    deleteRegistration(id);
+    audit({ actor: actorOf(req.user), action: 'delete', registrationId: id, oldValue: JSON.stringify(rec), note: `${rec.first_name} ${rec.last_name} (#${rec.seq_id || rec.id})` });
+  });
   requestSync();
   res.json({ ok: true });
 });

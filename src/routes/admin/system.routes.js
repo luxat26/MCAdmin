@@ -195,8 +195,8 @@ systemRouter.delete(
   '/audit',
   requireSuperadmin('Pouze superadmin smí promazat celý audit log.'),
   (_req, res) => {
-    clearAllAuditLogs();
-    res.json({ ok: true, cleared: true });
+    const kept = clearAllAuditLogs();
+    res.json({ ok: true, cleared: true, kept });
   }
 );
 

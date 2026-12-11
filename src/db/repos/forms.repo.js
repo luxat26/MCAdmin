@@ -5,6 +5,7 @@
 import { db, tx, audit, kvGet, kvSet, bumpSheetsSyncRevision } from '../../db.js';
 import { nowLocal } from '../../validate.js';
 import { cloneCatalogStructure, seedFormCatalogStructure } from './catalog-clone.repo.js';
+import { deleteRegistration } from './registrations.repo.js';
 import { normalizeEventDates } from '../../domain/edition-days.js';
 import { parseSpreadsheetId } from '../../domain/sheet-targets.js';
 
@@ -278,11 +279,13 @@ export function updateForm(id, { title, description, slug, sheetTab, isActive, l
 
 /**
  * Smaže formulář (kromě výchozí databáze #1 a aktuálního ročníku) včetně všech jeho registrací,
- * číselníků, příloh řádků a schématu lektorského portálu v kv.
+ * číselníků, příloh řádků a schématu lektorského portálu v kv. Každá registrace dostane
+ * snapshot v audit logu a tombstone (ADR-002), vše v jedné tx() (ADR-001).
  * @param {number|string} id
+ * @param {{ actor?: string }} [opts]
  * @returns {object} Smazaný záznam formuláře
  */
-export function deleteForm(id) {
+export function deleteForm(id, { actor = 'Systém' } = {}) {
   const numId = Number(id);
   if (numId === 1) {
     throw new Error('Výchozí hlavní databázi (#1) nelze smazat — můžete ji ale přejmenovat.');
@@ -306,8 +309,19 @@ export function deleteForm(id) {
     db.prepare('DELETE FROM catalogs WHERE form_id = ?').run(numId);
     db.prepare('DELETE FROM kv WHERE key = ?').run(`lecturer_portal_schema:${numId}`);
     db.prepare('DELETE FROM kv WHERE key = ?').run(`kiosk_links:${numId}`);
-    db.prepare('DELETE FROM registrations WHERE form_id = ?').run(numId);
+    const regs = db.prepare('SELECT * FROM registrations WHERE form_id = ?').all(numId);
+    for (const rec of regs) {
+      deleteRegistration(rec.id);
+      audit({
+        actor,
+        action: 'delete',
+        registrationId: rec.id,
+        oldValue: JSON.stringify(rec),
+        note: `Smazání databáze #${numId}: ${rec.first_name} ${rec.last_name} (#${rec.seq_id || rec.id})`,
+      });
+    }
     db.prepare('DELETE FROM forms WHERE id = ?').run(numId);
+    audit({ actor, action: 'form_delete', note: `Smazána databáze/formulář #${numId}: ${f.title} (${regs.length} záznamů)` });
     bumpSheetsSyncRevision();
   });
   return f;
