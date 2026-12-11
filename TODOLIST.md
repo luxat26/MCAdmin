@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
   * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
@@ -12,6 +12,7 @@
   * jazyk účastníka (PR #241): ve Studiu zapnout pole `preferred_lang` a dát sloupec do práv rolí; v 🔗 odkazech kiosku zaškrtnout **EN** u Linkstreamu;
   * jmenný rozpis (PR #240): Kača potřebuje modul Administrativa a sloupce `first_name`, `last_name` a `ws_block*`.
 * **⚠️ Ověřit na produkci po deployi:**
+  * Log Railway po startu (PR #267): nesmí obsahovat „Duplicitní čísla přihlášek“ – jinak UNIQUE index nevznikl a duplicity řešit ručně (číslo je ve VS).
   * Sheets: zmizení chyby `Range (Registrace!BS1) exceeds grid limits` a list `Workshopy` v tabulce MC2026; staré testovací listy smazat ručně. Přejmenovaný sloupec číselníku nechá v Sheets starý sloupec (smazat ručně).
   * Formát pole `meals` („Pátek (S, O, V)…“) pro nárok na jídlo v kiosku.
   * Service Worker kiosku na mobilu: otevřít svůj odkaz → režim letadlo → obnovit (vestavěný prohlížeč SW nepovolí). Při změně cachovaných souborů zvážit zvýšení `CACHE_NAME` v `/kiosk-sw.js`.
@@ -34,15 +35,14 @@
    * **Google Disk zálohy:** *Servis → Zálohy & Google Disk* přihlásit pod `missioncamp7@gmail.com`; v Google Cloud Console ověřit u OAuth consent screenu režim *In production*, aby `refreshToken` nevypršel po 7 dnech.
    * **Google Sheets:** MC2026 zůstává v osobní tabulce přes `GOOGLE_SHEET_ID`; pro MC2027 založit prázdnou tabulku na Disku `missioncamp7@gmail.com`, nasdílet ji e-mailu service accountu jako Editor a vložit odkaz u MC2027 ve Správě databází → ✏️ Upravit.
 
-> **🔍 Noční audit 2026-12-11** – detaily, `file:line` a návrhy oprav v [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md). Bod 2 ověřen naživo na lokální instanci.
-2. **🟠 Opakované `seq_id` po smazání poslední registrace:** nová přihláška dostane číslo smazané; po obnově z Time-Travel jsou 2 záznamy se stejným `seq_id`, Sheets řádek „bliká“ → přidělovat nad tombstony, UNIQUE `(form_id, seq_id)`.
-3. **🟠 Rate-limity za proxy Railway (ověřit):** `trust proxy = loopback` → `req.ip` je IP proxy, limit 20 registrací / 10 min by platil pro všechny dohromady (start registrací MC2027).
+> **🔍 Noční audit 2026-12-11** – detaily, `file:line` a návrhy oprav v [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md).
+2. **🟠 Rate-limity za proxy Railway (ověřit):** `trust proxy = loopback` → `req.ip` je IP proxy, limit 20 registrací / 10 min by platil pro všechny dohromady (start registrací MC2027).
 
 ### P2 – Střední priorita
 * **🍽️ Strava lektorů – potřeba vyřešit:** rozhodnout, jestli lektoři stravu na místě platí. Ceník (PR #244) počítá jen registrace účastníků; u lektora se ukládá jen Ano/Ne (`meals_wanted`). Pokud platí, doplnit ve Studiu k poli „Zájem o stravu na místě“ nápovědu s cenou (snídaně / oběd / večeře, kdy a jak se platí).
 * **🔒 Zamknout výchozí sloupce číselníků (Tier 2, DB migrace):** seed zakládá některé výchozí sloupce jako vlastní (`locked: false` v `src/domain/catalog-seed.js`), takže v dialogu Sloupce jdou přejmenovat a nabízí se Odebrat. Cíl: všechny výchozí sloupce systémové (🔒), měnit / mazat jdou jen sloupce přidané uživatelem; migrace `is_locked = 1` pro existující ročníky. Předtím prověřit každý sloupec: Workshopy → Poznámka pro techniku (portál „Technika & vybavení“, Rozpis místností, e-mail lektorovi), Lektoři → Poznámka (portál, e-mail), Ubytovací objekty → Zkratka, Popis a Pokoje → Štítek, Barva štítku (výběr ubytování), Strava → Pro kuchyň (kód nečte), Ceník → Položka.
 
-* **🔍 Audit P2 (detail v `docs/AUDIT-2026-12.md`):** SMTP s `rejectUnauthorized: false`; servisní uživatel si sám přidělí všechna práva; zápisy mimo `tx()` v `src/auth.js`; neatomické smazání registrace; Time-Travel (vrácení „create“ bez snapshotu, dvojí vrácení, rollback bez SAVEPOINT); anonymní přílohy lektorů bez úklidu + rotace tokenu cizím lookupem; časové pásmo serveru (ověřit `TZ` na Railway); `recheckAll` ignoruje `formId`; ADR-003 zbytky po PR #261: starší poznámky auditu s *dřívější* hodnotou skrytého sloupce (přejmenované příjmení/e-mail) se nemaskují, revert akce `create` maže bez kontroly `canDelete`; po PR #265: smazání formuláře/ročníku maže registrace bez snapshotu a tombstonů (`forms.repo.js:309`, ADR-002), „Vymazat celý audit log“ v produkci zničí i snapshoty Time-Travel.
+* **🔍 Audit P2 (detail v `docs/AUDIT-2026-12.md`):** SMTP s `rejectUnauthorized: false`; servisní uživatel si sám přidělí všechna práva; zápisy mimo `tx()` v `src/auth.js`; neatomické smazání registrace; Time-Travel (vrácení „create“ bez snapshotu, dvojí vrácení, rollback bez SAVEPOINT); anonymní přílohy lektorů bez úklidu + rotace tokenu cizím lookupem; časové pásmo serveru (ověřit `TZ` na Railway); `recheckAll` ignoruje `formId`; ADR-003 zbytky po PR #261: starší poznámky auditu s *dřívější* hodnotou skrytého sloupce (přejmenované příjmení/e-mail) se nemaskují, revert akce `create` maže bez kontroly `canDelete`; po PR #265: smazání formuláře/ročníku maže registrace bez snapshotu a tombstonů (`forms.repo.js:309`, ADR-002), „Vymazat celý audit log“ v produkci zničí i snapshoty Time-Travel; po PR #267: `restoreRegistration` (`INSERT OR REPLACE`) může smazat jiný záznam se stejným `nfc_uid`.
 
 ### P3 – Poznámky na později
 * **🧹 Audit P3 – úklid (detail v `docs/AUDIT-2026-12.md`):** duplicity Pošta × Pošta Live (~5 200 ř.), 6× `escapeHtml`, dvojí mapování oprávnění; 697 inline stylů v `admin.html`; ~70 zbytečných `export`, 13 mrtvých CSS tříd, mrtvá větev migrací, `scripts/migrate-normalize.js`; zastaralá čísla v dokumentaci; chybějící testy (OAuth callback, `GET /audit`, zálohy, Sheets).
@@ -58,8 +58,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #267](https://github.com/luxat26/MCAdmin/pull/267) | **Datová integrita (#266): smazané `seq_id` se znovu nepřidělí, obnova bez duplicit, Sheets bez blikání, UNIQUE `(form_id, seq_id)` nad čistými daty** | ✅ Merged |
 | [PR #265](https://github.com/luxat26/MCAdmin/pull/265) | **Ochrana dat (#264): seed mazající registrace i audit log nikdy v produkci (start, Servis, skript), `Dockerfile` bez `SEED_DEMO_IF_EMPTY=1`; na Railway smazat `AUTO_SEED_MIN_COUNT`, je-li nastaveno** | ✅ Merged |
 | [PR #263](https://github.com/luxat26/MCAdmin/pull/263) | **Bezpečnost (#262): OAuth callback Google Disku jen pro relaci s `canService`/superadmin, `state` podepsaný session tokenem (po deployi ověřit ruční Připojit Disk)** | ✅ Merged |
-| [PR #261](https://github.com/luxat26/MCAdmin/pull/261) | **Bezpečnost (#260, ADR-003): audit – revert/rollback bez hodnot a jen pro povolené sloupce, maskování poznámek, allow-list polí, kaskáda číselníků** | ✅ Merged |
 | [PR #259](https://github.com/luxat26/MCAdmin/pull/259) | **Bezpečnost (#258, ADR-003): odpověď `POST`/`PATCH /registrations` jen s povolenými sloupci, `GET /audit` maskuje hodnoty a snapshoty nepovolených sloupců** | ✅ Merged |
 | [PR #256](https://github.com/luxat26/MCAdmin/pull/256) | **Administrace: úklid návodů k ovládání a podnadpisů, sloupec Kapacita ve Workshopech, dialog Sloupce bez posuvníku, výchozí „Sobota dopoledne“ u lektorů** | ✅ Merged |
