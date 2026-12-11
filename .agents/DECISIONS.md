@@ -16,8 +16,9 @@
 ## ADR-002: Time-Travel Audit Log & `deleted_registrations` Tombstones
 * **Rozhodnutí**:
   1. Při smazání účastníka (`deleteRegistration`) se do `audit_log.old_value` uloží kompletní JSON snapshot celého řádku a jeho `id` + `form_id` se zapíše do tabulky `deleted_registrations`.
-  2. Při vrácení akce (`revertAuditAction` / `rollbackAuditTo`) se smazaný účastník obnoví se **stejným `id`, stejným `seq_id` a stejným `form_id`** a záznam se vymaže z `deleted_registrations`.
-* **Proč**: Google Sheets sync (od PR #87 jednosměrný DB → Sheets) podle `deleted_registrations` odstraňuje z tabulky řádky smazaných registrací (`src/sheets.js`). Bez tombstone by v Sheets zůstaly „zombie“ řádky smazaných lidí. Naopak při Time-Travel obnově musí být z `deleted_registrations` odstraněn, jinak by ho další sync v Google Sheets znovu smazal.
+  2. Při vrácení akce (`revertAuditAction` / `rollbackAuditTo`) se smazaný účastník obnoví se **stejným `id`, stejným `seq_id` a stejným `form_id`** a záznam se vymaže z `deleted_registrations`. *Výjimka (#266):* patří-li jeho `seq_id` mezitím jinému záznamu (data z doby před opravou), obnoví se pod novým volným číslem.
+  3. Smazané `seq_id` (tombstone `deleted_seq_form_<formId>` v `kv`) se **nikdy znovu nepřidělí** – nové číslo = max(živá čísla, tombstony) + 1 (#266); `seq_id` je součástí variabilního symbolu. UNIQUE index `(form_id, seq_id)` vzniká při startu, jen nad daty bez duplicit.
+* **Proč**: Snapshot umožňuje Time-Travel obnovu a tombstony zabraňují opakovanému přidělení čísla. Google Sheets sync (jednosměrný DB → Sheets, `src/sheets.js`) od #266 maže řádek, ke kterému neexistuje živý záznam – zombie řádky smazaných mizí a obnovený účastník se do listu vrátí; tombstony ani interní `id` o mazání v Sheets nerozhodují.
 
 ---
 

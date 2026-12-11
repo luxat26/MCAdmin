@@ -351,6 +351,7 @@ export function seedParticipants({ count = 500, mode = 'replace', actor = 'Syst√
         DELETE FROM deleted_registrations;
         DELETE FROM audit_log;
         DELETE FROM sqlite_sequence WHERE name IN ('registrations', 'audit_log');
+        DELETE FROM kv WHERE key LIKE 'deleted_seq_form_%';
       `);
     }
 
