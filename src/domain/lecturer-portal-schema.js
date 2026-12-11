@@ -6,12 +6,14 @@
 // =============================================================================
 
 import { fold } from '../validate.js';
+import { STAY_TYPE_FULL, STAY_TYPE_SHORT, clearedStayKeys, hiddenStayKeys } from './lecturer-stay.js';
 
 export const LECTURER_PORTAL_SCHEMA_KV_KEY = 'lecturer_portal_schema';
 export const LECTURER_PORTAL_ENTITIES = ['lecturer', 'workshop'];
 export const LECTURER_PORTAL_CATALOG_SLUGS = { lecturer: 'lecturers', workshop: 'workshops' };
 export const LECTURER_PORTAL_FIELD_TYPES = [
   'text', 'textarea', 'number', 'select', 'yes_no', 'choice_cards', 'slots', 'equipment', 'photo', 'attachments', 'stay',
+  'stay_type', 'meals',
 ];
 export const MAX_BRIEF_WORDS = 250;
 
@@ -28,12 +30,15 @@ export const CATALOG_TYPES_BY_FIELD_TYPE = {
   photo: ['number'],
   attachments: ['text', 'textarea'],
   stay: ['text', 'textarea'],
+  stay_type: ['select'],
+  meals: ['text', 'textarea'],
 };
 
 const OPTION_TYPES = new Set(['select', 'yes_no', 'choice_cards', 'slots']);
 // Zvláštní typy mají pevnou vazbu na sloupec, protože s ním počítá serverová logika příloh a techniky.
 const FIXED_TYPE_KEYS = {
   photo: 'lecturer.photo_attachment_id', attachments: 'workshop.attachment_ids', equipment: 'workshop.note', stay: 'lecturer.stay_duration',
+  stay_type: 'lecturer.stay_type', meals: 'lecturer.meals',
 };
 const FIXED_KEY_TYPES = Object.fromEntries(Object.entries(FIXED_TYPE_KEYS).map(([type, key]) => [key, type]));
 // Schémata uložená před zavedením kalendáře (#252) mají dobu pobytu jako text – při čtení se převede
@@ -42,7 +47,7 @@ const LEGACY_TEXT_KEYS = new Set(['lecturer.stay_duration']);
 const MANDATORY_KEYS = { 'lecturer.name': 'Jméno lektora', 'workshop.name': 'Název workshopu' };
 // Klíče, které portál a číselníky používají pro metadata řádku a účtu – nesmí z nich být otázka.
 export const RESERVED_PORTAL_KEYS = ['id', 'archived', 'email', 'token'];
-const TEXT_LIMITS = { text: 500, slots: 500, equipment: 500, stay: 500, textarea: 4000 };
+const TEXT_LIMITS = { text: 500, slots: 500, equipment: 500, stay: 500, meals: 500, textarea: 4000 };
 const MAX_WORDS_LIMIT = 2000;
 const MAX_FIELDS = 100;
 const KEY_RE = /^[a-z][a-z0-9_]{0,59}$/;
@@ -50,14 +55,23 @@ const YES_NO_OPTIONS = [
   { value: 'Ano', label: { cs: 'Ano', en: 'Yes' }, desc: { cs: '', en: '' } },
   { value: 'Ne', label: { cs: 'Ne', en: 'No' }, desc: { cs: '', en: '' } },
 ];
+// Pevné možnosti délky pobytu (#277) – portál podle hodnoty skrývá ubytování a stravu.
+const STAY_TYPE_OPTIONS = [
+  { value: STAY_TYPE_FULL, label: { cs: 'Chci zůstat na celý Mission Camp', en: 'I will stay for the whole Mission Camp' }, desc: { cs: '', en: '' } },
+  { value: STAY_TYPE_SHORT, label: { cs: 'Přijedu jen na otočku', en: 'I will only come for a short visit' }, desc: { cs: '', en: '' } },
+];
+const FIXED_OPTIONS = { yes_no: YES_NO_OPTIONS, stay_type: STAY_TYPE_OPTIONS };
 
 const opt = (value, cs, en, descCs = '', descEn = '') => ({ value, label: { cs, en }, desc: { cs: descCs, en: descEn } });
 const txt = (cs = '', en = '') => ({ cs, en });
 
 const DEFAULT_FIELDS = [
   ['lecturer', 'name', 'text', txt('Jméno a příjmení', 'Full name'), { required: true, placeholder: txt('např. Jan Novák', 'e.g. John Doe') }],
+  ['lecturer', 'stay_type', 'stay_type', txt('Jak dlouho budete na MC?', 'How long will you stay at MC?')],
   ['lecturer', 'stay_duration', 'stay', txt('Doba pobytu na MC', 'Stay duration at MC')],
+  ['lecturer', 'accommodation_wanted', 'yes_no', txt('Zájem o ubytování', 'Accommodation wanted')],
   ['lecturer', 'meals_wanted', 'yes_no', txt('Zájem o stravu na místě', 'Meals on site')],
+  ['lecturer', 'meals', 'meals', txt('Vyberte si jídla', 'Choose your meals')],
   ['lecturer', 'lang', 'select', txt('Preferovaný jazyk komunikace', 'Preferred communication language'), {
     options: [opt('cs', 'Čeština (cs)', 'Czech (cs)'), opt('en', 'Angličtina (en)', 'English (en)')],
   }],
@@ -111,7 +125,7 @@ const DEFAULT_FIELDS = [
 export function buildDefaultLecturerPortalSchema() {
   const fields = DEFAULT_FIELDS.map(([entity, key, type, label, extra = {}], i) => ({
     entity, key, type, visible: true, required: false, label, help: txt(), placeholder: txt(),
-    options: type === 'yes_no' ? YES_NO_OPTIONS : [], maxLength: TEXT_LIMITS[type] ?? null, maxWords: null,
+    options: FIXED_OPTIONS[type] || [], maxLength: TEXT_LIMITS[type] ?? null, maxWords: null,
     order: (i + 1) * 10, ...extra,
   }));
   return structuredClone({ fields, isOpen: true });
@@ -173,7 +187,7 @@ function cleanField(raw, index, errors) {
   if (FIXED_KEY_TYPES[fullKey] && FIXED_KEY_TYPES[fullKey] !== type) errors.push(`${named}: sloupec ${fullKey} musí mít typ ${FIXED_KEY_TYPES[fullKey]}.`);
 
   let options = [];
-  if (type === 'yes_no') options = structuredClone(YES_NO_OPTIONS);
+  if (FIXED_OPTIONS[type]) options = structuredClone(FIXED_OPTIONS[type]);
   else if (OPTION_TYPES.has(type)) {
     options = cleanOptions(raw.options, named, errors);
     if (!options.length) errors.push(`${named}: výběr potřebuje alespoň jednu možnost.`);
@@ -265,7 +279,7 @@ function normalizeAnswerValue(field, raw, lang) {
   if (isObject(raw) || Array.isArray(raw)) return { ok: false, error: msg.invalid(label) };
   const text = raw === null || raw === undefined ? '' : String(raw).replace(/\r\n/g, '\n').trim();
 
-  if (field.type === 'select' || field.type === 'yes_no' || field.type === 'choice_cards') {
+  if (['select', 'yes_no', 'choice_cards', 'stay_type'].includes(field.type)) {
     if (!text) return { ok: true, value: '' };
     const hit = field.options.find((o) => fold(o.value) === fold(text));
     const allowed = field.options.map((o) => (lang === 'en' && o.label?.en) || o.value).join(', ');
@@ -288,7 +302,17 @@ export function validateLecturerPortalAnswer({ schema, entity, input, isPartial 
   const data = {};
   const errors = {};
   const msgLang = lang === 'en' ? 'en' : 'cs';
-  for (const field of listVisibleLecturerPortalFields(schema, entity)) {
+  const fields = listVisibleLecturerPortalFields(schema, entity);
+  // Ubytování a strava jen u pobytu „na otočku“ (#277): skrytá pole se nevalidují;
+  // po volbě „Celý MC“ / „Ne“ se uloží prázdná, jinak zůstane uložená hodnota.
+  const visibleKeys = new Set(fields.map((f) => f.key));
+  const hidden = entity === 'lecturer' ? hiddenStayKeys(source, visibleKeys) : new Set();
+  const cleared = entity === 'lecturer' ? clearedStayKeys(source, visibleKeys) : new Set();
+  for (const field of fields) {
+    if (hidden.has(field.key)) {
+      if (cleared.has(field.key) && Object.prototype.hasOwnProperty.call(source, field.key)) data[field.key] = '';
+      continue;
+    }
     const requiredError = ANSWER_ERRORS[msgLang].required((msgLang === 'en' && field.label.en) || field.label.cs);
     if (!Object.prototype.hasOwnProperty.call(source, field.key)) {
       if (!isPartial && field.required) errors[field.key] = requiredError;

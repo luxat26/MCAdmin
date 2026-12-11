@@ -153,6 +153,8 @@ app.get('/kiosk', (_req, res) => res.sendFile(path.join(pub, 'kiosk.html')));
 app.get('/js/shared/form-rules.js', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'src', 'domain', 'form-rules.js')));
 // Jádro ceníku (L0, bez závislostí) sdílené s prohlížečem – jeden zdroj pravdy (issue #122).
 app.get('/js/shared/pricing.js', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'src', 'domain', 'pricing.js')));
+// Délka pobytu a jídla lektora (L0, bez závislostí) sdílené s lektorským portálem (issue #277).
+app.get('/js/shared/lecturer-stay.js', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'src', 'domain', 'lecturer-stay.js')));
 // Párování plateb (L0, bez závislostí) sdílené s prohlížečem – formátování a rozdělení částek (issue #190).
 app.get('/js/shared/payment-matching.js', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'src', 'domain', 'payment-matching.js')));
 // Výdej jídla (L0, bez závislostí) – výchozí den a jídlo podle času zařízení (issue #224).

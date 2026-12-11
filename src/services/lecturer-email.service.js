@@ -91,8 +91,11 @@ export function buildLecturerConfirmationEmail({ lang = 'cs', lecturer = {}, wor
 
   const lecturerFields = renderFieldRows([
     [isEn ? 'Name' : 'Jméno', lec.name],
+    [isEn ? 'Length of stay' : 'Délka pobytu', lec.stay_type],
     [isEn ? 'Stay duration' : 'Doba pobytu na MC', lec.stay_duration],
+    [isEn ? 'Accommodation wanted' : 'Zájem o ubytování', lec.accommodation_wanted],
     [isEn ? 'Meals wanted' : 'Zájem o stravu', lec.meals_wanted],
+    [isEn ? 'Meals' : 'Vybraná jídla', lec.meals],
     [isEn ? 'Note' : 'Poznámka', lec.note],
   ]);
 

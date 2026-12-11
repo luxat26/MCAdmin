@@ -135,6 +135,13 @@
 .lec-equip-box { display: flex; flex-direction: column; gap: 10px; }
 .lec-stay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .lec-stay-side { display: flex; flex-direction: column; gap: 6px; }
+/* Stay plan (#277): reminder / price notice and meals total */
+.lec-notice {
+  margin: 8px 0 0 0; padding: 9px 12px; border-radius: var(--radius-input);
+  background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text);
+  font-size: 13px; font-weight: 600; line-height: 1.4;
+}
+.lec-meals-total { margin: 8px 0 0 0; font-size: 14px; font-weight: 700; color: var(--text-main); }
 
 /* Summary Card (Green Airy Success) */
 .lec-mail-status {

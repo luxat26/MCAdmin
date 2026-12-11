@@ -50,7 +50,7 @@ describe('Lecturer Portal UI ↔ real server round trip (issue #172)', () => {
       assert.equal(await loadPortalSchema(), true);
       resetPortalStateForTest('cs', portalState.fields);
       Object.assign(portalState, { mode: 'form', email });
-      Object.assign(portalState.lecturer, { name: 'Eva Roundtrip', stay_duration: parseStay('Pátek – Neděle'), meals_wanted: 'Ano' });
+      Object.assign(portalState.lecturer, { name: 'Eva Roundtrip', stay_type: 'Na otočku', stay_duration: parseStay('Pátek – Neděle'), meals_wanted: 'Ano' });
       Object.assign(portalState.workshops[0].values, {
         name: `Roundtrip WS ${Date.now()}`, recording_consent: 'Ano', category: 'Bible gems', interaction_rate: 'High',
         brief_description: 'Krátká anotace', preferred_slots: { selectedSlots: ['Neděle odpoledne', 'Pátek dopoledne'], extraNote: 'po 10:00' },

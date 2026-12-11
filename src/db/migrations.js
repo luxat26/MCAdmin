@@ -5,7 +5,7 @@
 import { nowLocal } from '../validate.js';
 import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
 import { migrateCatalogs, migrateCatalogAliases, migrateCatalogsPerForm, migratePricingCatalog } from './migrations-catalogs.js';
-import { migrateLecturerPortal, seedLecturerPortalSchema, stripLecturerPortalHelp } from './migrations-lecturer.js';
+import { migrateLecturerPortal, migrateLecturerStayPlan, seedLecturerPortalSchema, stripLecturerPortalHelp } from './migrations-lecturer.js';
 import { migratePayments, seedPaymentTemplates } from './migrations-payments.js';
 import { WEEKDAYS } from '../domain/edition-days.js';
 
@@ -122,6 +122,11 @@ export const MIGRATIONS = [
     // Ceník podle ročníku a příplatek speciální stravy (issue #243)
     name: '024_pricing_catalog',
     up: migratePricingCatalog
+  },
+  {
+    // Lektor: celý MC / na otočku, ubytování a výběr jídel (issue #277)
+    name: '025_lecturer_stay_plan',
+    up: migrateLecturerStayPlan
   }
 ];
 

@@ -4,6 +4,8 @@
 // =============================================================================
 
 import { LECTURER_PORTAL_COLUMNS } from '../domain/catalog-seed.js';
+import { PRICE_LIST_ROWS } from '../domain/pricing.js';
+import { nowLocal } from '../validate.js';
 import { LECTURER_PORTAL_SCHEMA_KV_KEY, buildDefaultLecturerPortalSchema } from '../domain/lecturer-portal-schema.js';
 
 /**
@@ -97,5 +99,63 @@ export function migrateLecturerPortal(db) {
       );
       existingKeys.add(col.key);
     }
+  }
+}
+
+// Nová pole lektora (#277): klíč, pole schématu, vedle kterého se zařadí, a strana.
+const STAY_PLAN_FIELDS = [['stay_type', 'stay_duration', 'before'], ['accommodation_wanted', 'stay_duration', 'after'], ['meals', 'meals_wanted', 'after']];
+const STAY_PLAN_COLUMNS = ['stay_type', 'accommodation_wanted', 'meals'];
+
+/**
+ * Migrace 025 (#277): délka pobytu, ubytování a výběr jídel lektora.
+ * Doplní sloupce do všech číselníků `lecturers`, řádek `lecturer_night` do všech ceníků
+ * a nová pole do uložených schémat portálu (vedle doby pobytu / zájmu o stravu).
+ * Opakované volání je no-op.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function migrateLecturerStayPlan(db) {
+  const now = nowLocal();
+  const colMax = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM catalog_columns WHERE catalog_id = ?');
+  const insColumn = db.prepare(`
+    INSERT OR IGNORE INTO catalog_columns (catalog_id, key, label, type, options, link_catalog_id, link_multi, is_locked, is_required, sort_order)
+    VALUES (?, ?, ?, ?, ?, NULL, 0, 1, 0, ?)
+  `);
+  const columns = LECTURER_PORTAL_COLUMNS.lecturers.filter((c) => STAY_PLAN_COLUMNS.includes(c.key));
+  for (const { id } of db.prepare("SELECT id FROM catalogs WHERE slug = 'lecturers'").all()) {
+    for (const c of columns) insColumn.run(id, c.key, c.label, c.type, JSON.stringify(c.options || []), colMax.get(id).m + 10);
+  }
+
+  const night = PRICE_LIST_ROWS.find((r) => r.code === 'lecturer_night');
+  const rowMax = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM catalog_rows WHERE catalog_id = ?');
+  const hasRow = db.prepare("SELECT 1 FROM catalog_rows WHERE catalog_id = ? AND json_extract(data, '$.code') = ?");
+  const insRow = db.prepare('INSERT INTO catalog_rows (catalog_id, data, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?)');
+  for (const { id } of db.prepare("SELECT id FROM catalogs WHERE slug = 'pricing'").all()) {
+    if (hasRow.get(id, night.code)) continue;
+    const data = { code: night.code, name: night.name, amount_czk: night.amount, valid_until: '', value: '' };
+    insRow.run(id, JSON.stringify(data), rowMax.get(id).m + 10, now, now);
+  }
+
+  const defaults = buildDefaultLecturerPortalSchema().fields.filter((f) => f.entity === 'lecturer');
+  const rows = db.prepare('SELECT key, value FROM kv WHERE key = ? OR key LIKE ?')
+    .all(LECTURER_PORTAL_SCHEMA_KV_KEY, `${LECTURER_PORTAL_SCHEMA_KV_KEY}:%`);
+  const update = db.prepare('UPDATE kv SET value = ? WHERE key = ?');
+  for (const row of rows) {
+    let schema;
+    try { schema = JSON.parse(row.value); } catch { continue; }
+    if (!Array.isArray(schema?.fields)) continue;
+    const lecturerKeys = new Set(schema.fields.filter((f) => f?.entity === 'lecturer').map((f) => f.key));
+    let changed = false;
+    for (const [key, anchorKey, side] of STAY_PLAN_FIELDS) {
+      if (lecturerKeys.has(key)) continue;
+      const anchor = schema.fields.find((f) => f?.entity === 'lecturer' && f.key === anchorKey);
+      const field = structuredClone(defaults.find((f) => f.key === key));
+      // Pořadí se přečísluje po 10 při dalším čtení; nové pole se vejde těsně před / za kotvu.
+      field.order = anchor ? Number(anchor.order) + (side === 'before' ? -5 : 5) : 5;
+      if (anchor && anchor.visible === false) field.visible = false; // skrytou dobu pobytu / stravu organizátor nechce
+      schema.fields.push(field);
+      lecturerKeys.add(key);
+      changed = true;
+    }
+    if (changed) update.run(JSON.stringify(schema), row.key);
   }
 }

@@ -57,7 +57,7 @@ function createTempAdmin(email, canManageStudio) {
 test('L0 lecturer-portal-schema: výchozí schéma odpovídá dnešním polím portálu', () => {
   const schema = buildDefaultLecturerPortalSchema();
   const keysOf = (entity) => schema.fields.filter((f) => f.entity === entity).map((f) => f.key);
-  assert.deepEqual(keysOf('lecturer'), ['name', 'stay_duration', 'meals_wanted', 'lang', 'note', 'photo_attachment_id']);
+  assert.deepEqual(keysOf('lecturer'), ['name', 'stay_type', 'stay_duration', 'accommodation_wanted', 'meals_wanted', 'meals', 'lang', 'note', 'photo_attachment_id']);
   assert.deepEqual(keysOf('workshop'), [
     'name', 'category', 'brief_description', 'interaction_rate', 'desired_capacity', 'what_to_bring',
     'target_audience', 'programme_detail', 'preferred_slots', 'note', 'recording_consent', 'external_links', 'attachment_ids',
