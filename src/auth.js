@@ -5,6 +5,7 @@ import { config, googleLoginConfigured } from './config.js';
 import { db, audit, getCurrentEditionFormId } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { saveDriveBackupTokens } from './services/drive-backup.service.js';
+import { createDriveOAuthState, isDriveOAuthStateBoundTo } from './services/drive-oauth-state.js';
 import { COLUMNS, COLUMN_KEYS, GROUPS } from './fields.js';
 import { nowLocal } from './validate.js';
 
@@ -392,7 +393,7 @@ authRouter.get('/auth/google/drive-connect', (req, res) => {
     });
     return res.redirect('/service?tab=backups&drive_error=' + encodeURIComponent('Google OAuth není nakonfigurován v .env.'));
   }
-  const state = `drive:${crypto.randomBytes(16).toString('hex')}`;
+  const state = createDriveOAuthState(parseCookies(req)[SESSION_COOKIE]);
   setCookie(res, STATE_COOKIE, state, { maxAge: 900, req });
   const redirectUri = `${getRequestBaseUrl(req)}/auth/google/callback`;
   const client = new OAuth2Client(config.googleClientId, config.googleClientSecret, redirectUri);
@@ -444,6 +445,16 @@ authRouter.get('/auth/google/callback', async (req, res) => {
         details: { hasCookieState: Boolean(cookieState), hasQueryState: Boolean(req.query.state), hasSession: Boolean(req.user), redirectUri, isDriveFlow }
       });
       return res.redirect(failRedirect('invalid_state'));
+    }
+    if (isDriveFlow) {
+      // #262: refresh_token jen pro oprávněnou relaci, která state sama vytvořila (před výměnou kódu).
+      const perms = permissions(req.user);
+      const reason = !perms.canService && !perms.superadmin ? 'forbidden'
+        : (!isDriveOAuthStateBoundTo(cookieState, parseCookies(req)[SESSION_COOKIE]) ? 'invalid_state' : '');
+      if (reason) {
+        insertServiceLog({ level: 'warn', source: 'auth', method: req.method, path: '/auth/google/callback', statusCode: 403, actor: req.user ? actorOf(req.user) : null, message: `Připojení Google Disku zamítnuto (${reason}).`, details: { hasSession: Boolean(req.user), redirectUri } });
+        return res.redirect(failRedirect(reason));
+      }
     }
     if (!req.query.code) {
       insertServiceLog({

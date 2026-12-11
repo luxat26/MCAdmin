@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
   * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
@@ -18,7 +18,7 @@
 * **📚 Číselníky natrvalo:** `catalogs_live = true`, návrat jen přes tag `pre-catalogs-2026-11-24` + zálohu DB; `catalogs_live` nepřepínat ručně.
 * **📧 E-maily (kanály [#246](https://github.com/luxat26/MCAdmin/issues/246), nasazeno 2026-12-10):** produkce posílá přes 2 Google Apps Script relaye (`tools/email-relay.gs`, každý ~100 příjemců/den): **formuláře** (potvrzení registrace, e-maily lektorům) pod `forms.missioncamp@gmail.com` přes `EMAIL_RELAY_FORMS_*` s Reply-To na info; **týmová schránka** (hromadné rozesílky, test) pod `info.missioncamp@gmail.com` přes `EMAIL_RELAY_*`. Odesílatel v nastavení `info.missioncamp@gmail.com`. Starý relay pod `missioncamp7@gmail.com` po pár dnech smazat. Od února Railway Pro → SMTP: kanál `forms` pak potřebuje vlastní `SMTP_FORMS_*` (jinak jde přes info).
 * 🔴 **Každé skutečné odeslání e-mailu jen se souhlasem uživatele** (CLAUDE.md §1); mimo Railway kód vždy vynutí simulaci (`isRealEmailAllowed()`).
-* **Moduly u limitu 600 ř.:** `feedback-tickets.js` 595, `src/auth.js` 587, `live-mail.repo.js` 584 – při další úpravě nejdřív rozdělit.
+* **Moduly u limitu 600 ř.:** `feedback-tickets.js` 595, `src/auth.js` 598, `live-mail.repo.js` 584 – při další úpravě nejdřív rozdělit.
 * **Známé drobnosti (neškodné):** serverové fallbacky `|| 1` na ročník (`admin.js`, `public.js`, `sheets-views.js`) a kiosk sken bez kontroly ročníku (UI posílá `formId`); `column-values` a Sheets pohledy bez sloupců mohou vrátit klíče vlastních otázek jiného ročníku; `/api/program` nevrací data akce.
 * **Prostředí:** ⚠️ `npm.cmd test` spouštěj přes **PowerShell** – v Bash sandboxu testovací server nenaběhne do 10 s. Testy běží izolovaně na dynamickém portu s DB `data/test-runner-<pid>.db`, `DISABLE_SHEETS_SYNC=1` a kompaktním výstupem (`--verbose` pro plný výpis). Port `3000` (živý náhled + `cloudflared` tunnel `task-1463`, nikdy nezabíjet) vlastní výhradně primární `MC` na `main`.
 * **Workflow & UI invarianty:** **Lean Autopilot v3** (Tier 1 / Tier 2). `CLAUDE.md` a `GEMINI.md` musí být vždy totožné (kontroluje `npm.cmd run check`). Nový modal MUSÍ přes `openModal()`/`closeModal()` (mobilní Zpět); mobilní CSS jen do `@media` na konci `win98.css` (`test/mobile-ui.test.js`); stav tabulky v `adminState` (`test/admin-state-migration.test.js`).
@@ -36,9 +36,8 @@
 
 > **🔍 Noční audit 2026-12-11** – detaily, `file:line` a návrhy oprav v [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md). Bod 2 ověřen naživo na lokální instanci.
 2. **🟠 Opakované `seq_id` po smazání poslední registrace:** nová přihláška dostane číslo smazané; po obnově z Time-Travel jsou 2 záznamy se stejným `seq_id`, Sheets řádek „bliká“ → přidělovat nad tombstony, UNIQUE `(form_id, seq_id)`.
-3. **🔴 OAuth callback Google Disku bez kontroly přihlášení/`canService`:** útočník může napojit noční zálohy celé DB na svůj Disk → v drive větvi vyžadovat oprávněnou relaci + test.
-4. **🔴 Auto-seed při startu umí smazat produkci:** `AUTO_SEED_MIN_COUNT` + `<50` registrací → `DELETE` registrací i audit logu; ověřit, že na Railway není nastaveno, a v produkci seed zakázat; z `Dockerfile` odstranit `SEED_DEMO_IF_EMPTY=1`.
-5. **🟠 Rate-limity za proxy Railway (ověřit):** `trust proxy = loopback` → `req.ip` je IP proxy, limit 20 registrací / 10 min by platil pro všechny dohromady (start registrací MC2027).
+3. **🔴 Auto-seed při startu umí smazat produkci:** `AUTO_SEED_MIN_COUNT` + `<50` registrací → `DELETE` registrací i audit logu; ověřit, že na Railway není nastaveno, a v produkci seed zakázat; z `Dockerfile` odstranit `SEED_DEMO_IF_EMPTY=1`.
+4. **🟠 Rate-limity za proxy Railway (ověřit):** `trust proxy = loopback` → `req.ip` je IP proxy, limit 20 registrací / 10 min by platil pro všechny dohromady (start registrací MC2027).
 
 ### P2 – Střední priorita
 * **🍽️ Strava lektorů – potřeba vyřešit:** rozhodnout, jestli lektoři stravu na místě platí. Ceník (PR #244) počítá jen registrace účastníků; u lektora se ukládá jen Ano/Ne (`meals_wanted`). Pokud platí, doplnit ve Studiu k poli „Zájem o stravu na místě“ nápovědu s cenou (snídaně / oběd / večeře, kdy a jak se platí).
@@ -60,8 +59,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #263](https://github.com/luxat26/MCAdmin/pull/263) | **Bezpečnost (#262): OAuth callback Google Disku jen pro relaci s `canService`/superadmin, `state` podepsaný session tokenem (po deployi ověřit ruční Připojit Disk)** | ✅ Merged |
 | [PR #261](https://github.com/luxat26/MCAdmin/pull/261) | **Bezpečnost (#260, ADR-003): audit – revert/rollback bez hodnot a jen pro povolené sloupce, maskování poznámek, allow-list polí, kaskáda číselníků** | ✅ Merged |
 | [PR #259](https://github.com/luxat26/MCAdmin/pull/259) | **Bezpečnost (#258, ADR-003): odpověď `POST`/`PATCH /registrations` jen s povolenými sloupci, `GET /audit` maskuje hodnoty a snapshoty nepovolených sloupců** | ✅ Merged |
 | [PR #256](https://github.com/luxat26/MCAdmin/pull/256) | **Administrace: úklid návodů k ovládání a podnadpisů, sloupec Kapacita ve Workshopech, dialog Sloupce bez posuvníku, výchozí „Sobota dopoledne“ u lektorů** | ✅ Merged |
 | [PR #253](https://github.com/luxat26/MCAdmin/pull/253) | **Lektorský portál (#252): doba pobytu výběrem v kalendáři – příjezd/odjezd + část dne, meze podle dat akce ročníku** | ✅ Merged |
-| [PR #250](https://github.com/luxat26/MCAdmin/pull/250) | **Lektorský portál: potvrzovací e-mail „Úprava podkladů lektora“ po každém uložení (limit 20/10 min/IP), pravdivá hláška `emailSent`** | ✅ Merged |
