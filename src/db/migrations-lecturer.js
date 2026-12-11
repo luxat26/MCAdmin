@@ -151,6 +151,7 @@ export function migrateLecturerStayPlan(db) {
       const field = structuredClone(defaults.find((f) => f.key === key));
       // Pořadí se přečísluje po 10 při dalším čtení; nové pole se vejde těsně před / za kotvu.
       field.order = anchor ? Number(anchor.order) + (side === 'before' ? -5 : 5) : 5;
+      if (anchor && anchor.visible === false) field.visible = false; // skrytou dobu pobytu / stravu organizátor nechce
       schema.fields.push(field);
       lecturerKeys.add(key);
       changed = true;

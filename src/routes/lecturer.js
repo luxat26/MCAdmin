@@ -95,9 +95,9 @@ function applyPortalSchema({ lecturer, workshops = [], isUpdate = false, formId 
   const messages = Object.values(errors);
   if (messages.length) throw new PortalValidationError(messages[0], errors);
   // Vybraná jídla jen z nabídky ceníku ročníku, ve formátu pole `meals` (#277).
-  if (isPlainObject(cleanLecturer) && typeof cleanLecturer.meals === 'string' && cleanLecturer.meals) {
-    cleanLecturer.meals = normalizeMealsForPlan(cleanLecturer.meals, getLecturerStayOffer(formId).mealPlan);
-  }
+  // Bez nabídky jídel (vymazaný řádek ceníku) se uložená jídla nemažou.
+  const mealPlan = isPlainObject(cleanLecturer) && typeof cleanLecturer.meals === 'string' && cleanLecturer.meals ? getLecturerStayOffer(formId).mealPlan : null;
+  if (mealPlan && Object.keys(mealPlan).length) cleanLecturer.meals = normalizeMealsForPlan(cleanLecturer.meals, mealPlan);
   return { lecturer: cleanLecturer, workshops: cleanWorkshops };
 }
 

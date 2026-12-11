@@ -12,7 +12,7 @@ import { migrateLecturerStayPlan } from '../src/db/migrations-lecturer.js';
 import { getCurrentEditionFormId } from '../src/db.js';
 import { deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import { deleteLecturerAccount, findLecturerAccountByEmail } from '../src/db/repos/lecturer-portal.repo.js';
-import { formatMealsSummary, readMealsFromDom, renderMealsControl, stayFieldNotice, visibleLecturerFields } from '../public/js/lecturer/stay-plan.js';
+import { formatMealsSummary, readMealsFromDom, renderMealsControl, stayFieldNotice, stayRedrawFocus, visibleLecturerFields } from '../public/js/lecturer/stay-plan.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 // MC2027: čtvrtek 25. 3. – pondělí 29. 3. 2027
@@ -196,4 +196,41 @@ test('#277 API: schéma vrací nabídku, submit uloží jídla z nabídky a „C
     if (account) { try { deleteLecturerAccount(account.id, { actor: 'Test cleanup' }); } catch {} }
     if (created?.lecturer?.id) { try { deleteRow('lecturers', created.lecturer.id, 'Test cleanup', { formId }); } catch {} }
   }
+});
+
+test('#277 UI: profil se překreslí jen při změně, která mění pole pobytu nebo jídla (fokus zůstane)', () => {
+  const input = (props, attrs = {}) => ({ closest: (sel) => (sel === '#lecProfileContainer' ? {} : null), getAttribute: (a) => attrs[a] ?? null, ...props });
+  assert.equal(stayRedrawFocus(input({ type: 'radio', value: 'Na otočku' }, { name: 'lec-lecturer-stay_type' })), 'input[name="lec-lecturer-stay_type"][value="Na otočku"]');
+  assert.equal(stayRedrawFocus(input({ type: 'radio', value: 'Ano' }, { name: 'lec-lecturer-accommodation_wanted' })), '', 'jiné Ano/Ne se nepřekreslí');
+  assert.equal(stayRedrawFocus(input({ type: 'checkbox' }, { 'data-meal-of': 'm', 'data-meal-day': 'Pátek', 'data-meal-type': 'V' })), 'input[data-meal-of="m"][data-meal-day="Pátek"][data-meal-type="V"]');
+  const date = (value) => input({ type: 'date', id: 'lec-lecturer-stay_duration-from', value, min: '2027-03-25', max: '2027-03-29' });
+  assert.equal(stayRedrawFocus(date('0002-03-26')), '', 'rozepsaný rok nepřekreslí');
+  assert.equal(stayRedrawFocus(date('2027-04-26')), '', 'mimo dny akce nepřekreslí');
+  assert.equal(stayRedrawFocus(date('2027-03-26')), '#lec-lecturer-stay_duration-from');
+  assert.equal(stayRedrawFocus(input({ type: 'select-one', id: 'lec-lecturer-stay_duration-to-part', value: 'večer' })), '#lec-lecturer-stay_duration-to-part');
+  assert.equal(stayRedrawFocus({ ...input({ type: 'radio' }, { name: 'lec-lecturer-stay_type' }), closest: () => null }), '', 'workshopy ne');
+});
+
+test('#277 UI: bez nabídky jídel se uložený výběr nepřepíše', () => {
+  const html = renderMealsControl({ key: 'meals' }, 'Pátek (S)', { id: 'm', lang: 'cs', offer: { days: DAYS, mealPlan: {}, mealPrices: {} }, stay: {} });
+  assert.doesNotMatch(html, /id="m-hint"/);
+  assert.equal(readMealsFromDom('m', { querySelectorAll: () => [], getElementById: () => null }), undefined);
+});
+
+test('#277 migrace 025: nová pole převezmou skrytí od doby pobytu / zájmu o stravu', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE catalogs (id INTEGER PRIMARY KEY, slug TEXT);
+    CREATE TABLE catalog_columns (id INTEGER PRIMARY KEY AUTOINCREMENT, catalog_id INTEGER, key TEXT, label TEXT, type TEXT, options TEXT,
+      link_catalog_id INTEGER, link_multi INTEGER, is_locked INTEGER, is_required INTEGER, sort_order INTEGER, UNIQUE (catalog_id, key));
+    CREATE TABLE catalog_rows (id INTEGER PRIMARY KEY AUTOINCREMENT, catalog_id INTEGER, data TEXT, sort_order INTEGER, created_at TEXT, updated_at TEXT);`);
+  const old = buildDefaultLecturerPortalSchema();
+  old.fields = old.fields.filter((f) => !['stay_type', 'accommodation_wanted', 'meals'].includes(f.key));
+  old.fields.find((f) => f.key === 'meals_wanted').visible = false;
+  db.prepare('INSERT INTO kv (key, value) VALUES (?, ?)').run('lecturer_portal_schema:1', JSON.stringify(old));
+  migrateLecturerStayPlan(db);
+  const saved = JSON.parse(db.prepare('SELECT value FROM kv').get().value);
+  const visible = Object.fromEntries(saved.fields.filter((f) => f.entity === 'lecturer').map((f) => [f.key, f.visible]));
+  assert.equal(visible.meals, false);
+  assert.equal(visible.stay_type, true);
+  assert.equal(visible.accommodation_wanted, true);
 });

@@ -7,7 +7,7 @@ import {
   escapeHtml, loc, emptyFieldValue, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue,
   formatFieldForSummary, renderPortalField, readFieldFromDom, FILE_TYPES,
 } from './lecturer/schema-fields.js';
-import { emptyStayOffer, stayFieldCtx, visibleLecturerFields } from './lecturer/stay-plan.js';
+import { emptyStayOffer, stayFieldCtx, stayRedrawFocus, visibleLecturerFields } from './lecturer/stay-plan.js';
 
 export { escapeHtml };
 
@@ -500,7 +500,7 @@ function bindDomEvents() {
       syncDomToState();
       el.closest?.('.lec-radio-row, .lec-choice-grid, .lec-slots-grid')?.querySelectorAll('label')
         .forEach((p) => p.classList.toggle('is-selected', Boolean(p.querySelector('input')?.checked)));
-      if (el.closest?.('#lecProfileContainer')) renderProfileSection();
+      const sel = stayRedrawFocus(el); if (sel) { renderProfileSection(); document.querySelector(sel)?.focus?.(); }
       return;
     }
     const slug = el.getAttribute?.('data-upload'), files = [...(el.files || [])];

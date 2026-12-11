@@ -57,7 +57,8 @@ const serializeMeals = (byDay) => Object.entries(byDay)
  */
 export function renderMealsControl(field, value, { id, lang, offer, stay }) {
   const hint = (key) => `<p class="lec-field-hint" id="${id}-hint">${esc(t(lang, key))}</p>`;
-  if (!Object.keys(offer?.mealPlan || {}).length) return hint('mealsNoOffer');
+  // Without a meal plan the stored meals stay untouched (no hint id → readMealsFromDom returns undefined).
+  if (!Object.keys(offer?.mealPlan || {}).length) return `<p class="lec-field-hint">${esc(t(lang, 'mealsNoOffer'))}</p>`;
   if ((offer?.days || []).length && !(stay?.from && stay?.to)) return hint('mealsNeedStay');
   const options = mealOptions(offer, stay);
   if (!options.length) return hint('mealsNoneInRange');
@@ -101,6 +102,25 @@ export function stayFieldNotice(field, values, offer, lang) {
   if (field.key === 'stay_type' && values?.stay_type === STAY_TYPE_FULL) return t(lang, 'stayFullNotice');
   if (field.key === 'accommodation_wanted' && Number(offer?.nightPrice) > 0) return t(lang, 'accommodationPriceNotice', { price: offer.nightPrice });
   return '';
+}
+
+const attr = (v) => String(v ?? '').replace(/["\\]/g, '\\$&');
+
+/**
+ * Selector of the control to focus after a profile redraw, or '' when the change cannot alter
+ * the stay fields or meals (other radios keep arrow-key focus; half-typed dates do not redraw).
+ * @param {HTMLElement} el Changed input.
+ */
+export function stayRedrawFocus(el) {
+  if (!el?.closest?.('#lecProfileContainer')) return '';
+  const name = el.getAttribute?.('name') || '';
+  if (el.type === 'radio') return /^lec-lecturer-(stay_type|meals_wanted)$/.test(name) ? `input[name="${attr(name)}"][value="${attr(el.value)}"]` : '';
+  const day = el.getAttribute?.('data-meal-day');
+  if (el.type === 'checkbox') return day ? `input[data-meal-of="${attr(el.getAttribute('data-meal-of'))}"][data-meal-day="${attr(day)}"][data-meal-type="${attr(el.getAttribute('data-meal-type'))}"]` : '';
+  if (!/^lec-lecturer-stay_duration-/.test(el.id || '')) return '';
+  const v = String(el.value || '');
+  if (el.type === 'date' && !(/^2\d{3}-\d{2}-\d{2}$/.test(v) && (!el.min || v >= el.min) && (!el.max || v <= el.max))) return '';
+  return `#${el.id}`;
 }
 
 /** Render context of a field for `renderPortalField`: stay offer, stay range (meal grid) and notice. */
