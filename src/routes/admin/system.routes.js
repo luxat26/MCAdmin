@@ -4,6 +4,7 @@ import express from 'express';
 import { config, ROOT } from '../../config.js';
 import { revertAuditWithCatalogs, rollbackAuditWithCatalogs } from '../../services/catalog-migration.service.js';
 import { queryAuditLogs, deleteAuditEntry, clearAllAuditLogs } from '../../db/repos/audit.repo.js';
+import { maskAuditRows } from '../../domain/audit-visibility.js';
 import {
   queryServiceLogs,
   formatServiceLogsForCopy,
@@ -120,7 +121,7 @@ systemRouter.get(
       registrationId: req.query.registrationId,
       actor: req.query.actor
     });
-    res.json(result);
+    res.json({ ...result, rows: maskAuditRows(result.rows, req.perms) });
   }
 );
 

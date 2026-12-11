@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
   * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
@@ -34,13 +34,12 @@
    * **Google Disk zálohy:** *Servis → Zálohy & Google Disk* přihlásit pod `missioncamp7@gmail.com`; v Google Cloud Console ověřit u OAuth consent screenu režim *In production*, aby `refreshToken` nevypršel po 7 dnech.
    * **Google Sheets:** MC2026 zůstává v osobní tabulce přes `GOOGLE_SHEET_ID`; pro MC2027 založit prázdnou tabulku na Disku `missioncamp7@gmail.com`, nasdílet ji e-mailu service accountu jako Editor a vložit odkaz u MC2027 ve Správě databází → ✏️ Upravit.
 
-> **🔍 Noční audit 2026-12-11** – detaily, `file:line` a návrhy oprav v [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md). Body 2–4 ověřeny naživo na lokální instanci.
-2. **🔴 Únik sloupců v odpovědi `POST`/`PATCH /registrations` (ADR-003):** vrací celý řádek (79 polí) i adminovi s pár sloupci → projektovat přes `req.perms.columns` + test.
-3. **🔴 Únik přes audit log (ADR-003):** `GET /audit` vrací `old_value`/`new_value` i snapshoty smazaných všech sloupců → maskovat podle práv + test.
-4. **🟠 Opakované `seq_id` po smazání poslední registrace:** nová přihláška dostane číslo smazané; po obnově z Time-Travel jsou 2 záznamy se stejným `seq_id`, Sheets řádek „bliká“ → přidělovat nad tombstony, UNIQUE `(form_id, seq_id)`.
-5. **🔴 OAuth callback Google Disku bez kontroly přihlášení/`canService`:** útočník může napojit noční zálohy celé DB na svůj Disk → v drive větvi vyžadovat oprávněnou relaci + test.
-6. **🔴 Auto-seed při startu umí smazat produkci:** `AUTO_SEED_MIN_COUNT` + `<50` registrací → `DELETE` registrací i audit logu; ověřit, že na Railway není nastaveno, a v produkci seed zakázat; z `Dockerfile` odstranit `SEED_DEMO_IF_EMPTY=1`.
-7. **🟠 Rate-limity za proxy Railway (ověřit):** `trust proxy = loopback` → `req.ip` je IP proxy, limit 20 registrací / 10 min by platil pro všechny dohromady (start registrací MC2027).
+> **🔍 Noční audit 2026-12-11** – detaily, `file:line` a návrhy oprav v [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md). Bod 3 ověřen naživo na lokální instanci.
+2. **🟠 Zbytek úniků přes audit (ADR-003, navazuje na PR #259):** `POST /audit/:id/revert` a `/rollback-to` vrací v `result` skutečné `from`/`to` i u nepovoleného sloupce (`src/db/repos/audit.repo.js:133`) → u ne-superadmina zúžit; jména v `note` (create/delete/kiosk) bez ohledu na práva; smazané vlastní pole se v `maskAuditRows` nemaskuje (zvážit allow-list).
+3. **🟠 Opakované `seq_id` po smazání poslední registrace:** nová přihláška dostane číslo smazané; po obnově z Time-Travel jsou 2 záznamy se stejným `seq_id`, Sheets řádek „bliká“ → přidělovat nad tombstony, UNIQUE `(form_id, seq_id)`.
+4. **🔴 OAuth callback Google Disku bez kontroly přihlášení/`canService`:** útočník může napojit noční zálohy celé DB na svůj Disk → v drive větvi vyžadovat oprávněnou relaci + test.
+5. **🔴 Auto-seed při startu umí smazat produkci:** `AUTO_SEED_MIN_COUNT` + `<50` registrací → `DELETE` registrací i audit logu; ověřit, že na Railway není nastaveno, a v produkci seed zakázat; z `Dockerfile` odstranit `SEED_DEMO_IF_EMPTY=1`.
+6. **🟠 Rate-limity za proxy Railway (ověřit):** `trust proxy = loopback` → `req.ip` je IP proxy, limit 20 registrací / 10 min by platil pro všechny dohromady (start registrací MC2027).
 
 ### P2 – Střední priorita
 * **🍽️ Strava lektorů – potřeba vyřešit:** rozhodnout, jestli lektoři stravu na místě platí. Ceník (PR #244) počítá jen registrace účastníků; u lektora se ukládá jen Ano/Ne (`meals_wanted`). Pokud platí, doplnit ve Studiu k poli „Zájem o stravu na místě“ nápovědu s cenou (snídaně / oběd / večeře, kdy a jak se platí).
@@ -62,8 +61,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #259](https://github.com/luxat26/MCAdmin/pull/259) | **Bezpečnost (#258, ADR-003): odpověď `POST`/`PATCH /registrations` jen s povolenými sloupci, `GET /audit` maskuje hodnoty a snapshoty nepovolených sloupců** | ✅ Merged |
 | [PR #256](https://github.com/luxat26/MCAdmin/pull/256) | **Administrace: úklid návodů k ovládání a podnadpisů, sloupec Kapacita ve Workshopech, dialog Sloupce bez posuvníku, výchozí „Sobota dopoledne“ u lektorů** | ✅ Merged |
 | [PR #253](https://github.com/luxat26/MCAdmin/pull/253) | **Lektorský portál (#252): doba pobytu výběrem v kalendáři – příjezd/odjezd + část dne, meze podle dat akce ročníku** | ✅ Merged |
 | [PR #250](https://github.com/luxat26/MCAdmin/pull/250) | **Lektorský portál: potvrzovací e-mail „Úprava podkladů lektora“ po každém uložení (limit 20/10 min/IP), pravdivá hláška `emailSent`** | ✅ Merged |
 | [PR #247](https://github.com/luxat26/MCAdmin/pull/247) | **E-mailové kanály (#246): formuláře přes `EMAIL_RELAY_FORMS_*` s Reply-To na info, rozesílky přes týmový relay** | ✅ Merged |
-| [PR #244](https://github.com/luxat26/MCAdmin/pull/244) | **Ceník podle ročníku (#243): cenové vlny EB/Standard/Late, jídla po kusech, slevy student/sourozenec/nováček** | ✅ Merged |
