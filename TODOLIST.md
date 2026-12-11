@@ -29,12 +29,10 @@
 
 ## ⏳ Aktivní fronta & Backlog
 
-> **Produkční tickety (2026-12-10):** uzavřené `#9–#23`, `#25–#28`. Aktivní: `#24` (MC Google Disk + Sheets). Přepisy porad: `porady/` (mimo Git).
+> **Produkční tickety (2026-12-11):** uzavřené `#9–#28`. Přepisy porad: `porady/` (mimo Git).
 
 ### P1 – Nejvyšší priorita (produkční opravy)
-1. **🟠 Ticket #24 – Napojit MC Google účet (`missioncamp7@gmail.com`) naostro:**
-   * **Google Disk zálohy:** *Servis → Zálohy & Google Disk* přihlásit pod `missioncamp7@gmail.com`; v Google Cloud Console ověřit u OAuth consent screenu režim *In production*, aby `refreshToken` nevypršel po 7 dnech.
-   * **Google Sheets:** MC2026 zůstává v osobní tabulce přes `GOOGLE_SHEET_ID`; pro MC2027 založit prázdnou tabulku na Disku `missioncamp7@gmail.com`, nasdílet ji e-mailu service accountu jako Editor a vložit odkaz u MC2027 ve Správě databází → ✏️ Upravit.
+* *(nic)* – Ticket #24 vyřešen 2026-12-11: MC2027 synchronizuje do tabulky na Disku `missioncamp7@gmail.com` (nasdílená `sheets-sync@mctest-511717.iam.gserviceaccount.com`). Zálohy na Google Disk vědomě vynechány (consent screen nejde publikovat bez Brandingu s home page / privacy policy) – zálohy jen na volume Railway `/app/data/backups`, tj. stejný disk jako DB.
 
 > **🔍 Noční audit 2026-12-11** – detaily, `file:line` a návrhy oprav v [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md).
 
