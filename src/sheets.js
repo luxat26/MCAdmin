@@ -10,7 +10,7 @@
 //      sloupce přidané uživatelem v hlavičce Sheets zůstávají nedotčeny).
 // =============================================================================
 import { config } from './config.js';
-import { db, audit, allRegistrations, allForms, kvGet, kvSet, getSheetsSyncRevision, bumpSheetsSyncRevision } from './db.js';
+import { audit, allRegistrations, allForms, kvGet, kvSet, getSheetsSyncRevision, bumpSheetsSyncRevision } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { COLUMNS, columnsForForm } from './fields.js';
 import { nowLocal } from './validate.js';
@@ -112,7 +112,7 @@ export function stopSyncScheduler() {
 /**
  * Sestaví čistý plán jednosměrné synchronizace (MCAdmin DB -> Google Sheets) pro jeden hlavní list.
  * Nikdy nemění databázi ani uživatelem přidané vlastní sloupce mimo schéma MCAdmin.
- * @param {{ header?: string[], rows?: any[][], formRecs?: Array<Record<string, any>>, columns?: Array<{ key: string, label: string }>, deletedSeqSet?: Set<number>, deletedGlobalIds?: Set<number>, isPrimaryForm?: boolean, tabName?: string }} [options={}]
+ * @param {{ header?: string[], rows?: any[][], formRecs?: Array<Record<string, any>>, columns?: Array<{ key: string, label: string }>, tabName?: string }} [options={}]
  * @returns {{ header: string[], cellWrites: Array<{ range: string, values: any[][] }>, rowsToDelete: number[], toAppend: any[][], statsDelta: { toSheets: number, appended: number, deletedRows: number } }}
  */
 export function planOneWayTabSync({
@@ -120,9 +120,6 @@ export function planOneWayTabSync({
   rows = [],
   formRecs = [],
   columns = COLUMNS,
-  deletedSeqSet = new Set(),
-  deletedGlobalIds = new Set(),
-  isPrimaryForm = true,
   tabName = config.sheetTab,
 } = {}) {
   const nextHeader = (header || []).map((h) => String(h ?? '').trim());
@@ -162,8 +159,7 @@ export function planOneWayTabSync({
     if (
       idRaw === '' ||
       Number.isNaN(seqId) ||
-      deletedSeqSet.has(seqId) ||
-      (isPrimaryForm && deletedGlobalIds.has(seqId)) ||
+      // #266: řádek mizí jen bez živého záznamu – tombstony ani interní id (jiného ročníku) nerozhodují.
       !recsBySeq.has(seqId) ||
       seenSeq.has(seqId)
     ) {
@@ -235,7 +231,7 @@ export function loadWorkshopSheet(form) {
 }
 
 /** Jednosměrně promítne záznamy do jednoho listu (klíč řádku = sloupec ID). */
-async function syncTab({ spreadsheetId, tabName, columns, records, deletedSeqSet = new Set(), deletedGlobalIds = new Set(), isPrimaryForm = false }, stats) {
+async function syncTab({ spreadsheetId, tabName, columns, records }, stats) {
   const grid = await ensureTabByName(spreadsheetId, tabName);
   const read = await requestSheetsApi({
     method: 'GET',
@@ -258,9 +254,6 @@ async function syncTab({ spreadsheetId, tabName, columns, records, deletedSeqSet
     rows,
     formRecs: records,
     columns,
-    deletedSeqSet,
-    deletedGlobalIds,
-    isPrimaryForm,
     tabName,
   });
 
@@ -302,15 +295,12 @@ async function syncTab({ spreadsheetId, tabName, columns, records, deletedSeqSet
 }
 
 /** Promítne ročník do jeho tabulky: list účastníků a list Workshopy (#230). */
-async function syncFormTabs(form, target, deletedGlobalIds, stats) {
+async function syncFormTabs(form, target, stats) {
   await syncTab({
     spreadsheetId: target.spreadsheetId,
     tabName: target.participantsTab,
     columns: columnsForForm(COLUMNS, form.fieldsConfig),
     records: allRegistrations(form.id),
-    deletedSeqSet: new Set(kvGet(`deleted_seq_form_${form.id}`, []).map(Number)),
-    deletedGlobalIds,
-    isPrimaryForm: form.id === 1,
   }, stats);
   const workshopSheet = loadWorkshopSheet(form);
   await syncTab({
@@ -344,8 +334,6 @@ export async function runSync({ force = true } = {}) {
   const started = Date.now();
   const stats = { mode: 'one-way', fromSheets: 0, toSheets: 0, newFromSheets: 0, appended: 0, restored: 0, deletedRows: 0, conflicts: 0, issues: 0 };
   try {
-    const deletedGlobalIds = new Set(db.prepare('SELECT id FROM deleted_registrations').all().map((r) => r.id));
-
     const forms = allForms();
     const targets = formSheetTargets();
 
@@ -368,7 +356,7 @@ export async function runSync({ force = true } = {}) {
 
     // FÁZE 2: Jednosměrný push ročníků s vlastní tabulkou (MCAdmin DB -> Účastníci + Workshopy, #230)
     for (const { form, target } of targets) {
-      await syncFormTabs(form, target, deletedGlobalIds, stats);
+      await syncFormTabs(form, target, stats);
     }
 
     // FÁZE 3: Zápis aktuálního vyfiltrovaného stavu z DB do všech pohledových listů (DB -> View Sheets)

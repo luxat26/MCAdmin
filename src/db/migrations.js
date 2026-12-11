@@ -125,6 +125,23 @@ export const MIGRATIONS = [
   }
 ];
 
+/**
+ * UNIQUE (form_id, seq_id) pro registrace (#266). Vytvoří se jen nad čistými daty – existující
+ * duplicity se automaticky nepřečíslovávají (seq_id je součástí variabilního symbolu), jen se vrátí.
+ * Idempotentní, volá se při každém startu.
+ * @param {import('node:sqlite').DatabaseSync} db
+ * @returns {{ created: boolean, duplicates: Array<{ form_id: number, seq_id: number, n: number }> }}
+ */
+export function ensureUniqueSeqIndex(db) {
+  const duplicates = db.prepare(`
+    SELECT form_id, seq_id, COUNT(*) AS n FROM registrations
+    WHERE seq_id > 0 GROUP BY form_id, seq_id HAVING COUNT(*) > 1 ORDER BY form_id, seq_id
+  `).all().map((r) => ({ ...r }));
+  if (duplicates.length) return { created: false, duplicates };
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_registrations_form_seq ON registrations (form_id, seq_id) WHERE seq_id > 0');
+  return { created: true, duplicates };
+}
+
 function ensureMigrationsTable(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.js';
-import { MIGRATIONS, syncRegistrationColumns, runMigrations as runDbMigrations, getAppliedMigrations as getDbAppliedMigrations } from './db/migrations.js';
+import { MIGRATIONS, syncRegistrationColumns, ensureUniqueSeqIndex, runMigrations as runDbMigrations, getAppliedMigrations as getDbAppliedMigrations } from './db/migrations.js';
 
 export { MIGRATIONS };
 
@@ -79,6 +79,14 @@ export const runMigrations = (
 // ------------------------------------------------------ schéma a migrace ----
 runMigrations(db, tx, MIGRATIONS, txForeignKeysOff);
 reloadCustomFields(db);
+{
+  // #266: pojistka proti duplicitním číslům přihlášek; duplicity ve starých datech jen nahlásí.
+  const seqIndex = ensureUniqueSeqIndex(db);
+  if (!seqIndex.created) {
+    const list = seqIndex.duplicates.map((d) => `ročník ${d.form_id} #${d.seq_id} (${d.n}×)`).join(', ');
+    console.warn(`[db] Duplicitní čísla přihlášek – UNIQUE index (form_id, seq_id) nevytvořen: ${list}. Vyřešte ručně (číslo je součástí VS).`);
+  }
+}
 
 /**
  * Načte JSON hodnotu z tabulky kv podle klíče.
