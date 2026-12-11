@@ -255,7 +255,7 @@ systemRouter.post(
       requestSync(500);
       res.json({ ok: true, ...result });
     } catch (e) {
-      res.status(500).json({ error: e.message });
+      res.status(e.status || 500).json({ error: e.message });
     }
   }
 );

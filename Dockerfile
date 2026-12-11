@@ -13,7 +13,6 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ENV DATA_DIR=/app/data
 ENV BACKUP_DIR=/app/data/backups
-ENV SEED_DEMO_IF_EMPTY=1
 
 EXPOSE 3000
 

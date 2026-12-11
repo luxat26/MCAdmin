@@ -31,6 +31,32 @@ export function isRealEmailAllowed() {
   return Boolean((process.env.RAILWAY_PUBLIC_DOMAIN || process.env.RAILWAY_ENVIRONMENT_NAME || '').trim());
 }
 
+/**
+ * Produkční nasazení (Railway nebo produkční image) – tam nikdy neběží seed mazající data (#264).
+ * @param {Record<string, string|undefined>} [e=process.env]
+ */
+export function isProductionEnvironment(e = process.env) {
+  return Boolean(String(e.RAILWAY_PUBLIC_DOMAIN || e.RAILWAY_ENVIRONMENT_NAME || '').trim())
+    || String(e.NODE_ENV || '').trim() === 'production';
+}
+
+/**
+ * Seed při startu serveru: v produkci a v testech vždy vypnutý.
+ * @param {Record<string, string|undefined>} [e=process.env]
+ * @returns {{ autoSeedMinCount: number, seedDemoIfEmpty: boolean }}
+ */
+export function resolveStartupSeed(e = process.env) {
+  if (isProductionEnvironment(e) || String(e.NODE_ENV || '').trim() === 'test') {
+    return { autoSeedMinCount: 0, seedDemoIfEmpty: false };
+  }
+  return {
+    autoSeedMinCount: Number(String(e.AUTO_SEED_MIN_COUNT || '').trim()) || 0,
+    seedDemoIfEmpty: String(e.SEED_DEMO_IF_EMPTY || '').trim() === '1',
+  };
+}
+
+const startupSeed = resolveStartupSeed();
+
 export const config = {
   port: Number(portStr),
   baseUrl: env('BASE_URL', defaultBaseUrl).replace(/\/$/, ''),
@@ -42,8 +68,8 @@ export const config = {
   backupRetentionDays: Number(env('BACKUP_RETENTION_DAYS', '30')),
   dbPath: env('DB_PATH') ? (env('DB_PATH') === ':memory:' ? ':memory:' : resolvePath(env('DB_PATH'))) : resolvePath(path.join(env('DATA_DIR', 'data'), 'app.db')),
   disableSheetsSync: resolveDisableSheetsSync(process.env.DISABLE_SHEETS_SYNC, railwayDomain),
-  seedDemoIfEmpty: env('SEED_DEMO_IF_EMPTY') === '1' && env('NODE_ENV') !== 'test',
-  autoSeedMinCount: env('NODE_ENV') === 'test' ? 0 : (Number(env('AUTO_SEED_MIN_COUNT', '0')) || 0),
+  seedDemoIfEmpty: startupSeed.seedDemoIfEmpty,
+  autoSeedMinCount: startupSeed.autoSeedMinCount,
 
   // Google přihlášení (OAuth)
   googleClientId: env('GOOGLE_CLIENT_ID'),
