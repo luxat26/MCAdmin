@@ -46,6 +46,54 @@ export function queryAuditLogs({ page = 1, pageSize = 100, registrationId = null
 }
 
 /**
+ * Jeden záznam audit_log podle ID.
+ * @param {number|string} id
+ * @returns {object|null}
+ */
+export function findAuditEntry(id) {
+  return db.prepare('SELECT * FROM audit_log WHERE id = ?').get(Number(id)) || null;
+}
+
+/**
+ * Nevrácené akce od nejnovější po targetId (včetně), které hromadný návrat v čase vrátí.
+ * @param {number} targetId
+ * @returns {object[]}
+ */
+export function listRollbackEntries(targetId) {
+  return db.prepare(`
+    SELECT * FROM audit_log
+    WHERE id >= ? AND action IN ('update', 'conflict', 'delete', 'create') AND (reverted_at IS NULL OR reverted_at = '')
+    ORDER BY id DESC
+  `).all(Number(targetId));
+}
+
+/**
+ * Data registrací pro maskování auditu (ADR-003): aktuální řádek, u smazaných poslední snapshot.
+ * @param {number[]} ids
+ * @returns {Map<number, object>}
+ */
+export function getAuditRegistrationRecords(ids) {
+  const unique = [...new Set(ids.map(Number).filter((n) => n > 0))];
+  const out = new Map();
+  if (!unique.length) return out;
+  const marks = unique.map(() => '?').join(',');
+  for (const r of db.prepare(`SELECT * FROM registrations WHERE id IN (${marks})`).all(...unique)) out.set(r.id, r);
+  const missing = unique.filter((id) => !out.has(id));
+  if (missing.length) {
+    const snaps = db.prepare(`
+      SELECT registration_id, old_value FROM audit_log
+      WHERE action = 'delete' AND old_value IS NOT NULL AND registration_id IN (${missing.map(() => '?').join(',')})
+      ORDER BY id DESC
+    `).all(...missing);
+    for (const s of snaps) {
+      if (out.has(s.registration_id)) continue;
+      try { out.set(s.registration_id, JSON.parse(s.old_value)); } catch {}
+    }
+  }
+  return out;
+}
+
+/**
  * Deletes a single entry from audit_log inside tx().
  * @param {number} id
  * @returns {boolean} true if a row was deleted
@@ -175,11 +223,7 @@ export function rollbackAuditTo(targetAuditId, actor) {
 
   return tx(() => {
     // Všechny akce od nejnovější až po targetId (včetně targetId)
-    const entries = db.prepare(`
-      SELECT * FROM audit_log
-      WHERE id >= ? AND action IN ('update', 'conflict', 'delete', 'create') AND (reverted_at IS NULL OR reverted_at = '')
-      ORDER BY id DESC
-    `).all(targetId);
+    const entries = listRollbackEntries(targetId);
 
     if (!entries.length) {
       throw new Error('Žádné akce k vrácení nebyly nalezeny (nebo již byly vráceny).');
