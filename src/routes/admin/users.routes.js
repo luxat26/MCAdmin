@@ -1,7 +1,7 @@
 import express from 'express';
 import { tx, audit } from '../../db.js';
 import { COLUMN_KEYS } from '../../fields.js';
-import { publicUser, actorOf, destroyUserSessions, isRootOwner } from '../../auth.js';
+import { publicUser, actorOf, destroyUserSessions, isRootOwner, permissions } from '../../auth.js';
 import { listUsers, getUserById, updateUserPermissions, approveUser, deleteUserById } from '../../db/repos/users.repo.js';
 import { requirePermission } from './middleware.js';
 
@@ -23,30 +23,25 @@ function getUserMutationDenialReason(actorUser, actorPerms, targetUser, requeste
   return null;
 }
 
-const toPermKey = (dbKey) => dbKey.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
-const flagOn = (row, key) => (key.startsWith('access_') ? Number(row[key] ?? 1) : Number(row[key] || 0));
-const parseColumns = (json) => { try { return JSON.parse(json || '[]'); } catch { return []; } };
+/** Efektivní oprávnění řádku uživatele (jako aktivní účet), aby šlo porovnat stav před a po úpravě. */
+const effectivePerms = (row) => permissions({ ...row, status: 'active' });
 
-/** Ne-superadmin smí nově přidělit jen příznaky a sloupce, které sám má (ochrana proti eskalaci práv). */
+/** Ne-superadmin smí nově přidělit jen oprávnění a sloupce, které sám má (ochrana proti eskalaci práv). */
 function findUngrantablePermissions(actorPerms, before, next) {
   if (actorPerms.superadmin) return [];
-  const missing = [];
-  for (const key of Object.keys(next)) {
-    if (key === 'role' || key === 'status' || key === 'columns') continue;
-    if (flagOn(next, key) && !flagOn(before, key) && !actorPerms[toPermKey(key)]) missing.push(toPermKey(key));
-  }
-  const had = new Set(parseColumns(before.columns));
-  for (const col of parseColumns(next.columns)) {
-    if (!had.has(col) && !actorPerms.columns.includes(col)) missing.push(col);
+  const was = effectivePerms(before);
+  const will = effectivePerms({ ...before, ...next });
+  const missing = Object.keys(will).filter((k) => k !== 'columns' && will[k] === true && !was[k] && !actorPerms[k]);
+  for (const col of will.columns) {
+    if (!was.columns.includes(col) && !actorPerms.columns.includes(col)) missing.push(col);
   }
   return missing;
 }
 
 function permissionsChanged(before, next) {
-  const flagDiff = Object.keys(next).some((k) => k !== 'role' && k !== 'status' && k !== 'columns' && flagOn(next, k) !== flagOn(before, k));
-  const a = parseColumns(before.columns).slice().sort().join(',');
-  const b = parseColumns(next.columns).slice().sort().join(',');
-  return flagDiff || a !== b;
+  const was = effectivePerms(before);
+  const will = effectivePerms({ ...before, ...next });
+  return Object.keys(will).some((k) => String(will[k]) !== String(was[k]));
 }
 
 usersRouter.get('/', (_req, res) => {

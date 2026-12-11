@@ -45,6 +45,11 @@ test('API: servisní uživatel si nemůže sám přidělit práva ani dát jiné
   assert.ok(!JSON.parse(self.columns).includes('birth_date'));
   // Uložení beze změny projde
   assert.equal((await call(`/${svcId}`, 'PATCH', {})).status, 200);
+  // UI posílá canSync/canBackups/canAudit odvozené z canService – efektivně beze změny, projde
+  assert.equal((await call(`/${svcId}`, 'PATCH', {
+    status: 'active', canService: true, canSync: true, canBackups: true, canAudit: true, accessAdmin: true,
+    columns: ['first_name', 'last_name', 'email'],
+  })).status, 200);
 
   // Jinému účtu nelze přidělit, co servisní uživatel sám nemá
   const denied = await call(`/${otherId}`, 'PATCH', { canPayments: true, columns: ['first_name', 'birth_date'] });
