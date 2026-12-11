@@ -281,7 +281,8 @@ adminRouter.post('/registrations', (req, res) => {
     return { id: newId, reg: createdReg, seqId: createdSeqId };
   });
   requestSync();
-  res.json({ ok: true, id, seq_id: seqId, registration: reg, warnings });
+  const [registration] = projectRegistrations([reg], req.perms.columns, req.perms);
+  res.json({ ok: true, id, seq_id: seqId, registration, warnings });
 });
 
 adminRouter.patch('/registrations/:id', (req, res) => {
@@ -369,7 +370,8 @@ adminRouter.patch('/registrations/:id', (req, res) => {
   const returnedValue = req.body?.field === 'internal_note'
     ? nextInternalNote
     : (req.body?.field ? normalized[req.body.field] : undefined);
-  res.json({ ok: true, registration: updated, value: returnedValue, warnings });
+  const [registration] = projectRegistrations([updated], req.perms.columns, req.perms);
+  res.json({ ok: true, registration, value: returnedValue, warnings });
 });
 
 adminRouter.delete('/registrations/:id', (req, res) => {
