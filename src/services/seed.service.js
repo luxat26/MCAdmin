@@ -6,6 +6,7 @@ import { db, tx, audit, insertRegistration } from '../db.js';
 import { WORKSHOPS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { formatRoomBedLabel } from '../domain/catalog-options.js';
 import { validateRegistration, nowLocal } from '../validate.js';
+import { isProductionEnvironment } from '../config.js';
 
 const MALE = ['Jan', 'Petr', 'Jakub', 'Tomáš', 'Martin', 'Lukáš', 'Ondřej', 'David', 'Michal', 'Filip', 'Vojtěch', 'Adam', 'Matěj', 'Jiří', 'Pavel', 'Josef', 'František', 'Marek', 'Daniel', 'Šimon', 'Štěpán', 'Radek', 'Vít', 'Roman', 'Karel', 'Dominik', 'Patrik', 'Zdeněk', 'Václav', 'Antonín', 'Kryštof', 'Miroslav', 'Samuel', 'Matej', 'Juraj', 'Matúš'];
 const FEMALE = ['Jana', 'Tereza', 'Eliška', 'Anna', 'Lucie', 'Kateřina', 'Petra', 'Veronika', 'Barbora', 'Markéta', 'Klára', 'Adéla', 'Natálie', 'Kristýna', 'Michaela', 'Martina', 'Lenka', 'Zuzana', 'Hana', 'Eva', 'Karolína', 'Nikola', 'Simona', 'Monika', 'Denisa', 'Šárka', 'Aneta', 'Vendula', 'Linda', 'Dagmar', 'Alena', 'Viktória', 'Sofia', 'Nina'];
@@ -334,6 +335,12 @@ export function generateSeedPeople(count = 500) {
 }
 
 export function seedParticipants({ count = 500, mode = 'replace', actor = 'Systém', includeTestUsers = false } = {}) {
+  if (isProductionEnvironment()) {
+    // #264: seed maže registrace i audit log – v produkci nikdy.
+    const err = new Error('Generování testovacích dat je v produkci zakázané (smazalo by skutečné registrace i audit log).');
+    err.status = 403;
+    throw err;
+  }
   const safeCount = Math.max(1, Math.min(5000, Math.floor(Number(count) || 500)));
   const { times, people } = buildSeedData(safeCount);
 
