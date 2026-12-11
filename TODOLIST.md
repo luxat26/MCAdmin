@@ -34,11 +34,22 @@
    * **Google Disk zálohy:** *Servis → Zálohy & Google Disk* přihlásit pod `missioncamp7@gmail.com`; v Google Cloud Console ověřit u OAuth consent screenu režim *In production*, aby `refreshToken` nevypršel po 7 dnech.
    * **Google Sheets:** MC2026 zůstává v osobní tabulce přes `GOOGLE_SHEET_ID`; pro MC2027 založit prázdnou tabulku na Disku `missioncamp7@gmail.com`, nasdílet ji e-mailu service accountu jako Editor a vložit odkaz u MC2027 ve Správě databází → ✏️ Upravit.
 
+> **🔍 Noční audit 2026-12-11** – detaily, `file:line` a návrhy oprav v [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md). Body 2–4 ověřeny naživo na lokální instanci.
+2. **🔴 Únik sloupců v odpovědi `POST`/`PATCH /registrations` (ADR-003):** vrací celý řádek (79 polí) i adminovi s pár sloupci → projektovat přes `req.perms.columns` + test.
+3. **🔴 Únik přes audit log (ADR-003):** `GET /audit` vrací `old_value`/`new_value` i snapshoty smazaných všech sloupců → maskovat podle práv + test.
+4. **🟠 Opakované `seq_id` po smazání poslední registrace:** nová přihláška dostane číslo smazané; po obnově z Time-Travel jsou 2 záznamy se stejným `seq_id`, Sheets řádek „bliká“ → přidělovat nad tombstony, UNIQUE `(form_id, seq_id)`.
+5. **🔴 OAuth callback Google Disku bez kontroly přihlášení/`canService`:** útočník může napojit noční zálohy celé DB na svůj Disk → v drive větvi vyžadovat oprávněnou relaci + test.
+6. **🔴 Auto-seed při startu umí smazat produkci:** `AUTO_SEED_MIN_COUNT` + `<50` registrací → `DELETE` registrací i audit logu; ověřit, že na Railway není nastaveno, a v produkci seed zakázat; z `Dockerfile` odstranit `SEED_DEMO_IF_EMPTY=1`.
+7. **🟠 Rate-limity za proxy Railway (ověřit):** `trust proxy = loopback` → `req.ip` je IP proxy, limit 20 registrací / 10 min by platil pro všechny dohromady (start registrací MC2027).
+
 ### P2 – Střední priorita
 * **🍽️ Strava lektorů – potřeba vyřešit:** rozhodnout, jestli lektoři stravu na místě platí. Ceník (PR #244) počítá jen registrace účastníků; u lektora se ukládá jen Ano/Ne (`meals_wanted`). Pokud platí, doplnit ve Studiu k poli „Zájem o stravu na místě“ nápovědu s cenou (snídaně / oběd / večeře, kdy a jak se platí).
 * **🔒 Zamknout výchozí sloupce číselníků (Tier 2, DB migrace):** seed zakládá některé výchozí sloupce jako vlastní (`locked: false` v `src/domain/catalog-seed.js`), takže v dialogu Sloupce jdou přejmenovat a nabízí se Odebrat. Cíl: všechny výchozí sloupce systémové (🔒), měnit / mazat jdou jen sloupce přidané uživatelem; migrace `is_locked = 1` pro existující ročníky. Předtím prověřit každý sloupec: Workshopy → Poznámka pro techniku (portál „Technika & vybavení“, Rozpis místností, e-mail lektorovi), Lektoři → Poznámka (portál, e-mail), Ubytovací objekty → Zkratka, Popis a Pokoje → Štítek, Barva štítku (výběr ubytování), Strava → Pro kuchyň (kód nečte), Ceník → Položka.
 
+* **🔍 Audit P2 (detail v `docs/AUDIT-2026-12.md`):** SMTP s `rejectUnauthorized: false`; servisní uživatel si sám přidělí všechna práva; zápisy mimo `tx()` v `src/auth.js`; neatomické smazání registrace; Time-Travel (vrácení „create“ bez snapshotu, dvojí vrácení, rollback bez SAVEPOINT); anonymní přílohy lektorů bez úklidu + rotace tokenu cizím lookupem; časové pásmo serveru (ověřit `TZ` na Railway); `recheckAll` ignoruje `formId`.
+
 ### P3 – Poznámky na později
+* **🧹 Audit P3 – úklid (detail v `docs/AUDIT-2026-12.md`):** duplicity Pošta × Pošta Live (~5 200 ř.), 6× `escapeHtml`, dvojí mapování oprávnění; 697 inline stylů v `admin.html`; ~70 zbytečných `export`, 13 mrtvých CSS tříd, mrtvá větev migrací, `scripts/migrate-normalize.js`; zastaralá čísla v dokumentaci; chybějící testy (OAuth callback, `GET /audit`, zálohy, Sheets).
 * **📧 Okrajové případy kanálů e-mailů ([#246](https://github.com/luxat26/MCAdmin/issues/246)):** `verifySmtp()` při nastaveném jen `EMAIL_RELAY_FORMS_*` (bez `EMAIL_RELAY_*`) ověří SMTP místo forms relay; selhání pingu forms relay shodí celé „Ověřit spojení“ i při funkčním týmovém relay (vracet stav každého relay zvlášť).
 * **📊 Statistiky, tickety a externí integrace (čeká na podklady):** úpravy statistik a formuláře podle ticketů; případná integrace s Registrovnou (Honza Smutný) a webem přes `GET /api/program` (Oliver).
 * **API programu pro web ([#187](https://github.com/luxat26/MCAdmin/issues/187), odloženo):** na Railway nastavit `PROGRAM_API_TOKEN` (min. 16 znaků), předat správci webu bezpečně, zjistit další pole. Běží nad ⭐ aktuálním ročníkem.
