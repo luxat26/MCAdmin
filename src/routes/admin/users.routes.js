@@ -23,6 +23,32 @@ function getUserMutationDenialReason(actorUser, actorPerms, targetUser, requeste
   return null;
 }
 
+const toPermKey = (dbKey) => dbKey.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+const flagOn = (row, key) => (key.startsWith('access_') ? Number(row[key] ?? 1) : Number(row[key] || 0));
+const parseColumns = (json) => { try { return JSON.parse(json || '[]'); } catch { return []; } };
+
+/** Ne-superadmin smí nově přidělit jen příznaky a sloupce, které sám má (ochrana proti eskalaci práv). */
+function findUngrantablePermissions(actorPerms, before, next) {
+  if (actorPerms.superadmin) return [];
+  const missing = [];
+  for (const key of Object.keys(next)) {
+    if (key === 'role' || key === 'status' || key === 'columns') continue;
+    if (flagOn(next, key) && !flagOn(before, key) && !actorPerms[toPermKey(key)]) missing.push(toPermKey(key));
+  }
+  const had = new Set(parseColumns(before.columns));
+  for (const col of parseColumns(next.columns)) {
+    if (!had.has(col) && !actorPerms.columns.includes(col)) missing.push(col);
+  }
+  return missing;
+}
+
+function permissionsChanged(before, next) {
+  const flagDiff = Object.keys(next).some((k) => k !== 'role' && k !== 'status' && k !== 'columns' && flagOn(next, k) !== flagOn(before, k));
+  const a = parseColumns(before.columns).slice().sort().join(',');
+  const b = parseColumns(next.columns).slice().sort().join(',');
+  return flagDiff || a !== b;
+}
+
 usersRouter.get('/', (_req, res) => {
   res.json(listUsers().map(publicUser));
 });
@@ -65,6 +91,13 @@ usersRouter.patch('/:id', (req, res) => {
     can_catalogs: b.canCatalogs === undefined ? (u.can_catalogs || 0) : (b.canCatalogs ? 1 : 0),
     can_payments: b.canPayments === undefined ? (u.can_payments || 0) : (b.canPayments ? 1 : 0),
   };
+  if (self && !req.perms.superadmin && permissionsChanged(u, next)) {
+    return res.status(403).json({ error: 'Vlastní oprávnění může měnit jen superadmin.' });
+  }
+  const ungrantable = findUngrantablePermissions(req.perms, u, next);
+  if (ungrantable.length) {
+    return res.status(403).json({ error: `Nemůžete přidělit oprávnění, která sami nemáte: ${ungrantable.join(', ')}.` });
+  }
   tx(() => {
     updateUserPermissions(id, next);
     if (status !== 'active') destroyUserSessions(id);
@@ -116,6 +149,10 @@ usersRouter.post('/:id/approve', (req, res) => {
     can_catalogs: b.canCatalogs ? 1 : 0,
     can_payments: b.canPayments ? 1 : 0,
   };
+  const ungrantable = findUngrantablePermissions(req.perms, u, grant);
+  if (ungrantable.length) {
+    return res.status(403).json({ error: `Nemůžete přidělit oprávnění, která sami nemáte: ${ungrantable.join(', ')}.` });
+  }
 
   tx(() => {
     approveUser(id, grant);
