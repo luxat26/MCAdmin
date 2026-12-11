@@ -171,7 +171,8 @@ test('HTTP /api/admin/users: admin s canService smí spravovat běžné adminy, 
   const ts = Date.now();
   const createdIds = [];
   try {
-    const svcId = createTempUser({ email: `svc-${ts}@test.local`, name: 'Servisák', canService: 1, accessAdmin: 0 });
+    // #271: servisák smí nově přidělit jen to, co sám má
+    const svcId = createTempUser({ email: `svc-${ts}@test.local`, name: 'Servisák', canService: 1, accessAdmin: 0, canManageDatabases: 1, canEditKiosk: 1 });
     const regId = createTempUser({ email: `reg-${ts}@test.local`, name: 'Běžný Admin' });
     const pendId = createTempUser({ email: `pend-${ts}@test.local`, name: 'Čekající', status: 'pending' });
     const supId = createTempUser({ email: `sup-${ts}@test.local`, name: 'Druhý Super', role: 'superadmin' });
@@ -192,7 +193,7 @@ test('HTTP /api/admin/users: admin s canService smí spravovat běžné adminy, 
     assert.equal(updatedReg.canEditKiosk, true);
 
     const approvePend = await apiReq(`/api/admin/users/${pendId}/approve`, {
-      method: 'POST', cookie, body: { role: 'admin', accessStudio: false, canManageDatabases: true }
+      method: 'POST', cookie, body: { role: 'admin', accessStudio: false, canManageDatabases: true, columns: ['first_name'], canExport: false, canEdit: false, canCreate: false }
     });
     assert.equal(approvePend.status, 200);
     const approved = await approvePend.json();

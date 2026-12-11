@@ -251,27 +251,30 @@ export function createTransporter(config = null, channel = 'team') {
   const relay = getRelayConfig(channel);
   if (relay) return createRelayTransport(relay);
 
-  const port = Number(cfg.smtpPort) || 465;
-  const isSecure = port === 465 || cfg.smtpSecure;
-
-  const transport = nodemailer.createTransport({
-    host: cfg.smtpHost || 'smtp.gmail.com',
-    port,
-    secure: isSecure,
-    auth: {
-      user: cfg.smtpUser,
-      pass: cfg.smtpPass
-    },
-    tls: {
-      rejectUnauthorized: false
-    }
-  });
+  const transport = buildSmtpTransport(cfg);
 
   return {
     isSimulation: false,
     sendMail: (opts) => transport.sendMail(opts),
     verify: () => transport.verify()
   };
+}
+
+/**
+ * Sestaví nodemailer SMTP transport s ověřením TLS certifikátu serveru (výchozí chování nodemaileru).
+ * @param {object} cfg
+ */
+export function buildSmtpTransport(cfg) {
+  const port = Number(cfg.smtpPort) || 465;
+  return nodemailer.createTransport({
+    host: cfg.smtpHost || 'smtp.gmail.com',
+    port,
+    secure: port === 465 || !!cfg.smtpSecure,
+    auth: {
+      user: cfg.smtpUser,
+      pass: cfg.smtpPass
+    }
+  });
 }
 
 /**
@@ -304,21 +307,7 @@ export async function verifySmtp(config = null) {
     };
   }
 
-  const port = Number(cfg.smtpPort) || 465;
-  const isSecure = port === 465 || cfg.smtpSecure;
-
-  const transport = nodemailer.createTransport({
-    host: cfg.smtpHost || 'smtp.gmail.com',
-    port,
-    secure: isSecure,
-    auth: {
-      user: cfg.smtpUser,
-      pass: cfg.smtpPass
-    },
-    tls: {
-      rejectUnauthorized: false
-    }
-  });
+  const transport = buildSmtpTransport(cfg);
 
   await transport.verify();
   return {

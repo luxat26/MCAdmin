@@ -1,7 +1,7 @@
 import express from 'express';
 import { tx, audit } from '../../db.js';
 import { COLUMN_KEYS } from '../../fields.js';
-import { publicUser, actorOf, destroyUserSessions, isRootOwner } from '../../auth.js';
+import { publicUser, actorOf, destroyUserSessions, isRootOwner, permissions } from '../../auth.js';
 import { listUsers, getUserById, updateUserPermissions, approveUser, deleteUserById } from '../../db/repos/users.repo.js';
 import { requirePermission } from './middleware.js';
 
@@ -21,6 +21,27 @@ function getUserMutationDenialReason(actorUser, actorPerms, targetUser, requeste
     return 'Pouze hlavní vlastník systému smí spravovat účty superadminů.';
   }
   return null;
+}
+
+/** Efektivní oprávnění řádku uživatele (jako aktivní účet), aby šlo porovnat stav před a po úpravě. */
+const effectivePerms = (row) => permissions({ ...row, status: 'active' });
+
+/** Ne-superadmin smí nově přidělit jen oprávnění a sloupce, které sám má (ochrana proti eskalaci práv). */
+function findUngrantablePermissions(actorPerms, before, next) {
+  if (actorPerms.superadmin) return [];
+  const was = effectivePerms(before);
+  const will = effectivePerms({ ...before, ...next });
+  const missing = Object.keys(will).filter((k) => k !== 'columns' && will[k] === true && !was[k] && !actorPerms[k]);
+  for (const col of will.columns) {
+    if (!was.columns.includes(col) && !actorPerms.columns.includes(col)) missing.push(col);
+  }
+  return missing;
+}
+
+function permissionsChanged(before, next) {
+  const was = effectivePerms(before);
+  const will = effectivePerms({ ...before, ...next });
+  return Object.keys(will).some((k) => String(will[k]) !== String(was[k]));
 }
 
 usersRouter.get('/', (_req, res) => {
@@ -65,6 +86,13 @@ usersRouter.patch('/:id', (req, res) => {
     can_catalogs: b.canCatalogs === undefined ? (u.can_catalogs || 0) : (b.canCatalogs ? 1 : 0),
     can_payments: b.canPayments === undefined ? (u.can_payments || 0) : (b.canPayments ? 1 : 0),
   };
+  if (self && !req.perms.superadmin && permissionsChanged(u, next)) {
+    return res.status(403).json({ error: 'Vlastní oprávnění může měnit jen superadmin.' });
+  }
+  const ungrantable = findUngrantablePermissions(req.perms, u, next);
+  if (ungrantable.length) {
+    return res.status(403).json({ error: `Nemůžete přidělit oprávnění, která sami nemáte: ${ungrantable.join(', ')}.` });
+  }
   tx(() => {
     updateUserPermissions(id, next);
     if (status !== 'active') destroyUserSessions(id);
@@ -116,6 +144,10 @@ usersRouter.post('/:id/approve', (req, res) => {
     can_catalogs: b.canCatalogs ? 1 : 0,
     can_payments: b.canPayments ? 1 : 0,
   };
+  const ungrantable = findUngrantablePermissions(req.perms, u, grant);
+  if (ungrantable.length) {
+    return res.status(403).json({ error: `Nemůžete přidělit oprávnění, která sami nemáte: ${ungrantable.join(', ')}.` });
+  }
 
   tx(() => {
     approveUser(id, grant);
