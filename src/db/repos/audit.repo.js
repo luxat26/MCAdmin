@@ -162,13 +162,14 @@ export function revertAuditAction(auditId, actor) {
       } catch {
         throw new Error('Nepodařilo se přečíst zálohu smazaných dat.');
       }
-      restoreRegistration(rec);
-      result = { type: 'restore', id: rec.id, seqId: rec.seq_id || rec.id, name: `${rec.first_name} ${rec.last_name}` };
+      const restoredSeq = restoreRegistration(rec)?.seq_id || rec.seq_id || rec.id;
+      const renumbered = Number(restoredSeq) !== Number(rec.seq_id || rec.id) ? ` – původní #${rec.seq_id} mezitím patří jinému záznamu, nové číslo #${restoredSeq}` : '';
+      result = { type: 'restore', id: rec.id, seqId: restoredSeq, name: `${rec.first_name} ${rec.last_name}` };
       insertAuditEntry({
         actor,
         action: 'revert',
         registrationId: rec.id,
-        note: `Obnoven smazaný účastník #${rec.seq_id || rec.id} (${rec.first_name} ${rec.last_name}) z auditu #${numId}`,
+        note: `Obnoven smazaný účastník #${restoredSeq} (${rec.first_name} ${rec.last_name}) z auditu #${numId}${renumbered}`,
       });
     } else if (entry.action === 'update' || entry.action === 'conflict') {
       if (!entry.field) throw new Error('Auditní záznam neobsahuje název pole.');

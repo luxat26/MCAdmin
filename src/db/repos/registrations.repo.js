@@ -38,6 +38,18 @@ export function listRegistrations(formId = null) {
 }
 
 /**
+ * Další volné seq_id formuláře: nad živými čísly i tombstony smazaných, takže se smazané
+ * číslo (a s ním variabilní symbol) nikdy znovu nepřidělí (#266).
+ * @param {number} formId
+ * @returns {number}
+ */
+function nextSeqId(formId) {
+  const live = Number(db.prepare('SELECT COALESCE(MAX(seq_id), 0) AS m FROM registrations WHERE form_id = ?').get(formId)?.m || 0);
+  const deleted = kvGet(`deleted_seq_form_${formId}`, []).map(Number).filter(Number.isFinite);
+  return Math.max(live, ...deleted, 0) + 1;
+}
+
+/**
  * Vloží novou registraci do DB uvnitř tx(), automaticky přidělí seq_id v rámci formuláře.
  * @param {object} data
  * @param {object} [options={}]
@@ -50,9 +62,7 @@ export function listRegistrations(formId = null) {
 export function insertRegistration(data, { createdAt = nowLocal(), gdpr = 'Ano', formId = 1, seqId = null } = {}) {
   return tx(() => {
     const targetFormId = Number(formId) || 1;
-    const nextSeq = seqId && Number(seqId) > 0
-      ? Number(seqId)
-      : (Number(db.prepare('SELECT COALESCE(MAX(seq_id), 0) AS m FROM registrations WHERE form_id = ?').get(targetFormId)?.m || 0) + 1);
+    const nextSeq = seqId && Number(seqId) > 0 ? Number(seqId) : nextSeqId(targetFormId);
     const keys = FIELDS.map((f) => f.key);
     const cols = ['created_at', 'updated_at', 'gdpr_consent', 'form_id', 'seq_id', ...keys].map((k) => `"${k}"`).join(',');
     const qs = new Array(keys.length + 5).fill('?').join(',');
@@ -113,6 +123,11 @@ export function deleteRegistration(id) {
 export function restoreRegistration(rec) {
   if (!rec || !rec.id) throw new Error('Neplatná data pro obnovení registrace.');
   return tx(() => {
+    const formId = Number(rec.form_id || 1);
+    // #266: číslo mezitím patří jinému záznamu (starší data) → obnovit pod novým volným číslem.
+    const taken = rec.seq_id && db.prepare('SELECT 1 FROM registrations WHERE form_id = ? AND seq_id = ? AND id != ?')
+      .get(formId, Number(rec.seq_id), rec.id);
+    if (taken) rec = { ...rec, seq_id: nextSeqId(formId) };
     const allCols = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((r) => r.name));
     const insertKeys = [];
     const insertVals = [];
