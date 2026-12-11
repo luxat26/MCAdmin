@@ -20,7 +20,9 @@ import {
   buildLecturerEditUrl, sendLecturerConfirmationEmail, sendLecturerMagicLinkEmail,
 } from '../services/lecturer-email.service.js';
 import { updateRowWithCascade } from '../services/catalog-migration.service.js';
-import { invalidateCatalogState } from '../services/catalog-options.service.js';
+import { getLecturerStayOffer, invalidateCatalogState } from '../services/catalog-options.service.js';
+import { eventDays } from '../domain/edition-days.js';
+import { normalizeMealsForPlan } from '../domain/pricing.js';
 import { broadcastAllPublicCardsUpdate } from '../services/kiosk-events.service.js';
 import { requestSync } from '../sheets.js';
 
@@ -92,6 +94,10 @@ function applyPortalSchema({ lecturer, workshops = [], isUpdate = false, formId 
 
   const messages = Object.values(errors);
   if (messages.length) throw new PortalValidationError(messages[0], errors);
+  // Vybraná jídla jen z nabídky ceníku ročníku, ve formátu pole `meals` (#277).
+  if (isPlainObject(cleanLecturer) && typeof cleanLecturer.meals === 'string' && cleanLecturer.meals) {
+    cleanLecturer.meals = normalizeMealsForPlan(cleanLecturer.meals, getLecturerStayOffer(formId).mealPlan);
+  }
   return { lecturer: cleanLecturer, workshops: cleanWorkshops };
 }
 
@@ -209,7 +215,9 @@ lecturerRouter.get('/api/lecturer-portal/schema', (req, res) => {
   const fields = listVisibleLecturerPortalFields(schema).map((f) => (f.type === 'stay'
     ? { ...f, minDate: edition?.event_start || '', maxDate: edition?.event_end || edition?.event_start || '' }
     : f));
-  res.json({ ok: true, isOpen: schema.isOpen !== false, fields });
+  // Lektor na otočku (#277): dny akce, nabídka jídel s cenami a orientační cena noci z Ceníku.
+  const stayOffer = { ...getLecturerStayOffer(editionFormId), days: eventDays(edition?.event_start, edition?.event_end) };
+  res.json({ ok: true, isOpen: schema.isOpen !== false, fields, stayOffer });
 });
 
 lecturerRouter.post('/api/lecturer-portal/lookup', express.json({ limit: '16kb' }), async (req, res) => {

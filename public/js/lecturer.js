@@ -7,6 +7,7 @@ import {
   escapeHtml, loc, emptyFieldValue, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue,
   formatFieldForSummary, renderPortalField, readFieldFromDom, FILE_TYPES,
 } from './lecturer/schema-fields.js';
+import { emptyStayOffer, stayFieldCtx, visibleLecturerFields } from './lecturer/stay-plan.js';
 
 export { escapeHtml };
 
@@ -30,7 +31,7 @@ const createEmptyLecturer = (fields, lang = 'cs') => {
 const createEmptyWorkshop = (fields) => ({ id: null, archived: false, values: valuesFor(fields, 'workshop', emptyFieldValue) });
 
 const createInitialState = (lang = 'cs', fields = []) => ({
-  lang: normalizeLang(lang), fields, schemaError: false, isClosed: false, mode: 'lookup', isEditMode: false, token: '', editUrl: '', email: '', emailSent: false,
+  lang: normalizeLang(lang), fields, stayOffer: emptyStayOffer(), schemaError: false, isClosed: false, mode: 'lookup', isEditMode: false, token: '', editUrl: '', email: '', emailSent: false,
   lecturer: createEmptyLecturer(fields, lang), workshops: [createEmptyWorkshop(fields)], attachmentsById: new Map(),
   lookupError: '', recoveryError: '', formError: '', fieldErrors: {}, tokenErrorIsPastEdition: false,
   isSubmitting: false, isLookingUp: false, isUploadingPhoto: false, uploadingWsIndex: null,
@@ -43,6 +44,7 @@ portalState.mode = 'loading';
 export function resetPortalStateForTest(lang = 'cs', fields = []) { Object.assign(portalState, createInitialState(lang, fields)); }
 
 const fieldsOf = (entity) => portalState.fields.filter((f) => f.entity === entity);
+const shownLecturerFields = () => visibleLecturerFields(fieldsOf('lecturer'), portalState.lecturer); // full stay hides accommodation and meals (#277)
 const fieldDomId = (wsIndex, key) => `lec-${wsIndex === null ? 'lecturer' : `ws${wsIndex}`}-${key}`;
 const fieldErrKey = (wsIndex, key) => (wsIndex === null ? `lecturer.${key}` : `ws.${wsIndex}.${key}`);
 
@@ -206,7 +208,7 @@ export async function loadPortalSchema() {
   try {
     const res = await portalFetch('/api/lecturer-portal/schema');
     portalState.fields = Array.isArray(res.fields) ? res.fields : [];
-    portalState.isClosed = res.isOpen === false;
+    portalState.isClosed = res.isOpen === false; portalState.stayOffer = { ...emptyStayOffer(), ...(res.stayOffer || {}) };
   } catch { portalState.fields = []; portalState.isClosed = false; }
   portalState.schemaError = portalState.fields.length === 0;
   return !portalState.schemaError;
@@ -301,7 +303,7 @@ function validatePortalForm() {
   const check = (values, wsIndex, fields) => {
     for (const f of fields) { const msg = validateFieldValue(f, values[f.key], lang); if (msg) errors[fieldErrKey(wsIndex, f.key)] = msg; }
   };
-  check(portalState.lecturer, null, fieldsOf('lecturer'));
+  check(portalState.lecturer, null, shownLecturerFields());
   portalState.workshops.forEach((ws, i) => {
     check(ws.values, i, fieldsOf('workshop'));
     const cleanName = String(ws.values.name || '').trim().toLowerCase();
@@ -362,7 +364,7 @@ function renderEntityFields(fields, values, wsIndex) {
     const isUploading = f.type === 'photo' ? portalState.isUploadingPhoto : f.type === 'attachments' && portalState.uploadingWsIndex === wsIndex;
     return renderPortalField(f, values[f.key], {
       id: fieldDomId(wsIndex, f.key), errKey, lang: portalState.lang, error: portalState.fieldErrors[errKey],
-      wsIndex, attachments: ids.map(attView).filter(Boolean), isUploading,
+      wsIndex, attachments: ids.map(attView).filter(Boolean), isUploading, ...stayFieldCtx(f, values, portalState.stayOffer, portalState.lang),
     });
   }).join('');
 }
@@ -370,7 +372,7 @@ function renderEntityFields(fields, values, wsIndex) {
 function renderProfileSection() {
   const container = byId('lecProfileContainer');
   if (!container) return;
-  container.innerHTML = `<section class="form-section"><h2 class="section-title">${escapeHtml(t(portalState.lang, 'profileTitle'))}</h2><div class="fields-grid">${renderEntityFields(fieldsOf('lecturer'), portalState.lecturer, null)}</div></section>`;
+  container.innerHTML = `<section class="form-section"><h2 class="section-title">${escapeHtml(t(portalState.lang, 'profileTitle'))}</h2><div class="fields-grid">${renderEntityFields(shownLecturerFields(), portalState.lecturer, null)}</div></section>`;
 }
 
 function renderSingleWorkshopHtml(ws, i) {
@@ -403,8 +405,8 @@ function renderSuccessSummary() {
   const lang = portalState.lang, box = byId('lecSummaryBox');
   if (!box) return;
   const rows = [[t(lang, 'summaryEmail'), portalState.email]];
-  for (const f of fieldsOf('lecturer')) {
-    if (!FILE_TYPES.has(f.type)) rows.push([loc(f.label, lang), formatFieldForSummary(f, portalState.lecturer[f.key], lang) || t(lang, 'summaryNone')]);
+  for (const f of shownLecturerFields()) {
+    if (!FILE_TYPES.has(f.type)) rows.push([loc(f.label, lang), formatFieldForSummary(f, portalState.lecturer[f.key], lang, portalState.stayOffer) || t(lang, 'summaryNone')]);
   }
   const rowsHtml = rows.map(([k, v]) => `<div class="reg-summary-row"><span class="reg-summary-label">${escapeHtml(k)}</span><span class="reg-summary-val">${escapeHtml(v)}</span></div>`).join('');
   const metaFields = fieldsOf('workshop').filter((f) => f.key !== 'name' && f.type !== 'textarea' && !FILE_TYPES.has(f.type));
@@ -494,10 +496,11 @@ function bindDomEvents() {
   };
   const onChange = async (e) => {
     const el = e.target;
-    if (el.type === 'radio' || el.type === 'checkbox') {
+    if (el.type === 'radio' || el.type === 'checkbox' || String(el.id || '').startsWith(fieldDomId(null, 'stay_duration'))) { // stay dates redraw meals (#277)
       syncDomToState();
       el.closest?.('.lec-radio-row, .lec-choice-grid, .lec-slots-grid')?.querySelectorAll('label')
         .forEach((p) => p.classList.toggle('is-selected', Boolean(p.querySelector('input')?.checked)));
+      if (el.closest?.('#lecProfileContainer')) renderProfileSection();
       return;
     }
     const slug = el.getAttribute?.('data-upload'), files = [...(el.files || [])];

@@ -6,10 +6,11 @@
 
 import { t, countWords, formatFileSize } from './i18n.js';
 import { emptyStay, parseStay, serializeStay, formatStay, stayError, renderStayControl, readStayFromDom } from './stay-range.js';
+import { formatMealsSummary, readMealsFromDom, renderMealsControl } from './stay-plan.js';
 
-const OPTION_TYPES = new Set(['select', 'yes_no', 'choice_cards']);
+const OPTION_TYPES = new Set(['select', 'yes_no', 'choice_cards', 'stay_type']);
 export const FILE_TYPES = new Set(['photo', 'attachments']);
-const WIDE_TYPES = new Set(['textarea', 'choice_cards', 'slots', 'equipment', 'photo', 'attachments', 'stay']);
+const WIDE_TYPES = new Set(['textarea', 'choice_cards', 'slots', 'equipment', 'photo', 'attachments', 'stay', 'stay_type', 'meals']);
 // Keeps the pre-schema layout of the default fields; new simple fields are half width.
 const WIDE_KEYS = new Set(['lecturer.note', 'workshop.name', 'workshop.recording_consent']);
 // Pole, která prohlížeč umí předvyplnit z uložených údajů (HTML autocomplete token).
@@ -117,9 +118,10 @@ export function validateFieldValue(field, value, lang) {
   return '';
 }
 
-/** Text of a value for the confirmation summary ('' = nothing to show). @param {object} field @param {unknown} value @param {'cs'|'en'} lang @returns {string} */
-export function formatFieldForSummary(field, value, lang) {
+/** Text of a value for the confirmation summary ('' = nothing to show). @param {object} field @param {unknown} value @param {'cs'|'en'} lang @param {object} [offer] Stay offer (meal prices). @returns {string} */
+export function formatFieldForSummary(field, value, lang, offer) {
   if (FILE_TYPES.has(field.type)) return '';
+  if (field.type === 'meals') return formatMealsSummary(value, lang, offer);
   if (OPTION_TYPES.has(field.type)) {
     const hit = field.options.find((o) => o.value === value);
     return hit ? loc(hit.label, lang) : String(value ?? '');
@@ -140,7 +142,7 @@ const errHtml = (key, msg) => `<div class="field-error-msg${msg ? ' visible' : '
 const checked = (on) => (on ? ' checked' : '');
 const selectedCls = (on) => (on ? ' is-selected' : '');
 
-function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading }) {
+function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading, offer, stay }) {
   const errCls = error ? ' has-error' : '';
   const ph = escapeHtml(loc(field.placeholder, lang));
   const maxLen = field.maxLength ? ` maxlength="${Number(field.maxLength)}"` : '';
@@ -158,7 +160,10 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
       const blank = field.entity === 'lecturer' && field.key === 'lang' ? '' : `<option value="">${escapeHtml(t(lang, 'selectPlaceholder'))}</option>`;
       return `<select class="field-select${errCls}" id="${id}">${blank}${opts.map((o) => `<option value="${escapeHtml(o.value)}"${o.value === value ? ' selected' : ''}>${escapeHtml(loc(o.label, lang))}</option>`).join('')}</select>`;
     }
+    case 'meals':
+      return renderMealsControl(field, value, { id, lang, offer, stay });
     case 'yes_no':
+    case 'stay_type':
       return `<div class="lec-radio-row${errCls}">${opts.map((o) => `<label class="lec-radio-pill${selectedCls(value === o.value)}"><input type="radio" name="${id}" value="${escapeHtml(o.value)}"${checked(value === o.value)}><span>${escapeHtml(loc(o.label, lang))}</span></label>`).join('')}</div>`;
     case 'choice_cards':
       return `<div class="lec-choice-grid${opts.length === 3 ? ' is-cols-3' : ''}${errCls}">${opts.map((o) => `<label class="lec-choice-card${selectedCls(value === o.value)}"><input type="radio" name="${id}" value="${escapeHtml(o.value)}"${checked(value === o.value)}><span class="lec-choice-title">${escapeHtml(loc(o.label, lang))}</span><span class="lec-choice-desc">${escapeHtml(loc(o.desc, lang))}</span></label>`).join('')}</div>`;
@@ -191,18 +196,20 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
  * Renders one schema field (label, star, help, control, error) as an HTML string.
  * @param {object} field Schema field.
  * @param {unknown} value UI value.
- * @param {{ id: string, errKey: string, lang: 'cs'|'en', error?: string, wsIndex?: number|null, attachments?: object[], isUploading?: boolean }} ctx
+ * `offer` + `stay` feed the meal grid, `notice` is an info box under the control (issue #277).
+ * @param {{ id: string, errKey: string, lang: 'cs'|'en', error?: string, wsIndex?: number|null, attachments?: object[], isUploading?: boolean, offer?: object, stay?: object, notice?: string }} ctx
  * @returns {string}
  */
-export function renderPortalField(field, value, { id, errKey, lang, error = '', wsIndex = null, attachments = [], isUploading = false }) {
+export function renderPortalField(field, value, { id, errKey, lang, error = '', wsIndex = null, attachments = [], isUploading = false, offer = null, stay = null, notice = '' }) {
   const wide = WIDE_TYPES.has(field.type) || WIDE_KEYS.has(`${field.entity}.${field.key}`);
   const labelText = `${escapeHtml(loc(field.label, lang))}${field.required ? '<span class="required-star">*</span>' : ''}`;
   const isSingle = ['text', 'textarea', 'number', 'select'].includes(field.type);
   const label = isSingle ? `<label class="field-label" for="${id}">${labelText}</label>` : `<span class="field-label">${labelText}</span>`;
   const help = loc(field.help, lang);
   const errBlock = errHtml(errKey, error);
-  const control = renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading });
-  const body = field.type === 'textarea' && field.maxWords ? control : `${control}${errBlock}`;
+  const control = renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading, offer, stay });
+  const noticeHtml = notice ? `<p class="lec-notice">${escapeHtml(notice)}</p>` : '';
+  const body = field.type === 'textarea' && field.maxWords ? `${control}${noticeHtml}` : `${control}${noticeHtml}${errBlock}`;
   return `<div class="field-item${wide ? ' full-width' : ''}">${label}${help ? `<p class="lec-field-hint">${escapeHtml(help)}</p>` : ''}${body}</div>`;
 }
 
@@ -214,7 +221,8 @@ export function renderPortalField(field, value, { id, errKey, lang, error = '', 
 export function readFieldFromDom(field, id, doc) {
   const el = doc.getElementById(id);
   if (['text', 'textarea', 'number', 'select'].includes(field.type)) return el ? el.value : undefined;
-  if (field.type === 'yes_no' || field.type === 'choice_cards') {
+  if (field.type === 'meals') return readMealsFromDom(id, doc);
+  if (field.type === 'yes_no' || field.type === 'choice_cards' || field.type === 'stay_type') {
     const picked = doc.querySelectorAll?.(`input[name="${id}"]:checked`);
     return picked?.length ? picked[0].value : undefined;
   }

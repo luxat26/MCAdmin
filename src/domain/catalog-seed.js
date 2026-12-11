@@ -71,6 +71,9 @@ export const LECTURER_PORTAL_COLUMNS = {
   lecturers: [
     col('stay_duration', 'Doba pobytu na MC', 'text'),
     col('meals_wanted', 'Zájem o stravu', 'select', { options: ['Ano', 'Ne'] }),
+    col('stay_type', 'Délka pobytu', 'select', { options: ['Celý MC', 'Na otočku'] }),
+    col('accommodation_wanted', 'Zájem o ubytování', 'select', { options: ['Ano', 'Ne'] }),
+    col('meals', 'Vybraná jídla', 'text'),
     col('lang', 'Jazyk komunikace', 'select', { options: ['cs', 'en'] }),
     col('photo_attachment_id', 'ID fotky', 'number'),
   ],
@@ -180,7 +183,7 @@ export const PRICING_CATALOG = Object.freeze({
   ],
   rows: PRICE_LIST_ROWS.map((r) => ({
     ref: `price:${r.code}`,
-    data: { code: r.code, name: r.name, amount_czk: null, valid_until: '', value: r.value || '' },
+    data: { code: r.code, name: r.name, amount_czk: r.amount ?? null, valid_until: '', value: r.value || '' },
   })),
 });
 

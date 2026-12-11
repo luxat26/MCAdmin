@@ -15,7 +15,7 @@ const DAY_BY_FOLD = new Map(MEAL_DAYS.map((d) => [foldDay(d), d]));
  * @param {string} text
  * @returns {{ byDay: Record<string, string[]> }}
  */
-function parseMealEntitlements({ meals } = {}) {
+export function parseMealEntitlements({ meals } = {}) {
   const byDay = {};
   for (const m of String(meals ?? '').matchAll(/([\p{L}]+)\s*\(([^)]*)\)/gu)) {
     const day = DAY_BY_FOLD.get(foldDay(m[1]));
@@ -53,6 +53,7 @@ export const PRICE_LIST_ROWS = Object.freeze([
   { code: 'meal_plan', name: 'Nabídka jídel (sloupec Hodnota)', value: 'Pátek (S, O, V), Sobota (S, O, V), Neděle (S, O, V), Pondělí (S)' },
   { code: 'special_diet', name: 'Příplatek speciální strava' },
   { code: 'tshirt', name: 'Tričko' },
+  { code: 'lecturer_night', name: 'Ubytování lektora za noc (orientačně)', amount: 300 },
 ]);
 
 const MEAL_PRICE_CODES = { S: 'meal_breakfast', O: 'meal_lunch', V: 'meal_dinner' };
@@ -94,6 +95,26 @@ export function buildPriceList(rows = []) {
     mealPlan,
     specialDiet: amount('special_diet') ?? 0,
     tshirt: amount('tshirt') ?? PRICING_DEFAULTS.tshirtFee,
+  };
+}
+
+/**
+ * Nabídka pro lektora na otočku (#277): jídla a ceny z ceníku a orientační cena noci.
+ * Na rozdíl od `buildPriceList` nezávisí na vyplněné ceně Standard.
+ * @param {Array<{ data?: object, archived?: boolean }>} [rows=[]]
+ * @returns {{ mealPlan: Record<string, string[]>, mealPrices: Record<string, number>, nightPrice: number|null }}
+ */
+export function buildLecturerOffer(rows = []) {
+  const byCode = new Map();
+  for (const r of rows || []) {
+    const code = String(r?.data?.code ?? '').trim();
+    if (r && !r.archived && code && !byCode.has(code)) byCode.set(code, r.data);
+  }
+  const amount = (code) => toFinitePrice(byCode.get(code)?.amount_czk);
+  return {
+    mealPlan: parseMealEntitlements({ meals: byCode.get('meal_plan')?.value }).byDay,
+    mealPrices: Object.fromEntries(Object.entries(MEAL_PRICE_CODES).map(([t, code]) => [t, amount(code) ?? 0])),
+    nightPrice: amount('lecturer_night'),
   };
 }
 

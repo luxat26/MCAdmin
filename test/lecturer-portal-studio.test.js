@@ -81,13 +81,13 @@ test('Studio helpery: možnosti jako řádky „hodnota | CS | EN | popis CS | p
 
   const fields = buildDefaultLecturerPortalSchema().fields;
   const lecturerKeys = () => fields.filter((f) => f.entity === 'lecturer').sort((a, b) => a.order - b.order).map((f) => f.key);
-  movePortalField(fields, 'lecturer', 'stay_duration', -1);
-  assert.deepEqual(lecturerKeys().slice(0, 2), ['stay_duration', 'name']);
-  movePortalField(fields, 'lecturer', 'stay_duration', -1); // už je první – beze změny
-  assert.deepEqual(lecturerKeys().slice(0, 2), ['stay_duration', 'name']);
+  movePortalField(fields, 'lecturer', 'stay_type', -1);
+  assert.deepEqual(lecturerKeys().slice(0, 2), ['stay_type', 'name']);
+  movePortalField(fields, 'lecturer', 'stay_type', -1); // už je první – beze změny
+  assert.deepEqual(lecturerKeys().slice(0, 2), ['stay_type', 'name']);
   movePortalField(fields, 'lecturer', 'photo_attachment_id', 1); // už je poslední – beze změny
   assert.equal(lecturerKeys().at(-1), 'photo_attachment_id');
-  assert.equal(fields.find((f) => f.entity === 'workshop' && f.key === 'name').order, 70, 'workshop pole se nehýbou');
+  assert.equal(fields.find((f) => f.entity === 'workshop' && f.key === 'name').order, 100, 'workshop pole se nehýbou');
 });
 
 test('/lektori: uzavřený portál se pozná ze schématu a má hlášku CS/EN', async () => {

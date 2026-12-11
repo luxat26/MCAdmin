@@ -20,7 +20,7 @@ import {
   resolveWorkshopBlockDetails, buildCatalogStatsMeta,
 } from '../domain/catalog-options.js';
 import { checkRoomAudience } from '../domain/room-audience.js';
-import { buildPriceList } from '../domain/pricing.js';
+import { buildLecturerOffer, buildPriceList } from '../domain/pricing.js';
 
 const CATALOGS_LIVE_KEY = 'catalogs_live';
 
@@ -481,4 +481,13 @@ export function getCatalogStatsMeta(formId = null) {
   if (!Number.isInteger(numId) || numId <= 0 || !isCatalogsLive()) return null;
   const state = getCatalogState(numId);
   return buildCatalogStatsMeta(state.optionSets, { houses: state.houses, tshirts: state.tshirts });
+}
+
+/**
+ * Nabídka jídel, ceny jídel a orientační cena noci pro lektory na otočku (#277).
+ * @param {number} formId
+ * @returns {ReturnType<typeof buildLecturerOffer>}
+ */
+export function getLecturerStayOffer(formId) {
+  return buildLecturerOffer(getCatalogState(normalizeFormId(formId)).pricing?.rows || []);
 }
