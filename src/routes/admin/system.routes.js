@@ -3,8 +3,15 @@ import path from 'node:path';
 import express from 'express';
 import { config, ROOT } from '../../config.js';
 import { revertAuditWithCatalogs, rollbackAuditWithCatalogs } from '../../services/catalog-migration.service.js';
-import { queryAuditLogs, deleteAuditEntry, clearAllAuditLogs } from '../../db/repos/audit.repo.js';
-import { maskAuditRows } from '../../domain/audit-visibility.js';
+import {
+  queryAuditLogs,
+  deleteAuditEntry,
+  clearAllAuditLogs,
+  findAuditEntry,
+  listRollbackEntries,
+  getAuditRegistrationRecords,
+} from '../../db/repos/audit.repo.js';
+import { maskAuditRows, canSeeAuditField, redactRevertResult } from '../../domain/audit-visibility.js';
 import {
   queryServiceLogs,
   formatServiceLogsForCopy,
@@ -121,7 +128,10 @@ systemRouter.get(
       registrationId: req.query.registrationId,
       actor: req.query.actor
     });
-    res.json({ ...result, rows: maskAuditRows(result.rows, req.perms) });
+    const records = req.perms.superadmin
+      ? new Map()
+      : getAuditRegistrationRecords(result.rows.map((r) => r.registration_id).filter((id) => id != null));
+    res.json({ ...result, rows: maskAuditRows(result.rows, req.perms, records) });
   }
 );
 
@@ -139,16 +149,22 @@ systemRouter.delete(
   }
 );
 
+const HIDDEN_FIELD_REVERT_ERROR = 'Akce mění sloupec, ke kterému nemáte přístup – vrátit ji může jen superadmin.';
+
 // Vrácení jedné akce v audit logu (canAudit || superadmin)
 systemRouter.post(
   '/audit/:id/revert',
   requirePermission('canAudit', 'Nemáte oprávnění k vracení změn v audit logu.'),
   (req, res) => {
     const id = Number(req.params.id);
+    const entry = findAuditEntry(id);
+    if (entry?.field && entry.registration_id != null && !canSeeAuditField(entry.field, req.perms)) {
+      return res.status(403).json({ error: HIDDEN_FIELD_REVERT_ERROR });
+    }
     try {
       const result = revertAuditWithCatalogs(id, actorOf(req.user));
       requestSync();
-      res.json({ ok: true, result });
+      res.json({ ok: true, result: redactRevertResult(result, req.perms) });
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
@@ -161,10 +177,13 @@ systemRouter.post(
   requirePermission('canAudit', 'Nemáte oprávnění k hromadnému návratu v čase.'),
   (req, res) => {
     const id = Number(req.params.id);
+    const touchesHidden = listRollbackEntries(id)
+      .some((e) => e.field && e.registration_id != null && !canSeeAuditField(e.field, req.perms));
+    if (touchesHidden) return res.status(403).json({ error: HIDDEN_FIELD_REVERT_ERROR });
     try {
       const result = rollbackAuditWithCatalogs(id, actorOf(req.user));
       requestSync();
-      res.json({ ok: true, result });
+      res.json({ ok: true, result: redactRevertResult(result, req.perms) });
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
