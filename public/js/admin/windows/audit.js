@@ -127,14 +127,15 @@ export async function deleteAuditEntry(id) {
 }
 
 export async function clearAllAuditLog() {
-  if (!confirm('Opravdu si přejete smazat CELÝ audit log? Tato akce je nevratná.')) return;
+  if (!confirm('Opravdu si přejete smazat audit log? Zálohy smazaných účastníků zůstanou pro obnovu zachovány. Ostatní záznamy smažete nevratně.')) return;
   try {
     const res = await apiFetch('/api/admin/audit', { method: 'DELETE' });
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.error || 'Chyba při mazání audit logu');
     }
-    showActionToast('Audit log byl promazán');
+    const data = await res.json().catch(() => ({}));
+    showActionToast(data.kept ? `Audit log byl promazán (ponecháno ${data.kept} záloh smazaných účastníků)` : 'Audit log byl promazán');
     loadAuditLog();
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
