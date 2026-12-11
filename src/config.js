@@ -41,6 +41,23 @@ export function isProductionEnvironment(e = process.env) {
 }
 
 /**
+ * Express `trust proxy` (#268): na Railway 1 hop (edge proxy připojí IP klienta na konec X-Forwarded-For),
+ * jinak `loopback` (lokální server a Cloudflare tunel). `TRUST_PROXY` přebíjí: číslo hopů, true/false nebo seznam podsítí.
+ * @param {Record<string, string|undefined>} [e=process.env]
+ * @returns {number|boolean|string}
+ */
+export function resolveTrustProxy(e = process.env) {
+  const raw = String(e.TRUST_PROXY ?? '').trim();
+  if (raw) {
+    if (/^\d+$/.test(raw)) return Number(raw);
+    if (raw.toLowerCase() === 'true') return true;
+    if (raw.toLowerCase() === 'false') return false;
+    return raw;
+  }
+  return String(e.RAILWAY_PUBLIC_DOMAIN || e.RAILWAY_ENVIRONMENT_NAME || '').trim() ? 1 : 'loopback';
+}
+
+/**
  * Seed při startu serveru: v produkci a v testech vždy vypnutý.
  * @param {Record<string, string|undefined>} [e=process.env]
  * @returns {{ autoSeedMinCount: number, seedDemoIfEmpty: boolean }}

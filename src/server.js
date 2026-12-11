@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { config, googleLoginConfigured, ROOT } from './config.js';
+import { config, googleLoginConfigured, resolveTrustProxy, ROOT } from './config.js';
 import { DB_FILE, db, getCurrentEditionFormId } from './db.js';
 import { authRouter, loadUser, permissions } from './auth.js';
 import { publicRouter } from './routes/public.js';
@@ -20,7 +20,7 @@ getCatalogState(getCurrentEditionFormId());
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 'loopback');
+app.set('trust proxy', resolveTrustProxy());
 
 // Interní zachycení neočekávaných chyb procesu do servisního logu
 process.on('unhandledRejection', (reason) => {
