@@ -71,7 +71,26 @@ test('#280 e-mail: proměnné dosazené, HTML escapované, odkaz klikací', () =
   assert.match(mail.text, /Dobrý den, Eva <b>,/);
   assert.match(mail.html, /Eva &lt;b&gt;/);
   assert.doesNotMatch(mail.html, /Eva <b>/);
-  assert.match(mail.html, /<a href="https:\/\/mc\.example\/f\/mc-2027"/);
+  assert.match(mail.html, /<a href="https:\/\/mc\.example\/f\/mc-2027"[^>]*>Vyplnit přihlášku<\/a>/);
+  assert.match(mail.html, /Pokud tlačítko nefunguje, <a [^>]*>klikněte sem<\/a>/);
+  const visible = mail.html.replace(/<a [^>]*>/g, '<a>').replace(/<[^>]+>/g, ' ');
+  assert.ok(!visible.includes('mc.example'), 'adresa není v e-mailu vidět, jen v odkazu');
+  assert.match(mail.text, /https:\/\/mc\.example\/f\/mc-2027/, 'textová verze adresu potřebuje');
+});
+
+test('#280 e-mail EN: tlačítko anglicky, odkaz uprostřed věty zůstane klikací', () => {
+  const en = buildLecturerReminderEmail({
+    template: DEFAULT_REMINDER_TEMPLATES[1], lang: 'en', eventName: 'MC 2027',
+    vars: { name: 'Eva', event_name: 'MC 2027', registration_url: 'https://mc.example/f/mc-2027' },
+  });
+  assert.match(en.html, />Fill in the registration form<\/a>/);
+  assert.match(en.html, /If the button does not work, <a [^>]*>click here<\/a>/);
+  const inline = buildLecturerReminderEmail({
+    template: { subject: 'S', body: 'Viz https://mc.example/info prosím.' }, vars: {},
+  });
+  assert.match(inline.html, /Viz <a href="https:\/\/mc\.example\/info"[^>]*>https:\/\/mc\.example\/info<\/a> prosím\./);
+  const dotted = buildLecturerReminderEmail({ template: { subject: 'S', body: 'Viz https://mc.example/info.' }, vars: {} });
+  assert.match(dotted.html, /href="https:\/\/mc\.example\/info"[^>]*>https:\/\/mc\.example\/info<\/a>\./);
 });
 
 test('#280 UI: náhled ukazuje příjemce, přeskočené a simulaci; tlačítko je v okně Číselníky', () => {
@@ -157,6 +176,8 @@ test('#280 API: náhled páruje přihlášky podle e-mailu, odeslání jen simul
     const limited = await devLogin(noEmailUser);
     assert.equal((await api(limited, 'GET', `/api/admin/catalogs/lecturer-reminder?formId=${formId}`)).status, 403);
     assert.equal((await api(limited, 'POST', '/api/admin/catalogs/lecturer-reminder', { formId })).status, 403);
+    assert.equal((await api(null, 'GET', `/api/admin/catalogs/lecturer-reminder?formId=${formId}`)).status, 401);
+    assert.equal((await api(null, 'POST', '/api/admin/catalogs/lecturer-reminder', { formId })).status, 401);
   } finally {
     for (const id of created.campaigns) { try { deleteEmailCampaign(id, 'Test cleanup'); } catch {} }
     for (const id of created.regs) { try { deleteRegistration(id); } catch {} }

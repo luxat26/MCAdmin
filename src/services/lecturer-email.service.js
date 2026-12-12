@@ -223,9 +223,12 @@ export function sendLecturerMagicLinkEmail({ email, lang = 'cs', lecturerName = 
   return sendWithRedactedLog({ email, ...compiled, errorPrefix: 'Magic-Link e-mail lektora selhal pro' });
 }
 
+const STANDALONE_URL_RE = /^https?:\/\/\S+$/;
+
 /**
  * Sestaví upomínku k registraci (#280) z upravitelné šablony: dosadí proměnné, text převede
- * do HTML (escapované řádky, odkazy klikací) a obalí rozvržením lektorských e-mailů.
+ * do HTML (escapované řádky) a obalí rozvržením lektorských e-mailů. Odkaz na samostatném
+ * řádku se zobrazí jako tlačítko bez dlouhé adresy, odkaz uprostřed věty jako klikací text.
  * @param {{ template: { subject: string, body: string }, vars: Record<string, string>, lang?: string, eventName?: string }} options
  * @returns {{ subject: string, text: string, html: string }}
  */
@@ -233,10 +236,28 @@ export function buildLecturerReminderEmail({ template, vars = {}, lang = 'cs', e
   const isEn = lang === 'en';
   const subject = fillReminderText(template.subject, vars).trim();
   const text = fillReminderText(template.body, vars).trim();
+  const buttonLabel = (url) => (url === vars.registration_url
+    ? (isEn ? 'Fill in the registration form' : 'Vyplnit přihlášku')
+    : (isEn ? 'Open link' : 'Otevřít odkaz'));
   const bodyHtml = text.split(/\n{2,}/).map((para) => {
-    const lines = para.split('\n').map((line) => escapeHtml(line)
-      .replace(/https?:\/\/[^\s<]+/g, (url) => `<a href="${url}" style="color:#000080;font-weight:bold;">${url}</a>`));
-    return `<p style="margin:0 0 12px 0;">${lines.join('<br>')}</p>`;
+    const blocks = [];
+    let lines = [];
+    const flush = () => {
+      if (lines.length) blocks.push(`<p style="margin:0 0 12px 0;">${lines.join('<br>')}</p>`);
+      lines = [];
+    };
+    for (const line of para.split('\n')) {
+      const url = line.trim();
+      if (STANDALONE_URL_RE.test(url)) {
+        flush();
+        blocks.push(renderCtaBox(url, buttonLabel(url), '', isEn));
+      } else {
+        lines.push(escapeHtml(line)
+          .replace(/https?:\/\/[^\s<]*[^\s<.,;:!?)]/g, (u) => `<a href="${u}" style="color:#000080;font-weight:bold;">${u}</a>`));
+      }
+    }
+    flush();
+    return blocks.join('');
   }).join('');
   const html = wrapEmailLayout({
     title: subject,

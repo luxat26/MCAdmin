@@ -4,11 +4,12 @@
 //  ze stejného e-mailu a bez skutečně odeslané upomínky v tomto ročníku.
 // =============================================================================
 
-import { config } from '../config.js';
+import { config, isRealEmailAllowed } from '../config.js';
 import { audit } from '../db.js';
 import { getEmailConfig, findEmailTemplate } from '../db/repos/email-templates.repo.js';
 import { recordEmailCampaign } from '../db/repos/email-history.repo.js';
 import { findFormById } from '../db/repos/forms.repo.js';
+import { insertServiceLog } from '../db/repos/service-log.repo.js';
 import {
   listEditionLecturers, listRegisteredEmails, listRemindedEmails, normalizeReminderEmail,
 } from '../db/repos/lecturer-reminder.repo.js';
@@ -38,7 +39,10 @@ export function getLecturerReminderPreview(formId) {
     else if (reminded.has(email)) result.reminded.push(toPublic(l));
     else result.recipients.push(toPublic(l));
   }
-  return { formId, fullStayCount: fullStay.length, simulation: !!getEmailConfig().simulationMode, ...result };
+  // Stejná podmínka jako v transportu (email.js): bez SMTP údajů nebo mimo Railway se jen simuluje.
+  const cfg = getEmailConfig();
+  const simulation = !!(cfg.simulationMode || !cfg.smtpUser || !cfg.smtpPass || !isRealEmailAllowed());
+  return { formId, fullStayCount: fullStay.length, simulation, ...result };
 }
 
 /**
@@ -80,6 +84,7 @@ export async function sendLecturerReminders(formId, { actor = 'admin' } = {}) {
       } catch (err) {
         item.status = 'failed';
         item.error = String(err?.message || err);
+        insertServiceLog({ level: 'error', source: 'email', message: `Upomínka k registraci lektorovi selhala pro ${r.email}: ${item.error}`, details: String(err?.stack || err) });
       }
       items.push(item);
       if (!item.simulated && i < recipients.length - 1) await new Promise((ok) => setTimeout(ok, SEND_DELAY_MS));
