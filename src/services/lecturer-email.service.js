@@ -6,6 +6,7 @@
 import { config } from '../config.js';
 import { sendEmail } from '../email.js';
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
+import { fillReminderText } from '../domain/lecturer-reminder.js';
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -220,4 +221,30 @@ export function sendLecturerConfirmationEmail({ email, lang = 'cs', lecturer = {
 export function sendLecturerMagicLinkEmail({ email, lang = 'cs', lecturerName = '', editUrl = '', eventName } = {}) {
   const compiled = buildLecturerMagicLinkEmail({ lang, lecturerName, editUrl, eventName });
   return sendWithRedactedLog({ email, ...compiled, errorPrefix: 'Magic-Link e-mail lektora selhal pro' });
+}
+
+/**
+ * Sestaví upomínku k registraci (#280) z upravitelné šablony: dosadí proměnné, text převede
+ * do HTML (escapované řádky, odkazy klikací) a obalí rozvržením lektorských e-mailů.
+ * @param {{ template: { subject: string, body: string }, vars: Record<string, string>, lang?: string, eventName?: string }} options
+ * @returns {{ subject: string, text: string, html: string }}
+ */
+export function buildLecturerReminderEmail({ template, vars = {}, lang = 'cs', eventName = DEFAULT_EVENT_NAME }) {
+  const isEn = lang === 'en';
+  const subject = fillReminderText(template.subject, vars).trim();
+  const text = fillReminderText(template.body, vars).trim();
+  const bodyHtml = text.split(/\n{2,}/).map((para) => {
+    const lines = para.split('\n').map((line) => escapeHtml(line)
+      .replace(/https?:\/\/[^\s<]+/g, (url) => `<a href="${url}" style="color:#000080;font-weight:bold;">${url}</a>`));
+    return `<p style="margin:0 0 12px 0;">${lines.join('<br>')}</p>`;
+  }).join('');
+  const html = wrapEmailLayout({
+    title: subject,
+    headerText: isEn ? `${eventName} – Lecturer Portal` : `${eventName} – Lektorský portál`,
+    bodyHtml,
+    footerText: isEn
+      ? `This email was sent by the ${eventName} organisers.`
+      : `Tento e-mail vám poslali organizátoři ${eventName}.`,
+  });
+  return { subject, text, html };
 }
