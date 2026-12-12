@@ -12,6 +12,7 @@ import {
 } from '../core/index.js';
 import { showCatalogColumnsDialog } from './catalog-columns.js';
 import { isImpactCatalog, renderImpactBodyHtml, impactDialogButtons, mailableImpactBlocks } from './catalog-impact-modal.js';
+import { pickerInputHtml, readPickerValue, clearedPickerKeys, pickerInputsError, wirePickers } from './catalog-pickers.js';
 
 const API = '/api/admin/catalogs';
 const isEmpty = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
@@ -72,6 +73,7 @@ export function openCatalogDialog(title, bodyHtml, buttons) {
     });
     foot.appendChild(el);
   }
+  wirePickers(document.getElementById('catalogDialogBody'));
   openModal('catalogDialogBackdrop');
   const first = document.querySelector('#catalogDialogBody input:not([type=checkbox]), #catalogDialogBody select, #catalogDialogBody textarea');
   if (first) first.focus();
@@ -87,6 +89,8 @@ export function catalogInputHtml(column, value, idPrefix = '') {
   const { lookupDetail, catalogRowLabel } = getCtx();
   const id = `catalogField_${escapeHtml(idPrefix)}${escapeHtml(column.key)}`;
   const k = `data-k="${escapeHtml(column.key)}"`;
+  const picker = pickerInputHtml(column, value, id, k);
+  if (picker !== null) return picker;
   switch (column.type) {
     case 'bool':
       return `<input type="checkbox" class="win-checkbox" id="${id}" ${k} ${value ? 'checked' : ''}>`;
@@ -114,24 +118,39 @@ export function catalogInputHtml(column, value, idPrefix = '') {
 
 /**
  * Přečte hodnoty vstupů dialogu pro sloupce tabulky (volitelně jen uvnitř `root`).
+ * `applyClearing: false` = rozepsaný stav (překreslení), pole pobytu se ještě nemažou.
  * @param {{ columns: object[] }} detail
  * @param {ParentNode} [root]
+ * @param {{ applyClearing?: boolean }} [options]
  */
-export function readCatalogInputs(detail, root = document.getElementById('catalogDialogBody')) {
+export function readCatalogInputs(detail, root = document.getElementById('catalogDialogBody'), { applyClearing = true } = {}) {
   const data = {};
   for (const c of detail.columns) {
     const el = root?.querySelector(`[data-k="${CSS.escape(c.key)}"]`);
     if (!el) continue;
-    if (c.type === 'bool') data[c.key] = el.checked;
+    const picked = readPickerValue(el);
+    if (picked !== undefined) data[c.key] = picked;
+    else if (c.type === 'bool') data[c.key] = el.checked;
     else if (c.type === 'link' && c.multi) data[c.key] = [...el.querySelectorAll('input:checked')].map((i) => Number(i.value));
     else if (c.type === 'link') data[c.key] = el.value ? Number(el.value) : null;
     else data[c.key] = el.value;
   }
+  if (applyClearing) for (const key of clearedPickerKeys(data, detail.columns)) if (key in data) data[key] = '';
   return data;
+}
+
+/**
+ * Před uložením ověří výběry v dialogu (např. neúplnou dobu pobytu); chybu vyhodí jako Error.
+ * @param {ParentNode|null} [root]
+ */
+export function assertCatalogInputsValid(root = document.getElementById('catalogDialogBody')) {
+  const message = pickerInputsError(root);
+  if (message) throw new Error(message);
 }
 
 async function saveCatalogRow(detail, row) {
   const { catalogsState, requestJson, refreshAfterWrite } = getCtx();
+  assertCatalogInputsValid();
   const data = readCatalogInputs(detail);
   const saved = await requestJson(row ? `${API}/${detail.id}/rows/${row.id}` : `${API}/${detail.id}/rows`, {
     method: row ? 'PATCH' : 'POST',

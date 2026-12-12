@@ -2387,6 +2387,14 @@ tr.selected .catalog-full { color: #fff; }
 .catalog-multi { background: #fff; padding: 4px 6px; max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .catalog-warn { background: #fff7d6; border: 1px solid #b38f00; padding: 6px 8px; line-height: 1.4; }
 .catalog-info { background: #ffffe1; border: 1px solid #a0a0a0; padding: 6px 8px; line-height: 1.4; }
+.catalog-form-row[hidden] { display: none; }
+.catalog-picker { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.catalog-picker[data-picker="slots"] { flex-direction: column; align-items: stretch; }
+.catalog-picker-side { display: flex; flex-direction: column; gap: 2px; }
+.catalog-picker-side > .win-input, .catalog-picker-side > .win-select { width: auto; }
+.catalog-meal-grid { background: #fff; border-collapse: collapse; }
+.catalog-meal-grid th { text-align: left; font-weight: normal; padding: 2px 8px 2px 4px; white-space: nowrap; }
+.catalog-meal-grid td { padding: 2px 6px; }
 .catalog-col-table { max-height: 260px; }
 .catalog-col-table td:nth-child(2) { white-space: normal; max-width: none; }
 .catalog-col-table .win-input { width: 150px; }
