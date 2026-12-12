@@ -15,6 +15,7 @@ import {
 import { occupancyConfig, formatOccupancyCell } from './catalog-occupancy.js';
 import { sortCatalogRows, nextCatalogSort, catalogSortIndicator, OCCUPANCY_SORT_KEY } from './catalog-sort.js';
 import { isAdminWorkspaceLoaded } from './auth-session.js';
+import { setPickerOptions } from './catalog-pickers.js';
 import { loadAdminForms, loadFormFieldOptions, syncFormSelectors } from './forms-manager.js';
 import { loadRegistrations } from './registrations-grid.js';
 import {
@@ -207,7 +208,7 @@ async function refreshCatalogs() {
   }
   if (isBoard()) await ensureBoardDetails();
   else if (catalogsState.currentId) await ensureDetail(catalogsState.currentId);
-  await loadOccupancy();
+  await Promise.all([loadOccupancy(), loadPickerOptions(formId)]);
   renderCatalogsWindow();
 }
 
@@ -222,6 +223,11 @@ async function refreshAfterCatalogWrite() {
 async function ensureBoardDetails() {
   await Promise.all(['workshops', 'workshop_terms', 'blocks', 'lecturers', 'rooms']
     .map((slug) => catalogBySlug(slug)).filter(Boolean).map((c) => ensureDetail(c.id)));
+}
+
+/** Možnosti výběrů v editoru lektorů a workshopů (dny akce, preferované časy). */
+async function loadPickerOptions(formId) {
+  setPickerOptions(await requestJson(`${API}/picker-options?formId=${formId}`).catch(() => null));
 }
 
 /** Počty „Obsazeno“ za formulář vybraný v adminu (jen Termíny workshopů a Trička). */

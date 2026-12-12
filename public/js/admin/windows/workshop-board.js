@@ -6,7 +6,8 @@
 // =============================================================================
 
 import { escapeHtml, showActionToast } from '../core/index.js';
-import { openCatalogDialog, closeCatalogDialog, catalogInputHtml, readCatalogInputs } from './catalog-dialogs.js';
+import { openCatalogDialog, closeCatalogDialog, catalogInputHtml, readCatalogInputs, assertCatalogInputsValid } from './catalog-dialogs.js';
+import { wirePickers } from './catalog-pickers.js';
 import { formatOccupancyCell } from './catalog-occupancy.js';
 import { catalogSortIndicator } from './catalog-sort.js';
 
@@ -171,11 +172,11 @@ function lecturersHtml(draft, lecturers) {
     <button type="button" class="win-btn" id="wsDetailNewLecturer">➕ Nový lektor</button></div>`;
 }
 
-/** Přečte rozepsané hodnoty lektorů z dialogu, aby přežily překreslení sekce. */
-function captureLecturers(draft, lecturers) {
+/** Přečte rozepsané hodnoty lektorů z dialogu, aby přežily překreslení sekce (mazání pobytu až při uložení). */
+function captureLecturers(draft, lecturers, { applyClearing = false } = {}) {
   for (const el of document.querySelectorAll('[data-lecturer-idx]')) {
     const l = draft.lecturers[Number(el.dataset.lecturerIdx)];
-    if (l) l.data = readCatalogInputs(lecturers, el);
+    if (l) l.data = readCatalogInputs(lecturers, el, { applyClearing });
   }
 }
 
@@ -224,7 +225,8 @@ export function openWorkshopDetail(rowKey, ctx) {
   </div>`;
 
   const save = async () => {
-    captureLecturers(draft, lecturers);
+    assertCatalogInputsValid();
+    captureLecturers(draft, lecturers, { applyClearing: true });
     const roomEl = document.getElementById('wsDetailRoomFields');
     const payload = {
       formId: getActiveFormId(),
@@ -261,6 +263,7 @@ export function openWorkshopDetail(rowKey, ctx) {
 function wireDetail(draft, { lecturers, rooms }) {
   const rerenderLecturers = () => {
     document.getElementById('wsDetailLecturers').innerHTML = lecturersHtml(draft, lecturers);
+    wirePickers(document.getElementById('catalogDialogBody'));
   };
   document.getElementById('wsDetailRoom')?.addEventListener('change', (e) => {
     draft.roomId = e.target.value === NEW_ROOM ? NEW_ROOM : (Number(e.target.value) || null);

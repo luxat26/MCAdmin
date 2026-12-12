@@ -6,6 +6,7 @@
 
 import { applyDesktopUserWindow } from './admin/core/api.js';
 import { showActionToast } from './admin/core/toast.js';
+import { copyLinkWithLabel, copyLinkToast } from './admin/core/copy-link.js';
 import { onEditFieldSourceChange, onEditFieldCatalogChange, onEditFieldCatalogColumnChange, onCustomFieldSourceChange, onCustomFieldCatalogChange } from './form/catalog-source.js';
 import { hasStudioAccessPerm, hasStudioManagePerm, studio } from './form/studio-state.js';
 import { focusApp, closeApp, minimizeApp, toggleMaximizeApp, loadPublicForms, updateFormHeaderInfo, onSelectPublicForm, onSelectStudioMode } from './form/studio-shell.js';
@@ -49,6 +50,19 @@ function openParticipantPreview(customSlug) {
   const slug = customSlug || studio.currentForm?.slug || 'hlavni-2026';
   window.open(`/f/${encodeURIComponent(slug)}`, '_blank');
   showActionToast('Otevřen náhled účastnického webu');
+}
+
+/** Zkopíruje odkaz na účastnický formulář / lektorský portál jako klikací text do e-mailu. */
+async function copyStudioShareLink() {
+  const form = studio.currentForm;
+  if (isLecturerPortalActive()) {
+    const label = `🎤 Přihláška pro lektory${form?.is_current_edition ? ` – ${form.title}` : ''}`;
+    showActionToast(copyLinkToast(await copyLinkWithLabel(`${window.location.origin}/lektori`, label), 'Odkaz pro lektory'));
+    return;
+  }
+  const slug = form?.slug || 'hlavni-2026';
+  const result = await copyLinkWithLabel(`${window.location.origin}/f/${encodeURIComponent(slug)}`, `📝 Přihláška – ${form?.title || slug}`);
+  showActionToast(copyLinkToast(result, 'Odkaz pro účastníky'));
 }
 
 async function toggleFormActiveQuick() {
@@ -151,6 +165,7 @@ window.closeModal = closeModal;
 window.onSelectPublicForm = onSelectPublicForm;
 window.onSelectStudioMode = onSelectStudioMode;
 window.openParticipantPreview = openParticipantPreview;
+window.copyStudioShareLink = copyStudioShareLink;
 window.toggleFormActiveQuick = toggleFormActiveQuick;
 window.onBuilderRowToggle = onBuilderRowToggle;
 window.builderToggleAllFields = builderToggleAllFields;

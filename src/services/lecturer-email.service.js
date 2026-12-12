@@ -44,11 +44,12 @@ function renderFieldRows(entries) {
     }));
 }
 
-function renderCtaBox(editUrl, ctaLabel, introText = '') {
+/** Box s tlačítkem; dlouhou adresu s tokenem nevypisuje, náhradní odkaz má krátký text. */
+function renderCtaBox(editUrl, ctaLabel, introText = '', isEn = false) {
   const intro = introText ? `<p style="margin:0 0 12px 0;">${escapeHtml(introText)}</p>` : '';
   return `<div style="margin:20px 0;padding:16px;background:#f0f4ff;border:1px solid #b8c8f0;border-radius:4px;">${intro}`
     + `<p style="margin:0 0 12px 0;"><a href="${escapeHtml(editUrl)}" style="display:inline-block;background:#000080;color:#fff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:3px;">${escapeHtml(ctaLabel)}</a></p>`
-    + `<p style="margin:0;font-size:12px;color:#444;word-break:break-all;">${escapeHtml(editUrl)}</p></div>`;
+    + `<p style="margin:0;font-size:12px;color:#444;">${isEn ? 'If the button does not work, ' : 'Pokud tlačítko nefunguje, '}<a href="${escapeHtml(editUrl)}" style="color:#000080;">${isEn ? 'click here' : 'klikněte sem'}</a>.</p></div>`;
 }
 
 async function sendWithRedactedLog({ email, subject, html, text, errorPrefix }) {
@@ -153,7 +154,7 @@ export function buildLecturerConfirmationEmail({ lang = 'cs', lecturer = {}, wor
   )).join('');
 
   const bodyHtml = `<p style="margin-top:0;">${escapeHtml(greeting)}</p><p>${escapeHtml(intro)}</p>`
-    + renderCtaBox(editUrl, isEn ? 'Edit my submission' : 'Upravit moje podklady', editNote)
+    + renderCtaBox(editUrl, isEn ? 'Edit my submission' : 'Upravit moje podklady', editNote, isEn)
     + `<h3 style="margin:18px 0 8px 0;font-size:15px;border-bottom:1px solid #ddd;padding-bottom:4px;">${escapeHtml(isEn ? 'Lecturer Profile' : 'Profil lektora')}</h3>`
     + `<table style="width:100%;border-collapse:collapse;font-size:13px;">${lecturerFields.map((r) => r.html).join('')}</table>`
     + `<h3 style="margin:18px 0 8px 0;font-size:15px;border-bottom:1px solid #ddd;padding-bottom:4px;">${escapeHtml(isEn ? 'Workshops' : 'Workshopy')}</h3>${wsHtml}`;
@@ -189,7 +190,7 @@ export function buildLecturerMagicLinkEmail({ lang = 'cs', lecturerName = '', ed
 
   const text = `${greeting}\n\n${message}\n\n${editUrl}`;
   const bodyHtml = `<p style="margin-top:0;">${escapeHtml(greeting)}</p><p>${escapeHtml(message)}</p>`
-    + renderCtaBox(editUrl, isEn ? 'Open Lecturer Portal' : 'Otevřít lektorský portál');
+    + renderCtaBox(editUrl, isEn ? 'Open Lecturer Portal' : 'Otevřít lektorský portál', '', isEn);
 
   const html = wrapEmailLayout({
     title: subject,

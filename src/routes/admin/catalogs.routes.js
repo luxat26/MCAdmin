@@ -24,6 +24,8 @@ import {
   getProgramRoster,
 } from '../../services/catalog-options.service.js';
 import { listLecturerEmailsByRowIds } from '../../db/repos/lecturer-portal.repo.js';
+import { findLecturerPortalSchema } from '../../db/repos/lecturer-portal-schema.repo.js';
+import { eventDays } from '../../domain/edition-days.js';
 import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
 
 export const catalogsRouter = express.Router();
@@ -93,6 +95,21 @@ catalogsRouter.get('/program-roster', canSeeParticipants, (req, res) => {
     return res.status(403).json({ error: 'Jmenný rozpis vyžaduje právo vidět jméno a příjmení účastníků.' });
   }
   return respond(res, () => getProgramRoster(Number(req.query.formId) || getCurrentEditionFormId(), cols));
+});
+
+// Možnosti výběrů v editoru lektorů a workshopů (dny akce, preferované časy z portálu).
+// Jen programová data bez osobních údajů. Musí být před /:catalogId.
+catalogsRouter.get('/picker-options', (req, res) => {
+  const formId = queryOrEditionFormId(req);
+  const form = getForm(formId);
+  if (!form) return res.status(404).json({ error: 'Formulář nenalezen.' });
+  const slots = findLecturerPortalSchema(formId).fields.find((f) => f.entity === 'workshop' && f.key === 'preferred_slots');
+  return res.json({
+    minDate: form.event_start || '',
+    maxDate: form.event_end || form.event_start || '',
+    days: eventDays(form.event_start, form.event_end),
+    slotOptions: (slots?.options || []).map((o) => ({ value: o.value, label: o.label?.cs || o.value, labelEn: o.label?.en || '' })),
+  });
 });
 
 /** Obohatí detail číselníku `lecturers` o e-maily pouze pro oprávněné role (ADR-003). */

@@ -5,6 +5,7 @@
 import { escapeHtml, apiFetch, showActionToast, openModal, closeModal, adminState } from '../core/index.js';
 import { getUserPermissionsFlags, openAdminWorkspace, isAdminWorkspaceLoaded } from './auth-session.js';
 import { loadRegistrations } from './registrations-grid.js';
+import { copyLinkWithLabel, copyLinkToast } from '../core/copy-link.js';
 
 // ------------------------------------------------ Form & Database Switcher ----
 
@@ -118,18 +119,8 @@ export async function copyAdminParticipantLink(customSlug) {
   const f = customSlug ? adminState.adminForms.find((x) => x.slug === customSlug) : getCurrentAdminFormObj();
   const slug = customSlug || f?.slug || 'hlavni-2026';
   const url = `${window.location.origin}/f/${slug}`;
-  try {
-    await navigator.clipboard.writeText(url);
-    showActionToast('Odkaz pro účastníky zkopírován!');
-  } catch {
-    const temp = document.createElement('input');
-    temp.value = url;
-    document.body.appendChild(temp);
-    temp.select();
-    document.execCommand('copy');
-    document.body.removeChild(temp);
-    showActionToast('Odkaz pro účastníky zkopírován!');
-  }
+  const result = await copyLinkWithLabel(url, `📝 Přihláška – ${f?.title || slug}`);
+  showActionToast(copyLinkToast(result, 'Odkaz pro účastníky'));
 }
 
 export function openAdminParticipantPreview(customSlug) {
