@@ -1983,6 +1983,7 @@
             <button type="button" class="win-btn" id="catalogDeleteRowBtn" onclick="deleteSelectedCatalogRow()" disabled>🗑️ Smazat</button>
             <button type="button" class="win-btn" id="catalogColumnsBtn" onclick="openCurrentCatalogColumns()">🧩 Sloupce…</button>
             <button type="button" class="win-btn" id="catalogDeleteTableBtn" onclick="deleteCurrentCatalog()" style="display: none;">❌ Smazat tabulku</button>
+            <button type="button" class="win-btn" id="catalogLecturerReminderBtn" onclick="openLecturerReminder()" style="display: none;">✉️ Upomínka k registraci…</button>
             <input type="search" class="win-input" id="catalogSearchInput" placeholder="Hledat…" aria-label="Hledat v tabulce" oninput="onCatalogSearchInput(this.value)">
             <label class="win-checkbox-label"><input type="checkbox" class="win-checkbox" onchange="onCatalogArchivedToggle(this.checked)"><span>archivované</span></label>
           </div>
@@ -2452,6 +2453,6 @@
   <script type="module" src="/js/admin/windows/backups.js?v=1"></script>
   <script type="module" src="/js/admin/windows/audit.js?v=1"></script>
   <script type="module" src="/js/admin/windows/stats.js?v=1"></script>
-  <script type="module" src="/js/admin.js?v=51"></script>
+  <script type="module" src="/js/admin.js?v=52"></script>
 </body>
 </html>

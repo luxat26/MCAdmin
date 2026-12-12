@@ -27,6 +27,7 @@ import { listLecturerEmailsByRowIds } from '../../db/repos/lecturer-portal.repo.
 import { findLecturerPortalSchema } from '../../db/repos/lecturer-portal-schema.repo.js';
 import { eventDays } from '../../domain/edition-days.js';
 import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
+import { getLecturerReminderPreview, sendLecturerReminders } from '../../services/lecturer-reminder.service.js';
 
 export const catalogsRouter = express.Router();
 
@@ -110,6 +111,25 @@ catalogsRouter.get('/picker-options', (req, res) => {
     days: eventDays(form.event_start, form.event_end),
     slotOptions: (slots?.options || []).map((o) => ({ value: o.value, label: o.label?.cs || o.value, labelEn: o.label?.en || '' })),
   });
+});
+
+// Upomínka k registraci pro lektory „Celý MC“ (issue #280): e-maily lektorů vidí jen canCatalogs,
+// odeslání vyžaduje i canEmail (ADR-003). Musí být před /:catalogId.
+const canEmail = requirePermission('canEmail', 'Nemáte oprávnění k odesílání e-mailů.');
+catalogsRouter.get('/lecturer-reminder', canWrite, canEmail, (req, res) => {
+  const formId = requireValidForm(req.query.formId, res);
+  if (!formId) return;
+  return respond(res, () => getLecturerReminderPreview(formId));
+});
+
+catalogsRouter.post('/lecturer-reminder', canWrite, canEmail, async (req, res) => {
+  const formId = requireValidForm(req.body?.formId ?? req.query.formId, res);
+  if (!formId) return;
+  try {
+    res.json(await sendLecturerReminders(formId, { actor: actorOf(req.user) }));
+  } catch (err) {
+    res.status(Number(err?.status) || 500).json({ error: err.message });
+  }
 });
 
 /** Obohatí detail číselníku `lecturers` o e-maily pouze pro oprávněné role (ADR-003). */

@@ -35,6 +35,7 @@ import {
   findWorkshopBoardRow,
   openWorkshopDetail
 } from './workshop-board.js';
+import { canSendLecturerReminder, openLecturerReminderDialog } from './lecturer-reminder.js';
 
 export const CATALOG_TYPE_LABELS = { text: 'Text', textarea: 'Dlouhý text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
 
@@ -457,6 +458,7 @@ function renderCatalogsWindow() {
   btn('catalogNewRowBtn', canWrite, !detail && !isBoard());
   btn('catalogColumnsBtn', canWrite, !detail && !isBoard());
   btn('catalogDeleteTableBtn', canWrite && detail && !detail.isSystem);
+  btn('catalogLecturerReminderBtn', !isBoard() && canSendLecturerReminder(detail));
   syncCatalogRowActions(detail);
   renderCatalogGrid();
 }
@@ -480,6 +482,11 @@ export function deleteSelectedCatalogRow() {
   return row.termId
     ? deleteOrArchiveCatalogRow({ catalogId: catalogBySlug('workshop_terms')?.id, rowId: row.termId })
     : deleteOrArchiveCatalogRow({ catalogId: catalogBySlug('workshops')?.id, rowId: row.workshopId });
+}
+
+/** ✉️ Upomínka k registraci lektorům „Celý MC“ aktuálního ročníku okna (issue #280). */
+export function openLecturerReminder() {
+  return openLecturerReminderDialog(getActiveCatalogFormId());
 }
 
 /** 🧩 Sloupce…: v tabulce Workshopy sloupce workshopů. */
@@ -524,6 +531,7 @@ if (typeof window !== 'undefined') {
   window.newCatalogRow = newCatalogRow;
   window.deleteSelectedCatalogRow = deleteSelectedCatalogRow;
   window.openCurrentCatalogColumns = openCurrentCatalogColumns;
+  window.openLecturerReminder = openLecturerReminder;
   window.deleteOrArchiveCatalogRow = deleteOrArchiveCatalogRow;
   window.openCatalogColumnsDialog = openCatalogColumnsDialog;
   window.openNewCatalogDialog = openNewCatalogDialog;

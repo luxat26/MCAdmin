@@ -7,6 +7,7 @@ import { LECTURER_PORTAL_COLUMNS } from '../domain/catalog-seed.js';
 import { PRICE_LIST_ROWS } from '../domain/pricing.js';
 import { nowLocal } from '../validate.js';
 import { LECTURER_PORTAL_SCHEMA_KV_KEY, buildDefaultLecturerPortalSchema } from '../domain/lecturer-portal-schema.js';
+import { DEFAULT_REMINDER_TEMPLATES } from '../domain/lecturer-reminder.js';
 
 /**
  * Migrace 016: uloží výchozí schéma lektorského portálu do `kv` (issue #171).
@@ -158,4 +159,18 @@ export function migrateLecturerStayPlan(db) {
     }
     if (changed) update.run(JSON.stringify(schema), row.key);
   }
+}
+
+/**
+ * Migrace 026 (#280): systémové šablony upomínky k registraci pro lektory „Celý MC“ (CZ/EN).
+ * Existující šablonu se stejným klíčem nepřepíše, opakované volání je no-op.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function seedLecturerReminderTemplates(db) {
+  const now = nowLocal();
+  const ins = db.prepare(`
+    INSERT OR IGNORE INTO email_templates (key, name, subject, body, is_system, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 1, ?, ?)
+  `);
+  for (const t of DEFAULT_REMINDER_TEMPLATES) ins.run(t.key, t.name, t.subject, t.body, now, now);
 }
