@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
   * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
@@ -38,6 +38,7 @@
 > **🔍 Noční audit 2026-12-11** – detaily, `file:line` a návrhy oprav v [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md).
 
 ### P2 – Střední priorita
+* **🧩 Výběry místo volného textu – 2. kolo (navazuje na PR #282):** karta účastníka v adminu (Objednaná jídla, Strava – sobotár → mřížka jídel; Termín rezervace → kalendář; Oblast pomoci, Kombinovatelné slevy → zaškrtávání z možností formuláře; Vybraný pokoj / postel → výběr z Pokojů) a katalogy (Ceník „Platí do“ → datum, Pokoje „Barva štítku“ → paleta, Časové bloky „Část dne“ → výběr). Upomínka k registraci (#280, větev `feat/lecturer-register-reminder`) vkládá `{registration_url}` jako holou adresu → po sloučení převést na tlačítko jako v ostatních lektorských e-mailech.
 * **🍽️ Strava lektorů – zbytky po PR #278 (minor):** server omezí jídla jen na nabídku ročníku, ne na termín pobytu (hlídá klient); jídla jsou klíčovaná dnem v týdnu (akce max. 7 dní); migrace 025 nepřepíše případný vlastní sloupec `meals` / `stay_type` / `accommodation_wanted` jiného typu.
 * **🔒 Zamknout výchozí sloupce číselníků (Tier 2, DB migrace):** seed zakládá některé výchozí sloupce jako vlastní (`locked: false` v `src/domain/catalog-seed.js`), takže v dialogu Sloupce jdou přejmenovat a nabízí se Odebrat. Cíl: všechny výchozí sloupce systémové (🔒), měnit / mazat jdou jen sloupce přidané uživatelem; migrace `is_locked = 1` pro existující ročníky. Předtím prověřit každý sloupec: Workshopy → Poznámka pro techniku (portál „Technika & vybavení“, Rozpis místností, e-mail lektorovi), Lektoři → Poznámka (portál, e-mail), Ubytovací objekty → Zkratka, Popis a Pokoje → Štítek, Barva štítku (výběr ubytování), Strava → Pro kuchyň (kód nečte), Ceník → Položka.
 
@@ -58,8 +59,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #282](https://github.com/luxat26/MCAdmin/pull/282) | **Admin (#281): výběry místo volného textu u lektorů (pobyt = kalendář, jídla = mřížka dnů akce, preferované časy = zaškrtávání, ID příloh jen ke čtení), e-maily lektorům bez dlouhé adresy, kopírování odkazu na formulář jako klikací text (Studio, Správa formulářů)** | ✅ Merged |
 | [PR #278](https://github.com/luxat26/MCAdmin/pull/278) | **Lektoři (#277): celý MC / na otočku, ubytování s orientační cenou za noc, výběr jídel v termínu pobytu s cenami a součtem; migrace 025** | ✅ Merged |
 | [PR #274](https://github.com/luxat26/MCAdmin/pull/274) | **Integrita dat (#272): atomické smazání registrace, smazání ročníku se snapshoty a tombstony, „Smazat vše“ v audit logu ponechá snapshoty Time-Travel** | ✅ Merged |
 | [PR #273](https://github.com/luxat26/MCAdmin/pull/273) | **Bezpečnost (#271): SMTP ověřuje TLS certifikát; ne-superadmin nemění vlastní práva a nepřidělí víc, než sám má** | ✅ Merged |
 | [PR #269](https://github.com/luxat26/MCAdmin/pull/269) | **Rate-limity (#268): `trust proxy` podle prostředí – na Railway 1 hop, `req.ip` = klient, limity per návštěvník; override `TRUST_PROXY`** | ✅ Merged |
-| [PR #267](https://github.com/luxat26/MCAdmin/pull/267) | **Datová integrita (#266): smazané `seq_id` se znovu nepřidělí, obnova bez duplicit, Sheets bez blikání, UNIQUE `(form_id, seq_id)` nad čistými daty** | ✅ Merged |
