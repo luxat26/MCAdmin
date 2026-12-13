@@ -32,7 +32,8 @@ export const lecturerRouter = express.Router();
 const WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT_MSG = 'Příliš mnoho požadavků z této adresy. Zkuste to prosím později.';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-export const ALLOWED_ATTACHMENT_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png', 'application/pdf']);
+export const ALLOWED_ATTACHMENT_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png', 'application/pdf']); // claim on save: keeps older image attachments
+export const WORKSHOP_UPLOAD_MIMES = new Set(['application/pdf']);
 export const LECTURER_PHOTO_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png']);
 export const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
 
@@ -395,12 +396,9 @@ lecturerRouter.post('/api/lecturer-portal/attachments', express.json({ limit: '4
   if (!filename) return res.status(400).json({ error: 'Chybí název souboru přílohy.' });
 
   const mimeType = String(body.mimeType ?? '').trim().toLowerCase();
-  const allowedMimes = ownerSlug === 'lecturers' ? LECTURER_PHOTO_MIMES : ALLOWED_ATTACHMENT_MIMES;
-  if (!allowedMimes.has(mimeType)) {
-    return res.status(400).json({
-      error: ownerSlug === 'lecturers' ? 'Fotka lektora musí být obrázek (WEBP, JPEG nebo PNG).' : 'Povolené formáty příloh jsou WEBP, JPEG, PNG nebo PDF.',
-    });
-  }
+  const allowedMimes = ownerSlug === 'lecturers' ? LECTURER_PHOTO_MIMES : WORKSHOP_UPLOAD_MIMES;
+  const mimeError = ownerSlug === 'lecturers' ? 'Fotka lektora musí být obrázek (WEBP, JPEG nebo PNG).' : 'Přílohy workshopu musí být ve formátu PDF.';
+  if (!allowedMimes.has(mimeType)) return res.status(400).json({ error: mimeError });
 
   let rawBase64 = String(body.dataBase64 ?? '').trim();
   const prefixMatch = /^data:[^;,]+(?:;[^;,]+)*;base64,(.*)$/is.exec(rawBase64);
@@ -431,6 +429,7 @@ lecturerRouter.post('/api/lecturer-portal/attachments', express.json({ limit: '4
     }
     ownerRowId = numRowId;
   }
+  if (mimeType === 'application/pdf' && decoded.subarray(0, 5).toString('latin1') !== '%PDF-') return res.status(400).json({ error: mimeError });
 
   try {
     const attachment = createCatalogAttachment({ ownerSlug, ownerRowId, filename, mimeType, dataBase64: cleanBase64 });
