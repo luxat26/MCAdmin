@@ -78,14 +78,16 @@ async function loadEmailTemplates() {
     const select = document.getElementById('emailTemplateSelect');
     if (select) {
       const prevId = select.value;
-      select.innerHTML = emailTemplates.map((t) => `
+      // Šablony e-mailů lektorům (upomínka, automatické e-maily) nepatří do hromadné pošty účastníkům.
+      const offered = emailTemplates.filter((t) => !String(t.key || '').startsWith('lecturer_'));
+      select.innerHTML = offered.map((t) => `
         <option value="${t.id}">${escapeHtml(t.name)} ${t.is_system ? '🔒' : ''}</option>
       `).join('');
 
       // Předvýběr z Plateb přežije souběžné načtení šablon; jinak zachovat dosavadní volbu.
       const pending = pendingTemplateKey ? emailTemplates.find((t) => t.key === pendingTemplateKey) : null;
       pendingTemplateKey = '';
-      const chosen = pending || emailTemplates.find((t) => String(t.id) === String(prevId)) || emailTemplates[0];
+      const chosen = pending || offered.find((t) => String(t.id) === String(prevId)) || offered[0];
       if (chosen) {
         select.value = String(chosen.id);
         onEmailTemplateSelect(chosen.id);

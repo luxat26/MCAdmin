@@ -300,7 +300,7 @@ lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb'
       ok: true, token: created.token, editUrl, emailSent: true,
       ...(session ? sessionPayload(session) : { email: created.account.email, lecturer: created.lecturer, workshops: created.workshops, attachments: [] }),
     });
-    sendInBackground(() => sendLecturerConfirmationEmail({ email: created.account.email, lang, lecturer: created.lecturer, workshops: created.workshops, editUrl, eventName: editionEventName(editionFormId) }));
+    sendInBackground(() => sendLecturerConfirmationEmail({ email: created.account.email, lang, lecturer: created.lecturer, workshops: created.workshops, editUrl, eventName: editionEventName(editionFormId), formId: editionFormId }));
   } catch (err) {
     return handleError(res, err);
   }
@@ -377,7 +377,7 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
     if (emailSent) {
       sendInBackground(() => sendLecturerConfirmationEmail({
         email: session.account.email, lang, lecturer: fresh?.lecturer, workshops: fresh?.workshops,
-        editUrl: buildLecturerEditUrl({ token, lang }), eventName: editionEventName(session.account.formId), isUpdate: true,
+        editUrl: buildLecturerEditUrl({ token, lang }), eventName: editionEventName(session.account.formId), formId: session.account.formId, isUpdate: true,
       }));
     }
   } catch (err) {

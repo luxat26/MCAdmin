@@ -1,12 +1,21 @@
 // =============================================================================
 //  Layer 2 Service: CZ/EN potvrzovací a Magic-Link e-maily pro lektorský portál
-//  (issue #142, ADR-003, ADR-004). Nikdy neukládá raw token do logů ani DB.
+//  (issue #142, #297, ADR-003, ADR-004). Texty z upravitelných šablon (E-mail → Šablony),
+//  každé odeslání v historii Pošty. Nikdy neukládá raw token do logů ani DB.
 // =============================================================================
 
 import { config } from '../config.js';
 import { sendEmail } from '../email.js';
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
+import { findEmailTemplate } from '../db/repos/email-templates.repo.js';
+import { recordEmailCampaign } from '../db/repos/email-history.repo.js';
+import { findLecturerPortalSchema } from '../db/repos/lecturer-portal-schema.repo.js';
 import { fillReminderText } from '../domain/lecturer-reminder.js';
+import { buildDefaultLecturerPortalSchema } from '../domain/lecturer-portal-schema.js';
+import {
+  EDIT_URL_PLACEHOLDER, LECTURER_AUTO_CAMPAIGN_KIND, buildLecturerSummaryEntries,
+  defaultLecturerAutoTemplate, lecturerAutoTemplateKey, tidyFilledText,
+} from '../domain/lecturer-email-templates.js';
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -53,9 +62,127 @@ function renderCtaBox(editUrl, ctaLabel, introText = '', isEn = false) {
     + `<p style="margin:0;font-size:12px;color:#444;">${isEn ? 'If the button does not work, ' : 'Pokud tlačítko nefunguje, '}<a href="${escapeHtml(editUrl)}" style="color:#000080;">${isEn ? 'click here' : 'klikněte sem'}</a>.</p></div>`;
 }
 
-async function sendWithRedactedLog({ email, subject, html, text, errorPrefix }) {
+const STANDALONE_URL_RE = /^https?:\/\/\S+$/;
+const SUMMARY_MARKER = '[[__lecturer_summary__]]';
+
+/**
+ * Text šablony → HTML: odstavce podle prázdných řádků, odkaz na samostatném řádku jako tlačítko,
+ * odkaz uprostřed věty jako klikací text, řádek `{{summary}}` jako HTML rekapitulace.
+ */
+function renderTemplateBody(text, { buttonLabel, isEn, summaryHtml = '' }) {
+  return text.split(/\n{2,}/).map((para) => {
+    const blocks = [];
+    let lines = [];
+    const flush = () => {
+      if (lines.length) blocks.push(`<p style="margin:0 0 12px 0;">${lines.join('<br>')}</p>`);
+      lines = [];
+    };
+    for (const line of para.split('\n')) {
+      const trimmed = line.trim();
+      if (trimmed === SUMMARY_MARKER) {
+        flush();
+        blocks.push(summaryHtml);
+      } else if (STANDALONE_URL_RE.test(trimmed)) {
+        flush();
+        blocks.push(renderCtaBox(trimmed, buttonLabel(trimmed), '', isEn));
+      } else {
+        lines.push(escapeHtml(line.replace(SUMMARY_MARKER, ''))
+          .replace(/https?:\/\/[^\s<]*[^\s<.,;:!?)]/g, (u) => `<a href="${u}" style="color:#000080;font-weight:bold;">${u}</a>`));
+      }
+    }
+    flush();
+    return blocks.join('');
+  }).join('');
+}
+
+/** Šablona z DB (upravená v E-mail → Šablony), jinak výchozí text. */
+function loadAutoTemplate(kind, lang) {
+  const key = lecturerAutoTemplateKey(kind, lang);
+  const row = findEmailTemplate(key);
+  return row?.body?.trim() && row?.subject?.trim() ? row : defaultLecturerAutoTemplate(key);
+}
+
+/** Rekapitulace profilu a workshopů podle viditelných polí portálu ve Studiu. */
+function buildSummary({ schema, lecturer, workshops, isEn }) {
+  const lang = isEn ? 'en' : 'cs';
+  const lecturerRows = renderFieldRows(buildLecturerSummaryEntries(schema, 'lecturer', lecturer, { lang }));
+  const wsBlocks = workshops.map((w, idx) => {
+    const data = w?.data ?? w ?? {};
+    const archived = Boolean(w?.archived);
+    const badge = archived ? (isEn ? ' [CANCELLED / ARCHIVED]' : ' [ZRUŠENO / ARCHIVOVÁNO]') : '';
+    const title = `${idx + 1}. ${data.name || 'Workshop'}${badge}`;
+    return { title, archived, rows: renderFieldRows(buildLecturerSummaryEntries(schema, 'workshop', data, { lang, skipKeys: ['name'] })) };
+  });
+  const lecturerTitle = isEn ? 'Lecturer Profile' : 'Profil lektora';
+  const wsTitle = isEn ? 'Workshops' : 'Workshopy';
+
+  const text = [
+    `=== ${lecturerTitle} ===`, ...lecturerRows.map((r) => r.text), '',
+    `=== ${wsTitle} ===`, ...wsBlocks.flatMap((wb) => [wb.title, ...wb.rows.map((r) => r.text), '']),
+  ].join('\n').trim();
+
+  const h3 = (t) => `<h3 style="margin:18px 0 8px 0;font-size:15px;border-bottom:1px solid #ddd;padding-bottom:4px;">${escapeHtml(t)}</h3>`;
+  const wsHtml = wsBlocks.map((wb) => (
+    `<div style="margin:12px 0;padding:12px;border:1px solid ${wb.archived ? '#d98c8c' : '#e0e0e0'};background:${wb.archived ? '#fff5f5' : '#fafafa'};border-radius:3px;">`
+    + `<div style="font-weight:bold;font-size:14px;margin-bottom:6px;">${escapeHtml(wb.title)}</div>`
+    + `<table style="width:100%;border-collapse:collapse;font-size:13px;">${wb.rows.map((r) => r.html).join('')}</table></div>`
+  )).join('');
+  const html = `${h3(lecturerTitle)}<table style="width:100%;border-collapse:collapse;font-size:13px;">${lecturerRows.map((r) => r.html).join('')}</table>${h3(wsTitle)}${wsHtml}`;
+  return { text, html };
+}
+
+/** Sestaví automatický e-mail lektorovi ze šablony (předmět, text, HTML). */
+function buildAutoEmail({ kind, lang, name, editUrl, eventName, buttonText, summary = null }) {
+  const isEn = lang === 'en';
+  const template = loadAutoTemplate(kind, lang);
+  // Jméno zadává lektor: bez zalomení řádků, aby z odkazu ve jméně nevzniklo tlačítko.
+  const vars = { name: String(name ?? '').replace(/\s+/g, ' ').trim(), event_name: eventName, edit_url: editUrl, summary: SUMMARY_MARKER };
+  const subject = tidyFilledText(fillReminderText(template.subject, vars)).trim();
+  const filled = tidyFilledText(fillReminderText(template.body, vars)).trim();
+  const text = filled.split(SUMMARY_MARKER).join(summary?.text ?? '').trim();
+  const bodyHtml = renderTemplateBody(filled, {
+    isEn, summaryHtml: summary?.html ?? '',
+    buttonLabel: (url) => (url === editUrl ? buttonText : (isEn ? 'Open link' : 'Otevřít odkaz')),
+  });
+  const html = wrapEmailLayout({
+    title: subject,
+    headerText: isEn ? `${eventName} – Lecturer Portal` : `${eventName} – Lektorský portál`,
+    bodyHtml,
+    footerText: isEn
+      ? `This email was generated automatically by ${eventName} Lecturer Portal.`
+      : `Tento e-mail byl automaticky vygenerován systémem ${eventName} – Lektorský portál.`,
+  });
+  return { subject, text, html, templateKey: template.key, templateName: template.name };
+}
+
+/** Zápis do historie Pošty; osobní odkaz s tokenem nahradí zástupným textem. */
+function recordAutoEmail({ email, name, compiled, editUrl, status, error = '', simulated }) {
+  const redact = (s) => redactTokenInText(editUrl ? String(s ?? '').split(editUrl).join(EDIT_URL_PLACEHOLDER) : s);
   try {
-    return await sendEmail({ to: email, subject, html, text, channel: 'forms' });
+    recordEmailCampaign({
+      kind: LECTURER_AUTO_CAMPAIGN_KIND,
+      templateKey: compiled.templateKey,
+      templateName: compiled.templateName,
+      subject: redact(compiled.subject),
+      body: redact(compiled.text),
+      actor: 'Systém (Lektorský portál)',
+      simulated,
+      items: [{
+        recipientEmail: email, recipientName: String(name ?? '').trim(), subject: redact(compiled.subject), body: redact(compiled.text),
+        templateKey: compiled.templateKey, status, error: redact(error), simulated,
+      }],
+    });
+  } catch (err) {
+    insertServiceLog({ level: 'error', source: 'email', message: `Zápis e-mailu lektora do historie selhal pro ${email}: ${err?.message || err}` });
+  }
+}
+
+async function sendAutoEmail({ email, name, compiled, editUrl, errorPrefix }) {
+  const { subject, html, text } = compiled;
+  try {
+    const res = await sendEmail({ to: email, subject, html, text, channel: 'forms' });
+    recordAutoEmail({ email, name, compiled, editUrl, status: 'sent', simulated: !!res?.simulated });
+    return res;
   } catch (err) {
     insertServiceLog({
       level: 'error',
@@ -63,6 +190,7 @@ async function sendWithRedactedLog({ email, subject, html, text, errorPrefix }) 
       message: redactTokenInText(`${errorPrefix} ${email || 'neznámý e-mail'}: ${err?.message || err}`),
       details: redactTokenInText(err?.stack || String(err)),
     });
+    recordAutoEmail({ email, name, compiled, editUrl, status: 'failed', error: String(err?.message || err), simulated: false });
     throw err;
   }
 }
@@ -81,149 +209,57 @@ export function buildLecturerEditUrl({ token, lang = 'cs', baseUrl = config.base
 }
 
 /**
- * Sestaví dvojjazyčný (CZ/EN) potvrzovací e-mail s rekapitulací profilu, workshopů a Magic-Linkem.
- * `isUpdate` = potvrzení úpravy přes osobní odkaz (vlastní předmět a úvod).
- * @param {{ lang?: string, lecturer?: object, workshops?: object[], editUrl?: string, isUpdate?: boolean }} [options={}]
- * @returns {{ subject: string, text: string, html: string }}
+ * Sestaví dvojjazyčný (CZ/EN) potvrzovací e-mail ze šablony: `{{summary}}` = rekapitulace podle
+ * schématu portálu (`schema`, jinak schéma ročníku `formId`, jinak výchozí), `{{edit_url}}` = tlačítko.
+ * `isUpdate` = potvrzení úpravy přes osobní odkaz (vlastní šablona).
+ * @param {{ lang?: string, lecturer?: object, workshops?: object[], editUrl?: string, eventName?: string, isUpdate?: boolean, schema?: object, formId?: number }} [options={}]
+ * @returns {{ subject: string, text: string, html: string, templateKey: string, templateName: string }}
  */
-export function buildLecturerConfirmationEmail({ lang = 'cs', lecturer = {}, workshops = [], editUrl = '', eventName = DEFAULT_EVENT_NAME, isUpdate = false } = {}) {
+export function buildLecturerConfirmationEmail({
+  lang = 'cs', lecturer = {}, workshops = [], editUrl = '', eventName = DEFAULT_EVENT_NAME, isUpdate = false, schema = null, formId = null,
+} = {}) {
   const isEn = lang === 'en';
   const lec = lecturer?.data ?? lecturer ?? {};
-  const wsList = Array.isArray(workshops) ? workshops : [];
-
-  const lecturerFields = renderFieldRows([
-    [isEn ? 'Name' : 'Jméno', lec.name],
-    [isEn ? 'Length of stay' : 'Délka pobytu', lec.stay_type],
-    [isEn ? 'Stay duration' : 'Doba pobytu na MC', lec.stay_duration],
-    [isEn ? 'Accommodation wanted' : 'Zájem o ubytování', lec.accommodation_wanted],
-    [isEn ? 'Meals wanted' : 'Zájem o stravu', lec.meals_wanted],
-    [isEn ? 'Meals' : 'Vybraná jídla', lec.meals],
-    [isEn ? 'Note' : 'Poznámka', lec.note],
-  ]);
-
-  const wsBlocks = wsList.map((w, idx) => {
-    const data = w?.data ?? w ?? {};
-    const archived = Boolean(w?.archived);
-    const badge = archived ? (isEn ? ' [CANCELLED / ARCHIVED]' : ' [ZRUŠENO / ARCHIVOVÁNO]') : '';
-    const title = `${idx + 1}. ${data.name || 'Workshop'}${badge}`;
-    const rows = renderFieldRows([
-      [isEn ? 'Category' : 'Kategorie', data.category],
-      [isEn ? 'Brief description' : 'Krátká anotace', data.brief_description],
-      [isEn ? 'Programme detail' : 'Podrobný program pro tým', data.programme_detail],
-      [isEn ? 'Interaction rate' : 'Míra interakce', data.interaction_rate],
-      [isEn ? 'Target audience' : 'Pro koho je workshop vhodný', data.target_audience],
-      [isEn ? 'Desired capacity' : 'Požadovaná kapacita', data.desired_capacity],
-      [isEn ? 'What to bring' : 'Co si vzít s sebou', data.what_to_bring],
-      [isEn ? 'Preferred slots' : 'Preferované časy', data.preferred_slots],
-      [isEn ? 'Recording consent' : 'Souhlas s nahráváním', data.recording_consent],
-      [isEn ? 'Technical note' : 'Poznámka pro techniku', data.note],
-      [isEn ? 'Links / videos' : 'Odkazy / videa', data.external_links],
-    ]);
-    return { title, archived, rows };
+  const effectiveSchema = schema || (formId ? findLecturerPortalSchema(formId) : buildDefaultLecturerPortalSchema());
+  const summary = buildSummary({ schema: effectiveSchema, lecturer: lec, workshops: Array.isArray(workshops) ? workshops : [], isEn });
+  return buildAutoEmail({
+    kind: isUpdate ? 'update' : 'confirm', lang, name: lec.name, editUrl, eventName, summary,
+    buttonText: isEn ? 'Edit my submission' : 'Upravit moje podklady',
   });
-
-  const lecName = String(lec.name || '').trim();
-  const subjectTitle = isEn
-    ? (isUpdate ? 'Lecturer Submission Updated' : 'Lecturer Submission Confirmation')
-    : (isUpdate ? 'Úprava podkladů lektora' : 'Potvrzení podkladů lektora');
-  const subject = `${eventName} – ${subjectTitle}${lecName ? ` (${lecName})` : ''}`;
-
-  const greeting = isEn ? `Hello${lecName ? ` ${lecName}` : ''},` : `Dobrý den${lecName ? `, ${lecName}` : ''},`;
-  const intro = isUpdate
-    ? (isEn
-      ? `your changes have been saved for ${eventName}. Below is the current summary of your details.`
-      : `vaše změny jsme uložili pro ${eventName}. Níže posíláme aktuální přehled údajů.`)
-    : (isEn
-      ? `thank you for submitting your lecturer details and workshop information for ${eventName}. Below is a summary of your saved details.`
-      : `děkujeme za vyplnění podkladů lektora a workshopů pro ${eventName}. Níže posíláme přehled uložených údajů.`);
-  const editNote = isEn
-    ? 'You can return and update your details or add/cancel workshops anytime using your personal edit link:'
-    : 'Své údaje, workshopy i přílohy můžete kdykoliv upravit přes tento osobní odkaz:';
-
-  const text = [
-    greeting, '', intro, '', editNote, editUrl, '',
-    isEn ? '=== Lecturer Profile ===' : '=== Profil lektora ===',
-    ...lecturerFields.map((r) => r.text), '',
-    isEn ? '=== Workshops ===' : '=== Workshopy ===',
-    ...wsBlocks.flatMap((wb) => [wb.title, ...wb.rows.map((r) => r.text), '']),
-  ].join('\n').trim();
-
-  const wsHtml = wsBlocks.map((wb) => (
-    `<div style="margin:12px 0;padding:12px;border:1px solid ${wb.archived ? '#d98c8c' : '#e0e0e0'};background:${wb.archived ? '#fff5f5' : '#fafafa'};border-radius:3px;">`
-    + `<div style="font-weight:bold;font-size:14px;margin-bottom:6px;">${escapeHtml(wb.title)}</div>`
-    + `<table style="width:100%;border-collapse:collapse;font-size:13px;">${wb.rows.map((r) => r.html).join('')}</table></div>`
-  )).join('');
-
-  const bodyHtml = `<p style="margin-top:0;">${escapeHtml(greeting)}</p><p>${escapeHtml(intro)}</p>`
-    + renderCtaBox(editUrl, isEn ? 'Edit my submission' : 'Upravit moje podklady', editNote, isEn)
-    + `<h3 style="margin:18px 0 8px 0;font-size:15px;border-bottom:1px solid #ddd;padding-bottom:4px;">${escapeHtml(isEn ? 'Lecturer Profile' : 'Profil lektora')}</h3>`
-    + `<table style="width:100%;border-collapse:collapse;font-size:13px;">${lecturerFields.map((r) => r.html).join('')}</table>`
-    + `<h3 style="margin:18px 0 8px 0;font-size:15px;border-bottom:1px solid #ddd;padding-bottom:4px;">${escapeHtml(isEn ? 'Workshops' : 'Workshopy')}</h3>${wsHtml}`;
-
-  const html = wrapEmailLayout({
-    title: subject,
-    headerText: isEn ? `${eventName} – Lecturer Portal` : `${eventName} – Lektorský portál`,
-    bodyHtml,
-    footerText: isEn
-      ? `This email was generated automatically by ${eventName} Lecturer Portal.`
-      : `Tento e-mail byl automaticky vygenerován systémem ${eventName} – Lektorský portál.`,
-  });
-
-  return { subject, text, html };
 }
 
 /**
  * Sestaví dvojjazyčný (CZ/EN) e-mail s nově vygenerovaným odkazem pro úpravu podkladů.
- * @param {{ lang?: string, lecturerName?: string, editUrl?: string }} [options={}]
- * @returns {{ subject: string, text: string, html: string }}
+ * @param {{ lang?: string, lecturerName?: string, editUrl?: string, eventName?: string }} [options={}]
+ * @returns {{ subject: string, text: string, html: string, templateKey: string, templateName: string }}
  */
 export function buildLecturerMagicLinkEmail({ lang = 'cs', lecturerName = '', editUrl = '', eventName = DEFAULT_EVENT_NAME } = {}) {
-  const isEn = lang === 'en';
-  const cleanName = String(lecturerName ?? '').trim();
-  const subject = isEn
-    ? `${eventName} – New Edit Link for Your Lecturer Submission`
-    : `${eventName} – Nový odkaz pro úpravu podkladů lektora`;
-
-  const greeting = isEn ? `Hello${cleanName ? ` ${cleanName}` : ''},` : `Dobrý den${cleanName ? `, ${cleanName}` : ''},`;
-  const message = isEn
-    ? `a new edit link has been generated for your ${eventName} lecturer submission. Any previous edit link is no longer valid.`
-    : `pro váš lektorský profil na ${eventName} byl vygenerován nový odkaz pro úpravu podkladů. Předchozí odkaz tím pozbyl platnosti.`;
-
-  const text = `${greeting}\n\n${message}\n\n${editUrl}`;
-  const bodyHtml = `<p style="margin-top:0;">${escapeHtml(greeting)}</p><p>${escapeHtml(message)}</p>`
-    + renderCtaBox(editUrl, isEn ? 'Open Lecturer Portal' : 'Otevřít lektorský portál', '', isEn);
-
-  const html = wrapEmailLayout({
-    title: subject,
-    headerText: isEn ? `${eventName} – Lecturer Portal` : `${eventName} – Lektorský portál`,
-    bodyHtml,
-    footerText: isEn
-      ? 'If you did not request this link, you can safely ignore this message.'
-      : 'Pokud jste o nový odkaz nežádali, můžete tento e-mail ignorovat.',
+  return buildAutoEmail({
+    kind: 'magicLink', lang, name: lecturerName, editUrl, eventName,
+    buttonText: lang === 'en' ? 'Open Lecturer Portal' : 'Otevřít lektorský portál',
   });
-
-  return { subject, text, html };
 }
 
 /**
- * Odešle potvrzovací e-mail lektorovi přes transport v `src/email.js`. Při selhání zapíše redigovaný log a chybu vyhodí dál.
- * @param {{ email: string, lang?: string, lecturer?: object, workshops?: object[], editUrl?: string, isUpdate?: boolean }} [options={}]
+ * Odešle potvrzovací e-mail lektorovi a zapíše ho do historie Pošty. Při selhání zapíše
+ * redigovaný log a chybu vyhodí dál.
+ * @param {{ email: string, lang?: string, lecturer?: object, workshops?: object[], editUrl?: string, eventName?: string, isUpdate?: boolean, formId?: number }} [options={}]
  */
-export function sendLecturerConfirmationEmail({ email, lang = 'cs', lecturer = {}, workshops = [], editUrl = '', eventName, isUpdate = false } = {}) {
-  const compiled = buildLecturerConfirmationEmail({ lang, lecturer, workshops, editUrl, eventName, isUpdate });
-  return sendWithRedactedLog({ email, ...compiled, errorPrefix: 'Potvrzovací e-mail lektora selhal pro' });
+export function sendLecturerConfirmationEmail({ email, lang = 'cs', lecturer = {}, workshops = [], editUrl = '', eventName, isUpdate = false, formId = null } = {}) {
+  const compiled = buildLecturerConfirmationEmail({ lang, lecturer, workshops, editUrl, eventName, isUpdate, formId });
+  const name = (lecturer?.data ?? lecturer ?? {}).name;
+  return sendAutoEmail({ email, name, compiled, editUrl, errorPrefix: 'Potvrzovací e-mail lektora selhal pro' });
 }
 
 /**
- * Odešle Magic-Link e-mail lektorovi přes transport v `src/email.js`. Při selhání zapíše redigovaný log a chybu vyhodí dál.
- * @param {{ email: string, lang?: string, lecturerName?: string, editUrl?: string }} [options={}]
+ * Odešle Magic-Link e-mail lektorovi a zapíše ho do historie Pošty. Při selhání zapíše
+ * redigovaný log a chybu vyhodí dál.
+ * @param {{ email: string, lang?: string, lecturerName?: string, editUrl?: string, eventName?: string }} [options={}]
  */
 export function sendLecturerMagicLinkEmail({ email, lang = 'cs', lecturerName = '', editUrl = '', eventName } = {}) {
   const compiled = buildLecturerMagicLinkEmail({ lang, lecturerName, editUrl, eventName });
-  return sendWithRedactedLog({ email, ...compiled, errorPrefix: 'Magic-Link e-mail lektora selhal pro' });
+  return sendAutoEmail({ email, name: lecturerName, compiled, editUrl, errorPrefix: 'Magic-Link e-mail lektora selhal pro' });
 }
-
-const STANDALONE_URL_RE = /^https?:\/\/\S+$/;
 
 /**
  * Sestaví upomínku k registraci (#280) z upravitelné šablony: dosadí proměnné, text převede
@@ -236,29 +272,12 @@ export function buildLecturerReminderEmail({ template, vars = {}, lang = 'cs', e
   const isEn = lang === 'en';
   const subject = fillReminderText(template.subject, vars).trim();
   const text = fillReminderText(template.body, vars).trim();
-  const buttonLabel = (url) => (url === vars.registration_url
-    ? (isEn ? 'Fill in the registration form' : 'Vyplnit přihlášku')
-    : (isEn ? 'Open link' : 'Otevřít odkaz'));
-  const bodyHtml = text.split(/\n{2,}/).map((para) => {
-    const blocks = [];
-    let lines = [];
-    const flush = () => {
-      if (lines.length) blocks.push(`<p style="margin:0 0 12px 0;">${lines.join('<br>')}</p>`);
-      lines = [];
-    };
-    for (const line of para.split('\n')) {
-      const url = line.trim();
-      if (STANDALONE_URL_RE.test(url)) {
-        flush();
-        blocks.push(renderCtaBox(url, buttonLabel(url), '', isEn));
-      } else {
-        lines.push(escapeHtml(line)
-          .replace(/https?:\/\/[^\s<]*[^\s<.,;:!?)]/g, (u) => `<a href="${u}" style="color:#000080;font-weight:bold;">${u}</a>`));
-      }
-    }
-    flush();
-    return blocks.join('');
-  }).join('');
+  const bodyHtml = renderTemplateBody(text, {
+    isEn,
+    buttonLabel: (url) => (url === vars.registration_url
+      ? (isEn ? 'Fill in the registration form' : 'Vyplnit přihlášku')
+      : (isEn ? 'Open link' : 'Otevřít odkaz')),
+  });
   const html = wrapEmailLayout({
     title: subject,
     headerText: isEn ? `${eventName} – Lecturer Portal` : `${eventName} – Lektorský portál`,

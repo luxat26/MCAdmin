@@ -8,6 +8,7 @@ import { PRICE_LIST_ROWS } from '../domain/pricing.js';
 import { nowLocal } from '../validate.js';
 import { LECTURER_PORTAL_SCHEMA_KV_KEY, buildDefaultLecturerPortalSchema } from '../domain/lecturer-portal-schema.js';
 import { DEFAULT_REMINDER_TEMPLATES } from '../domain/lecturer-reminder.js';
+import { DEFAULT_LECTURER_AUTO_TEMPLATES } from '../domain/lecturer-email-templates.js';
 
 /**
  * Migrace 016: uloží výchozí schéma lektorského portálu do `kv` (issue #171).
@@ -167,10 +168,23 @@ export function migrateLecturerStayPlan(db) {
  * @param {import('node:sqlite').DatabaseSync} db
  */
 export function seedLecturerReminderTemplates(db) {
+  insertSystemTemplates(db, DEFAULT_REMINDER_TEMPLATES);
+}
+
+/**
+ * Migrace 027 (#297): systémové šablony automatických e-mailů lektorům (potvrzení, úprava,
+ * nový odkaz; CZ/EN). Existující šablonu se stejným klíčem nepřepíše.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function seedLecturerAutoEmailTemplates(db) {
+  insertSystemTemplates(db, DEFAULT_LECTURER_AUTO_TEMPLATES);
+}
+
+function insertSystemTemplates(db, templates) {
   const now = nowLocal();
   const ins = db.prepare(`
     INSERT OR IGNORE INTO email_templates (key, name, subject, body, is_system, created_at, updated_at)
     VALUES (?, ?, ?, ?, 1, ?, ?)
   `);
-  for (const t of DEFAULT_REMINDER_TEMPLATES) ins.run(t.key, t.name, t.subject, t.body, now, now);
+  for (const t of templates) ins.run(t.key, t.name, t.subject, t.body, now, now);
 }
