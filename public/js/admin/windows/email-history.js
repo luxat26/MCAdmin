@@ -65,7 +65,7 @@ function renderEmailHistoryCampaignsList() {
 
   listEl.innerHTML = emailHistoryState.campaigns.map((c) => {
     const isActive = Number(c.id) === Number(emailHistoryState.selectedCampaignId);
-    const kindIcon = c.kind === 'autoconfirm' ? '🤖' : '📨';
+    const kindIcon = c.kind === 'autoconfirm' ? '🤖' : (c.kind === 'lecturer_auto' ? '🎤' : '📨');
     const simBadge = c.simulated
       ? '<span class="email-history-sim-badge" title="Odesláno v režimu simulace">🧪 Simulace</span>'
       : '';
@@ -139,7 +139,7 @@ function renderEmailHistoryDetailPane() {
             <div style="font-size: 11px; color: #333; margin-top: 3px;">
               <b>Kdy:</b> ${escapeHtml(c.created_at || '—')} &nbsp;|&nbsp;
               <b>Odeslal:</b> ${escapeHtml(c.actor || '—')} &nbsp;|&nbsp;
-              <b>Typ:</b> ${c.kind === 'autoconfirm' ? '🤖 Automatické potvrzení' : '📨 Hromadná pošta'}
+              <b>Typ:</b> ${c.kind === 'autoconfirm' ? '🤖 Automatické potvrzení' : (c.kind === 'lecturer_auto' ? '🎤 Automatický e-mail lektorovi' : '📨 Hromadná pošta')}
               ${c.template_name ? ` &nbsp;|&nbsp; <b>Šablona:</b> ${escapeHtml(c.template_name)}` : ''}
             </div>
             <div style="font-size: 11px; margin-top: 4px; display: flex; gap: 8px; align-items: center;">

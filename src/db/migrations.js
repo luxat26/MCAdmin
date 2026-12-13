@@ -5,7 +5,7 @@
 import { nowLocal } from '../validate.js';
 import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
 import { migrateCatalogs, migrateCatalogAliases, migrateCatalogsPerForm, migratePricingCatalog } from './migrations-catalogs.js';
-import { migrateLecturerPortal, migrateLecturerStayPlan, seedLecturerPortalSchema, seedLecturerReminderTemplates, stripLecturerPortalHelp } from './migrations-lecturer.js';
+import { migrateLecturerPortal, migrateLecturerStayPlan, seedLecturerPortalSchema, seedLecturerReminderTemplates, seedLecturerAutoEmailTemplates, stripLecturerPortalHelp } from './migrations-lecturer.js';
 import { migratePayments, seedPaymentTemplates } from './migrations-payments.js';
 import { WEEKDAYS } from '../domain/edition-days.js';
 
@@ -132,6 +132,11 @@ export const MIGRATIONS = [
     // Šablony upomínky k registraci pro lektory „Celý MC“ (issue #280)
     name: '026_lecturer_register_reminder',
     up: seedLecturerReminderTemplates
+  },
+  {
+    // Upravitelné automatické e-maily lektorům (issue #297)
+    name: '027_lecturer_auto_email_templates',
+    up: seedLecturerAutoEmailTemplates
   }
 ];
 
