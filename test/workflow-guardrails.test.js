@@ -152,8 +152,8 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
     assert.ok(Buffer.byteLength(generated, 'utf8') <= 11000, 'CONTEXT_MAP.md must stay <= 11000 bytes');
     assert.ok(!generated.includes('| Řádky |'), 'CONTEXT_MAP.md must not include volatile line-count table columns');
     assert.ok(generated.includes('npm.cmd run find'), 'CONTEXT_MAP.md must document npm.cmd run find');
-    assert.ok(generated.includes('src/db/repos/kiosk-modes.repo.js'), 'CONTEXT_MAP must include kiosk-modes.repo.js');
-    assert.ok(generated.includes('public/js/admin/windows/nfc-scanner.js'), 'CONTEXT_MAP must include nfc-scanner.js');
+    assert.match(generated, /`src\/db\/repos\/\{[^`]*\bkiosk-modes\.repo\.js\b/, 'CONTEXT_MAP must include kiosk-modes.repo.js (grouped by folder)');
+    assert.match(generated, /`public\/js\/admin\/windows\/\{[^`]*\bnfc-scanner\.js\b/, 'CONTEXT_MAP must include nfc-scanner.js (grouped by folder)');
     assert.match(generated, /L\d+.*kioskAdminWindow/, 'CONTEXT_MAP must include L<line> landmark for kioskAdminWindow');
     assert.match(generated, /L\d+.*NFC Kiosk Mode Bar/, 'CONTEXT_MAP must include L<line> landmark for NFC Kiosk Mode Bar');
 

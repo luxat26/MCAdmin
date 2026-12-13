@@ -47,6 +47,12 @@ function createRateLimiter(maxPerWindow) {
   };
 }
 
+// Confirmation e-mails go out after the response: a slow relay must not stretch the save request (weak mobile signal).
+// Transport failures are also written to the service log by lecturer-email.service.js.
+const sendInBackground = (send) => {
+  Promise.resolve().then(send).catch((err) => console.error('[lecturer-portal] Potvrzovací e-mail lektora nebyl odeslán:', err?.message || err));
+};
+
 const isLookupLimited = createRateLimiter(20);
 const isSubmitLimited = createRateLimiter(15);
 const isUpdateEmailLimited = createRateLimiter(20);
@@ -277,19 +283,12 @@ lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb'
 
     const lang = created.lecturer?.data?.lang === 'en' ? 'en' : 'cs';
     const editUrl = buildLecturerEditUrl({ token: created.token, lang });
-    let emailSent = false;
-    try {
-      await sendLecturerConfirmationEmail({ email: created.account.email, lang, lecturer: created.lecturer, workshops: created.workshops, editUrl, eventName: editionEventName(editionFormId) });
-      emailSent = true;
-    } catch {
-      emailSent = false;
-    }
-
     const session = findLecturerSessionByToken(created.token);
-    return res.json({
-      ok: true, token: created.token, editUrl, emailSent,
+    res.json({
+      ok: true, token: created.token, editUrl, emailSent: true,
       ...(session ? sessionPayload(session) : { email: created.account.email, lecturer: created.lecturer, workshops: created.workshops, attachments: [] }),
     });
+    sendInBackground(() => sendLecturerConfirmationEmail({ email: created.account.email, lang, lecturer: created.lecturer, workshops: created.workshops, editUrl, eventName: editionEventName(editionFormId) }));
   } catch (err) {
     return handleError(res, err);
   }
@@ -360,20 +359,15 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
     syncCatalogState(session.account.formId);
     const fresh = findLecturerSessionByToken(token);
     const lang = (fresh?.lecturer?.data?.lang || body.lang) === 'en' ? 'en' : 'cs';
-    let emailSent = false;
     // Saving is never blocked; only the confirmation e-mail is rate-limited (protects the forms relay quota).
-    if (!isUpdateEmailLimited(req.ip)) {
-      try {
-        await sendLecturerConfirmationEmail({
-          email: session.account.email, lang, lecturer: fresh?.lecturer, workshops: fresh?.workshops,
-          editUrl: buildLecturerEditUrl({ token, lang }), eventName: editionEventName(session.account.formId), isUpdate: true,
-        });
-        emailSent = true;
-      } catch {
-        emailSent = false;
-      }
+    const emailSent = !isUpdateEmailLimited(req.ip);
+    res.json({ ok: true, emailSent, ...sessionPayload(fresh) });
+    if (emailSent) {
+      sendInBackground(() => sendLecturerConfirmationEmail({
+        email: session.account.email, lang, lecturer: fresh?.lecturer, workshops: fresh?.workshops,
+        editUrl: buildLecturerEditUrl({ token, lang }), eventName: editionEventName(session.account.formId), isUpdate: true,
+      }));
     }
-    return res.json({ ok: true, emailSent, ...sessionPayload(fresh) });
   } catch (err) {
     return handleError(res, err);
   }
