@@ -142,7 +142,7 @@ const errHtml = (key, msg) => `<div class="field-error-msg${msg ? ' visible' : '
 const checked = (on) => (on ? ' checked' : '');
 const selectedCls = (on) => (on ? ' is-selected' : '');
 
-function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading, offer, stay }) {
+function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading, offer, stay, allowedSlots }) {
   const errCls = error ? ' has-error' : '';
   const ph = escapeHtml(loc(field.placeholder, lang));
   const maxLen = field.maxLength ? ` maxlength="${Number(field.maxLength)}"` : '';
@@ -169,7 +169,8 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
       return `<div class="lec-choice-grid${opts.length === 3 ? ' is-cols-3' : ''}${errCls}">${opts.map((o) => `<label class="lec-choice-card${selectedCls(value === o.value)}"><input type="radio" name="${id}" value="${escapeHtml(o.value)}"${checked(value === o.value)}><span class="lec-choice-title">${escapeHtml(loc(o.label, lang))}</span><span class="lec-choice-desc">${escapeHtml(loc(o.desc, lang))}</span></label>`).join('')}</div>`;
     case 'slots': {
       const sel = value?.selectedSlots || [];
-      return `<div class="lec-slots-grid">${opts.map((o) => `<label class="lec-slot-pill${selectedCls(sel.includes(o.value))}"><input type="checkbox" data-slot-of="${id}" value="${escapeHtml(o.value)}"${checked(sel.includes(o.value))}><span>${escapeHtml(loc(o.label, lang))}</span></label>`).join('')}</div><input class="field-input${errCls}" id="${id}-note" type="text"${maxLen} value="${escapeHtml(value?.extraNote)}" placeholder="${ph}">`;
+      const shown = allowedSlots ? opts.filter((o) => allowedSlots.has(o.value)) : opts; // only days of the lecturer's stay
+      return `<div class="lec-slots-grid">${shown.map((o) => `<label class="lec-slot-pill${selectedCls(sel.includes(o.value))}"><input type="checkbox" data-slot-of="${id}" value="${escapeHtml(o.value)}"${checked(sel.includes(o.value))}><span>${escapeHtml(loc(o.label, lang))}</span></label>`).join('')}</div><input class="field-input${errCls}" id="${id}-note" type="text"${maxLen} value="${escapeHtml(value?.extraNote)}" placeholder="${ph}">`;
     }
     case 'stay':
       return renderStayControl(field, value, { id, lang, errCls });
@@ -196,18 +197,19 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
  * Renders one schema field (label, star, help, control, error) as an HTML string.
  * @param {object} field Schema field.
  * @param {unknown} value UI value.
- * `offer` + `stay` feed the meal grid, `notice` is an info box under the control (issue #277).
- * @param {{ id: string, errKey: string, lang: 'cs'|'en', error?: string, wsIndex?: number|null, attachments?: object[], isUploading?: boolean, offer?: object, stay?: object, notice?: string }} ctx
+ * `offer` + `stay` feed the meal grid, `notice` is an info box under the control (issue #277),
+ * `allowedSlots` limits the slot options to the lecturer's stay (null = all).
+ * @param {{ id: string, errKey: string, lang: 'cs'|'en', error?: string, wsIndex?: number|null, attachments?: object[], isUploading?: boolean, offer?: object, stay?: object, notice?: string, allowedSlots?: Set<string>|null }} ctx
  * @returns {string}
  */
-export function renderPortalField(field, value, { id, errKey, lang, error = '', wsIndex = null, attachments = [], isUploading = false, offer = null, stay = null, notice = '' }) {
+export function renderPortalField(field, value, { id, errKey, lang, error = '', wsIndex = null, attachments = [], isUploading = false, offer = null, stay = null, notice = '', allowedSlots = null }) {
   const wide = WIDE_TYPES.has(field.type) || WIDE_KEYS.has(`${field.entity}.${field.key}`);
   const labelText = `${escapeHtml(loc(field.label, lang))}${field.required ? '<span class="required-star">*</span>' : ''}`;
   const isSingle = ['text', 'textarea', 'number', 'select'].includes(field.type);
   const label = isSingle ? `<label class="field-label" for="${id}">${labelText}</label>` : `<span class="field-label">${labelText}</span>`;
   const help = loc(field.help, lang);
   const errBlock = errHtml(errKey, error);
-  const control = renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading, offer, stay });
+  const control = renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading, offer, stay, allowedSlots });
   const noticeHtml = notice ? `<p class="lec-notice">${escapeHtml(notice)}</p>` : '';
   const body = field.type === 'textarea' && field.maxWords ? `${control}${noticeHtml}` : `${control}${noticeHtml}${errBlock}`;
   return `<div class="field-item${wide ? ' full-width' : ''}">${label}${help ? `<p class="lec-field-hint">${escapeHtml(help)}</p>` : ''}${body}</div>`;

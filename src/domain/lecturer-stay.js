@@ -77,6 +77,73 @@ export function availableLecturerMeals({ days = [], mealPlan = {}, stay = {} } =
     .filter((d) => d.types.length);
 }
 
+const STAY_PART_RANK = { dopoledne: 0, odpoledne: 1, vecer: 2 };
+const STORED_STAY_RE = /(?:(?:po|út|st|čt|pá|so|ne)\s+)?(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})(?:\s+(dopoledne|odpoledne|večer))?/giu;
+
+const isIsoDate = (iso) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return Boolean(m) && new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toISOString().slice(0, 10) === iso;
+};
+
+/**
+ * Uložený text termínu pobytu („čt 25. 3. 2027 večer – ne 28. 3. 2027 odpoledne“) → rozsah.
+ * Nerozpoznaný text vrátí v `legacy` (s prázdnými daty).
+ * @param {unknown} raw
+ * @returns {{ from: string, fromPart: string, to: string, toPart: string, legacy: string }}
+ */
+export function parseStayText(raw) {
+  const text = String(raw ?? '').trim();
+  const empty = { from: '', fromPart: '', to: '', toPart: '', legacy: '' };
+  if (!text) return empty;
+  const matches = [...text.matchAll(STORED_STAY_RE)];
+  const rest = text.replace(STORED_STAY_RE, '').replace(/[\s–—-]/g, '');
+  if (matches.length !== 2 || rest) return { ...empty, legacy: text };
+  const [from, to] = matches.map(([, d, m, y, part]) => ({
+    iso: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, part: (part || '').toLowerCase(),
+  }));
+  if (!isIsoDate(from.iso) || !isIsoDate(to.iso)) return { ...empty, legacy: text };
+  return { from: from.iso, fromPart: from.part, to: to.iso, toPart: to.part, legacy: '' };
+}
+
+/**
+ * Možnosti preferovaných časů („Pátek dopoledne“), které spadají do pobytu lektora.
+ * `null` = bez omezení (chybí termín pobytu nebo data akce). Možnost bez rozpoznaného dne akce zůstává.
+ * @param {{ options?: Array<{ value: string }>, days?: Array<{ date: string, day: string }>, stay?: { from?: string, fromPart?: string, to?: string, toPart?: string } | null }} input
+ * @returns {Set<string>|null}
+ */
+export function slotsWithinStay({ options = [], days = [], stay = null } = {}) {
+  const from = String(stay?.from ?? ''), to = String(stay?.to ?? '');
+  if (!days.length || !from || !to || to < from) return null;
+  const dateOfDay = new Map(days.map((d) => [fold(d.day), d.date]));
+  const fromRank = STAY_PART_RANK[fold(stay.fromPart)], toRank = STAY_PART_RANK[fold(stay.toPart)];
+  const allowed = new Set();
+  for (const { value } of options) {
+    const words = fold(value).split(/\s+/);
+    const date = words.map((w) => dateOfDay.get(w)).find(Boolean);
+    const rank = words.map((w) => STAY_PART_RANK[w]).find((r) => r !== undefined);
+    if (!date) { allowed.add(value); continue; }
+    if (date < from || date > to) continue;
+    if (rank !== undefined && date === from && fromRank !== undefined && rank < fromRank) continue;
+    if (rank !== undefined && date === to && toRank !== undefined && rank > toRank) continue;
+    allowed.add(value);
+  }
+  return allowed;
+}
+
+/**
+ * Uložený text preferovaných časů bez možností mimo pobyt (volná poznámka zůstává).
+ * @param {string} text např. „Pátek dopoledne, Neděle odpoledne, jen po 10:00“
+ * @param {Array<{ value: string, label?: { cs?: string, en?: string } }>} options
+ * @param {Set<string>|null} allowed výsledek `slotsWithinStay`
+ * @returns {string}
+ */
+export function dropSlotsOutsideStay(text, options, allowed) {
+  if (!allowed || !String(text ?? '').trim()) return String(text ?? '');
+  const valueOf = new Map(options.flatMap((o) => [o.value, o.label?.cs, o.label?.en].filter(Boolean).map((s) => [fold(s), o.value])));
+  return String(text).split(',').map((p) => p.trim()).filter(Boolean)
+    .filter((p) => !valueOf.has(fold(p)) || allowed.has(valueOf.get(fold(p)))).join(', ');
+}
+
 /**
  * Cena vybraných jídel (jídla bez ceny počítá za 0 Kč).
  * @param {Record<string, string[]>} chosenByDay
