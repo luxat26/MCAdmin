@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286, #288, #290, #292, #294 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286, #288, #290, #292, #294, #295 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
   * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
@@ -60,8 +60,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #295](https://github.com/luxat26/MCAdmin/pull/295) | **Lektorský portál: `lecturer.js` rozdělen (`lecturer/state.js`, `upload.js`, `render.js`); přílohy workshopu jen PDF (klient i server, kontrola `%PDF-`)** | ✅ Merged |
 | [PR #294](https://github.com/luxat26/MCAdmin/pull/294) | **Lektorský portál: víceřádková nápověda polí (zalomení řádků ze Studia, `white-space: pre-line`)** | ✅ Merged |
 | [PR #292](https://github.com/luxat26/MCAdmin/pull/292) | **Lektorský portál: očíslované bloky formuláře (nadpis bloku u pole, nastavitelný ve Studiu; výchozí 1. Osobní informace · 2. Popis workshopu · 3. Technické zajištění)** | ✅ Merged |
 | [PR #290](https://github.com/luxat26/MCAdmin/pull/290) | **Lektorský portál: preferované časy jen ve dnech pobytu lektora na otočku (den + část dne podle dnů akce; klient skryje, server potichu zahodí, poznámka zůstává)** | ✅ Merged |
 | [PR #288](https://github.com/luxat26/MCAdmin/pull/288) | **Lektorský portál: rozepsaný formulář se ukládá v prohlížeči (obnova po refreshi / výpadku signálu, koncept úprav jen pro stejnou verzi dat), potvrzovací e-mail až po odpovědi; CONTEXT_MAP seskupená podle složek** | ✅ Merged |
-| [PR #286](https://github.com/luxat26/MCAdmin/pull/286) | **Admin: po refreshi se registrace načtou až po ročníku (dřív se do kliknutí ukázaly registrace všech ročníků)** | ✅ Merged |
