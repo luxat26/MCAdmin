@@ -13,9 +13,11 @@ export const LECTURER_PORTAL_ENTITIES = ['lecturer', 'workshop'];
 export const LECTURER_PORTAL_CATALOG_SLUGS = { lecturer: 'lecturers', workshop: 'workshops' };
 export const LECTURER_PORTAL_FIELD_TYPES = [
   'text', 'textarea', 'number', 'select', 'yes_no', 'choice_cards', 'slots', 'equipment', 'photo', 'attachments', 'stay',
-  'stay_type', 'meals',
+  'stay_type', 'meals', 'capacity',
 ];
 export const MAX_BRIEF_WORDS = 250;
+/** Zastávky posuvníku požadované kapacity (log. škála; stejné v public/js/lecturer/capacity-range.js). */
+export const CAPACITY_STOPS = [5, 10, 15, 20, 30, 50, 100, 200, 500];
 
 /** Typy sloupců číselníku, na které smí být pole napojené (první = typ nově zakládaného sloupce). */
 export const CATALOG_TYPES_BY_FIELD_TYPE = {
@@ -32,18 +34,20 @@ export const CATALOG_TYPES_BY_FIELD_TYPE = {
   stay: ['text', 'textarea'],
   stay_type: ['select'],
   meals: ['text', 'textarea'],
+  capacity: ['text', 'textarea'],
 };
 
 const OPTION_TYPES = new Set(['select', 'yes_no', 'choice_cards', 'slots']);
 // Zvláštní typy mají pevnou vazbu na sloupec, protože s ním počítá serverová logika příloh a techniky.
 const FIXED_TYPE_KEYS = {
   photo: 'lecturer.photo_attachment_id', attachments: 'workshop.attachment_ids', equipment: 'workshop.note', stay: 'lecturer.stay_duration',
-  stay_type: 'lecturer.stay_type', meals: 'lecturer.meals',
+  stay_type: 'lecturer.stay_type', meals: 'lecturer.meals', capacity: 'workshop.desired_capacity',
 };
 const FIXED_KEY_TYPES = Object.fromEntries(Object.entries(FIXED_TYPE_KEYS).map(([type, key]) => [key, type]));
 // Schémata uložená před zavedením kalendáře (#252) mají dobu pobytu jako text – při čtení se převede
 // (jakýkoli uložený typ, aby neplatné pole nezahodilo celé schéma ze Studia).
-const LEGACY_TEXT_KEYS = new Set(['lecturer.stay_duration']);
+// Stejně požadovaná kapacita (posuvník místo textu).
+const LEGACY_TEXT_KEYS = new Set(['lecturer.stay_duration', 'workshop.desired_capacity']);
 const MANDATORY_KEYS = { 'lecturer.name': 'Jméno lektora', 'workshop.name': 'Název workshopu' };
 // Klíče, které portál a číselníky používají pro metadata řádku a účtu – nesmí z nich být otázka.
 export const RESERVED_PORTAL_KEYS = ['id', 'archived', 'email', 'token'];
@@ -106,7 +110,7 @@ const DEFAULT_FIELDS = [
       opt('High', 'Vysoká (High)', 'High', 'Výrazně interaktivní práce ve skupinách a cvičení.', 'Highly interactive group work, dialogue, and exercises.'),
     ],
   }],
-  ['workshop', 'desired_capacity', 'text', txt('Požadovaná kapacita', 'Desired capacity'), { placeholder: txt('např. 25–30 osob nebo neomezeně', 'e.g. 25–30 people or unlimited') }],
+  ['workshop', 'desired_capacity', 'capacity', txt('Požadovaná kapacita', 'Desired capacity')],
   ['workshop', 'what_to_bring', 'text', txt('Co si mají účastníci vzít s sebou', 'What participants should bring'), { placeholder: txt('např. Bibli, poznámkový blok, mobil…', 'e.g. Bible, notebook, smartphone…') }],
   ['workshop', 'target_audience', 'textarea', txt('Pro koho je workshop vhodný', 'Who is this workshop suitable for?'), { placeholder: txt('např. pro vedoucí mládeže, studenty, manželské páry…', 'e.g. youth leaders, students, married couples…') }],
   ['workshop', 'programme_detail', 'textarea', txt('Podrobný program pro organizační tým', 'Detailed programme for the team'), { placeholder: txt('Osnova, časové rozvržení a organizační požadavky', 'Outline, timing, and organizational notes') }],
@@ -292,6 +296,15 @@ const ANSWER_ERRORS = {
   },
 };
 
+/** Kapacita „10–30“ / „20“ jen ze zastávek posuvníku, dolní ≤ horní; ukládá se s pomlčkou –. */
+function normalizeCapacity(text, msg, label) {
+  if (!text) return { ok: true, value: '' };
+  const m = /^(\d+)(?:\s*[–-]\s*(\d+))?$/.exec(text);
+  const lo = Number(m?.[1]), hi = Number(m?.[2] ?? m?.[1]);
+  if (!m || !CAPACITY_STOPS.includes(lo) || !CAPACITY_STOPS.includes(hi) || lo > hi) return { ok: false, error: msg.invalid(label) };
+  return { ok: true, value: lo === hi ? String(lo) : `${lo}–${hi}` };
+}
+
 function normalizeAnswerValue(field, raw, lang) {
   const msg = ANSWER_ERRORS[lang];
   const label = (lang === 'en' && field.label.en) || field.label.cs;
@@ -300,6 +313,7 @@ function normalizeAnswerValue(field, raw, lang) {
   if (isObject(raw) || Array.isArray(raw)) return { ok: false, error: msg.invalid(label) };
   const text = raw === null || raw === undefined ? '' : String(raw).replace(/\r\n/g, '\n').trim();
 
+  if (field.type === 'capacity') return normalizeCapacity(text, msg, label);
   if (['select', 'yes_no', 'choice_cards', 'stay_type'].includes(field.type)) {
     if (!text) return { ok: true, value: '' };
     const hit = field.options.find((o) => fold(o.value) === fold(text));

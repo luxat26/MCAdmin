@@ -57,7 +57,7 @@ describe('Lecturer Portal UI (/lektori): Static, HTTP & Security Guardrails', ()
       seen.add(m[1]);
     }
     assert.ok(html.includes('href="/css/participant.css?v=8"'));
-    assert.ok(html.includes('href="/css/lecturer.css?v=6"'));
+    assert.ok(html.includes('href="/css/lecturer.css?v=7"'));
 
     const read = (rel) => fs.readFileSync(path.join(ROOT, 'public/js', rel), 'utf8');
     const stateJs = read('lecturer/state.js');
