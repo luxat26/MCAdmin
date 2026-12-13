@@ -2656,6 +2656,7 @@ tr.selected .catalog-full { color: #fff; }
 .studio-page .portal-edition-badge.is-non-current { color: #8a4b00; }
 .studio-page .portal-fields-table .portal-label-input { width: 100%; font-size: 11px; box-sizing: border-box; }
 .studio-page .portal-fields-table tr.portal-row-hidden { opacity: 0.6; background: #f2f2f2; }
+.studio-page .portal-fields-table tr.portal-block-row td { background: #dfdfdf; font-weight: bold; }
 .studio-page .portal-row-btn { padding: 1px 5px; font-size: 11px; min-width: 0; }
 .studio-page .portal-field-modal { width: 640px; max-width: 95vw; }
 .studio-page .portal-field-form { padding: 12px; background: var(--w98-gray); max-height: 80vh; overflow-y: auto; }

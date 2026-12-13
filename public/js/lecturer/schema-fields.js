@@ -138,6 +138,26 @@ export function formatFieldForSummary(field, value, lang, offer) {
   return String(value ?? '').trim();
 }
 
+/**
+ * Splits fields into numbered form blocks: a field with a `block` title starts a new block.
+ * Fields not in `shown` are left out (a hidden field's title stays with the rest of its block); empty blocks are dropped.
+ * `heading` = "N. Title" ('' for leading fields without a block title), numbered from `firstNumber`.
+ * @param {object[]} fields Visible schema fields in order. @param {object[]} [shown=fields]
+ * @param {{ lang?: 'cs'|'en', firstNumber?: number }} [options={}]
+ * @returns {{ heading: string, fields: object[] }[]}
+ */
+export function groupPortalBlocks(fields, shown = fields, { lang = 'cs', firstNumber = 1 } = {}) {
+  const shownSet = new Set(shown);
+  const blocks = [];
+  for (const f of fields) {
+    const title = loc(f.block, lang) || f.block?.en || ''; // an EN-only title still starts a block in CS
+    if (!blocks.length || title) blocks.push({ title, fields: [] });
+    if (shownSet.has(f)) blocks.at(-1).fields.push(f);
+  }
+  let n = firstNumber;
+  return blocks.filter((b) => b.fields.length).map((b) => ({ heading: b.title ? `${n++}. ${b.title}` : '', fields: b.fields }));
+}
+
 const errHtml = (key, msg) => `<div class="field-error-msg${msg ? ' visible' : ''}" id="err-${escapeHtml(key)}">${escapeHtml(msg || '')}</div>`;
 const checked = (on) => (on ? ' checked' : '');
 const selectedCls = (on) => (on ? ' is-selected' : '');

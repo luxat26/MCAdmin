@@ -5,7 +5,7 @@
 import { MAX_ATTACHMENT_BYTES, MAX_WORKSHOP_ATTACHMENTS, normalizeLang, t, countWords } from './lecturer/i18n.js';
 import {
   escapeHtml, loc, emptyFieldValue, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue,
-  formatFieldForSummary, renderPortalField, readFieldFromDom, FILE_TYPES,
+  formatFieldForSummary, renderPortalField, readFieldFromDom, FILE_TYPES, groupPortalBlocks,
 } from './lecturer/schema-fields.js';
 import { emptyStayOffer, stayAllowedSlots, stayFieldCtx, stayRedrawFocus, visibleLecturerFields } from './lecturer/stay-plan.js';
 import { buildDraft, saveDraft, clearDraft, readDraft, restoreDraft, sessionSignature } from './lecturer/draft.js';
@@ -352,18 +352,21 @@ function renderEntityFields(fields, values, wsIndex) {
   }).join('');
 }
 
+const lecturerBlocks = () => groupPortalBlocks(fieldsOf('lecturer'), shownLecturerFields(), { lang: portalState.lang });
 function renderProfileSection() {
   const container = byId('lecProfileContainer');
   if (!container) return;
-  container.innerHTML = `<section class="form-section"><h2 class="section-title">${escapeHtml(t(portalState.lang, 'profileTitle'))}</h2><div class="fields-grid">${renderEntityFields(shownLecturerFields(), portalState.lecturer, null)}</div></section>`;
+  container.innerHTML = lecturerBlocks().map((b) => `<section class="form-section"><h2 class="section-title">${escapeHtml(b.heading || t(portalState.lang, 'profileTitle'))}</h2><div class="fields-grid">${renderEntityFields(b.fields, portalState.lecturer, null)}</div></section>`).join('');
   persistDraft(); // every form redraw follows a state change already synced from the DOM
 }
 
 function renderSingleWorkshopHtml(ws, i) {
   const lang = portalState.lang, name = ws.values.name;
   const actions = `${portalState.isEditMode && ws.id ? `<button type="button" class="lec-btn-warn-ghost" data-action="toggle-archive" data-ws="${i}">${escapeHtml(t(lang, ws.archived ? 'wsRestoreBtn' : 'wsCancelBtn'))}</button>` : ''}${!ws.id && portalState.workshops.length > 1 ? `<button type="button" class="lec-btn-danger-ghost" data-action="remove-ws" data-ws="${i}">${escapeHtml(t(lang, 'wsRemoveBtn'))}</button>` : ''}`;
-  return `<section class="form-section lec-ws-card${ws.archived ? ' is-archived' : ''}" data-ws-index="${i}"><div class="lec-ws-header"><div class="lec-ws-title-wrap"><h2 class="lec-ws-title">${escapeHtml(t(lang, 'wsTitlePrefix'))} #${i + 1}${name ? `: ${escapeHtml(name)}` : ''}</h2>${ws.archived ? `<span class="lec-badge-archived">${escapeHtml(t(lang, 'wsBadgeArchived'))}</span>` : ''}</div><div class="lec-ws-actions">${actions}</div></div>${ws.archived ? `<div class="lec-archived-notice">${escapeHtml(t(lang, 'wsArchivedNotice'))}</div>` : ''}<div class="fields-grid">${renderEntityFields(fieldsOf('workshop'), ws.values, i)}</div></section>`;
+  return `<section class="form-section lec-ws-card${ws.archived ? ' is-archived' : ''}" data-ws-index="${i}"><div class="lec-ws-header"><div class="lec-ws-title-wrap"><h2 class="lec-ws-title">${escapeHtml(t(lang, 'wsTitlePrefix'))} #${i + 1}${name ? `: ${escapeHtml(name)}` : ''}</h2>${ws.archived ? `<span class="lec-badge-archived">${escapeHtml(t(lang, 'wsBadgeArchived'))}</span>` : ''}</div><div class="lec-ws-actions">${actions}</div></div>${ws.archived ? `<div class="lec-archived-notice">${escapeHtml(t(lang, 'wsArchivedNotice'))}</div>` : ''}${renderWorkshopBlocks(ws, i)}</section>`;
 }
+
+const renderWorkshopBlocks = (ws, i) => groupPortalBlocks(fieldsOf('workshop'), undefined, { lang: portalState.lang, firstNumber: 1 + lecturerBlocks().filter((b) => b.heading).length }).map((b) => `${b.heading ? `<h3 class="lec-block-title">${escapeHtml(b.heading)}</h3>` : ''}<div class="fields-grid">${renderEntityFields(b.fields, ws.values, i)}</div>`).join(''); // numbering continues after the lecturer blocks
 
 function renderFormSections() {
   const lang = portalState.lang;

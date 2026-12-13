@@ -112,7 +112,9 @@ function renderRow(f) {
   const mandatory = isMandatory(f);
   const attrs = `data-entity="${escapeHtml(f.entity)}" data-key="${escapeHtml(f.key)}"`;
   const lockTitle = mandatory ? ' disabled title="Název je vždy zobrazený a povinný"' : '';
-  return `
+  const blockTitle = f.block?.cs || f.block?.en || '';
+  const blockRow = blockTitle ? `<tr class="portal-block-row"><td colspan="6">▸ Blok: ${escapeHtml(blockTitle)}</td></tr>` : '';
+  return `${blockRow}
     <tr ${attrs} class="${f.visible ? '' : 'portal-row-hidden'}">
       <td class="studio-col-check"><input type="checkbox" class="win-checkbox" data-prop="visible" aria-label="Zobrazit"${f.visible ? ' checked' : ''}${lockTitle}></td>
       <td class="studio-col-check"><input type="checkbox" class="win-checkbox" data-prop="required" aria-label="Povinné"${f.required ? ' checked' : ''}${lockTitle || (f.visible ? '' : ' disabled')}></td>
@@ -252,7 +254,7 @@ function fillModal(field, { isNew }) {
   el('pfKeyInfo').textContent = isNew
     ? 'Uložením se založí nový sloupec v číselníku a otázka se hned objeví na /lektori.'
     : `Sloupec v číselníku ${CATALOG_NAMES[field.entity]}: ${field.key}`;
-  for (const [id, path] of [['pfLabelCs', 'label.cs'], ['pfLabelEn', 'label.en'], ['pfHelpCs', 'help.cs'], ['pfHelpEn', 'help.en'], ['pfPlaceholderCs', 'placeholder.cs'], ['pfPlaceholderEn', 'placeholder.en']]) {
+  for (const [id, path] of [['pfLabelCs', 'label.cs'], ['pfLabelEn', 'label.en'], ['pfBlockCs', 'block.cs'], ['pfBlockEn', 'block.en'], ['pfHelpCs', 'help.cs'], ['pfHelpEn', 'help.en'], ['pfPlaceholderCs', 'placeholder.cs'], ['pfPlaceholderEn', 'placeholder.en']]) {
     const [group, lang] = path.split('.');
     el(id).value = field[group]?.[lang] || '';
   }
@@ -297,6 +299,7 @@ function readModal(base) {
     visible: el('pfVisible').checked,
     required: el('pfVisible').checked && el('pfRequired').checked,
     label: { cs: el('pfLabelCs').value.trim(), en: el('pfLabelEn').value.trim() },
+    block: { cs: el('pfBlockCs').value.trim(), en: el('pfBlockEn').value.trim() },
     help: { cs: el('pfHelpCs').value.trim(), en: el('pfHelpEn').value.trim() },
     placeholder: { cs: el('pfPlaceholderCs').value.trim(), en: el('pfPlaceholderEn').value.trim() },
     options: EDITABLE_OPTION_TYPES.has(type) ? parsePortalOptionsText(el('pfOptions').value) : (base.options || []),

@@ -62,6 +62,15 @@ const STAY_TYPE_OPTIONS = [
 ];
 const FIXED_OPTIONS = { yes_no: YES_NO_OPTIONS, stay_type: STAY_TYPE_OPTIONS };
 
+// Očíslované bloky formuláře (1. Osobní informace · 2. Popis workshopu · 3. Technické zajištění):
+// pole s nadpisem `block` otevírá nový blok. Schémata uložená bez vlastnosti `block` dostanou tyto výchozí.
+const DEFAULT_BLOCKS = {
+  'lecturer.name': { cs: 'Osobní informace', en: 'Personal information' },
+  'workshop.name': { cs: 'Popis workshopu', en: 'Workshop description' },
+  'workshop.preferred_slots': { cs: 'Technické zajištění', en: 'Technical arrangements' },
+};
+const hasBlockTitle = (block) => Boolean(block?.cs || block?.en);
+
 const opt = (value, cs, en, descCs = '', descEn = '') => ({ value, label: { cs, en }, desc: { cs: descCs, en: descEn } });
 const txt = (cs = '', en = '') => ({ cs, en });
 
@@ -125,7 +134,7 @@ const DEFAULT_FIELDS = [
 export function buildDefaultLecturerPortalSchema() {
   const fields = DEFAULT_FIELDS.map(([entity, key, type, label, extra = {}], i) => ({
     entity, key, type, visible: true, required: false, label, help: txt(), placeholder: txt(),
-    options: FIXED_OPTIONS[type] || [], maxLength: TEXT_LIMITS[type] ?? null, maxWords: null,
+    block: { ...txt(), ...DEFAULT_BLOCKS[`${entity}.${key}`] }, options: FIXED_OPTIONS[type] || [], maxLength: TEXT_LIMITS[type] ?? null, maxWords: null,
     order: (i + 1) * 10, ...extra,
   }));
   return structuredClone({ fields, isOpen: true });
@@ -201,6 +210,7 @@ function cleanField(raw, index, errors) {
   return {
     entity, key, type, visible: raw.visible !== false, required: raw.required === true,
     label, help: cleanLocalized(raw.help, 1000), placeholder: cleanLocalized(raw.placeholder, 200),
+    block: Object.prototype.hasOwnProperty.call(raw, 'block') ? cleanLocalized(raw.block, 200) : { ...txt(), ...DEFAULT_BLOCKS[fullKey] },
     options, maxLength, maxWords, order,
   };
 }
@@ -240,14 +250,25 @@ export function validateLecturerPortalSchema(input) {
 
 /**
  * Viditelná pole schématu seřazená podle `order`, volitelně jen pro jednu entitu.
+ * Nadpis bloku skrytého pole přejde na další viditelné pole téže entity (blok nezmizí).
  * @param {{ fields: object[] }} schema
  * @param {'lecturer'|'workshop'} [entity]
  * @returns {object[]}
  */
 export function listVisibleLecturerPortalFields(schema, entity) {
-  return (schema?.fields || [])
-    .filter((f) => f.visible && (!entity || f.entity === entity))
-    .sort((a, b) => a.order - b.order);
+  const pending = {};
+  const visible = [];
+  for (const f of [...(schema?.fields || [])].sort((a, b) => a.order - b.order)) {
+    if (entity && f.entity !== entity) continue;
+    if (!f.visible) {
+      if (hasBlockTitle(f.block)) pending[f.entity] = f.block;
+      continue;
+    }
+    const carried = !hasBlockTitle(f.block) && pending[f.entity];
+    delete pending[f.entity];
+    visible.push(carried ? { ...f, block: { ...carried } } : f);
+  }
+  return visible;
 }
 
 const isEmptyAnswer = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
