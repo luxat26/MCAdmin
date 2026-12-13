@@ -7,7 +7,7 @@
 
 import { t } from './i18n.js';
 import { parseMealEntitlements } from '../shared/pricing.js';
-import { STAY_TYPE_FULL, availableLecturerMeals, hiddenStayKeys, lecturerMealsTotal } from '../shared/lecturer-stay.js';
+import { STAY_TYPE_FULL, availableLecturerMeals, hiddenStayKeys, lecturerMealsTotal, slotsWithinStay } from '../shared/lecturer-stay.js';
 
 const DAY_EN = { Pondělí: 'Monday', Úterý: 'Tuesday', Středa: 'Wednesday', Čtvrtek: 'Thursday', Pátek: 'Friday', Sobota: 'Saturday', Neděle: 'Sunday' };
 const MEAL_TYPES = ['S', 'O', 'V'];
@@ -125,3 +125,7 @@ export function stayRedrawFocus(el) {
 
 /** Render context of a field for `renderPortalField`: stay offer, stay range (meal grid) and notice. */
 export const stayFieldCtx = (field, values, offer, lang) => ({ offer, stay: values?.stay_duration, notice: stayFieldNotice(field, values, offer, lang) });
+
+/** Preferred slots allowed by a short stay (null = all; a full stay hides the stay field). @param {object} field @param {object[]} shownLecturer Rendered lecturer fields. */
+export const stayAllowedSlots = (field, shownLecturer, lecturer, offer) => (field.type === 'slots' && shownLecturer.some((f) => f.key === 'stay_duration')
+  ? slotsWithinStay({ options: field.options, days: offer?.days || [], stay: lecturer?.stay_duration }) : null);

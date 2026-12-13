@@ -23,6 +23,7 @@ import { updateRowWithCascade } from '../services/catalog-migration.service.js';
 import { getLecturerStayOffer, invalidateCatalogState } from '../services/catalog-options.service.js';
 import { eventDays } from '../domain/edition-days.js';
 import { normalizeMealsForPlan } from '../domain/pricing.js';
+import { dropSlotsOutsideStay, parseStayText, slotsWithinStay } from '../domain/lecturer-stay.js';
 import { broadcastAllPublicCardsUpdate } from '../services/kiosk-events.service.js';
 import { requestSync } from '../sheets.js';
 
@@ -104,6 +105,16 @@ function applyPortalSchema({ lecturer, workshops = [], isUpdate = false, formId 
   // Bez nabídky jídel (vymazaný řádek ceníku) se uložená jídla nemažou.
   const mealPlan = isPlainObject(cleanLecturer) && typeof cleanLecturer.meals === 'string' && cleanLecturer.meals ? getLecturerStayOffer(formId).mealPlan : null;
   if (mealPlan && Object.keys(mealPlan).length) cleanLecturer.meals = normalizeMealsForPlan(cleanLecturer.meals, mealPlan);
+  // Preferované časy jen ve dnech pobytu lektora na otočku (termín je v odpovědi jen u pobytu na otočku).
+  const stay = isPlainObject(cleanLecturer) && typeof cleanLecturer.stay_duration === 'string' ? parseStayText(cleanLecturer.stay_duration) : null;
+  if (stay?.from) {
+    const edition = findFormById(formId);
+    const days = eventDays(edition?.event_start, edition?.event_end);
+    for (const field of listVisibleLecturerPortalFields(schema, 'workshop').filter((f) => f.type === 'slots')) {
+      const allowed = slotsWithinStay({ options: field.options, days, stay });
+      for (const ws of cleanWorkshops) if (isPlainObject(ws) && typeof ws[field.key] === 'string') ws[field.key] = dropSlotsOutsideStay(ws[field.key], field.options, allowed);
+    }
+  }
   return { lecturer: cleanLecturer, workshops: cleanWorkshops };
 }
 

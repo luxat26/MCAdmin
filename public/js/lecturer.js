@@ -7,7 +7,7 @@ import {
   escapeHtml, loc, emptyFieldValue, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue,
   formatFieldForSummary, renderPortalField, readFieldFromDom, FILE_TYPES,
 } from './lecturer/schema-fields.js';
-import { emptyStayOffer, stayFieldCtx, stayRedrawFocus, visibleLecturerFields } from './lecturer/stay-plan.js';
+import { emptyStayOffer, stayAllowedSlots, stayFieldCtx, stayRedrawFocus, visibleLecturerFields } from './lecturer/stay-plan.js';
 import { buildDraft, saveDraft, clearDraft, readDraft, restoreDraft, sessionSignature } from './lecturer/draft.js';
 import { computeScaledDimensions, compressImageFile, readFileAsDataUrl, extractDataUrlParts } from './lecturer/image-utils.js';
 
@@ -347,7 +347,7 @@ function renderEntityFields(fields, values, wsIndex) {
     const isUploading = f.type === 'photo' ? portalState.isUploadingPhoto : f.type === 'attachments' && portalState.uploadingWsIndex === wsIndex;
     return renderPortalField(f, values[f.key], {
       id: fieldDomId(wsIndex, f.key), errKey, lang: portalState.lang, error: portalState.fieldErrors[errKey],
-      wsIndex, attachments: ids.map(attView).filter(Boolean), isUploading, ...stayFieldCtx(f, values, portalState.stayOffer, portalState.lang),
+      wsIndex, attachments: ids.map(attView).filter(Boolean), isUploading, ...stayFieldCtx(f, values, portalState.stayOffer, portalState.lang), allowedSlots: stayAllowedSlots(f, shownLecturerFields(), portalState.lecturer, portalState.stayOffer),
     });
   }).join('');
 }
@@ -381,6 +381,10 @@ function renderFormSections() {
   const banner = byId('lecErrorBanner');
   if (banner) { banner.textContent = portalState.formError || ''; banner.className = portalState.formError ? 'alert-banner error' : 'alert-banner'; }
   renderProfileSection();
+  renderWorkshopsSection();
+}
+
+function renderWorkshopsSection() {
   const wsBox = byId('lecWorkshopsContainer');
   if (wsBox) wsBox.innerHTML = portalState.workshops.map((ws, i) => renderSingleWorkshopHtml(ws, i)).join('');
 }
@@ -487,7 +491,8 @@ function bindDomEvents() {
       syncDomToState();
       el.closest?.('.lec-radio-row, .lec-choice-grid, .lec-slots-grid')?.querySelectorAll('label')
         .forEach((p) => p.classList.toggle('is-selected', Boolean(p.querySelector('input')?.checked)));
-      const sel = stayRedrawFocus(el); if (sel) { renderProfileSection(); document.querySelector(sel)?.focus?.(); }
+      const sel = stayRedrawFocus(el);
+      if (sel) { renderProfileSection(); if (!el.hasAttribute?.('data-meal-day')) renderWorkshopsSection(); document.querySelector(sel)?.focus?.(); } // stay limits preferred slots
       return;
     }
     const slug = el.getAttribute?.('data-upload'), files = [...(el.files || [])];

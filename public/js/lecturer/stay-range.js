@@ -6,6 +6,7 @@
 // ==========================================================================
 
 import { t } from './i18n.js';
+import { parseStayText } from '../shared/lecturer-stay.js';
 
 /** Parts of the day (stored value = Czech word). */
 export const STAY_PARTS = [
@@ -17,7 +18,6 @@ const PART_RANK = Object.fromEntries(STAY_PARTS.map((p, i) => [p.value, i]));
 const WEEKDAYS = { cs: ['po', 'út', 'st', 'čt', 'pá', 'so', 'ne'], en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] };
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const STORED_DATE_RE = /(?:(?:po|út|st|čt|pá|so|ne)\s+)?(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})(?:\s+(dopoledne|odpoledne|večer))?/giu;
 
 const esc = (str) => String(str ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -58,18 +58,7 @@ export function serializeStay(value) {
 }
 
 /** Parses stored text back into the calendar; unrecognized text is kept as `legacy`. @param {unknown} raw */
-export function parseStay(raw) {
-  const text = String(raw ?? '').trim();
-  if (!text) return emptyStay();
-  const matches = [...text.matchAll(STORED_DATE_RE)];
-  const rest = text.replace(STORED_DATE_RE, '').replace(/[\s–—-]/g, '');
-  if (matches.length !== 2 || rest) return { ...emptyStay(), legacy: text };
-  const [from, to] = matches.map(([, d, m, y, part]) => ({
-    iso: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, part: (part || '').toLowerCase(),
-  }));
-  if (!isoToDate(from.iso) || !isoToDate(to.iso)) return { ...emptyStay(), legacy: text };
-  return { from: from.iso, fromPart: from.part, to: to.iso, toPart: to.part, legacy: '' };
-}
+export const parseStay = (raw) => parseStayText(raw);
 
 const dateLabel = (iso, lang) => {
   const d = isoToDate(iso);
