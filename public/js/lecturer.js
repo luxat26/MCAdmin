@@ -2,14 +2,16 @@
 //  Lecturer Portal UI (/lektori) – Isolated Vanilla ES6 Module
 // ==========================================================================
 
-import { MAX_IMAGE_SIDE, MAX_ATTACHMENT_BYTES, MAX_WORKSHOP_ATTACHMENTS, normalizeLang, t, countWords } from './lecturer/i18n.js';
+import { MAX_ATTACHMENT_BYTES, MAX_WORKSHOP_ATTACHMENTS, normalizeLang, t, countWords } from './lecturer/i18n.js';
 import {
   escapeHtml, loc, emptyFieldValue, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue,
   formatFieldForSummary, renderPortalField, readFieldFromDom, FILE_TYPES,
 } from './lecturer/schema-fields.js';
 import { emptyStayOffer, stayFieldCtx, stayRedrawFocus, visibleLecturerFields } from './lecturer/stay-plan.js';
+import { buildDraft, saveDraft, clearDraft, readDraft, restoreDraft, sessionSignature } from './lecturer/draft.js';
+import { computeScaledDimensions, compressImageFile, readFileAsDataUrl, extractDataUrlParts } from './lecturer/image-utils.js';
 
-export { escapeHtml };
+export { escapeHtml, computeScaledDimensions, compressImageFile };
 
 const THEME_STORAGE_KEY = 'mc_public_theme';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -34,7 +36,7 @@ const createInitialState = (lang = 'cs', fields = []) => ({
   lang: normalizeLang(lang), fields, stayOffer: emptyStayOffer(), schemaError: false, isClosed: false, mode: 'lookup', isEditMode: false, token: '', editUrl: '', email: '', emailSent: false,
   lecturer: createEmptyLecturer(fields, lang), workshops: [createEmptyWorkshop(fields)], attachmentsById: new Map(),
   lookupError: '', recoveryError: '', formError: '', fieldErrors: {}, tokenErrorIsPastEdition: false,
-  isSubmitting: false, isLookingUp: false, isUploadingPhoto: false, uploadingWsIndex: null,
+  isSubmitting: false, isLookingUp: false, isUploadingPhoto: false, uploadingWsIndex: null, draftDirty: false, draftBase: '',
 });
 
 export const portalState = createInitialState('cs');
@@ -62,52 +64,6 @@ export async function portalFetch(url, { method = 'GET', body = undefined } = {}
     throw err;
   }
   return data;
-}
-
-/** Computes aspect-preserving scaled dimensions within maxSide px. @param {number} width @param {number} height @param {number} [maxSide=MAX_IMAGE_SIDE] @returns {{ width: number, height: number }} */
-export function computeScaledDimensions(width, height, maxSide = MAX_IMAGE_SIDE) {
-  const w = Number(width) || 0, h = Number(height) || 0;
-  if (w <= 0 || h <= 0) return { width: 0, height: 0 };
-  const longest = Math.max(w, h);
-  if (longest <= maxSide) return { width: Math.round(w), height: Math.round(h) };
-  const scale = maxSide / longest;
-  return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
-}
-
-const readFileAsDataUrl = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.onerror = () => rej(new Error('File read failed')); r.readAsDataURL(file); });
-const loadImageFromDataUrl = (url) => new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => rej(new Error('Image decode failed')); img.src = url; });
-
-function extractDataUrlParts(dataUrl) {
-  const m = /^data:([^;]+);base64,(.*)$/is.exec(String(dataUrl || ''));
-  if (!m) return { mimeType: '', base64: '', sizeBytes: 0 };
-  const base64 = m[2].replace(/\s+/g, '');
-  const pad = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
-  return { mimeType: m[1].toLowerCase(), base64, sizeBytes: Math.max(0, Math.floor((base64.length * 3) / 4) - pad) };
-}
-
-/** Resizes and compresses an image via <canvas> using FileReader data URLs (CSP safe). @param {File} file @param {{ maxSide?: number, maxBytes?: number }} [options={}] @returns {Promise<{ dataUrl: string, dataBase64: string, mimeType: string, filename: string, sizeBytes: number }>} */
-export async function compressImageFile(file, { maxSide = MAX_IMAGE_SIDE, maxBytes = MAX_ATTACHMENT_BYTES } = {}) {
-  const img = await loadImageFromDataUrl(await readFileAsDataUrl(file));
-  const { width, height } = computeScaledDimensions(img.naturalWidth || img.width, img.naturalHeight || img.height, maxSide);
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-  let chosen = null;
-  for (const targetMime of ['image/webp', 'image/jpeg']) {
-    let unsupported = false;
-    for (const q of [0.82, 0.72, 0.6, 0.45]) {
-      const outUrl = canvas.toDataURL(targetMime, q);
-      const parsed = extractDataUrlParts(outUrl);
-      if (targetMime === 'image/webp' && parsed.mimeType !== 'image/webp') { unsupported = true; break; }
-      chosen = { dataUrl: outUrl, ...parsed };
-      if (parsed.sizeBytes <= maxBytes) break;
-    }
-    if (!unsupported && chosen) break;
-  }
-  const ext = chosen.mimeType === 'image/jpeg' ? '.jpg' : '.webp';
-  const baseName = String(file?.name || 'image').replace(/\.[^.]+$/, '') || 'image';
-  return { dataUrl: chosen.dataUrl, dataBase64: chosen.base64, mimeType: chosen.mimeType, filename: `${baseName}${ext}`, sizeBytes: chosen.sizeBytes };
 }
 
 /** Validates, compresses images, and uploads a staged attachment without ownerRowId. @param {File} file @param {{ ownerSlug: 'lecturers'|'workshops', wsIndex?: number|null }} [options={}] @returns {Promise<object>} */
@@ -188,7 +144,7 @@ export function syncDomToState() {
 }
 
 function hydrateSessionPayload(data, { adoptLecturerLang = false } = {}) {
-  portalState.email = data.email || portalState.email;
+  portalState.email = data.email || portalState.email; portalState.draftBase = sessionSignature(data);
   const l = data.lecturer?.data || {}, fields = portalState.fields;
   portalState.lecturer = valuesFor(fields, 'lecturer', (f) => fieldValueFromCatalog(f, l[f.key]));
   if ('lang' in portalState.lecturer) portalState.lecturer.lang = l.lang === 'en' ? 'en' : 'cs';
@@ -201,6 +157,28 @@ function hydrateSessionPayload(data, { adoptLecturerLang = false } = {}) {
   portalState.workshops = rows.length ? rows.map((row) => ({
     id: row.id || null, archived: Boolean(row.archived), values: valuesFor(fields, 'workshop', (f) => fieldValueFromCatalog(f, row.data?.[f.key])),
   })) : [createEmptyWorkshop(fields)];
+}
+
+/** Stores unsent form answers in localStorage once the lecturer changed something (survives refresh / lost connection). */
+export function persistDraft() {
+  if (!portalState.draftDirty || portalState.mode !== 'form' || !portalState.email) return;
+  saveDraft(buildDraft(portalState));
+}
+
+let draftTimer = null;
+const scheduleDraftSave = () => {
+  portalState.draftDirty = true;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => { syncDomToState(); persistDraft(); }, 400);
+};
+
+/** Fills the form from a stored draft; returns true when one was applied. @param {{ mode: 'new'|'edit', email?: string, base?: string }} match */
+function applyStoredDraft(match) {
+  const draft = readDraft(match);
+  if (!draft) return false;
+  Object.assign(portalState, restoreDraft(portalState.fields, draft, portalState.attachmentsById), { draftDirty: true });
+  if (!portalState.workshops.length) portalState.workshops = [createEmptyWorkshop(portalState.fields)];
+  return true;
 }
 
 /** Loads visible portal fields from GET /api/lecturer-portal/schema. @returns {Promise<boolean>} true when the schema is usable. */
@@ -235,8 +213,11 @@ export async function handleLookupSubmit(event) {
   try {
     const res = await portalFetch('/api/lecturer-portal/lookup', { method: 'POST', body: { email, lang, website } });
     portalState.email = email;
-    if (res.exists) portalState.mode = 'magicSent';
-    else { portalState.isEditMode = false; portalState.token = ''; portalState.lecturer = createEmptyLecturer(portalState.fields, lang); portalState.workshops = [createEmptyWorkshop(portalState.fields)]; portalState.mode = 'form'; }
+    if (res.exists) { portalState.mode = 'magicSent'; if (readDraft({ mode: 'new', email })) clearDraft(); } // registration exists: the edit link replaces the new-form draft
+    else {
+      portalState.isEditMode = false; portalState.token = ''; portalState.lecturer = createEmptyLecturer(portalState.fields, lang); portalState.workshops = [createEmptyWorkshop(portalState.fields)]; portalState.mode = 'form';
+      applyStoredDraft({ mode: 'new', email });
+    }
   } catch (err) { portalState.lookupError = err.message || t(lang, 'errGenericNetwork'); }
   finally { portalState.isLookingUp = false; renderCurrentView(); }
 }
@@ -264,6 +245,7 @@ export async function loadSessionByToken(token, { adoptLecturerLang = false } = 
   try {
     const data = await portalFetch(`/api/lecturer-portal/session?token=${encodeURIComponent(cleanToken)}`);
     portalState.isEditMode = true; portalState.token = cleanToken; hydrateSessionPayload(data, { adoptLecturerLang }); portalState.mode = 'form';
+    portalState.draftDirty = false; applyStoredDraft({ mode: 'edit', email: data.email, base: portalState.draftBase });
   } catch (err) {
     if (!setPastEditionTokenError(err)) { portalState.isEditMode = false; portalState.token = ''; portalState.tokenErrorIsPastEdition = false; portalState.mode = 'tokenError'; }
   }
@@ -271,7 +253,7 @@ export async function loadSessionByToken(token, { adoptLecturerLang = false } = 
 }
 
 /** Appends a new workshop card. */
-export function addWorkshopCard() { syncDomToState(); portalState.workshops.push(createEmptyWorkshop(portalState.fields)); renderFormSections(); }
+export function addWorkshopCard() { syncDomToState(); portalState.draftDirty = true; portalState.workshops.push(createEmptyWorkshop(portalState.fields)); renderFormSections(); }
 
 /** Removes an unsaved workshop card without blocking dialog when > 1 exists. @param {number} index */
 export function removeWorkshopCard(index) {
@@ -291,7 +273,7 @@ export async function toggleWorkshopArchived(index) {
     try {
       const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, lang: portalState.lang, workshops: [{ id: ws.id, archived: nextArchived }] } });
       const updated = (res.workshops || []).find((w) => w.id === ws.id);
-      ws.archived = updated ? Boolean(updated.archived) : nextArchived;
+      ws.archived = updated ? Boolean(updated.archived) : nextArchived; portalState.draftBase = sessionSignature(res);
       portalState.formError = '';
     } catch (err) { if (setPastEditionTokenError(err)) { renderCurrentView(); return; } portalState.formError = err.message || t(portalState.lang, 'errGenericNetwork'); }
   } else ws.archived = nextArchived;
@@ -338,6 +320,7 @@ export async function handlePortalSubmit(event) {
       const res = await portalFetch('/api/lecturer-portal/submit', { method: 'POST', body: { email: portalState.email, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload, website: '' } });
       portalState.token = res.token || ''; portalState.editUrl = res.editUrl || ''; portalState.emailSent = Boolean(res.emailSent); portalState.isEditMode = true; hydrateSessionPayload(res);
     }
+    clearDraft(); portalState.draftDirty = false;
     portalState.mode = 'success';
   } catch (err) {
     if (setPastEditionTokenError(err)) return;
@@ -373,6 +356,7 @@ function renderProfileSection() {
   const container = byId('lecProfileContainer');
   if (!container) return;
   container.innerHTML = `<section class="form-section"><h2 class="section-title">${escapeHtml(t(portalState.lang, 'profileTitle'))}</h2><div class="fields-grid">${renderEntityFields(shownLecturerFields(), portalState.lecturer, null)}</div></section>`;
+  persistDraft(); // every form redraw follows a state change already synced from the DOM
 }
 
 function renderSingleWorkshopHtml(ws, i) {
@@ -474,6 +458,7 @@ function bindDomEvents() {
   ]) byId(id)?.addEventListener(ev, fn);
 
   const onInput = (e) => {
+    scheduleDraftSave();
     const max = Number(e.target.getAttribute?.('data-word-max'));
     if (!max) return;
     const words = countWords(e.target.value), counter = byId(`${e.target.id}-counter`);
@@ -483,6 +468,7 @@ function bindDomEvents() {
   const onClick = (e) => {
     const btn = e.target.closest?.('[data-action]');
     if (!btn) return;
+    portalState.draftDirty = true;
     const action = btn.getAttribute('data-action'), idx = Number(btn.getAttribute('data-ws')), ws = portalState.workshops[idx];
     if (action === 'remove-photo') { syncDomToState(); portalState.lecturer[PHOTO_KEY] = null; renderProfileSection(); }
     else if (action === 'remove-ws') removeWorkshopCard(idx);
@@ -496,6 +482,7 @@ function bindDomEvents() {
   };
   const onChange = async (e) => {
     const el = e.target;
+    portalState.draftDirty = true;
     if (el.type === 'radio' || el.type === 'checkbox' || String(el.id || '').startsWith(fieldDomId(null, 'stay_duration'))) { // stay dates redraw meals (#277)
       syncDomToState();
       el.closest?.('.lec-radio-row, .lec-choice-grid, .lec-slots-grid')?.querySelectorAll('label')
@@ -525,6 +512,7 @@ function bindDomEvents() {
     box?.addEventListener('click', onClick);
     box?.addEventListener('change', onChange);
   }
+  window.addEventListener?.('pagehide', () => { clearTimeout(draftTimer); syncDomToState(); persistDraft(); });
 }
 
 /** Initializes theme, language from ?lang=, listeners, and initial view. */
@@ -540,7 +528,11 @@ export async function initLecturerPortal() {
   if (!(await loadPortalSchema()) || portalState.isClosed) { portalState.mode = 'loading'; renderCurrentView(); return; }
   const token = (params.get('token') || '').trim();
   if (token) { portalState.mode = 'loading'; renderCurrentView(); await loadSessionByToken(token, { adoptLecturerLang: !hasExplicitLang }); }
-  else { portalState.mode = 'lookup'; portalState.lecturer = createEmptyLecturer(portalState.fields, portalState.lang); portalState.workshops = [createEmptyWorkshop(portalState.fields)]; renderCurrentView(); }
+  else {
+    portalState.mode = 'lookup'; portalState.lecturer = createEmptyLecturer(portalState.fields, portalState.lang); portalState.workshops = [createEmptyWorkshop(portalState.fields)];
+    portalState.email = readDraft({ mode: 'new' })?.email || ''; // unsent draft: e-mail prefilled, answers return after lookup confirms a new lecturer
+    renderCurrentView();
+  }
 }
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initLecturerPortal);

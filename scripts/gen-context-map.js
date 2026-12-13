@@ -38,8 +38,19 @@ function classifyFrontendGroup(rel) {
   return 'HTML_CSS';
 }
 
+// Files sharing a folder are grouped as `dir/{a.js, b.js}` to keep the map under its byte budget.
 function formatPathList(paths) {
-  return paths.map((rel) => (LEGACY_MONOLITHS.has(rel) ? `\`${rel}\` ⚠️` : `\`${rel}\``)).join(', ');
+  const groups = new Map();
+  for (const rel of paths) {
+    const key = LEGACY_MONOLITHS.has(rel) ? rel : path.posix.dirname(rel);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(rel);
+  }
+  return [...groups.entries()].map(([key, rels]) => {
+    if (LEGACY_MONOLITHS.has(key)) return `\`${key}\` ⚠️`;
+    if (rels.length === 1) return `\`${rels[0]}\``;
+    return `\`${key}/{${rels.map((rel) => path.posix.basename(rel)).join(', ')}}\``;
+  }).join(', ');
 }
 
 function extractLandmarks(rootDir, rel) {
