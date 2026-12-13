@@ -7,7 +7,7 @@ import { buildDefaultLecturerPortalSchema, validateLecturerPortalSchema } from '
 import { deleteColumn, listColumns, requireCatalog, updateColumn } from '../src/db/repos/catalogs.repo.js';
 import { findLecturerPortalSchema, schemaKeyForForm, setLecturerPortalOpen, updateLecturerPortalSchema } from '../src/db/repos/lecturer-portal-schema.repo.js';
 import {
-  formatPortalOptionsText, parsePortalOptionsText, movePortalField, PORTAL_SELECT_VALUE,
+  formatPortalOptionsText, parsePortalOptionsText, movePortalField, PORTAL_SELECT_VALUE, renderPortalBlockRow,
   initLecturerPortalStudio, showLecturerPortalEditor, hideLecturerPortalEditor,
   saveLecturerPortalSchema, toggleLecturerPortalOpen, isLecturerPortalActive,
 } from '../public/js/form/lecturer-portal-studio.js';
@@ -88,6 +88,14 @@ test('Studio helpery: možnosti jako řádky „hodnota | CS | EN | popis CS | p
   movePortalField(fields, 'lecturer', 'photo_attachment_id', 1); // už je poslední – beze změny
   assert.equal(lecturerKeys().at(-1), 'photo_attachment_id');
   assert.equal(fields.find((f) => f.entity === 'workshop' && f.key === 'name').order, 100, 'workshop pole se nehýbou');
+});
+
+test('Studio: nadpis bloku (sekce) jde upravit přímo v řádku bloku (ticket #32)', () => {
+  const html = renderPortalBlockRow({ entity: 'workshop', key: 'preferred_slots', block: { cs: 'Technické <zajištění>', en: 'Technical' } });
+  assert.match(html, /<tr class="portal-block-row" data-entity="workshop" data-key="preferred_slots">/);
+  assert.match(html, /data-prop="block\.cs"[^>]*value="Technické &lt;zajištění&gt;"/);
+  assert.match(html, /data-prop="block\.en"[^>]*value="Technical"/);
+  assert.equal(renderPortalBlockRow({ entity: 'lecturer', key: 'email', block: { cs: '', en: '' } }), '');
 });
 
 test('/lektori: uzavřený portál se pozná ze schématu a má hlášku CS/EN', async () => {
