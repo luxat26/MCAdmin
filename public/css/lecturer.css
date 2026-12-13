@@ -68,7 +68,7 @@
 .lec-field-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 5px; }
 .lec-word-counter { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .lec-word-counter.is-over-limit { color: var(--danger); font-weight: 700; }
-.lec-field-hint { font-size: 12.5px; color: var(--text-muted); margin: 0 0 6px 0; line-height: 1.4; }
+.lec-field-hint { font-size: 12.5px; color: var(--text-muted); margin: 0 0 6px 0; line-height: 1.4; white-space: pre-line; }
 
 /* File Upload & Previews */
 .lec-upload-box {

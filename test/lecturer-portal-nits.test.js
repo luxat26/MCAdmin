@@ -118,3 +118,10 @@ test('#174 FILE_TYPES je definovaný jen v schema-fields.js', () => {
   const source = fs.readFileSync('public/js/lecturer.js', 'utf8');
   assert.doesNotMatch(source, /const FILE_TYPES\s*=/);
 });
+
+test('help text keeps line breaks from the Studio (multi-line hint)', () => {
+  const css = fs.readFileSync('public/css/lecturer.css', 'utf8');
+  const rule = css.match(/\.lec-field-hint\s*\{([^}]*)\}/)?.[1] || '';
+  assert.match(rule, /white-space:\s*pre-line/);
+  assert.ok(fs.readFileSync('public/lecturer.html', 'utf8').includes('href="/css/lecturer.css?v=5"'));
+});
