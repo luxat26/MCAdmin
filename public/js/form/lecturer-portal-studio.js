@@ -108,13 +108,24 @@ async function putSchema() {
 // ------------------------------------------------------------- Rendering ----
 const findField = (entity, key) => portal.schema?.fields.find((f) => f.entity === entity && f.key === key);
 
+/**
+ * Řádek nadpisu bloku (sekce) nad polem, které blok otevírá; nadpis CS/EN se upravuje přímo v řádku.
+ * @param {{ entity: string, key: string, block?: { cs?: string, en?: string } }} f
+ * @returns {string} prázdný řetězec, když pole blok neotevírá
+ */
+export function renderPortalBlockRow(f) {
+  if (!f.block?.cs && !f.block?.en) return '';
+  const input = (lang) => `<input type="text" class="win-input portal-label-input" data-prop="block.${lang}" maxlength="200" aria-label="Nadpis bloku ${lang.toUpperCase()}" value="${escapeHtml(f.block?.[lang] || '')}">`;
+  return `<tr class="portal-block-row" data-entity="${escapeHtml(f.entity)}" data-key="${escapeHtml(f.key)}">
+      <td colspan="3">▸ Blok</td><td>${input('cs')}</td><td>${input('en')}</td><td></td>
+    </tr>`;
+}
+
 function renderRow(f) {
   const mandatory = isMandatory(f);
   const attrs = `data-entity="${escapeHtml(f.entity)}" data-key="${escapeHtml(f.key)}"`;
   const lockTitle = mandatory ? ' disabled title="Název je vždy zobrazený a povinný"' : '';
-  const blockTitle = f.block?.cs || f.block?.en || '';
-  const blockRow = blockTitle ? `<tr class="portal-block-row"><td colspan="6">▸ Blok: ${escapeHtml(blockTitle)}</td></tr>` : '';
-  return `${blockRow}
+  return `${renderPortalBlockRow(f)}
     <tr ${attrs} class="${f.visible ? '' : 'portal-row-hidden'}">
       <td class="studio-col-check"><input type="checkbox" class="win-checkbox" data-prop="visible" aria-label="Zobrazit"${f.visible ? ' checked' : ''}${lockTitle}></td>
       <td class="studio-col-check"><input type="checkbox" class="win-checkbox" data-prop="required" aria-label="Povinné"${f.required ? ' checked' : ''}${lockTitle || (f.visible ? '' : ' disabled')}></td>
@@ -374,6 +385,8 @@ function onTableChange(e) {
   }
   const [group, lang] = prop.split('.');
   field[group] = { ...(field[group] || {}), [lang]: input.value.trim() };
+  // Smazaný nadpis bloku (CS i EN) blok zruší – řádek bloku zmizí.
+  if (group === 'block' && !field.block.cs && !field.block.en) renderPortalTables();
 }
 
 function onTableClick(e) {
