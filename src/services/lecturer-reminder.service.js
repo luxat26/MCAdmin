@@ -79,7 +79,7 @@ export async function sendLecturerReminders(formId, { actor = 'admin' } = {}) {
         templateKey: reminderTemplateKey(lang), status: 'sent', simulated: !!cfg.simulationMode,
       };
       try {
-        const res = await sendEmail({ to: r.email, ...compiled, config: cfg, channel: 'forms' });
+        const res = await sendEmail({ to: r.email, ...compiled, config: cfg, channel: 'lecturers' });
         item.simulated = !!res.simulated;
       } catch (err) {
         item.status = 'failed';

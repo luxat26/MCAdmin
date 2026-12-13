@@ -152,3 +152,66 @@ test('E-mailové kanály: formuláře (forms) odděleně od týmové schránky (
     assert.equal(team.received.length, teamBefore);
   });
 });
+
+test('E-mailové kanály: lektoři (lecturers) z Gmailu kolegyně, odpovědi jí', async (t) => {
+  const LECT_SECRET = 'lecturers-relay-secret-1234567890';
+  const forms = await startFakeRelay(FORMS_SECRET, 'forms@example.com');
+  const lect = await startFakeRelay(LECT_SECRET, 'lektori@example.com');
+  const keys = [...ENV_KEYS, 'EMAIL_RELAY_LECTURERS_URL', 'EMAIL_RELAY_LECTURERS_SECRET'];
+  const savedEnv = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  const prevCfg = getEmailConfig();
+  const setLecturersRelay = () => {
+    process.env.EMAIL_RELAY_LECTURERS_URL = lect.url;
+    process.env.EMAIL_RELAY_LECTURERS_SECRET = LECT_SECRET;
+  };
+  process.env.EMAIL_RELAY_URL = forms.url;
+  process.env.EMAIL_RELAY_SECRET = FORMS_SECRET;
+  process.env.EMAIL_RELAY_FORMS_URL = forms.url;
+  process.env.EMAIL_RELAY_FORMS_SECRET = FORMS_SECRET;
+  setLecturersRelay();
+  process.env.RAILWAY_PUBLIC_DOMAIN = 'mcadmin-test.up.railway.app';
+  saveEmailConfig({ ...liveConfig });
+
+  t.after(() => {
+    for (const k of keys) {
+      if (savedEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedEnv[k];
+    }
+    saveEmailConfig({
+      simulationMode: prevCfg.simulationMode, smtpUser: prevCfg.smtpUser, smtpPass: prevCfg.smtpPass,
+      senderEmail: prevCfg.senderEmail, senderName: prevCfg.senderName, autoConfirmEnabled: prevCfg.autoConfirmEnabled,
+    });
+    forms.server.close();
+    lect.server.close();
+  });
+
+  await t.test('lektorské e-maily jdou přes relay lektorů bez Reply-To a bez cizí adresy odesílatele', async () => {
+    const formsBefore = forms.received.length;
+    await sendLecturerMagicLinkEmail({ email: 'lektor@example.com', lecturerName: 'Lektor', editUrl: 'https://example.com/x' });
+    assert.equal(forms.received.length, formsBefore);
+    const sent = lect.received.at(-1);
+    assert.equal(sent.action, 'send');
+    assert.equal(sent.to, 'lektor@example.com');
+    assert.equal('replyTo' in sent, false);
+    assert.equal(sent.fromEmail, '');
+    assert.equal(sent.fromName, 'MC Tým');
+  });
+
+  await t.test('bez EMAIL_RELAY_LECTURERS_* jdou lektorské e-maily kanálem forms jako dřív', async () => {
+    delete process.env.EMAIL_RELAY_LECTURERS_URL;
+    delete process.env.EMAIL_RELAY_LECTURERS_SECRET;
+    try {
+      const lectBefore = lect.received.length;
+      await sendLecturerMagicLinkEmail({ email: 'lektor2@example.com', lecturerName: 'L', editUrl: 'https://example.com/y' });
+      assert.equal(lect.received.length, lectBefore);
+      assert.equal(forms.received.at(-1).to, 'lektor2@example.com');
+      assert.equal(forms.received.at(-1).replyTo, 'info@example.com');
+    } finally {
+      setLecturersRelay();
+    }
+  });
+
+  await t.test('verifySmtp() vrátí účet a kvótu relay lektorů', async () => {
+    const res = await verifySmtp(liveConfig);
+    assert.deepEqual(res.lecturers, { user: 'lektori@example.com', remainingQuota: 99 });
+  });
+});
