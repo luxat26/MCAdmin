@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
   * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
@@ -61,8 +61,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #286](https://github.com/luxat26/MCAdmin/pull/286) | **Admin: po refreshi se registrace načtou až po ročníku (dřív se do kliknutí ukázaly registrace všech ročníků)** | ✅ Merged |
 | [PR #284](https://github.com/luxat26/MCAdmin/pull/284) | **Lektoři (#280): upomínka k registraci pro „Celý MC“ v Číselníky → Lektoři (náhled příjemců, odeslání kanálem forms, historie Pošty, dedup per ročník), šablony CZ/EN (migrace 026), odkaz jako tlačítko** | ✅ Merged |
 | [PR #282](https://github.com/luxat26/MCAdmin/pull/282) | **Admin (#281): výběry místo volného textu u lektorů (pobyt = kalendář, jídla = mřížka dnů akce, preferované časy = zaškrtávání, ID příloh jen ke čtení), e-maily lektorům bez dlouhé adresy, kopírování odkazu na formulář jako klikací text (Studio, Správa formulářů)** | ✅ Merged |
 | [PR #278](https://github.com/luxat26/MCAdmin/pull/278) | **Lektoři (#277): celý MC / na otočku, ubytování s orientační cenou za noc, výběr jídel v termínu pobytu s cenami a součtem; migrace 025** | ✅ Merged |
 | [PR #274](https://github.com/luxat26/MCAdmin/pull/274) | **Integrita dat (#272): atomické smazání registrace, smazání ročníku se snapshoty a tombstony, „Smazat vše“ v audit logu ponechá snapshoty Time-Travel** | ✅ Merged |
-| [PR #273](https://github.com/luxat26/MCAdmin/pull/273) | **Bezpečnost (#271): SMTP ověřuje TLS certifikát; ne-superadmin nemění vlastní práva a nepřidělí víc, než sám má** | ✅ Merged |
