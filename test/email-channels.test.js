@@ -94,13 +94,13 @@ test('E-mailové kanály: formuláře (forms) odděleně od týmové schránky (
     assert.equal(sent.replyTo, 'info@example.com');
   });
 
-  await t.test('výchozí kanál team jde přes týmový relay bez Reply-To', async () => {
+  await t.test('výchozí kanál team jde přes týmový relay s odpověďmi na E-mail odesílatele', async () => {
     const formsBefore = forms.received.length;
     await sendEmail({ to: 'ucastnik@example.com', subject: 'Rozesílka', html: 'h', text: 't', config: liveConfig });
     assert.equal(forms.received.length, formsBefore);
     const sent = team.received.at(-1);
     assert.equal(sent.action, 'send');
-    assert.equal('replyTo' in sent, false);
+    assert.equal(sent.replyTo, 'info@example.com');
   });
 
   await t.test('bez EMAIL_RELAY_FORMS_* jde kanál forms přes týmový relay (beze změny chování)', async () => {
@@ -119,16 +119,16 @@ test('E-mailové kanály: formuláře (forms) odděleně od týmové schránky (
 
   await t.test('verifySmtp() ověří oba relaye a vrátí účet a kvótu každého', async () => {
     const res = await verifySmtp(liveConfig);
-    assert.equal(res.user, 'info@example.com');
-    assert.equal(res.remainingQuota, 99);
-    assert.deepEqual(res.forms, { user: 'forms@example.com', remainingQuota: 88 });
+    assert.equal(res.method, 'relay');
+    assert.deepEqual(res.channels.team, { user: 'info@example.com', remainingQuota: 99 });
+    assert.deepEqual(res.channels.forms, { user: 'forms@example.com', remainingQuota: 88 });
   });
 
   await t.test('verifySmtp() bez forms relay nevrací údaje o kanálu forms', async () => {
     delete process.env.EMAIL_RELAY_FORMS_URL;
     try {
       const res = await verifySmtp(liveConfig);
-      assert.equal(res.forms, undefined);
+      assert.equal(res.channels.forms, null);
     } finally {
       setFormsRelay();
     }
@@ -212,6 +212,57 @@ test('E-mailové kanály: lektoři (lecturers) z Gmailu kolegyně, odpovědi jí
 
   await t.test('verifySmtp() vrátí účet a kvótu relay lektorů', async () => {
     const res = await verifySmtp(liveConfig);
-    assert.deepEqual(res.lecturers, { user: 'lektori@example.com', remainingQuota: 99 });
+    assert.deepEqual(res.channels.lecturers, { user: 'lektori@example.com', remainingQuota: 99 });
+  });
+});
+
+test('E-mailové kanály: schránky nastavené v aplikaci mají přednost před Railway', async (t) => {
+  const SECRET = 'settings-relay-secret-1234567890';
+  const fromSettings = await startFakeRelay(SECRET, 'lektori@example.com');
+  const keys = [...ENV_KEYS, 'EMAIL_RELAY_LECTURERS_URL', 'EMAIL_RELAY_LECTURERS_SECRET'];
+  const savedEnv = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  for (const k of keys) delete process.env[k];
+  process.env.RAILWAY_PUBLIC_DOMAIN = 'mcadmin-test.up.railway.app';
+  t.after(() => {
+    for (const k of keys) {
+      if (savedEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedEnv[k];
+    }
+    fromSettings.server.close();
+  });
+
+  const relayCfg = {
+    simulationMode: false, senderName: 'MC Tým', senderEmail: 'info@example.com', sendMethod: 'relay',
+    relays: { lecturers: { url: fromSettings.url, secret: SECRET, replyTo: 'kacka@example.com' } },
+  };
+
+  await t.test('v režimu Apps Script není potřeba SMTP účet a odpovědi jdou na adresu ze schránky', async () => {
+    const res = await sendEmail({ to: 'lektor@example.com', subject: 's', html: 'h', text: 't', config: relayCfg, channel: 'lecturers' });
+    assert.equal(res.simulated, false);
+    const sent = fromSettings.received.at(-1);
+    assert.equal(sent.secret, SECRET);
+    assert.equal(sent.fromEmail, '');
+    assert.equal(sent.replyTo, 'kacka@example.com');
+  });
+
+  await t.test('schránka bez relaye v režimu Apps Script nepošle nic (Komunikace bez nastavení)', async () => {
+    await assert.rejects(
+      sendEmail({ to: 'x@example.com', subject: 's', html: 'h', text: 't', config: relayCfg, channel: 'team' }),
+      /není nastaven Apps Script relay/,
+    );
+  });
+
+  await t.test('režim SMTP bez SMTP účtu jen simuluje, i když jsou relaye nastavené', async () => {
+    const before = fromSettings.received.length;
+    const res = await sendEmail({ to: 'x@example.com', subject: 's', html: 'h', text: 't', config: { ...relayCfg, sendMethod: 'smtp' }, channel: 'lecturers' });
+    assert.equal(res.simulated, true);
+    assert.equal(fromSettings.received.length, before);
+  });
+
+  await t.test('mimo Railway se vždy jen simuluje', async () => {
+    delete process.env.RAILWAY_PUBLIC_DOMAIN;
+    const before = fromSettings.received.length;
+    const res = await sendEmail({ to: 'x@example.com', subject: 's', html: 'h', text: 't', config: relayCfg, channel: 'lecturers' });
+    assert.equal(res.simulated, true);
+    assert.equal(fromSettings.received.length, before);
   });
 });

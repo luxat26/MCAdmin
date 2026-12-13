@@ -356,8 +356,19 @@ test('API: E-mailové endpointy a zabezpečení', async (t) => {
     if (data.config.smtpPass) {
       assert.equal(data.config.smtpPass, '********');
     }
-    assert.deepEqual(Object.keys(data.config.mailChannels).sort(), ['forms', 'lecturers']);
-    assert.equal(JSON.stringify(data.config.mailChannels).includes('http'), false);
+    assert.deepEqual(Object.keys(data.config.mailChannels).sort(), ['forms', 'lecturers', 'team']);
+    assert.equal('relays' in data.config, false, 'hesla relayů nesmí opustit server');
+    assert.ok(['relay', 'smtp'].includes(data.config.sendMethod));
+  });
+
+  await t.test('POST /api/admin/email/verify-relay přijme jen URL Apps Script', async () => {
+    const res = await fetch(`${BASE}/api/admin/email/verify-relay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', Cookie: superCookie },
+      body: JSON.stringify({ channel: 'lecturers', url: 'http://127.0.0.1:1/exec', secret: 'x' }),
+    });
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).error, /script\.google\.com/);
   });
 
   await t.test('POST /api/admin/email/preview vygeneruje náhled e-mailu', async () => {

@@ -4,7 +4,7 @@
 //  ze stejného e-mailu a bez skutečně odeslané upomínky v tomto ročníku.
 // =============================================================================
 
-import { config, isRealEmailAllowed } from '../config.js';
+import { config } from '../config.js';
 import { audit } from '../db.js';
 import { getEmailConfig, findEmailTemplate } from '../db/repos/email-templates.repo.js';
 import { recordEmailCampaign } from '../db/repos/email-history.repo.js';
@@ -15,7 +15,7 @@ import {
 } from '../db/repos/lecturer-reminder.repo.js';
 import { STAY_TYPE_FULL } from '../domain/lecturer-stay.js';
 import { REMINDER_TEMPLATE_KEYS, reminderCampaignKind, reminderTemplateKey } from '../domain/lecturer-reminder.js';
-import { sendEmail } from '../email.js';
+import { sendEmail, isEmailSimulated } from '../email.js';
 import { buildLecturerReminderEmail } from './lecturer-email.service.js';
 
 const SEND_DELAY_MS = 150;
@@ -39,9 +39,8 @@ export function getLecturerReminderPreview(formId) {
     else if (reminded.has(email)) result.reminded.push(toPublic(l));
     else result.recipients.push(toPublic(l));
   }
-  // Stejná podmínka jako v transportu (email.js): bez SMTP údajů nebo mimo Railway se jen simuluje.
-  const cfg = getEmailConfig();
-  const simulation = !!(cfg.simulationMode || !cfg.smtpUser || !cfg.smtpPass || !isRealEmailAllowed());
+  // Stejná podmínka jako v transportu (email.js).
+  const simulation = isEmailSimulated(getEmailConfig());
   return { formId, fullStayCount: fullStay.length, simulation, ...result };
 }
 

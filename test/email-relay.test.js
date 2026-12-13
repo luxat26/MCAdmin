@@ -93,7 +93,8 @@ test('E-mail relay přes Google Apps Script', async (t) => {
       html: '<p>Ahoj</p>',
       text: 'Ahoj',
       fromName: 'MC 2027 Tým',
-      fromEmail: 'mc@example.com'
+      fromEmail: '',
+      replyTo: 'mc@example.com'
     });
   });
 
@@ -126,8 +127,7 @@ test('E-mail relay přes Google Apps Script', async (t) => {
     assert.equal(res.ok, true);
     assert.equal(res.simulated, false);
     assert.match(res.host, /Apps Script/);
-    assert.equal(res.user, 'relay@example.com');
-    assert.equal(res.remainingQuota, 97);
+    assert.deepEqual(res.channels.team, { user: 'relay@example.com', remainingQuota: 97 });
     assert.equal(relay.received.at(-1).action, 'ping');
   });
 

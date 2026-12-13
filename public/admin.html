@@ -806,17 +806,23 @@
             <div id="email-subtab-settings" class="email-subtab-panel" style="display: none; flex-direction: column; height: 100%; overflow-y: auto;">
               <form id="emailConfigForm" onsubmit="saveEmailSettingsForm(event)">
                 <fieldset class="win-fieldset" style="margin-bottom: 10px;">
-                  <legend class="win-legend">📮 Odesílací schránky</legend>
-                  <table class="win-table" style="width: 100%; font-size: 11px;">
-                    <thead><tr><th>Schránka</th><th>Co posílá</th><th>Odesílá z</th><th>Odpovědi jdou na</th></tr></thead>
-                    <tbody id="mailChannelsBody"></tbody>
-                  </table>
+                  <legend class="win-legend">📤 Způsob odesílání</legend>
+                  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 11px; padding: 2px 4px;">
+                    <label class="win-checkbox-label"><input type="radio" name="cfgSendMethod" value="relay"> <b>Google Apps Script</b></label>
+                    <label class="win-checkbox-label"><input type="radio" name="cfgSendMethod" value="smtp"> <b>SMTP</b></label>
+                    <label>Jméno odesílatele: <input type="text" id="cfgSenderName" class="win-input" style="width: 180px;" placeholder="MC 2027 Tým"></label>
+                  </div>
+                </fieldset>
+
+                <fieldset class="win-fieldset" id="relayWorld" style="margin-bottom: 10px;">
+                  <legend class="win-legend">📮 Google Apps Script – odesílací schránky</legend>
+                  <div id="relayChannelsBox" class="mail-channels-grid"></div>
                 </fieldset>
                 <div class="email-settings-grid">
 
                   <!-- SMTP Nastavení -->
-                  <fieldset class="win-fieldset">
-                    <legend class="win-legend">📡 Nastavení SMTP</legend>
+                  <fieldset class="win-fieldset" id="smtpWorld">
+                    <legend class="win-legend">📡 SMTP (jeden účet pro všechny e-maily)</legend>
                     <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
                       <!-- Rychlé předvolby -->
                       <div style="display: flex; align-items: center; gap: 6px; padding: 4px; background: #fff; border: 1px solid #999; margin-bottom: 2px;">
@@ -851,19 +857,13 @@
                         </div>
                       </div>
 
-                      <div style="display: flex; gap: 6px;">
-                        <div style="flex: 1;">
-                          <label>Jméno odesílatele:</label>
-                          <input type="text" id="cfgSenderName" class="win-input" style="width: 100%;" placeholder="MC 2026 Tým">
-                        </div>
-                        <div style="flex: 1;">
-                          <label title="Týmová schránka. Na ni jdou odpovědi na e-maily účastníkům z formulářů.">E-mail odesílatele a pro odpovědi (Komunikace):</label>
-                          <input type="email" id="cfgSenderEmail" class="win-input" style="width: 100%;" placeholder="info@mc2026.cz">
-                        </div>
+                      <div>
+                        <label>E-mail odesílatele a pro odpovědi:</label>
+                        <input type="email" id="cfgSenderEmail" class="win-input" style="width: 100%;" placeholder="info.missioncamp@gmail.com">
                       </div>
 
                       <div style="margin-top: 6px;">
-                        <button type="button" class="win-btn" onclick="testSmtpConnection()">🔌 Ověřit spojení</button>
+                        <button type="button" class="win-btn" onclick="testSmtpConnection()">🔌 Otestovat SMTP</button>
                         <span id="smtpTestStatus" style="margin-left: 8px; font-weight: bold;"></span>
                       </div>
                     </div>

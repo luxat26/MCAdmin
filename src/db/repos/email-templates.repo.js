@@ -5,6 +5,7 @@
 import { db, tx, kvGet, kvSet } from '../../db.js';
 import { updateEnvFile, isRealEmailAllowed } from '../../config.js';
 import { nowLocal } from '../../validate.js';
+import { isSendingConfigured } from '../../domain/mail-channels.js';
 
 export const DEFAULT_EMAIL_CONFIG = {
   smtpHost: 'smtp.gmail.com',
@@ -44,7 +45,8 @@ export function getEmailConfig() {
   if (!merged.smtpPass && process.env.SMTP_PASS) merged.smtpPass = process.env.SMTP_PASS;
   if (!merged.senderEmail) merged.senderEmail = merged.smtpUser || process.env.SMTP_FROM || '';
   if (!merged.bankAccount && process.env.BANK_ACCOUNT) merged.bankAccount = process.env.BANK_ACCOUNT;
-  if (!merged.smtpUser || !merged.smtpPass || !isRealEmailAllowed()) {
+  // Bez údajů zvoleného způsobu odesílání (Apps Script / SMTP) nebo mimo Railway jen simulace.
+  if (!isSendingConfigured(merged) || !isRealEmailAllowed()) {
     merged.simulationMode = true;
   }
   return merged;

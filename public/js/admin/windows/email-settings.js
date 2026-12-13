@@ -3,6 +3,7 @@
 // =============================================================================
 
 import { apiFetch, escapeHtml, showActionToast } from '../core/index.js';
+import { loadSendMethodForm, collectSendMethodSettings } from './mail-channels.js';
 
 /** Sdílená konfigurace pošty načtená z `/api/admin/email/config` (plní `email.js`). */
 export const emailSettingsState = { config: null };
@@ -61,50 +62,7 @@ export function loadEmailSettingsForm() {
   const simMode = document.getElementById('cfgSimulationMode');
   if (simMode) simMode.checked = !!emailSettingsState.config.simulationMode;
 
-  renderMailChannels();
-  if (!mailChannelsVerified) {
-    mailChannelsVerified = true;
-    verifyMailChannelsQuietly();
-  }
-}
-
-let mailChannelsVerified = false;
-let lastVerify = null;
-
-/**
- * Přehled odesílacích schránek (Lektoři · Účastníci · Komunikace): co posílají, z jaké adresy
- * a kam jdou odpovědi. Adresy relay doplní ověření spojení (nic neodesílá).
- * @param {object|null} [verify] odpověď `/email/verify-smtp`
- */
-export function renderMailChannels(verify = lastVerify) {
-  lastVerify = verify;
-  const body = document.getElementById('mailChannelsBody');
-  const cfg = emailSettingsState.config;
-  if (!body || !cfg) return;
-  const ch = cfg.mailChannels || {};
-  const reply = cfg.senderEmail || '—';
-  const sim = verify?.simulated;
-  const account = (info) => (sim ? '🧪 simulace' : info?.user
-    ? `${escapeHtml(info.user)}${info.remainingQuota != null ? ` <span class="badge-tag">dnes zbývá ${escapeHtml(String(info.remainingQuota))}</span>` : ''}`
-    : '—');
-  const team = account(verify && !sim ? { user: verify.user, remainingQuota: verify.remainingQuota } : null);
-  const forms = ch.forms ? account(verify?.forms) : 'jako Komunikace';
-  const rows = [
-    ['🎤 Lektoři', 'potvrzení podkladů, nový odkaz, upomínka', ch.lecturers ? account(verify?.lecturers) : 'jako Účastníci', ch.lecturers ? 'stejná adresa' : escapeHtml(reply)],
-    ['📝 Účastníci (formuláře)', 'potvrzení registrace', forms, escapeHtml(reply)],
-    ['📢 Komunikace', 'hromadné rozesílky, testovací e-mail', team, 'stejná adresa'],
-  ];
-  body.innerHTML = rows.map(([name, what, from, to]) => (
-    `<tr><td><b>${name}</b></td><td>${what}</td><td>${from}</td><td>${to}</td></tr>`
-  )).join('');
-}
-
-async function verifyMailChannelsQuietly() {
-  try {
-    const res = await apiFetch('/api/admin/email/verify-smtp', { method: 'POST', body: JSON.stringify({}) });
-    const data = await res.json();
-    if (res.ok && data.ok) renderMailChannels(data);
-  } catch { /* stav zůstane „—“, ověřit jde tlačítkem */ }
+  loadSendMethodForm(emailSettingsState.config);
 }
 
 export async function toggleSmtpPasswordVisibility() {
@@ -196,7 +154,8 @@ export async function saveEmailSettingsForm(e) {
       VIP: Number(document.getElementById('cfgPriceVip')?.value) || 1500
     },
     autoConfirmEnabled: document.getElementById('cfgAutoConfirm')?.checked ?? true,
-    simulationMode: document.getElementById('cfgSimulationMode')?.checked ?? true
+    simulationMode: document.getElementById('cfgSimulationMode')?.checked ?? true,
+    ...collectSendMethodSettings()
   };
 
   try {
@@ -257,7 +216,8 @@ export async function testSmtpConnection() {
         smtpPort: port,
         smtpUser: user,
         smtpPass: pass,
-        simulationMode
+        simulationMode,
+        sendMethod: 'smtp'
       })
     });
     const data = await res.json();
@@ -267,7 +227,6 @@ export async function testSmtpConnection() {
           ? '<span style="color:#b56500;">⚠️ Režim simulace (připraven pro bezpečný vývoj)</span>'
           : `<span style="color:#007500;">✔ Spojení se SMTP (${escapeHtml(data.host)}) je funkční!${data.remainingQuota != null ? ` Dnes zbývá ${escapeHtml(String(data.remainingQuota))} e-mailů.` : ''}</span>`
       }
-      renderMailChannels(data);
       showActionToast('Test SMTP proběhl v pořádku');
     } else {
       throw new Error(data.error || 'Chyba ověření SMTP');

@@ -1095,6 +1095,24 @@ input, select, textarea, button {
   margin-bottom: 10px;
 }
 
+.mail-channels-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  font-size: 11px;
+}
+
+.mail-channel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #999;
+}
+
+.mail-channel-card .win-input { width: 100%; }
+
 .email-ticket-prices-grid {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
@@ -1163,7 +1181,8 @@ input, select, textarea, button {
   .kiosk-admin-split-grid,
   .email-compose-split,
   .email-templates-split,
-  .email-settings-grid {
+  .email-settings-grid,
+  .mail-channels-grid {
     grid-template-columns: 1fr;
     height: auto;
     overflow: visible;

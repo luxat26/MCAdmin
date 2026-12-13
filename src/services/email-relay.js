@@ -1,46 +1,7 @@
 /**
  * Relay přes Google Apps Script (HTTPS), když hosting blokuje SMTP; skript je v tools/email-relay.gs.
- * Kanál `team` (týmová schránka) zapínají EMAIL_RELAY_URL a EMAIL_RELAY_SECRET, kanál `forms`
- * (automatické e-maily z formulářů) EMAIL_RELAY_FORMS_URL a EMAIL_RELAY_FORMS_SECRET.
- * Bez vlastního relay jde `forms` přes relay kanálu `team`.
- * Kanál `lecturers` (e-maily lektorům z Gmailu koordinátorky) zapínají EMAIL_RELAY_LECTURERS_URL
- * a EMAIL_RELAY_LECTURERS_SECRET; bez nich jde jako `forms`.
- * @param {'team' | 'forms' | 'lecturers'} [channel='team']
- * @returns {{ url: string, secret: string } | null}
+ * Který relay schránka použije, určuje `resolveRelay()` v `src/domain/mail-channels.js`.
  */
-export function getRelayConfig(channel = 'team') {
-  if (channel === 'lecturers') {
-    const lecturersRelay = getLecturersOnlyRelayConfig();
-    if (lecturersRelay) return lecturersRelay;
-  }
-  if (channel === 'forms' || channel === 'lecturers') {
-    const formsRelay = readRelayEnv('EMAIL_RELAY_FORMS_URL', 'EMAIL_RELAY_FORMS_SECRET');
-    if (formsRelay) return formsRelay;
-  }
-  return readRelayEnv('EMAIL_RELAY_URL', 'EMAIL_RELAY_SECRET');
-}
-
-/**
- * Vrátí relay jen pro kanál `forms` s vlastními proměnnými (bez fallbacku na `team`).
- * @returns {{ url: string, secret: string } | null}
- */
-export function getFormsOnlyRelayConfig() {
-  return readRelayEnv('EMAIL_RELAY_FORMS_URL', 'EMAIL_RELAY_FORMS_SECRET');
-}
-
-/**
- * Vrátí relay jen pro kanál `lecturers` s vlastními proměnnými (bez fallbacku).
- * @returns {{ url: string, secret: string } | null}
- */
-export function getLecturersOnlyRelayConfig() {
-  return readRelayEnv('EMAIL_RELAY_LECTURERS_URL', 'EMAIL_RELAY_LECTURERS_SECRET');
-}
-
-function readRelayEnv(urlKey, secretKey) {
-  const url = (process.env[urlKey] || '').trim();
-  const secret = (process.env[secretKey] || '').trim();
-  return url && secret ? { url, secret } : null;
-}
 
 /**
  * Zavolá relay a vrátí jeho JSON odpověď; chybu relay vyhodí jako výjimku.
@@ -74,34 +35,21 @@ export async function callRelay(relay, payload) {
 }
 
 /**
- * Ověří relay kanálu `forms` a vrátí jeho účet a zbývající denní kvótu.
+ * Ověří relay (nic neodesílá) a vrátí jeho účet a zbývající denní kvótu.
  * @param {{ url: string, secret: string }} relay
  */
-export async function pingFormsRelay(relay, label = 'Relay formulářů') {
-  try {
-    const data = await callRelay(relay, { action: 'ping' });
-    return { user: data.account || '', remainingQuota: data.remainingQuota };
-  } catch (err) {
-    throw new Error(`${label}: ${err.message}`);
-  }
+export async function pingRelay(relay) {
+  const data = await callRelay(relay, { action: 'ping' });
+  return { user: data.account || '', remainingQuota: data.remainingQuota };
 }
 
 /**
- * Rozdělí hlavičku From ve tvaru `"Jméno" <email>` na jméno a adresu.
- * @param {string} from
+ * Transporter se stejným rozhraním jako nodemailer obal v email.js. Posílá z účtu, pod kterým
+ * relay běží (bez cizí adresy odesílatele); odpovědi jdou na `relay.replyTo`, jinak na tento účet.
+ * @param {{ url: string, secret: string, replyTo?: string }} relay
+ * @param {string} [fromName]
  */
-function parseFromHeader(from) {
-  const match = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(from || '');
-  return match ? { fromName: match[1], fromEmail: match[2] } : { fromName: '', fromEmail: from || '' };
-}
-
-/**
- * Transporter se stejným rozhraním jako nodemailer obal v email.js.
- * `ownSender`: odesílá se z účtu relay (bez cizí adresy v From), odpovědi tak jdou majiteli účtu.
- * @param {{ url: string, secret: string }} relay
- * @param {{ ownSender?: boolean }} [options]
- */
-export function createRelayTransport(relay, { ownSender = false } = {}) {
+export function createRelayTransport(relay, fromName = '') {
   return {
     isSimulation: false,
     isRelay: true,
@@ -112,9 +60,9 @@ export function createRelayTransport(relay, { ownSender = false } = {}) {
         subject: opts.subject,
         html: opts.html,
         text: opts.text,
-        ...parseFromHeader(opts.from),
-        ...(ownSender ? { fromEmail: '' } : {}),
-        ...(opts.replyTo ? { replyTo: opts.replyTo } : {})
+        fromName,
+        fromEmail: '',
+        ...(relay.replyTo ? { replyTo: relay.replyTo } : {})
       });
       return {
         messageId: `relay-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -122,6 +70,6 @@ export function createRelayTransport(relay, { ownSender = false } = {}) {
         rejected: []
       };
     },
-    verify: () => callRelay(relay, { action: 'ping' })
+    verify: () => pingRelay(relay)
   };
 }
