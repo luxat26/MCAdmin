@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286, #288 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286, #288, #290 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
   * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
@@ -18,6 +18,7 @@
   * Sheets: zmizení chyby `Range (Registrace!BS1) exceeds grid limits` a list `Workshopy` v tabulce MC2026; staré testovací listy smazat ručně. Přejmenovaný sloupec číselníku nechá v Sheets starý sloupec (smazat ručně).
   * Formát pole `meals` („Pátek (S, O, V)…“) pro nárok na jídlo v kiosku.
   * Lektorský portál (PR #288): vyplnit formulář → obnovit stránku → e-mail předvyplněný a po „Pokračovat“ se vrátí odpovědi. Potvrzovací e-mail jde na pozadí – hláška „odeslali jsme“ je optimistická, selhání jen v servisním logu.
+  * Lektorský portál (PR #290): „Na otočku“ s příjezdem v pátek odpoledne → u workshopu chybí „Pátek dopoledne“; funguje jen s daty akce u ročníku.
   * Service Worker kiosku na mobilu: otevřít svůj odkaz → režim letadlo → obnovit (vestavěný prohlížeč SW nepovolí). Při změně cachovaných souborů zvážit zvýšení `CACHE_NAME` v `/kiosk-sw.js`.
 * **📚 Číselníky natrvalo:** `catalogs_live = true`, návrat jen přes tag `pre-catalogs-2026-11-24` + zálohu DB; `catalogs_live` nepřepínat ručně.
 * **📧 E-maily (kanály [#246](https://github.com/luxat26/MCAdmin/issues/246), nasazeno 2026-12-10):** produkce posílá přes 2 Google Apps Script relaye (`tools/email-relay.gs`, každý ~100 příjemců/den): **formuláře** (potvrzení registrace, e-maily lektorům) pod `forms.missioncamp@gmail.com` přes `EMAIL_RELAY_FORMS_*` s Reply-To na info; **týmová schránka** (hromadné rozesílky, test) pod `info.missioncamp@gmail.com` přes `EMAIL_RELAY_*`. Odesílatel v nastavení `info.missioncamp@gmail.com`. Starý relay pod `missioncamp7@gmail.com` po pár dnech smazat. Od února Railway Pro → SMTP: kanál `forms` pak potřebuje vlastní `SMTP_FORMS_*` (jinak jde přes info); SMTP od PR #273 ověřuje TLS certifikát → po přechodu zkusit „Ověřit spojení“.
@@ -39,7 +40,7 @@
 > **🔍 Noční audit 2026-12-11** – detaily, `file:line` a návrhy oprav v [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md).
 
 ### P2 – Střední priorita
-* **🎤 Zpětná vazba Kačky k lektorskému portálu (zbývá po PR #288):** (a) „Preferované časy“ nabízet jen ve dnech pobytu lektora (filtrovat podle `stay_duration`, klient + server); (b) očíslované bloky formuláře (1. Osobní informace · 2. Popis workshopu · 3. Technické zajištění) – pole „blok“ ve schématu nastavitelné ve Studiu; (c) bez kódu ve Studiu: nápověda u příloh „ve formátu PDF“ a rozepsaná nápověda u „Podrobný program pro organizační tým“; (d) varování „stránka není důvěryhodná“ / spam = doména `*.up.railway.app` → vlastní doména (CNAME v DNS + `BASE_URL`).
+* **🎤 Zpětná vazba Kačky k lektorskému portálu (zbývá po PR #290):** (b) očíslované bloky formuláře (1. Osobní informace · 2. Popis workshopu · 3. Technické zajištění) – pole „blok“ ve schématu nastavitelné ve Studiu; (c) bez kódu ve Studiu: nápověda u příloh „ve formátu PDF“ a rozepsaná nápověda u „Podrobný program pro organizační tým“; (d) varování „stránka není důvěryhodná“ / spam = doména `*.up.railway.app` → vlastní doména (CNAME v DNS + `BASE_URL`).
 * **📧 Upomínka lektorům (PR #284):** před prvním ostrým odesláním zkontrolovat text šablon v E-mail → Šablony. Rozesílka se do historie zapisuje až po celém běhu (jako hromadná Pošta) – při pádu uprostřed by opakování mohlo poslat duplicitu.
 * **🧩 Výběry místo volného textu – 2. kolo (navazuje na PR #282):** karta účastníka v adminu (Objednaná jídla, Strava – sobotár → mřížka jídel; Termín rezervace → kalendář; Oblast pomoci, Kombinovatelné slevy → zaškrtávání z možností formuláře; Vybraný pokoj / postel → výběr z Pokojů) a katalogy (Ceník „Platí do“ → datum, Pokoje „Barva štítku“ → paleta, Časové bloky „Část dne“ → výběr).
 * **🍽️ Strava lektorů – zbytky po PR #278 (minor):** server omezí jídla jen na nabídku ročníku, ne na termín pobytu (hlídá klient); jídla jsou klíčovaná dnem v týdnu (akce max. 7 dní); migrace 025 nepřepíše případný vlastní sloupec `meals` / `stay_type` / `accommodation_wanted` jiného typu.
@@ -62,8 +63,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #290](https://github.com/luxat26/MCAdmin/pull/290) | **Lektorský portál: preferované časy jen ve dnech pobytu lektora na otočku (den + část dne podle dnů akce; klient skryje, server potichu zahodí, poznámka zůstává)** | ✅ Merged |
 | [PR #288](https://github.com/luxat26/MCAdmin/pull/288) | **Lektorský portál: rozepsaný formulář se ukládá v prohlížeči (obnova po refreshi / výpadku signálu, koncept úprav jen pro stejnou verzi dat), potvrzovací e-mail až po odpovědi; CONTEXT_MAP seskupená podle složek** | ✅ Merged |
 | [PR #286](https://github.com/luxat26/MCAdmin/pull/286) | **Admin: po refreshi se registrace načtou až po ročníku (dřív se do kliknutí ukázaly registrace všech ročníků)** | ✅ Merged |
 | [PR #284](https://github.com/luxat26/MCAdmin/pull/284) | **Lektoři (#280): upomínka k registraci pro „Celý MC“ v Číselníky → Lektoři (náhled příjemců, odeslání kanálem forms, historie Pošty, dedup per ročník), šablony CZ/EN (migrace 026), odkaz jako tlačítko** | ✅ Merged |
 | [PR #282](https://github.com/luxat26/MCAdmin/pull/282) | **Admin (#281): výběry místo volného textu u lektorů (pobyt = kalendář, jídla = mřížka dnů akce, preferované časy = zaškrtávání, ID příloh jen ke čtení), e-maily lektorům bez dlouhé adresy, kopírování odkazu na formulář jako klikací text (Studio, Správa formulářů)** | ✅ Merged |
-| [PR #278](https://github.com/luxat26/MCAdmin/pull/278) | **Lektoři (#277): celý MC / na otočku, ubytování s orientační cenou za noc, výběr jídel v termínu pobytu s cenami a součtem; migrace 025** | ✅ Merged |
