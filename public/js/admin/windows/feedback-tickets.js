@@ -2,7 +2,7 @@
 //  Win98 Admin Window: Feedback Tickets (Desktop Widget & Service Management)
 // =============================================================================
 
-import { apiFetch, escapeHtml, fmtDate, showActionToast, adminState, updateAdminState, openModal, closeModal } from '../core/index.js';
+import { apiFetch, escapeHtml, fmtDate, showActionToast, adminState, updateAdminState, openImageLightbox, closeImageLightbox } from '../core/index.js';
 import { saveFeedbackDraft, restoreFeedbackDraft, bindFeedbackDraftInputs } from './feedback-draft.js';
 
 const MAX_ATTACHMENTS = 3;
@@ -539,22 +539,13 @@ export async function copyServiceFeedbackTicketForAi(id) {
 
 /** Opens the lightbox modal #fbImageModalBackdrop showing an enlarged attachment image. @param {string} dataUrl @param {string} [name='Příloha'] */
 export function openFeedbackImageModal(dataUrl, name = 'Příloha') {
-  if (typeof document === 'undefined') return;
   const safeUrl = sanitizeImgUrl(dataUrl);
-  if (!safeUrl) return;
-  const backdrop = document.getElementById('fbImageModalBackdrop');
-  const titleEl = document.getElementById('fbImageModalTitle');
-  const imgEl = document.getElementById('fbImageModalImg');
-  const dlEl = document.getElementById('fbImageModalDownload');
-  if (titleEl) titleEl.textContent = name || 'Příloha';
-  if (imgEl) imgEl.src = safeUrl;
-  if (dlEl) { dlEl.href = safeUrl; dlEl.download = name || 'priloha.jpg'; }
-  if (backdrop) openModal('fbImageModalBackdrop');
+  if (safeUrl) openImageLightbox(safeUrl, name || 'Příloha');
 }
 
 /** Closes the #fbImageModalBackdrop modal. */
 export function closeFeedbackImageModal() {
-  if (typeof document !== 'undefined') closeModal('fbImageModalBackdrop');
+  closeImageLightbox();
 }
 
 /** Copies a base64 data URL image to the system clipboard via ClipboardItem when supported. @param {string} dataUrl @returns {Promise<boolean>} */

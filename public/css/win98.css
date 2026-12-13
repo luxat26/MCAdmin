@@ -2427,6 +2427,9 @@ tr.selected .catalog-full { color: #fff; }
 .ws-detail-card-head { display: flex; gap: 10px; align-items: center; }
 .ws-detail-photo { width: 56px; height: 56px; object-fit: cover; border: 1px solid #808080; flex: none; }
 .ws-detail-photo-empty { display: flex; align-items: center; justify-content: center; font-size: 26px; background: var(--w98-gray); }
+/* Lecturer photo: thumbnail in Číselníky → Lektoři, click opens the shared image lightbox */
+.catalog-photo-thumb { width: 28px; height: 28px; object-fit: cover; border: 1px solid #808080; vertical-align: middle; }
+[data-lightbox-src] { cursor: zoom-in; }
 .ws-detail-title { font-weight: bold; font-size: 15px; }
 .ws-detail-lecturer { color: #333; }
 .ws-detail-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }

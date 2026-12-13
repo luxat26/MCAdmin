@@ -53,6 +53,7 @@ export * from './toast.js';
 export * from './state.js';
 export * from './window-manager.js';
 export * from './mobile-history.js';
+export * from './image-lightbox.js';
 import './table-sort.js';
 import './keyboard-nav.js';
 
