@@ -69,14 +69,22 @@ export function replyToOf(cfg, channel, env = process.env) {
 }
 
 /**
+ * Jméno odesílatele schránky (vlastní z nastavení schránky, jinak obecné „Jméno odesílatele“).
+ * Patří ke schránce, ne k relayi: platí i když schránka posílá přes relay jiné schránky.
+ */
+export function fromNameOf(cfg, channel) {
+  return clean(cfg?.relays?.[channelOf(channel)]?.fromName) || clean(cfg?.senderName);
+}
+
+/**
  * Relay, přes který schránka skutečně posílá (vlastní, jinak další v pořadí), s adresou pro odpovědi.
- * @returns {{ url: string, secret: string, via: string, replyTo: string } | null}
+ * @returns {{ url: string, secret: string, via: string, replyTo: string, fromName: string } | null}
  */
 export function resolveRelay(cfg, channel, env = process.env) {
   const ch = channelOf(channel);
   for (const via of FALLBACK[ch]) {
     const relay = ownRelay(cfg, via, env);
-    if (relay) return { url: relay.url, secret: relay.secret, via, replyTo: replyToOf(cfg, ch, env) };
+    if (relay) return { url: relay.url, secret: relay.secret, via, replyTo: replyToOf(cfg, ch, env), fromName: fromNameOf(cfg, ch) };
   }
   return null;
 }
@@ -97,6 +105,7 @@ export function mergeRelaySettings(current = {}, incoming = {}) {
       url: inc.url !== undefined ? clean(inc.url) : clean(cur.url),
       secret: !secret || /^[*•]+$/.test(secret) ? clean(cur.secret) : secret,
       ...(inc.replyTo !== undefined ? { replyTo: clean(inc.replyTo) } : (cur.replyTo !== undefined ? { replyTo: cur.replyTo } : {})),
+      ...(inc.fromName !== undefined ? { fromName: clean(inc.fromName).slice(0, 100) } : (cur.fromName !== undefined ? { fromName: cur.fromName } : {})),
     };
   }
   return out;
@@ -104,7 +113,7 @@ export function mergeRelaySettings(current = {}, incoming = {}) {
 
 /**
  * Bezpečný přehled schránek pro admin UI (bez hesel).
- * @returns {Record<string, { configured: boolean, url: string, hasSecret: boolean, fromEnv: boolean, replyTo: string, replyToSet: boolean, via: string|null }>}
+ * @returns {Record<string, { configured: boolean, url: string, hasSecret: boolean, fromEnv: boolean, replyTo: string, replyToSet: boolean, fromName: string, fromNameSet: boolean, via: string|null }>}
  */
 export function describeChannels(cfg, env = process.env) {
   const out = {};
@@ -118,6 +127,8 @@ export function describeChannels(cfg, env = process.env) {
       fromEnv: Boolean(relay && !clean(own.url)),
       replyTo: replyToOf(cfg, ch, env),
       replyToSet: typeof own.replyTo === 'string',
+      fromName: fromNameOf(cfg, ch),
+      fromNameSet: Boolean(clean(own.fromName)),
       via: resolveRelay(cfg, ch, env)?.via || null,
     };
   }

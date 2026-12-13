@@ -4,6 +4,8 @@ import http from 'node:http';
 import { sendEmail, verifySmtp, sendAutoConfirmEmail } from '../src/email.js';
 import { sendLecturerMagicLinkEmail } from '../src/services/lecturer-email.service.js';
 import { getEmailConfig, saveEmailConfig } from '../src/db.js';
+import { describeChannels, fromNameOf, mergeRelaySettings, resolveRelay } from '../src/domain/mail-channels.js';
+import fs from 'node:fs';
 
 const TEAM_SECRET = 'team-relay-secret-1234567890';
 const FORMS_SECRET = 'forms-relay-secret-1234567890';
@@ -242,6 +244,32 @@ test('E-mailové kanály: schránky nastavené v aplikaci mají přednost před 
     assert.equal(sent.secret, SECRET);
     assert.equal(sent.fromEmail, '');
     assert.equal(sent.replyTo, 'kacka@example.com');
+  });
+
+  await t.test('jméno odesílatele jde nastavit pro každou schránku zvlášť', async () => {
+    const named = { ...relayCfg, relays: { lecturers: { ...relayCfg.relays.lecturers, fromName: 'Kateřina – Mission Camp' } } };
+    await sendEmail({ to: 'lektor@example.com', subject: 's', html: 'h', text: 't', config: named, channel: 'lecturers' });
+    assert.equal(fromSettings.received.at(-1).fromName, 'Kateřina – Mission Camp');
+    // Bez vlastního jména platí obecné „Jméno odesílatele“.
+    await sendEmail({ to: 'lektor@example.com', subject: 's', html: 'h', text: 't', config: relayCfg, channel: 'lecturers' });
+    assert.equal(fromSettings.received.at(-1).fromName, 'MC Tým');
+    // Formuláře účastníků bez vlastního relaye jdou přes relay lektorů, ale se svým jménem.
+    const formsNamed = { ...named, relays: { ...named.relays, forms: { fromName: 'MC 2027 Registrace' } } };
+    assert.equal(resolveRelay(formsNamed, 'forms'), null);
+    assert.equal(fromNameOf(formsNamed, 'forms'), 'MC 2027 Registrace');
+    assert.equal(fromNameOf(formsNamed, 'team'), 'MC Tým');
+  });
+
+  await t.test('uložení schránek zachová jméno odesílatele a přehled ho vrací', () => {
+    const merged = mergeRelaySettings({ lecturers: { url: 'u', secret: 's', fromName: 'Kateřina' } }, { lecturers: { url: 'u', secret: '••••••••' } });
+    assert.equal(merged.lecturers.fromName, 'Kateřina');
+    const cleared = mergeRelaySettings(merged, { lecturers: { fromName: '' } });
+    assert.equal(cleared.lecturers.fromName, '');
+    const described = describeChannels({ senderName: 'MC Tým', relays: merged }, {});
+    assert.equal(described.lecturers.fromName, 'Kateřina');
+    assert.equal(described.lecturers.fromNameSet, true);
+    assert.equal(describeChannels({ senderName: 'MC Tým' }, {}).team.fromName, 'MC Tým');
+    assert.match(fs.readFileSync('public/js/admin/windows/mail-channels.js', 'utf8'), /relayFromName-\$\{key\}/);
   });
 
   await t.test('schránka bez relaye v režimu Apps Script nepošle nic (Komunikace bez nastavení)', async () => {

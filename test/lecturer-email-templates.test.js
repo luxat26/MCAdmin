@@ -111,3 +111,18 @@ test('#297 UI: šablony lektorů se nenabízejí v hromadné poště, historie m
   assert.match(read('public/js/admin/windows/email.js'), /startsWith\('lecturer_'\)/);
   assert.match(read('public/js/admin/windows/email-history.js'), /lecturer_auto/);
 });
+
+test('E-maily lektorům vypadají jako osobní zpráva: bez systémové hlavičky, patičky a barevných boxů', async () => {
+  const { buildLecturerReminderEmail } = await import('../src/services/lecturer-email.service.js');
+  const mails = [
+    buildLecturerConfirmationEmail({ lang: 'cs', lecturer: { name: 'Jan' }, workshops: [{ archived: true, data: { name: 'WS' } }], editUrl: EDIT_URL, eventName: 'MC 2027' }),
+    buildLecturerMagicLinkEmail({ lang: 'en', lecturerName: 'Jan', editUrl: EDIT_URL, eventName: 'MC 2027' }),
+    buildLecturerReminderEmail({ template: { subject: 'S', body: 'Ahoj\n\nhttps://x.test/f/mc2027' }, vars: { registration_url: 'https://x.test/f/mc2027' }, eventName: 'MC 2027' }),
+  ];
+  for (const { html } of mails) {
+    assert.doesNotMatch(html, /<h2|– Lektorský portál|– Lecturer Portal|automaticky vygenerován|generated automatically|poslali organizátoři|sent by the .* organisers/);
+    assert.doesNotMatch(html, /#f4f4f4|#f0f4ff|#fafafa|#fff5f5/, 'žádné barevné pozadí boxů');
+    assert.match(html, /href="https:\/\/x\.test\//, 'tlačítko zůstává');
+  }
+  assert.match(mails[0].html, /ZRUŠENO/);
+});

@@ -32,16 +32,14 @@ const DEFAULT_EVENT_NAME = 'Mission Camp';
 
 const redactTokenInText = (input) => String(input ?? '').replace(/token=[^&\s]+/gi, 'token=[REDACTED]');
 
-function wrapEmailLayout({ title, headerText, bodyHtml, footerText }) {
+// Střídmé rozvržení jako běžně napsaný e-mail (bez systémové hlavičky a patičky) – lepší doručitelnost.
+function wrapEmailLayout({ title, bodyHtml }) {
   return [
     '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">',
     `<title>${escapeHtml(title)}</title></head>`,
-    '<body style="margin:0;padding:20px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;background:#f4f4f4;color:#222;line-height:1.6;">',
-    '<div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #d0d0d0;border-radius:4px;overflow:hidden;">',
-    `<div style="background:#000080;color:#fff;padding:16px 20px;"><h2 style="margin:0;font-size:18px;font-weight:bold;">${escapeHtml(headerText)}</h2></div>`,
-    `<div style="padding:24px 20px;font-size:14px;">${bodyHtml}</div>`,
-    `<div style="background:#f0f0f0;border-top:1px solid #e0e0e0;padding:12px 20px;font-size:11px;color:#666;text-align:center;">${escapeHtml(footerText)}</div>`,
-    '</div></body></html>',
+    '<body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;line-height:1.6;">',
+    `<div style="max-width:640px;">${bodyHtml}</div>`,
+    '</body></html>',
   ].join('');
 }
 
@@ -54,12 +52,11 @@ function renderFieldRows(entries) {
     }));
 }
 
-/** Box s tlačítkem; dlouhou adresu s tokenem nevypisuje, náhradní odkaz má krátký text. */
+/** Tlačítko; dlouhou adresu s tokenem nevypisuje, náhradní odkaz má krátký text. */
 function renderCtaBox(editUrl, ctaLabel, introText = '', isEn = false) {
   const intro = introText ? `<p style="margin:0 0 12px 0;">${escapeHtml(introText)}</p>` : '';
-  return `<div style="margin:20px 0;padding:16px;background:#f0f4ff;border:1px solid #b8c8f0;border-radius:4px;">${intro}`
-    + `<p style="margin:0 0 12px 0;"><a href="${escapeHtml(editUrl)}" style="display:inline-block;background:#000080;color:#fff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:3px;">${escapeHtml(ctaLabel)}</a></p>`
-    + `<p style="margin:0;font-size:12px;color:#444;">${isEn ? 'If the button does not work, ' : 'Pokud tlačítko nefunguje, '}<a href="${escapeHtml(editUrl)}" style="color:#000080;">${isEn ? 'click here' : 'klikněte sem'}</a>.</p></div>`;
+  return `${intro}<p style="margin:16px 0 8px 0;"><a href="${escapeHtml(editUrl)}" style="display:inline-block;background:#1a4fa0;color:#fff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:4px;">${escapeHtml(ctaLabel)}</a></p>`
+    + `<p style="margin:0 0 16px 0;font-size:12px;color:#555;">${isEn ? 'If the button does not work, ' : 'Pokud tlačítko nefunguje, '}<a href="${escapeHtml(editUrl)}">${isEn ? 'click here' : 'klikněte sem'}</a>.</p>`;
 }
 
 const STANDALONE_URL_RE = /^https?:\/\/\S+$/;
@@ -111,7 +108,7 @@ function buildSummary({ schema, lecturer, workshops, isEn }) {
     const archived = Boolean(w?.archived);
     const badge = archived ? (isEn ? ' [CANCELLED / ARCHIVED]' : ' [ZRUŠENO / ARCHIVOVÁNO]') : '';
     const title = `${idx + 1}. ${data.name || 'Workshop'}${badge}`;
-    return { title, archived, rows: renderFieldRows(buildLecturerSummaryEntries(schema, 'workshop', data, { lang, skipKeys: ['name'] })) };
+    return { title, rows: renderFieldRows(buildLecturerSummaryEntries(schema, 'workshop', data, { lang, skipKeys: ['name'] })) };
   });
   const lecturerTitle = isEn ? 'Lecturer Profile' : 'Profil lektora';
   const wsTitle = isEn ? 'Workshops' : 'Workshopy';
@@ -121,13 +118,12 @@ function buildSummary({ schema, lecturer, workshops, isEn }) {
     `=== ${wsTitle} ===`, ...wsBlocks.flatMap((wb) => [wb.title, ...wb.rows.map((r) => r.text), '']),
   ].join('\n').trim();
 
-  const h3 = (t) => `<h3 style="margin:18px 0 8px 0;font-size:15px;border-bottom:1px solid #ddd;padding-bottom:4px;">${escapeHtml(t)}</h3>`;
+  const h3 = (t) => `<p style="margin:18px 0 6px 0;font-weight:bold;">${escapeHtml(t)}</p>`;
   const wsHtml = wsBlocks.map((wb) => (
-    `<div style="margin:12px 0;padding:12px;border:1px solid ${wb.archived ? '#d98c8c' : '#e0e0e0'};background:${wb.archived ? '#fff5f5' : '#fafafa'};border-radius:3px;">`
-    + `<div style="font-weight:bold;font-size:14px;margin-bottom:6px;">${escapeHtml(wb.title)}</div>`
-    + `<table style="width:100%;border-collapse:collapse;font-size:13px;">${wb.rows.map((r) => r.html).join('')}</table></div>`
+    `<p style="margin:12px 0 4px 0;font-weight:bold;">${escapeHtml(wb.title)}</p>`
+    + `<table style="border-collapse:collapse;font-size:13px;">${wb.rows.map((r) => r.html).join('')}</table>`
   )).join('');
-  const html = `${h3(lecturerTitle)}<table style="width:100%;border-collapse:collapse;font-size:13px;">${lecturerRows.map((r) => r.html).join('')}</table>${h3(wsTitle)}${wsHtml}`;
+  const html = `${h3(lecturerTitle)}<table style="border-collapse:collapse;font-size:13px;">${lecturerRows.map((r) => r.html).join('')}</table>${h3(wsTitle)}${wsHtml}`;
   return { text, html };
 }
 
@@ -144,14 +140,7 @@ function buildAutoEmail({ kind, lang, name, editUrl, eventName, buttonText, summ
     isEn, summaryHtml: summary?.html ?? '',
     buttonLabel: (url) => (url === editUrl ? buttonText : (isEn ? 'Open link' : 'Otevřít odkaz')),
   });
-  const html = wrapEmailLayout({
-    title: subject,
-    headerText: isEn ? `${eventName} – Lecturer Portal` : `${eventName} – Lektorský portál`,
-    bodyHtml,
-    footerText: isEn
-      ? `This email was generated automatically by ${eventName} Lecturer Portal.`
-      : `Tento e-mail byl automaticky vygenerován systémem ${eventName} – Lektorský portál.`,
-  });
+  const html = wrapEmailLayout({ title: subject, bodyHtml });
   return { subject, text, html, templateKey: template.key, templateName: template.name };
 }
 
@@ -265,10 +254,10 @@ export function sendLecturerMagicLinkEmail({ email, lang = 'cs', lecturerName = 
  * Sestaví upomínku k registraci (#280) z upravitelné šablony: dosadí proměnné, text převede
  * do HTML (escapované řádky) a obalí rozvržením lektorských e-mailů. Odkaz na samostatném
  * řádku se zobrazí jako tlačítko bez dlouhé adresy, odkaz uprostřed věty jako klikací text.
- * @param {{ template: { subject: string, body: string }, vars: Record<string, string>, lang?: string, eventName?: string }} options
+ * @param {{ template: { subject: string, body: string }, vars: Record<string, string>, lang?: string }} options
  * @returns {{ subject: string, text: string, html: string }}
  */
-export function buildLecturerReminderEmail({ template, vars = {}, lang = 'cs', eventName = DEFAULT_EVENT_NAME }) {
+export function buildLecturerReminderEmail({ template, vars = {}, lang = 'cs' }) {
   const isEn = lang === 'en';
   const subject = fillReminderText(template.subject, vars).trim();
   const text = fillReminderText(template.body, vars).trim();
@@ -278,13 +267,6 @@ export function buildLecturerReminderEmail({ template, vars = {}, lang = 'cs', e
       ? (isEn ? 'Fill in the registration form' : 'Vyplnit přihlášku')
       : (isEn ? 'Open link' : 'Otevřít odkaz')),
   });
-  const html = wrapEmailLayout({
-    title: subject,
-    headerText: isEn ? `${eventName} – Lecturer Portal` : `${eventName} – Lektorský portál`,
-    bodyHtml,
-    footerText: isEn
-      ? `This email was sent by the ${eventName} organisers.`
-      : `Tento e-mail vám poslali organizátoři ${eventName}.`,
-  });
+  const html = wrapEmailLayout({ title: subject, bodyHtml });
   return { subject, text, html };
 }

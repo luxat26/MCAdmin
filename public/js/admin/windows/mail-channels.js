@@ -46,10 +46,14 @@ export function renderRelayChannels(cfg) {
     // Výchozí adresa jen jako nápověda, ať se neuloží natrvalo.
     const shownReply = ch.replyToSet ? ch.replyTo || '' : '';
     const replyPlaceholder = ch.replyTo || accounts[key]?.user || 'účet, ze kterého se posílá';
+    const shownName = ch.fromNameSet ? ch.fromName || '' : '';
     return `<div class="mail-channel-card" data-channel="${key}">
       <b>${title}</b>
       <div>Posílá: ${what}</div>
       <div>Odesílá z: <span id="relayFrom-${key}">${fromHtml(key)}</span></div>
+      <label>Jméno odesílatele:
+        <input type="text" id="relayFromName-${key}" class="win-input" maxlength="100" value="${escapeHtml(shownName)}" placeholder="${escapeHtml(cfg.senderName || 'MC 2026')}">
+      </label>
       <label>Odpovědi jdou na:
         <input type="email" id="relayReplyTo-${key}" class="win-input" value="${escapeHtml(shownReply)}" placeholder="${escapeHtml(replyPlaceholder)}">
       </label>
@@ -94,6 +98,7 @@ export function collectSendMethodSettings() {
       secret: el(`relaySecret-${key}`)?.value ?? '',
       // Prázdné pole bez uložené volby = výchozí chování (nic neukládat).
       replyTo: el(`relayReplyTo-${key}`)?.value.trim() || (cfgRef?.mailChannels?.[key]?.replyToSet ? '' : undefined),
+      fromName: el(`relayFromName-${key}`)?.value.trim() ?? '',
     };
   }
   return { sendMethod: methodValue(), relays };
