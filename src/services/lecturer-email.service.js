@@ -180,7 +180,7 @@ function recordAutoEmail({ email, name, compiled, editUrl, status, error = '', s
 async function sendAutoEmail({ email, name, compiled, editUrl, errorPrefix }) {
   const { subject, html, text } = compiled;
   try {
-    const res = await sendEmail({ to: email, subject, html, text, channel: 'forms' });
+    const res = await sendEmail({ to: email, subject, html, text, channel: 'lecturers' });
     recordAutoEmail({ email, name, compiled, editUrl, status: 'sent', simulated: !!res?.simulated });
     return res;
   } catch (err) {

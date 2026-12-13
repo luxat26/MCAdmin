@@ -15,10 +15,12 @@
  *
  * Po úpravě skriptu: Nasadit → Spravovat nasazení → upravit → Verze: Nová (URL zůstane).
  *
- * Dva kanály = dvě nasazení téhož skriptu pod různými Google účty:
+ * Kanály = nasazení téhož skriptu pod různými Google účty:
  *  - týmová schránka (hromadné rozesílky, testovací e-mail) → EMAIL_RELAY_URL / EMAIL_RELAY_SECRET;
  *  - formuláře (potvrzení registrace, e-maily lektorům) → EMAIL_RELAY_FORMS_URL / EMAIL_RELAY_FORMS_SECRET.
  *    Aplikace u nich posílá replyTo = „E-mail odesílatele“, aby odpovědi šly do týmové schránky.
+ *  - lektoři (potvrzení, nový odkaz, upomínka) → EMAIL_RELAY_LECTURERS_URL / EMAIL_RELAY_LECTURERS_SECRET,
+ *    nasazené pod Gmailem koordinátorky; bez replyTo, odpovědi jdou jí. Bez nich jdou lektorům přes formuláře.
  */
 
 function doPost(e) {

@@ -356,6 +356,8 @@ test('API: E-mailové endpointy a zabezpečení', async (t) => {
     if (data.config.smtpPass) {
       assert.equal(data.config.smtpPass, '********');
     }
+    assert.deepEqual(Object.keys(data.config.mailChannels).sort(), ['forms', 'lecturers']);
+    assert.equal(JSON.stringify(data.config.mailChannels).includes('http'), false);
   });
 
   await t.test('POST /api/admin/email/preview vygeneruje náhled e-mailu', async () => {

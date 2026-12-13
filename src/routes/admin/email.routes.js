@@ -12,6 +12,7 @@ import {
 import { nowLocal } from '../../validate.js';
 import { actorOf } from '../../auth.js';
 import { compileEmail, sendEmail, sendBulkEmails, verifySmtp } from '../../email.js';
+import { getFormsOnlyRelayConfig, getLecturersOnlyRelayConfig } from '../../services/email-relay.js';
 import {
   listEmailCampaigns,
   getEmailCampaignDetail,
@@ -34,7 +35,9 @@ emailRouter.get('/email/config', requireEmailPerm, (req, res) => {
     config: {
       ...cfg,
       smtpPass: cfg.smtpPass ? '********' : '',
-      hasSmtpPass: Boolean(cfg.smtpPass)
+      hasSmtpPass: Boolean(cfg.smtpPass),
+      // Které odesílací schránky mají vlastní relay (bez URL a hesel).
+      mailChannels: { forms: Boolean(getFormsOnlyRelayConfig()), lecturers: Boolean(getLecturersOnlyRelayConfig()) }
     }
   });
 });

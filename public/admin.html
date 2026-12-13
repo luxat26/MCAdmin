@@ -805,6 +805,13 @@
             <!-- SUBTAB 3: NASTAVENÍ SMTP A BANKA -->
             <div id="email-subtab-settings" class="email-subtab-panel" style="display: none; flex-direction: column; height: 100%; overflow-y: auto;">
               <form id="emailConfigForm" onsubmit="saveEmailSettingsForm(event)">
+                <fieldset class="win-fieldset" style="margin-bottom: 10px;">
+                  <legend class="win-legend">📮 Odesílací schránky</legend>
+                  <table class="win-table" style="width: 100%; font-size: 11px;">
+                    <thead><tr><th>Schránka</th><th>Co posílá</th><th>Odesílá z</th><th>Odpovědi jdou na</th></tr></thead>
+                    <tbody id="mailChannelsBody"></tbody>
+                  </table>
+                </fieldset>
                 <div class="email-settings-grid">
 
                   <!-- SMTP Nastavení -->
@@ -850,13 +857,13 @@
                           <input type="text" id="cfgSenderName" class="win-input" style="width: 100%;" placeholder="MC 2026 Tým">
                         </div>
                         <div style="flex: 1;">
-                          <label title="Týmová schránka. Automatické e-maily z formulářů (relay EMAIL_RELAY_FORMS_*) ji mají jako adresu pro odpovědi (Reply-To).">E-mail odesílatele a pro odpovědi (týmová schránka):</label>
+                          <label title="Týmová schránka. Na ni jdou odpovědi na e-maily účastníkům z formulářů.">E-mail odesílatele a pro odpovědi (Komunikace):</label>
                           <input type="email" id="cfgSenderEmail" class="win-input" style="width: 100%;" placeholder="info@mc2026.cz">
                         </div>
                       </div>
 
                       <div style="margin-top: 6px;">
-                        <button type="button" class="win-btn" onclick="testSmtpConnection()">🔌 Otestovat SMTP</button>
+                        <button type="button" class="win-btn" onclick="testSmtpConnection()">🔌 Ověřit spojení</button>
                         <span id="smtpTestStatus" style="margin-left: 8px; font-weight: bold;"></span>
                       </div>
                     </div>
