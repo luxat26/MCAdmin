@@ -65,8 +65,7 @@ export function renderMealsControl(field, value, { id, lang, offer, stay }) {
   const chosen = chosenAvailable(value, options);
   const prices = offer.mealPrices || {};
   const rows = options.map((o) => {
-    const cells = MEAL_TYPES.map((tp) => {
-      if (!o.types.includes(tp)) return '<span class="meal-picker-empty"></span>';
+    const cells = MEAL_TYPES.filter((tp) => o.types.includes(tp)).map((tp) => {
       const on = (chosen[o.day] || []).includes(tp);
       const price = Number(prices[tp]) || 0;
       return `<label class="checkbox-card meal-picker-cell"><input type="checkbox" data-meal-of="${esc(id)}" data-meal-day="${esc(o.day)}" data-meal-type="${tp}"${on ? ' checked' : ''}><span class="checkbox-card-text">${esc(t(lang, `meal${tp}`))}${price ? `<br><small>${esc(t(lang, 'mealPrice', { price }))}</small>` : ''}</span></label>`;

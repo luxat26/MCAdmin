@@ -3,7 +3,7 @@
 // ==========================================================================
 
 import { normalizeLang, t, countWords } from './lecturer/i18n.js';
-import { escapeHtml, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue, readFieldFromDom } from './lecturer/schema-fields.js';
+import { escapeHtml, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue, readFieldFromDom, loc } from './lecturer/schema-fields.js';
 import { emptyStayOffer, stayRedrawFocus } from './lecturer/stay-plan.js';
 import { clearDraft, readDraft, restoreDraft, sessionSignature } from './lecturer/draft.js';
 import { computeScaledDimensions, compressImageFile } from './lecturer/image-utils.js';
@@ -193,9 +193,13 @@ export async function toggleWorkshopArchived(index) {
 }
 
 function validatePortalForm() {
-  const lang = portalState.lang, errors = {}, seenNames = new Set();
+  const lang = portalState.lang, errors = {}, seenNames = new Set(), labels = {};
   const check = (values, wsIndex, fields) => {
-    for (const f of fields) { const msg = validateFieldValue(f, values[f.key], lang); if (msg) errors[fieldErrKey(wsIndex, f.key)] = msg; }
+    for (const f of fields) {
+      const key = fieldErrKey(wsIndex, f.key);
+      labels[key] = `${wsIndex === null ? '' : `${t(lang, 'wsTitlePrefix')} #${wsIndex + 1}: `}${loc(f.label, lang)}`;
+      const msg = validateFieldValue(f, values[f.key], lang); if (msg) errors[key] = msg;
+    }
   };
   check(portalState.lecturer, null, shownLecturerFields());
   portalState.workshops.forEach((ws, i) => {
@@ -206,7 +210,7 @@ function validatePortalForm() {
     seenNames.add(cleanName);
   });
   portalState.fieldErrors = errors;
-  portalState.formError = Object.keys(errors).length ? t(lang, 'errFixFields') : '';
+  portalState.formError = Object.keys(errors).length ? t(lang, 'errFixFields', { fields: Object.keys(errors).map((k) => labels[k]).join(', ') }) : '';
   return Object.keys(errors).length === 0;
 }
 

@@ -186,6 +186,7 @@ describe('Lecturer Portal UI E2E state & DOM flows (AC 1–AC 4)', () => {
     await handlePortalSubmit();
     assert.equal(calls.length, callsBefore);
     assert.match(portalState.fieldErrors['ws.0.brief_description'], /250/);
+    assert.match(portalState.formError, /^Doplňte nebo opravte prosím: Workshop #1: [^,]+\.$/, 'banner jmenuje pole s chybou');
 
     // Fix word count & submit
     portalState.workshops[0].values.brief_description = 'Krátký popis.';

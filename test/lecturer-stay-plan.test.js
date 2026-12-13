@@ -123,6 +123,7 @@ test('#277 UI: mřížka jídel s cenami a součtem, upozornění a skrytá pole
   assert.match(html, /Sobota 27\. 3\./);
   assert.doesNotMatch(html, /Neděle/, 'jídla mimo termín se nenabízí');
   assert.match(html, /150 Kč/);
+  assert.doesNotMatch(html, /meal-picker-empty/, 'nabízená jídla dne začínají hned u dne, bez prázdných mezer');
   assert.match(html, /Celkem za stravu: 150 Kč/, 'počítá jen vybraná jídla v termínu (snídaně před příjezdem ne)');
   assert.match(renderMealsControl(field, '', { id: 'm', lang: 'en', offer, stay: stay('2027-03-26', '', '2027-03-26', '') }), /Friday 26 Mar[\s\S]*CZK 80/);
   assert.match(renderMealsControl(field, '', { id: 'm', lang: 'cs', offer, stay: stay('', '', '', '') }), /Nejdřív vyplňte příjezd a odjezd/);

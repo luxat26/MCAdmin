@@ -231,7 +231,8 @@ export function renderPortalField(field, value, { id, errKey, lang, error = '', 
   const errBlock = errHtml(errKey, error);
   const control = renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading, offer, stay, allowedSlots });
   const noticeHtml = notice ? `<p class="lec-notice">${escapeHtml(notice)}</p>` : '';
-  const body = field.type === 'textarea' && field.maxWords ? `${control}${noticeHtml}` : `${control}${noticeHtml}${errBlock}`;
+  const controlWithNotice = noticeHtml && field.type === 'yes_no' ? `<div class="lec-control-with-notice">${control}${noticeHtml}</div>` : `${control}${noticeHtml}`;
+  const body = field.type === 'textarea' && field.maxWords ? controlWithNotice : `${controlWithNotice}${errBlock}`;
   return `<div class="field-item${wide ? ' full-width' : ''}">${label}${help ? `<p class="lec-field-hint">${escapeHtml(help)}</p>` : ''}${body}</div>`;
 }
 
