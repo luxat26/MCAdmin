@@ -7,10 +7,11 @@
 import { t, countWords, formatFileSize } from './i18n.js';
 import { emptyStay, parseStay, serializeStay, formatStay, stayError, renderStayControl, readStayFromDom } from './stay-range.js';
 import { formatMealsSummary, readMealsFromDom, renderMealsControl } from './stay-plan.js';
+import { formatCapacity, parseCapacity, readCapacityFromDom, renderCapacityControl, serializeCapacity } from './capacity-range.js';
 
 const OPTION_TYPES = new Set(['select', 'yes_no', 'choice_cards', 'stay_type']);
 export const FILE_TYPES = new Set(['photo', 'attachments']);
-const WIDE_TYPES = new Set(['textarea', 'choice_cards', 'slots', 'equipment', 'photo', 'attachments', 'stay', 'stay_type', 'meals']);
+const WIDE_TYPES = new Set(['textarea', 'choice_cards', 'slots', 'equipment', 'photo', 'attachments', 'stay', 'stay_type', 'meals', 'capacity']);
 // Keeps the pre-schema layout of the default fields; new simple fields are half width.
 const WIDE_KEYS = new Set(['lecturer.note', 'workshop.name', 'workshop.recording_consent']);
 // Pole, která prohlížeč umí předvyplnit z uložených údajů (HTML autocomplete token).
@@ -77,7 +78,7 @@ export function emptyFieldValue(field) {
   if (field.type === 'slots') return { selectedSlots: [], extraNote: '' };
   if (field.type === 'equipment') return { hasProjector: false, otherText: '' };
   if (field.type === 'stay') return emptyStay();
-  if (field.type === 'photo') return null;
+  if (field.type === 'photo' || field.type === 'capacity') return null;
   if (field.type === 'attachments') return [];
   return '';
 }
@@ -87,6 +88,7 @@ export function fieldValueFromCatalog(field, raw) {
   if (field.type === 'slots') return parsePreferredSlots(raw, field.options);
   if (field.type === 'equipment') return parseEquipmentNote(raw);
   if (field.type === 'stay') return parseStay(raw);
+  if (field.type === 'capacity') return parseCapacity(raw);
   if (field.type === 'photo') return Number(raw) || null;
   if (field.type === 'attachments') return String(raw ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
   return raw === null || raw === undefined ? '' : String(raw);
@@ -97,6 +99,7 @@ export function fieldValueToCatalog(field, value) {
   if (field.type === 'slots') return serializePreferredSlots({ ...value, options: field.options });
   if (field.type === 'equipment') return serializeEquipmentNote(value);
   if (field.type === 'stay') return serializeStay(value);
+  if (field.type === 'capacity') return serializeCapacity(value);
   if (field.type === 'photo') return value || null;
   if (field.type === 'attachments') return (Array.isArray(value) ? value : []).join(',');
   return value ?? '';
@@ -131,6 +134,7 @@ export function formatFieldForSummary(field, value, lang, offer) {
     return [...labels, String(value?.extraNote ?? '').trim()].filter(Boolean).join(', ');
   }
   if (field.type === 'stay') return formatStay(value, lang) || String(value?.legacy ?? '').trim();
+  if (field.type === 'capacity') return formatCapacity(value, lang);
   if (field.type === 'equipment') {
     const other = String(value?.otherText ?? '').trim();
     return [value?.hasProjector ? t(lang, 'wsEquipProjector') : '', other].filter(Boolean).join('; ');
@@ -194,6 +198,8 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
     }
     case 'stay':
       return renderStayControl(field, value, { id, lang, errCls });
+    case 'capacity':
+      return renderCapacityControl(value, { id, lang, errCls });
     case 'equipment':
       return `<div class="lec-equip-box"><label class="checkbox-card" for="${id}-proj"><input type="checkbox" id="${id}-proj"${checked(value?.hasProjector)}><span class="checkbox-card-text">${escapeHtml(t(lang, 'wsEquipProjector'))}</span></label><label class="field-label" for="${id}-other">${escapeHtml(t(lang, 'wsEquipOtherLabel'))}</label><input class="field-input${errCls}" id="${id}-other" type="text"${maxLen} value="${escapeHtml(value?.otherText)}" placeholder="${ph}"></div>`;
     case 'photo': {
@@ -255,6 +261,7 @@ export function readFieldFromDom(field, id, doc) {
     return { selectedSlots: [...(boxes || [])].filter((b) => b.checked).map((b) => b.value), extraNote: note ? note.value : '' };
   }
   if (field.type === 'stay') return readStayFromDom(id, doc);
+  if (field.type === 'capacity') return readCapacityFromDom(id, doc);
   if (field.type === 'equipment') {
     const proj = doc.getElementById(`${id}-proj`), other = doc.getElementById(`${id}-other`);
     if (!proj && !other) return undefined;

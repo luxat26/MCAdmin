@@ -135,6 +135,21 @@
 }
 .lec-add-row { display: flex; justify-content: center; margin-bottom: 8px; }
 .lec-equip-box { display: flex; flex-direction: column; gap: 10px; }
+/* Desired capacity: two-thumb slider over log stops (only thumbs take pointer events) */
+.lec-cap { display: flex; flex-direction: column; gap: 6px; }
+.lec-cap-value { font-weight: 600; color: var(--accent-text); }
+.lec-cap[data-cap-set="0"] .lec-cap-value { color: var(--text-muted); font-weight: 400; }
+.lec-cap-track { position: relative; height: 28px; }
+.lec-cap-track::before { content: ""; position: absolute; left: 0; right: 0; top: 12px; height: 4px; border-radius: 2px; background: var(--input-border); }
+.lec-cap-input { position: absolute; left: 0; top: 0; width: 100%; height: 28px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.lec-cap[data-cap-top="min"] .lec-cap-input[data-cap-side="min"] { z-index: 2; }
+.lec-cap-input::-webkit-slider-runnable-track { background: none; }
+.lec-cap-input::-moz-range-track { background: none; }
+.lec-cap-input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: var(--accent-glow); cursor: pointer; }
+.lec-cap-input::-moz-range-thumb { pointer-events: auto; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: var(--accent-glow); cursor: pointer; }
+.lec-cap-ticks { position: relative; height: 16px; font-size: 11.5px; color: var(--text-muted); }
+.lec-cap-ticks span { position: absolute; transform: translateX(-50%); }
+.lec-cap.has-error .lec-cap-track::before { background: #d33; }
 .lec-stay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .lec-stay-side { display: flex; flex-direction: column; gap: 6px; }
 .lec-stay-side .field-label { font-size: 12.5px; color: var(--text-secondary); }

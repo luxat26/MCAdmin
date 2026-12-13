@@ -5,6 +5,7 @@
 import { normalizeLang, t, countWords } from './lecturer/i18n.js';
 import { escapeHtml, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue, readFieldFromDom, loc } from './lecturer/schema-fields.js';
 import { emptyStayOffer, stayRedrawFocus } from './lecturer/stay-plan.js';
+import { syncCapacityInput } from './lecturer/capacity-range.js';
 import { clearDraft, readDraft, restoreDraft, sessionSignature } from './lecturer/draft.js';
 import { computeScaledDimensions, compressImageFile } from './lecturer/image-utils.js';
 import {
@@ -265,6 +266,7 @@ function bindDomEvents() {
 
   const onInput = (e) => {
     scheduleDraftSave();
+    if (syncCapacityInput(e.target, document, portalState.lang)) return;
     const max = Number(e.target.getAttribute?.('data-word-max'));
     if (!max) return;
     const words = countWords(e.target.value), counter = byId(`${e.target.id}-counter`);

@@ -301,7 +301,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
             name: `Workshop API ${stamp}`,
             category: 'Hands on',
             brief_description: 'Krátká anotace pro účastníky.',
-            desired_capacity: '25',
+            desired_capacity: '20–30',
             recording_consent: 'Ano',
             attachment_ids: [pdf1Id],
           },
@@ -360,12 +360,12 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       // Pokus o úpravu/archivaci cizího workshopu -> 403 a záznam zůstane nedotčen
       const hijack = await portalApi('PUT', '/api/lecturer-portal/session', {
         token: activeToken,
-        workshops: [{ id: otherWorkshopId, archived: true, desired_capacity: 'Hack' }],
+        workshops: [{ id: otherWorkshopId, archived: true, desired_capacity: '500' }],
       });
       assert.equal(hijack.status, 403);
       const untouchedOther = db.prepare('SELECT archived_at, data FROM catalog_rows WHERE id = ?').get(otherWorkshopId);
       assert.equal(untouchedOther.archived_at, '');
-      assert.notEqual(JSON.parse(untouchedOther.data).desired_capacity, 'Hack');
+      assert.notEqual(JSON.parse(untouchedOther.data).desired_capacity, '500');
 
       // Nahrazení fotky lektora a přílohy workshopu smaže odpojené přílohy z DB
       const replaceRes = await portalApi('PUT', '/api/lecturer-portal/session', {

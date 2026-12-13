@@ -268,7 +268,7 @@ test('API schématu lektorského portálu: veřejné GET, admin GET/PUT, validac
       assert.match(missingBody.error, /Vyplňte „Požadovaná kapacita“/);
       assert.ok(missingBody.errors['workshops.0.desired_capacity']);
 
-      const okRes = await submit(email, { lecturer: { stay_duration: 'Skryto' }, workshop: { desired_capacity: '12', lecturers: [999999] } });
+      const okRes = await submit(email, { lecturer: { stay_duration: 'Skryto' }, workshop: { desired_capacity: '15', lecturers: [999999] } });
       assert.equal(okRes.status, 200);
       const body = await remember(okRes, email);
       assert.equal(body.lecturer.data.stay_duration ?? '', '');
