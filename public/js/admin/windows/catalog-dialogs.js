@@ -148,6 +148,10 @@ export function assertCatalogInputsValid(root = document.getElementById('catalog
   if (message) throw new Error(message);
 }
 
+// Popisek počtu použití podle cílové tabulky („Počet workshopů“); neznámá tabulka podle názvu.
+const USAGE_LABELS = { workshops: 'Počet workshopů', workshop_terms: 'Počet termínů', lecturers: 'Počet lektorů', rooms: 'Počet místností', blocks: 'Počet bloků' };
+const usageLabel = (u, list = []) => USAGE_LABELS[list.find((c) => c.id === u.catalogId)?.slug] || `Počet v tabulce „${u.catalogName}“`;
+
 async function saveCatalogRow(detail, row) {
   const { catalogsState, requestJson, refreshAfterWrite } = getCtx();
   assertCatalogInputsValid();
@@ -179,7 +183,8 @@ export async function openCatalogRowEditor(rowId = null) {
   if (row) {
     try {
       const usage = await requestJson(`${API}/${detail.id}/rows/${row.id}/usage`);
-      if (usage.length) body += `<div class="catalog-info">Záznam se používá: ${escapeHtml(usage.map((u) => `${u.count}× v tabulce „${u.catalogName}“`).join(', '))}.</div>`;
+      body += usage.map((u) => `
+    <div class="catalog-form-row"><label>${escapeHtml(usageLabel(u, catalogsState.list))}</label><span><span class="badge-tag badge-blue">${Number(u.count)}</span></span></div>`).join('');
     } catch { /* přehled použití je jen informativní */ }
   }
   openCatalogDialog(row ? `Upravit záznam – ${detail.name}` : `Nový záznam – ${detail.name}`, body, [

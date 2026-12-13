@@ -55,9 +55,9 @@ test('Výběry v editoru lektorů a workshopů (HTML)', async (t) => {
     assert.doesNotMatch(html, /neumí přečíst/);
   });
 
-  await t.test('nečitelný starý text u doby pobytu zobrazí upozornění a zůstane zachovaný', () => {
+  await t.test('nečitelný starý text u doby pobytu zůstane potichu zachovaný (bez vysvětlující poznámky)', () => {
     const html = pickerInputHtml(col('stay_duration'), 'přijedu v pátek', 'f', 'data-k="stay_duration"');
-    assert.match(html, /Původní text „přijedu v pátek“/);
+    assert.doesNotMatch(html, /catalog-info|Původní text/);
     assert.match(html, /data-legacy="přijedu v pátek"/);
   });
 
@@ -77,9 +77,9 @@ test('Výběry v editoru lektorů a workshopů (HTML)', async (t) => {
     setPickerOptions({ minDate: '2027-03-25', maxDate: '2027-03-27', days: DAYS, slotOptions: SLOTS });
   });
 
-  await t.test('nečitelný text u jídel se ukáže a bez zaškrtnutí zůstane', () => {
+  await t.test('nečitelný text u jídel bez zaškrtnutí zůstane, bez vysvětlující poznámky', () => {
     const html = pickerInputHtml(col('meals'), 'jen obědy', 'f', '');
-    assert.match(html, /Původní text „jen obědy“/);
+    assert.doesNotMatch(html, /catalog-info|Původní text/);
     assert.match(html, /data-legacy="jen obědy"/);
     assert.equal(readPickerValue(fakePicker('meals', [fakeInput({ mealDay: 'Pátek', mealType: 'O' })], { legacy: 'jen obědy' })), 'jen obědy');
     assert.equal(readPickerValue(fakePicker('meals', [fakeInput({ mealDay: 'Pátek', mealType: 'O' }, { checked: true })], { legacy: 'jen obědy' })), 'Pátek (O)');
@@ -166,6 +166,9 @@ test('Napojení výběrů do dialogů číselníků a detailu workshopu', () => 
   assert.match(dialogs, /const picked = readPickerValue\(el\);/);
   assert.match(dialogs, /clearedPickerKeys\(data, detail\.columns\)/);
   assert.match(dialogs, /wirePickers\(document\.getElementById\('catalogDialogBody'\)\)/);
+  assert.match(dialogs, /workshops: 'Počet workshopů'/);
+  assert.match(dialogs, /<span class="badge-tag badge-blue">\$\{Number\(u\.count\)\}<\/span>/);
+  assert.doesNotMatch(dialogs, /Záznam se používá/);
   assert.match(dialogs, /async function saveCatalogRow[\s\S]*?assertCatalogInputsValid\(\);/);
   const board = read('public/js/admin/windows/workshop-board.js');
   assert.match(board, /const save = async \(\) => \{\n\s+assertCatalogInputsValid\(\);/);

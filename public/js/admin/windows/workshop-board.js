@@ -151,8 +151,7 @@ function fieldsHtml(detail, data, prefix, skip = []) {
 function roomFieldsHtml(draft, rooms) {
   if (!draft.roomId) return '<p class="catalog-muted">Termín zatím nemá místnost.</p>';
   const row = draft.roomId === NEW_ROOM ? null : rooms.rows.find((r) => r.id === draft.roomId);
-  return fieldsHtml(rooms, row?.data, 'room_')
-    + (row ? '<p class="catalog-info">Úprava místnosti platí pro všechny termíny, které v ní jsou.</p>' : '');
+  return fieldsHtml(rooms, row?.data, 'room_');
 }
 
 function lecturersHtml(draft, lecturers) {
