@@ -11,8 +11,8 @@ import {
 } from '../../db.js';
 import { nowLocal } from '../../validate.js';
 import { actorOf } from '../../auth.js';
-import { compileEmail, sendEmail, sendBulkEmails, verifySmtp } from '../../email.js';
-import { getFormsOnlyRelayConfig, getLecturersOnlyRelayConfig } from '../../services/email-relay.js';
+import { compileEmail, sendEmail, sendBulkEmails, verifySmtp, verifyRelay } from '../../email.js';
+import { MAIL_CHANNELS, describeChannels, mergeRelaySettings, ownRelay, sendMethodOf } from '../../domain/mail-channels.js';
 import {
   listEmailCampaigns,
   getEmailCampaignDetail,
@@ -27,19 +27,30 @@ export const emailRouter = express.Router();
 // ========================================================= POŠTA A E-MAILY ====
 const requireEmailPerm = requirePermission('canEmail', 'Nemáte oprávnění k odesílání e-mailů ani správě pošty.');
 
+/**
+ * Konfigurace pro prohlížeč: hesla SMTP i relayů nikdy neopustí server; URL relaye vidí jen
+ * superadmin a jen tu uloženou v aplikaci (URL z proměnných Railway se neposílá).
+ */
+function publicEmailConfig(cfg, superadmin = false) {
+  const { relays: _relays, ...rest } = cfg;
+  const channels = describeChannels(cfg);
+  for (const ch of Object.values(channels)) {
+    if (!superadmin || ch.fromEnv) ch.url = '';
+  }
+  return {
+    ...rest,
+    smtpPass: cfg.smtpPass ? '********' : '',
+    hasSmtpPass: Boolean(cfg.smtpPass),
+    sendMethod: sendMethodOf(cfg),
+    mailChannels: channels
+  };
+}
+
+const APPS_SCRIPT_URL = /^https:\/\/script\.google\.com\//;
+
 // Konfigurace e-mailu (heslo je maskováno pro bezpečný přenos)
 emailRouter.get('/email/config', requireEmailPerm, (req, res) => {
-  const cfg = getEmailConfig();
-  res.json({
-    ok: true,
-    config: {
-      ...cfg,
-      smtpPass: cfg.smtpPass ? '********' : '',
-      hasSmtpPass: Boolean(cfg.smtpPass),
-      // Které odesílací schránky mají vlastní relay (bez URL a hesel).
-      mailChannels: { forms: Boolean(getFormsOnlyRelayConfig()), lecturers: Boolean(getLecturersOnlyRelayConfig()) }
-    }
-  });
+  res.json({ ok: true, config: publicEmailConfig(getEmailConfig(), Boolean(req.perms?.superadmin)) });
 });
 
 // Bezpečné zobrazení hesla aplikace (pouze pro superadmina)
@@ -61,11 +72,20 @@ emailRouter.post('/email/config', requireEmailPerm, (req, res) => {
   const body = req.body || {};
 
   // Pouze superadmin smí konfigurovat SMTP server
-  if (!req.perms?.superadmin && (body.smtpHost !== undefined || body.smtpPort !== undefined || body.smtpUser !== undefined || body.smtpPass !== undefined)) {
-    return res.status(403).json({ error: 'Pouze superadmin smí měnit nastavení SMTP serveru.' });
+  if (!req.perms?.superadmin && (body.smtpHost !== undefined || body.smtpPort !== undefined || body.smtpUser !== undefined || body.smtpPass !== undefined || body.sendMethod !== undefined || body.relays !== undefined)) {
+    return res.status(403).json({ error: 'Pouze superadmin smí měnit způsob odesílání, SMTP a Apps Script.' });
+  }
+  if (body.sendMethod !== undefined && body.sendMethod !== 'relay' && body.sendMethod !== 'smtp') {
+    return res.status(400).json({ error: 'Neznámý způsob odesílání.' });
   }
 
   const update = { ...body };
+  if (body.relays !== undefined) {
+    update.relays = mergeRelaySettings(cur.relays, body.relays);
+    if (Object.values(update.relays).some((r) => r.url && !APPS_SCRIPT_URL.test(r.url))) {
+      return res.status(400).json({ error: 'URL relaye musí být webová aplikace Apps Script (https://script.google.com/…).' });
+    }
+  }
   // Ochrana hesla: Pokud je heslo prázdné nebo maskované (hvězdičky/tečky), ponecháme stávající uložené heslo!
   const rawPass = typeof update.smtpPass === 'string' ? update.smtpPass.trim() : '';
   if (!rawPass || rawPass === '********' || rawPass === '••••••••••••••••' || rawPass === '••••••••') {
@@ -79,14 +99,7 @@ emailRouter.post('/email/config', requireEmailPerm, (req, res) => {
     note: 'Úprava konfigurace e-mailového modulu (trvalé uložení)'
   });
 
-  res.json({
-    ok: true,
-    config: {
-      ...saved,
-      smtpPass: saved.smtpPass ? '********' : '',
-      hasSmtpPass: Boolean(saved.smtpPass)
-    }
-  });
+  res.json({ ok: true, config: publicEmailConfig(saved, Boolean(req.perms?.superadmin)) });
 });
 
 // Seznam šablon
@@ -278,8 +291,28 @@ emailRouter.post('/email/verify-smtp', requireEmailPerm, async (req, res) => {
         simulationMode: req.body.simulationMode !== undefined ? Boolean(req.body.simulationMode) : cfg.simulationMode
       };
     }
+    if (req.body?.sendMethod === 'relay' || req.body?.sendMethod === 'smtp') cfg = { ...cfg, sendMethod: req.body.sendMethod };
     const result = await verifySmtp(cfg);
     res.json(result);
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+// Ověření Apps Script relaye jedné schránky (i neuložené URL / heslo z formuláře); nic neodesílá.
+emailRouter.post('/email/verify-relay', requireEmailPerm, async (req, res) => {
+  if (!req.perms?.superadmin) return res.status(403).json({ error: 'Pouze superadmin smí ověřovat Apps Script.' });
+  const channel = String(req.body?.channel || '');
+  if (!MAIL_CHANNELS.includes(channel)) return res.status(400).json({ error: 'Neznámá schránka.' });
+  const cfg = getEmailConfig();
+  const merged = mergeRelaySettings(cfg.relays, { [channel]: { url: req.body?.url, secret: req.body?.secret } });
+  const relay = ownRelay({ ...cfg, relays: merged }, channel);
+  if (!relay) return res.status(400).json({ ok: false, error: 'Vyplňte URL i heslo relaye.' });
+  if (!APPS_SCRIPT_URL.test(relay.url)) {
+    return res.status(400).json({ ok: false, error: 'URL musí být webová aplikace Apps Script (https://script.google.com/…).' });
+  }
+  try {
+    res.json(await verifyRelay(relay));
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }

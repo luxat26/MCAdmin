@@ -14,7 +14,8 @@ import { formatCzDate } from './domain/payment-matching.js';
 import { getPaidTotal, getLastStatementDate } from './db/repos/payments.repo.js';
 import { getWorkshopTemplateVars } from './services/catalog-options.service.js';
 import { nowLocal } from './validate.js';
-import { getRelayConfig, getFormsOnlyRelayConfig, getLecturersOnlyRelayConfig, callRelay, pingFormsRelay, createRelayTransport } from './services/email-relay.js';
+import { pingRelay, createRelayTransport } from './services/email-relay.js';
+import { MAIL_CHANNELS, ownRelay, resolveRelay, sendMethodOf, isSendingConfigured } from './domain/mail-channels.js';
 import { isRealEmailAllowed } from './config.js';
 
 /**
@@ -223,19 +224,23 @@ function escapeHtmlExceptBr(str) {
   }).join('');
 }
 
-/** Kanál `lecturers` má vlastní relay (Gmail koordinátorky). */
-const hasOwnLecturersRelay = (channel) => channel === 'lecturers' && Boolean(getLecturersOnlyRelayConfig());
+/**
+ * Pošle se jen simulace? (režim simulace, mimo Railway, nebo zvolený způsob odesílání není nastaven)
+ * @param {object} cfg
+ */
+export function isEmailSimulated(cfg) {
+  return Boolean(cfg.simulationMode || !isRealEmailAllowed() || !isSendingConfigured(cfg));
+}
 
 /**
  * Vytvoří nodemailer transporter nebo simulační mock.
  * @param {object|null} [config]
- * @param {'team'|'forms'|'lecturers'} [channel='team'] kanál `forms` = automatické e-maily z formulářů (vlastní relay),
- *   `lecturers` = e-maily lektorům z Gmailu koordinátorky (bez vlastního relay jako `forms`)
+ * @param {'team'|'forms'|'lecturers'} [channel='team'] schránka: Komunikace, Účastníci (formuláře), Lektoři (formuláře)
  */
 export function createTransporter(config = null, channel = 'team') {
   const cfg = config || getEmailConfig();
 
-  if (cfg.simulationMode || !cfg.smtpUser || !cfg.smtpPass || !isRealEmailAllowed()) {
+  if (isEmailSimulated(cfg)) {
     return {
       isSimulation: true,
       sendMail: async (mailOptions) => {
@@ -252,8 +257,11 @@ export function createTransporter(config = null, channel = 'team') {
     };
   }
 
-  const relay = getRelayConfig(channel);
-  if (relay) return createRelayTransport(relay, { ownSender: hasOwnLecturersRelay(channel) });
+  if (sendMethodOf(cfg) === 'relay') {
+    const relay = resolveRelay(cfg, channel);
+    if (!relay) throw new Error('Pro tuto schránku není nastaven Apps Script relay (Pošta → Nastavení).');
+    return createRelayTransport(relay, cfg.senderName || 'MC 2026');
+  }
 
   const transport = buildSmtpTransport(cfg);
 
@@ -282,35 +290,29 @@ export function buildSmtpTransport(cfg) {
 }
 
 /**
- * Ověří připojení a přihlašovací údaje k SMTP serveru (i když je aktivní simulační režim pro rozesílku).
+ * Ověří spojení zvoleného způsobu odesílání (nic neodesílá). Apps Script: ověří vlastní relay
+ * každé schránky zvlášť (chyba jedné neshodí ostatní). SMTP: přihlášení k serveru.
  */
 export async function verifySmtp(config = null) {
   const cfg = config || getEmailConfig();
+  const method = sendMethodOf(cfg);
 
-  if (cfg.simulationMode || !cfg.smtpUser || !cfg.smtpPass || !isRealEmailAllowed()) {
-    return {
-      ok: true,
-      simulated: true,
-      host: cfg.smtpHost || 'smtp.gmail.com',
-      user: cfg.smtpUser || '(neuveden)',
-      message: 'Aktivní je simulační režim nebo nejsou vyplněny přihlašovací údaje.'
-    };
+  if (isEmailSimulated(cfg)) {
+    return { ok: true, simulated: true, method, host: cfg.smtpHost || 'smtp.gmail.com', user: cfg.smtpUser || '(neuveden)' };
   }
 
-  const relay = getRelayConfig();
-  if (relay) {
-    const data = await callRelay(relay, { action: 'ping' });
-    const formsRelay = getFormsOnlyRelayConfig();
-    const lecturersRelay = getLecturersOnlyRelayConfig();
-    return {
-      ok: true,
-      simulated: false,
-      host: 'Google Apps Script relay',
-      user: data.account || cfg.smtpUser,
-      remainingQuota: data.remainingQuota,
-      ...(formsRelay ? { forms: await pingFormsRelay(formsRelay) } : {}),
-      ...(lecturersRelay ? { lecturers: await pingFormsRelay(lecturersRelay, 'Relay lektorů') } : {})
-    };
+  if (method === 'relay') {
+    const channels = {};
+    for (const ch of MAIL_CHANNELS) {
+      const relay = ownRelay(cfg, ch);
+      if (!relay) { channels[ch] = null; continue; }
+      try {
+        channels[ch] = await pingRelay(relay);
+      } catch (err) {
+        channels[ch] = { error: err.message };
+      }
+    }
+    return { ok: true, simulated: false, method, host: 'Google Apps Script', channels };
   }
 
   const transport = buildSmtpTransport(cfg);
@@ -319,15 +321,25 @@ export async function verifySmtp(config = null) {
   return {
     ok: true,
     simulated: false,
+    method,
     host: cfg.smtpHost || 'smtp.gmail.com',
     user: cfg.smtpUser
   };
 }
 
 /**
- * Odešle jeden e-mail. Kanál `forms` (automatické e-maily z formulářů) jde přes vlastní relay
- * a odpovědi směruje (Reply-To) na „E-mail odesílatele“ – týmovou schránku. Kanál `lecturers`
- * s vlastním relay odesílá z účtu koordinátorky bez Reply-To, odpovědi tak jdou jí.
+ * Ověří jeden relay (např. neuložené údaje z formuláře) a vrátí jeho účet a kvótu.
+ * @param {{ url: string, secret: string }} relay
+ */
+export async function verifyRelay(relay) {
+  if (!isRealEmailAllowed()) return { ok: true, simulated: true };
+  return { ok: true, simulated: false, ...(await pingRelay(relay)) };
+}
+
+/**
+ * Odešle jeden e-mail ze schránky `channel`. Apps Script: posílá z účtu relaye schránky
+ * a odpovědi směruje podle nastavení schránky. SMTP: jeden účet, e-maily z formulářů
+ * mají odpovědi na „E-mail odesílatele“.
  */
 export async function sendEmail({ to, subject, html, text, config = null, channel = 'team' }) {
   const cfg = config || getEmailConfig();
@@ -343,7 +355,7 @@ export async function sendEmail({ to, subject, html, text, config = null, channe
     subject,
     text,
     html,
-    ...((channel === 'forms' || channel === 'lecturers') && !hasOwnLecturersRelay(channel) ? { replyTo: senderEmail } : {})
+    ...(channel === 'forms' || channel === 'lecturers' ? { replyTo: senderEmail } : {})
   };
 
   const result = await transporter.sendMail(mailOptions);
