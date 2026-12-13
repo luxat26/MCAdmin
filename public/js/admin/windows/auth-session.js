@@ -65,9 +65,12 @@ export async function openAdminWorkspace() {
   if (!adminWorkspaceLoaded) {
     adminWorkspaceLoaded = true;
     await Promise.all([
-      adminState.adminForms.length ? Promise.resolve() : loadAdminForms(),
       adminState.savedViews.length ? Promise.resolve() : loadSavedViews(),
-      loadRegistrations()
+      (async () => {
+        // Ročník (currentFormId) musí být známý dřív, jinak registrace přijdou bez formId za všechny ročníky.
+        if (!adminState.adminForms.length) await loadAdminForms();
+        await loadRegistrations();
+      })()
     ]);
     updateVisibleColBadge();
     updateManualSelectionUI();
@@ -264,15 +267,16 @@ export async function checkAuth() {
     // Parallel non-blocking prefetch so Databáze / Administrativa open instantaneously
     const prefetchBaseData = () => {
       const tasks = [];
-      if (flags.accessAdmin || flags.accessDatabases || flags.canCatalogs) {
-        tasks.push(loadAdminForms());
-      }
+      const formsTask = (flags.accessAdmin || flags.accessDatabases || flags.canCatalogs)
+        ? loadAdminForms()
+        : Promise.resolve();
+      tasks.push(formsTask);
       if (flags.accessAdmin || flags.accessDatabases) {
         tasks.push(loadSavedViews());
       }
       if (flags.accessAdmin && !adminWorkspaceLoaded) {
         adminWorkspaceLoaded = true;
-        tasks.push(loadRegistrations());
+        tasks.push(formsTask.then(() => loadRegistrations()));
       }
       return Promise.all(tasks);
     };
