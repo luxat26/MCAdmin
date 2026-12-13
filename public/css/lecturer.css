@@ -144,6 +144,9 @@
   background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text);
   font-size: 13px; font-weight: 600; line-height: 1.4;
 }
+.lec-control-with-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.lec-control-with-notice .lec-radio-row { flex-wrap: nowrap; margin-top: 0; }
+.lec-control-with-notice .lec-notice { flex: 1 1 200px; margin: 0; }
 .lec-meals-total { margin: 8px 0 0 0; font-size: 14px; font-weight: 700; color: var(--text-main); }
 
 /* Summary Card (Green Airy Success) */
@@ -175,6 +178,7 @@
   .lec-slots-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lec-slot-pill, .lec-radio-pill { justify-content: center; text-align: center; min-height: 44px; padding: 10px 12px; border-radius: 22px; }
   .lec-radio-pill { flex: 1 1 auto; }
+  .lec-control-with-notice .lec-radio-row { flex: 1 1 100%; }
   .lec-stay-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .lec-stay-side .field-label { grid-column: 1 / -1; margin-bottom: 0; }
   .field-input, .field-select, .field-textarea { font-size: 16px; }
