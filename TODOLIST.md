@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286, #288, #290, #292, #294, #295, #298 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286, #288, #290, #292, #294, #295, #298, #300 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
   * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
@@ -29,7 +29,7 @@
 
 ## ⏳ Aktivní fronta & Backlog
 
-> **Produkční tickety (2026-12-11):** uzavřené `#9–#28`. Přepisy porad: `porady/` (mimo Git).
+> **Produkční tickety (2026-12-11):** uzavřené `#9–#28`, `#32` (PR #300); otevřené `#29` (hezký odkaz pro lektory), `#30` (ikona Tiskárna), `#31` (mobilní UI lektorského formuláře). Přepisy porad: `porady/` (mimo Git).
 
 ### P1 – Nejvyšší priorita (produkční opravy)
 * *(nic)* – Ticket #24 vyřešen 2026-12-11: MC2027 synchronizuje do tabulky na Disku `missioncamp7@gmail.com` (nasdílená `sheets-sync@mctest-511717.iam.gserviceaccount.com`). Zálohy na Google Disk vědomě vynechány (consent screen nejde publikovat bez Brandingu s home page / privacy policy) – zálohy jen na volume Railway `/app/data/backups`, tj. stejný disk jako DB.
@@ -60,8 +60,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #300](https://github.com/luxat26/MCAdmin/pull/300) | **Studio (ticket #32): nadpisy bloků lektorského portálu upravitelné přímo v řádku ▸ Blok (CS/EN), smazáním obou se blok zruší** | ✅ Merged |
 | [PR #298](https://github.com/luxat26/MCAdmin/pull/298) | **Lektoři (#297): upravitelné automatické e-maily (potvrzení, úprava, nový odkaz; CZ/EN) v E-mail → Šablony (migrace 027), rekapitulace podle Studia, každé odeslání v historii Pošty (🎤, odkaz skrytý)** | ✅ Merged |
 | [PR #295](https://github.com/luxat26/MCAdmin/pull/295) | **Lektorský portál: `lecturer.js` rozdělen (`lecturer/state.js`, `upload.js`, `render.js`); přílohy workshopu jen PDF (klient i server, kontrola `%PDF-`)** | ✅ Merged |
 | [PR #294](https://github.com/luxat26/MCAdmin/pull/294) | **Lektorský portál: víceřádková nápověda polí (zalomení řádků ze Studia, `white-space: pre-line`)** | ✅ Merged |
 | [PR #292](https://github.com/luxat26/MCAdmin/pull/292) | **Lektorský portál: očíslované bloky formuláře (nadpis bloku u pole, nastavitelný ve Studiu; výchozí 1. Osobní informace · 2. Popis workshopu · 3. Technické zajištění)** | ✅ Merged |
-| [PR #290](https://github.com/luxat26/MCAdmin/pull/290) | **Lektorský portál: preferované časy jen ve dnech pobytu lektora na otočku (den + část dne podle dnů akce; klient skryje, server potichu zahodí, poznámka zůstává)** | ✅ Merged |
