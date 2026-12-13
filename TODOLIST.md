@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286, #288, #290, #292, #294, #295, #298, #300, #302, #304 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286, #288, #290, #292, #294, #295, #298, #300, #302, #304, #310 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
   * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
@@ -60,8 +60,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #310](https://github.com/luxat26/MCAdmin/pull/310) | **E-mail: osobní vzhled e-mailů lektorům (bez systémové hlavičky / patičky / barevných boxů – Microsoft 365 je dával do spamu, SPF/DKIM/DMARC pass, SCL 5) + jméno odesílatele zvlášť pro každou Apps Script schránku** | ✅ Merged |
 | [PR #304](https://github.com/luxat26/MCAdmin/pull/304) | **Admin: fotka lektora se rozklikne na velký náhled ▸ Číselníky → Lektoři (miniatura místo „ID fotky“) a detail workshopu; sdílený `core/image-lightbox.js` nad oknem náhledu příloh ticketů** | ✅ Merged |
 | [PR #302](https://github.com/luxat26/MCAdmin/pull/302) | **Lektorský portál (ticket #31): vyladěné mobilní UI ▸ Preferované časy v mřížce 2 sloupců, Ano/Ne stejně široké (44 px), datum + část dne vedle sebe, pole 16 px** | ✅ Merged |
 | [PR #300](https://github.com/luxat26/MCAdmin/pull/300) | **Studio (ticket #32): nadpisy bloků lektorského portálu upravitelné přímo v řádku ▸ Blok (CS/EN), smazáním obou se blok zruší** | ✅ Merged |
 | [PR #298](https://github.com/luxat26/MCAdmin/pull/298) | **Lektoři (#297): upravitelné automatické e-maily (potvrzení, úprava, nový odkaz; CZ/EN) v E-mail → Šablony (migrace 027), rekapitulace podle Studia, každé odeslání v historii Pošty (🎤, odkaz skrytý)** | ✅ Merged |
-| [PR #295](https://github.com/luxat26/MCAdmin/pull/295) | **Lektorský portál: `lecturer.js` rozdělen (`lecturer/state.js`, `upload.js`, `render.js`); přílohy workshopu jen PDF (klient i server, kontrola `%PDF-`)** | ✅ Merged |
