@@ -37,7 +37,10 @@ describe('Lecturer Portal UI (/lektori): Static, HTTP & Security Guardrails', ()
       ['public/lecturer.html', 250],
       ['public/css/lecturer.css', 450],
       ['public/js/lecturer/i18n.js', 350],
-      ['public/js/lecturer.js', 550],
+      ['public/js/lecturer.js', 450],
+      ['public/js/lecturer/state.js', 150],
+      ['public/js/lecturer/upload.js', 100],
+      ['public/js/lecturer/render.js', 250],
       ['public/js/lecturer/schema-fields.js', 300],
     ];
     for (const [rel, maxLines] of limits) {
@@ -56,14 +59,14 @@ describe('Lecturer Portal UI (/lektori): Static, HTTP & Security Guardrails', ()
     assert.ok(html.includes('href="/css/participant.css?v=8"'));
     assert.ok(html.includes('href="/css/lecturer.css?v=5"'));
 
-    const js = fs.readFileSync(path.join(ROOT, 'public/js/lecturer.js'), 'utf8');
-    const fieldsJs = fs.readFileSync(path.join(ROOT, 'public/js/lecturer/schema-fields.js'), 'utf8');
-    for (const src of [js, fieldsJs]) {
+    const read = (rel) => fs.readFileSync(path.join(ROOT, 'public/js', rel), 'utf8');
+    const stateJs = read('lecturer/state.js');
+    for (const src of ['lecturer.js', 'lecturer/schema-fields.js', 'lecturer/state.js', 'lecturer/upload.js', 'lecturer/render.js'].map(read)) {
       assert.equal(/\bjs\/admin\b/.test(src), false);
       assert.equal(/\b(?:alert|confirm|prompt)\s*\(/.test(src), false);
       assert.equal(/URL\.createObjectURL/.test(src), false);
     }
-    assert.ok(js.includes("'X-Requested-With': 'fetch'"));
+    assert.ok(stateJs.includes("'X-Requested-With': 'fetch'"));
   });
 });
 
@@ -315,6 +318,7 @@ describe('Lecturer Portal UI E2E state & DOM flows (AC 1–AC 4)', () => {
     portalState.mode = 'form';
     await assert.rejects(() => uploadAttachmentFile({ name: 'doc.pdf', type: 'application/pdf', size: 100 }, { ownerSlug: 'lecturers' }), /WEBP, JPEG/);
     await assert.rejects(() => uploadAttachmentFile({ name: 'bad.txt', type: 'text/plain', size: 100 }, { ownerSlug: 'workshops', wsIndex: 0 }), /PDF/);
+    await assert.rejects(() => uploadAttachmentFile({ name: 'plakat.png', type: 'image/png', size: 100 }, { ownerSlug: 'workshops', wsIndex: 0 }), /PDF/);
     await assert.rejects(() => uploadAttachmentFile({ name: 'huge.pdf', type: 'application/pdf', size: 3 * 1024 * 1024 }, { ownerSlug: 'workshops', wsIndex: 0 }), /2 MB/);
 
     const origFR = globalThis.FileReader;

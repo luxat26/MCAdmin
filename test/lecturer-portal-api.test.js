@@ -191,6 +191,17 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       });
       assert.equal(badWsMime.status, 400);
 
+      // Workshop attachments are PDF only: images and fake PDFs (no %PDF- header) are rejected.
+      const wsImage = await portalApi('POST', '/api/lecturer-portal/attachments', {
+        ownerSlug: 'workshops', filename: 'plakat.png', mimeType: 'image/png', dataBase64: Buffer.from('png-bytes').toString('base64'),
+      });
+      assert.equal(wsImage.status, 400);
+      assert.match((await wsImage.json()).error, /PDF/);
+      const fakePdf = await portalApi('POST', '/api/lecturer-portal/attachments', {
+        ownerSlug: 'workshops', filename: 'fake.pdf', mimeType: 'application/pdf', dataBase64: Buffer.from('JFIF not a pdf').toString('base64'),
+      });
+      assert.equal(fakePdf.status, 400);
+
       const tooBigB64 = Buffer.alloc(2 * 1024 * 1024 + 10, 65).toString('base64');
       const tooBig = await portalApi('POST', '/api/lecturer-portal/attachments', {
         ownerSlug: 'workshops', filename: 'big.pdf', mimeType: 'application/pdf', dataBase64: tooBigB64,

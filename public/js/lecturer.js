@@ -2,105 +2,23 @@
 //  Lecturer Portal UI (/lektori) – Isolated Vanilla ES6 Module
 // ==========================================================================
 
-import { MAX_ATTACHMENT_BYTES, MAX_WORKSHOP_ATTACHMENTS, normalizeLang, t, countWords } from './lecturer/i18n.js';
+import { normalizeLang, t, countWords } from './lecturer/i18n.js';
+import { escapeHtml, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue, readFieldFromDom } from './lecturer/schema-fields.js';
+import { emptyStayOffer, stayRedrawFocus } from './lecturer/stay-plan.js';
+import { clearDraft, readDraft, restoreDraft, sessionSignature } from './lecturer/draft.js';
+import { computeScaledDimensions, compressImageFile } from './lecturer/image-utils.js';
 import {
-  escapeHtml, loc, emptyFieldValue, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue,
-  formatFieldForSummary, renderPortalField, readFieldFromDom, FILE_TYPES, groupPortalBlocks,
-} from './lecturer/schema-fields.js';
-import { emptyStayOffer, stayAllowedSlots, stayFieldCtx, stayRedrawFocus, visibleLecturerFields } from './lecturer/stay-plan.js';
-import { buildDraft, saveDraft, clearDraft, readDraft, restoreDraft, sessionSignature } from './lecturer/draft.js';
-import { computeScaledDimensions, compressImageFile, readFileAsDataUrl, extractDataUrlParts } from './lecturer/image-utils.js';
+  portalState, resetPortalStateForTest, portalFetch, persistDraft, PHOTO_KEY, ATT_KEY, valuesFor, createEmptyLecturer, createEmptyWorkshop,
+  fieldsOf, shownLecturerFields, fieldDomId, fieldErrKey, byId,
+} from './lecturer/state.js';
+import { uploadAttachmentFile } from './lecturer/upload.js';
+import { renderCurrentView, renderFormSections, renderProfileSection, renderWorkshopsSection } from './lecturer/render.js';
 
-export { escapeHtml, computeScaledDimensions, compressImageFile };
+export { escapeHtml, computeScaledDimensions, compressImageFile, portalState, resetPortalStateForTest, portalFetch, persistDraft, uploadAttachmentFile, renderCurrentView };
 
 const THEME_STORAGE_KEY = 'mc_public_theme';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PHOTO_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png']);
-const WS_ATT_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png', 'application/pdf']);
-// Fixed columns of the special field types (see src/domain/lecturer-portal-schema.js).
-const PHOTO_KEY = 'photo_attachment_id';
-const ATT_KEY = 'attachment_ids';
 
-const valuesFor = (fields, entity, pick) => Object.fromEntries(fields.filter((f) => f.entity === entity).map((f) => [f.key, pick(f)]));
-
-const createEmptyLecturer = (fields, lang = 'cs') => {
-  const values = valuesFor(fields, 'lecturer', emptyFieldValue);
-  if ('lang' in values) values.lang = normalizeLang(lang);
-  return values;
-};
-
-// Answers live in `values` so a schema key can never clash with `id` / `archived`.
-const createEmptyWorkshop = (fields) => ({ id: null, archived: false, values: valuesFor(fields, 'workshop', emptyFieldValue) });
-
-const createInitialState = (lang = 'cs', fields = []) => ({
-  lang: normalizeLang(lang), fields, stayOffer: emptyStayOffer(), schemaError: false, isClosed: false, mode: 'lookup', isEditMode: false, token: '', editUrl: '', email: '', emailSent: false,
-  lecturer: createEmptyLecturer(fields, lang), workshops: [createEmptyWorkshop(fields)], attachmentsById: new Map(),
-  lookupError: '', recoveryError: '', formError: '', fieldErrors: {}, tokenErrorIsPastEdition: false,
-  isSubmitting: false, isLookingUp: false, isUploadingPhoto: false, uploadingWsIndex: null, draftDirty: false, draftBase: '',
-});
-
-export const portalState = createInitialState('cs');
-portalState.mode = 'loading';
-
-/** Resets portalState for isolated tests. @param {'cs'|'en'} [lang='cs'] @param {object[]} [fields=[]] Visible schema fields. */
-export function resetPortalStateForTest(lang = 'cs', fields = []) { Object.assign(portalState, createInitialState(lang, fields)); }
-
-const fieldsOf = (entity) => portalState.fields.filter((f) => f.entity === entity);
-const shownLecturerFields = () => visibleLecturerFields(fieldsOf('lecturer'), portalState.lecturer); // full stay hides accommodation and meals (#277)
-const fieldDomId = (wsIndex, key) => `lec-${wsIndex === null ? 'lecturer' : `ws${wsIndex}`}-${key}`;
-const fieldErrKey = (wsIndex, key) => (wsIndex === null ? `lecturer.${key}` : `ws.${wsIndex}.${key}`);
-
-/** Sends JSON HTTP request to `/api/lecturer-portal/*` with required CSRF header. @param {string} url @param {{ method?: string, body?: unknown }} [options={}] @returns {Promise<any>} */
-export async function portalFetch(url, { method = 'GET', body = undefined } = {}) {
-  const headers = { 'X-Requested-With': 'fetch' };
-  const init = { method, headers };
-  if (body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
-  const res = await fetch(url, init);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data?.code === 'PORTAL_CLOSED' ? t(portalState.lang, 'portalClosed') : (data?.error || t(portalState.lang, 'errGenericNetwork')));
-    err.status = res.status;
-    err.payload = data;
-    throw err;
-  }
-  return data;
-}
-
-/** Validates, compresses images, and uploads a staged attachment without ownerRowId. @param {File} file @param {{ ownerSlug: 'lecturers'|'workshops', wsIndex?: number|null }} [options={}] @returns {Promise<object>} */
-export async function uploadAttachmentFile(file, { ownerSlug, wsIndex = null } = {}) {
-  const lang = portalState.lang, rawMime = String(file?.type || '').toLowerCase();
-  if (ownerSlug === 'lecturers' && !PHOTO_MIMES.has(rawMime)) throw new Error(t(lang, 'profPhotoTypeError'));
-  if (ownerSlug === 'workshops') {
-    const ws = portalState.workshops[wsIndex];
-    if (!ws) throw new Error(t(lang, 'errGenericNetwork'));
-    if ((ws.values[ATT_KEY] || []).length >= MAX_WORKSHOP_ATTACHMENTS) throw new Error(t(lang, 'wsAttLimitError'));
-    if (!WS_ATT_MIMES.has(rawMime)) throw new Error(t(lang, 'wsAttTypeError'));
-  }
-  let payload, previewDataUrl = '';
-  if (rawMime === 'application/pdf') {
-    if ((Number(file.size) || 0) > MAX_ATTACHMENT_BYTES) throw new Error(t(lang, 'attSizeError'));
-    const parsed = extractDataUrlParts(await readFileAsDataUrl(file));
-    if (parsed.sizeBytes > MAX_ATTACHMENT_BYTES) throw new Error(t(lang, 'attSizeError'));
-    payload = { ownerSlug, filename: file.name || 'document.pdf', mimeType: 'application/pdf', dataBase64: parsed.base64 };
-  } else {
-    const comp = await compressImageFile(file);
-    if (comp.sizeBytes > MAX_ATTACHMENT_BYTES) throw new Error(t(lang, 'attSizeError'));
-    previewDataUrl = comp.dataUrl;
-    payload = { ownerSlug, filename: comp.filename, mimeType: comp.mimeType, dataBase64: comp.dataBase64 };
-  }
-  const res = await portalFetch('/api/lecturer-portal/attachments', { method: 'POST', body: payload });
-  const att = res.attachment;
-  portalState.attachmentsById.set(att.id, { ...att, previewDataUrl });
-  if (ownerSlug === 'lecturers') portalState.lecturer[PHOTO_KEY] = att.id;
-  else if (portalState.workshops[wsIndex]) {
-    const values = portalState.workshops[wsIndex].values;
-    values[ATT_KEY] = [...new Set([...(values[ATT_KEY] || []), att.id])];
-  }
-  return att;
-}
-
-const byId = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
-const setElText = (id, txt) => { const el = byId(id); if (el) el.textContent = txt; };
 function stripTokenFromUrl() {
   if (typeof window === 'undefined' || !window.history?.replaceState || !window.location) return;
   try { const u = new URL(window.location.href); if (u.searchParams.has('token')) { u.searchParams.delete('token'); window.history.replaceState({}, '', u.toString()); } } catch {}
@@ -157,12 +75,6 @@ function hydrateSessionPayload(data, { adoptLecturerLang = false } = {}) {
   portalState.workshops = rows.length ? rows.map((row) => ({
     id: row.id || null, archived: Boolean(row.archived), values: valuesFor(fields, 'workshop', (f) => fieldValueFromCatalog(f, row.data?.[f.key])),
   })) : [createEmptyWorkshop(fields)];
-}
-
-/** Stores unsent form answers in localStorage once the lecturer changed something (survives refresh / lost connection). */
-export function persistDraft() {
-  if (!portalState.draftDirty || portalState.mode !== 'form' || !portalState.email) return;
-  saveDraft(buildDraft(portalState));
 }
 
 let draftTimer = null;
@@ -336,123 +248,6 @@ export async function handlePortalSubmit(event) {
 
 /** Returns from the confirmation summary back to the editable form. */
 export function continueEditing() { portalState.mode = 'form'; portalState.formError = ''; portalState.fieldErrors = {}; renderCurrentView(); }
-
-const attPreviewSrc = (att) => att?.previewDataUrl || (att?.id ? `/api/public/catalog-attachments/${att.id}` : '');
-const attView = (id) => { const a = portalState.attachmentsById.get(id); return a ? { ...a, src: attPreviewSrc(a) } : null; };
-
-function renderEntityFields(fields, values, wsIndex) {
-  return fields.map((f) => {
-    const errKey = fieldErrKey(wsIndex, f.key);
-    const ids = f.type === 'photo' ? [values[f.key]] : f.type === 'attachments' ? values[f.key] || [] : [];
-    const isUploading = f.type === 'photo' ? portalState.isUploadingPhoto : f.type === 'attachments' && portalState.uploadingWsIndex === wsIndex;
-    return renderPortalField(f, values[f.key], {
-      id: fieldDomId(wsIndex, f.key), errKey, lang: portalState.lang, error: portalState.fieldErrors[errKey],
-      wsIndex, attachments: ids.map(attView).filter(Boolean), isUploading, ...stayFieldCtx(f, values, portalState.stayOffer, portalState.lang), allowedSlots: stayAllowedSlots(f, shownLecturerFields(), portalState.lecturer, portalState.stayOffer),
-    });
-  }).join('');
-}
-
-const lecturerBlocks = () => groupPortalBlocks(fieldsOf('lecturer'), shownLecturerFields(), { lang: portalState.lang });
-function renderProfileSection() {
-  const container = byId('lecProfileContainer');
-  if (!container) return;
-  container.innerHTML = lecturerBlocks().map((b) => `<section class="form-section"><h2 class="section-title">${escapeHtml(b.heading || t(portalState.lang, 'profileTitle'))}</h2><div class="fields-grid">${renderEntityFields(b.fields, portalState.lecturer, null)}</div></section>`).join('');
-  persistDraft(); // every form redraw follows a state change already synced from the DOM
-}
-
-function renderSingleWorkshopHtml(ws, i) {
-  const lang = portalState.lang, name = ws.values.name;
-  const actions = `${portalState.isEditMode && ws.id ? `<button type="button" class="lec-btn-warn-ghost" data-action="toggle-archive" data-ws="${i}">${escapeHtml(t(lang, ws.archived ? 'wsRestoreBtn' : 'wsCancelBtn'))}</button>` : ''}${!ws.id && portalState.workshops.length > 1 ? `<button type="button" class="lec-btn-danger-ghost" data-action="remove-ws" data-ws="${i}">${escapeHtml(t(lang, 'wsRemoveBtn'))}</button>` : ''}`;
-  return `<section class="form-section lec-ws-card${ws.archived ? ' is-archived' : ''}" data-ws-index="${i}"><div class="lec-ws-header"><div class="lec-ws-title-wrap"><h2 class="lec-ws-title">${escapeHtml(t(lang, 'wsTitlePrefix'))} #${i + 1}${name ? `: ${escapeHtml(name)}` : ''}</h2>${ws.archived ? `<span class="lec-badge-archived">${escapeHtml(t(lang, 'wsBadgeArchived'))}</span>` : ''}</div><div class="lec-ws-actions">${actions}</div></div>${ws.archived ? `<div class="lec-archived-notice">${escapeHtml(t(lang, 'wsArchivedNotice'))}</div>` : ''}${renderWorkshopBlocks(ws, i)}</section>`;
-}
-
-const renderWorkshopBlocks = (ws, i) => groupPortalBlocks(fieldsOf('workshop'), undefined, { lang: portalState.lang, firstNumber: 1 + lecturerBlocks().filter((b) => b.heading).length }).map((b) => `${b.heading ? `<h3 class="lec-block-title">${escapeHtml(b.heading)}</h3>` : ''}<div class="fields-grid">${renderEntityFields(b.fields, ws.values, i)}</div>`).join(''); // numbering continues after the lecturer blocks
-
-function renderFormSections() {
-  const lang = portalState.lang;
-  setElText('lecFormEyebrow', t(lang, 'formEyebrow'));
-  setElText('lecFormTitle', t(lang, portalState.isEditMode ? 'formTitleEdit' : 'formTitleNew'));
-  setElText('lecFormSubtitle', t(lang, portalState.isEditMode ? 'formSubtitleEdit' : 'formSubtitleNew'));
-  setElText('lecModeBadge', t(lang, portalState.isEditMode ? 'modeBadgeEdit' : 'modeBadgeNew', { email: portalState.email }));
-  setElText('lecRequiredLegend', t(lang, 'requiredLegend'));
-  setElText('lecAddWorkshopBtn', t(lang, 'wsAddBtn'));
-  const submitBtn = byId('lecSubmitBtn');
-  if (submitBtn) {
-    submitBtn.disabled = portalState.isSubmitting;
-    submitBtn.textContent = t(lang, portalState.isSubmitting ? 'submittingBtn' : portalState.isEditMode ? 'submitEditBtn' : 'submitNewBtn');
-  }
-  const banner = byId('lecErrorBanner');
-  if (banner) { banner.textContent = portalState.formError || ''; banner.className = portalState.formError ? 'alert-banner error' : 'alert-banner'; }
-  renderProfileSection();
-  renderWorkshopsSection();
-}
-
-function renderWorkshopsSection() {
-  const wsBox = byId('lecWorkshopsContainer');
-  if (wsBox) wsBox.innerHTML = portalState.workshops.map((ws, i) => renderSingleWorkshopHtml(ws, i)).join('');
-}
-
-function renderSuccessSummary() {
-  const lang = portalState.lang, box = byId('lecSummaryBox');
-  if (!box) return;
-  const rows = [[t(lang, 'summaryEmail'), portalState.email]];
-  for (const f of shownLecturerFields()) {
-    if (!FILE_TYPES.has(f.type)) rows.push([loc(f.label, lang), formatFieldForSummary(f, portalState.lecturer[f.key], lang, portalState.stayOffer) || t(lang, 'summaryNone')]);
-  }
-  const rowsHtml = rows.map(([k, v]) => `<div class="reg-summary-row"><span class="reg-summary-label">${escapeHtml(k)}</span><span class="reg-summary-val">${escapeHtml(v)}</span></div>`).join('');
-  const metaFields = fieldsOf('workshop').filter((f) => f.key !== 'name' && f.type !== 'textarea' && !FILE_TYPES.has(f.type));
-  const wsHtml = portalState.workshops.map((ws) => {
-    const meta = metaFields.map((f) => [loc(f.label, lang), formatFieldForSummary(f, ws.values[f.key], lang)]).filter(([, v]) => v)
-      .map(([k, v]) => `${escapeHtml(k)}: ${escapeHtml(v)}`).join('<br>');
-    return `<div class="lec-ws-summary-card${ws.archived ? ' is-archived' : ''}"><div class="lec-ws-summary-title"><span>${escapeHtml(ws.values.name)}</span>${ws.archived ? `<span class="lec-badge-archived">${escapeHtml(t(lang, 'summaryArchivedTag'))}</span>` : ''}</div>${meta ? `<div class="lec-ws-summary-meta">${meta}</div>` : ''}</div>`;
-  }).join('');
-  box.innerHTML = `${rowsHtml}<div class="lec-summary-heading">${escapeHtml(t(lang, 'summaryWorkshopsTitle', { count: portalState.workshops.length }))}</div>${wsHtml}`;
-}
-
-/** Renders active view and localized copy into the DOM. */
-export function renderCurrentView() {
-  if (typeof document === 'undefined') return;
-  const lang = portalState.lang;
-  if (typeof document.title === 'string') document.title = t(lang, 'docTitle');
-  byId('lecLangCsBtn')?.classList?.toggle('is-active', lang === 'cs');
-  byId('lecLangEnBtn')?.classList?.toggle('is-active', lang === 'en');
-
-  const views = { loading: 'lecLoadingCard', tokenError: 'lecTokenErrorCard', lookup: 'lecLookupView', magicSent: 'lecMagicSentCard', form: 'lecFormView', success: 'lecSuccessCard' };
-  for (const [m, id] of Object.entries(views)) { const el = byId(id); if (el) el.style.display = portalState.mode === m ? 'block' : 'none'; }
-  const isPast = Boolean(portalState.tokenErrorIsPastEdition);
-  for (const [id, key] of [
-    ['lecLoadingText', portalState.schemaError ? 'schemaLoadError' : (portalState.isClosed ? 'portalClosed' : 'loadingText')], ['lecIntroEyebrow', 'introEyebrow'], ['lecIntroTitle', 'introTitle'], ['lecIntroBody', 'introBody'],
-    ['lecLookupTitle', 'lookupTitle'], ['lecLookupSubtitle', 'lookupSubtitle'], ['lecLookupEmailLabel', 'lookupEmailLabel'],
-    ['lecMagicSentTitle', 'magicSentTitle'], ['lecTryAnotherEmailBtn', 'tryAnotherEmailBtn'],
-    ['lecTokenErrorTitle', isPast ? 'tokenPastEditionTitle' : 'tokenErrorTitle'],
-    ['lecTokenErrorText', isPast ? 'tokenPastEditionText' : 'tokenErrorText'],
-    ['lecRecoveryEmailLabel', 'recoveryEmailLabel'], ['lecRecoverySubmitBtn', 'recoverySubmitBtn'],
-    ['lecRecoveryBackBtn', isPast ? 'goToCurrentEditionBtn' : 'recoveryBackBtn'],
-  ]) setElText(id, t(lang, key));
-  for (const id of ['lecRecoveryEmailLabel', 'lecRecoveryEmailInput', 'lecRecoveryError', 'lecRecoverySubmitBtn']) {
-    const el = byId(id); if (el) el.style.display = isPast ? 'none' : '';
-  }
-
-  setElText('lecLookupSubmitBtn', t(lang, portalState.isLookingUp ? 'lookupLoadingBtn' : 'lookupSubmitBtn'));
-  setElText('lecLookupError', portalState.lookupError || '');
-  byId('lecLookupError')?.classList?.toggle('visible', Boolean(portalState.lookupError));
-  const lookupInput = byId('lecLookupEmailInput');
-  if (lookupInput) { lookupInput.placeholder = t(lang, 'lookupEmailPlaceholder'); if (portalState.email && !lookupInput.value) lookupInput.value = portalState.email; }
-  setElText('lecMagicSentText', t(lang, 'magicSentText', { email: portalState.email }));
-  setElText('lecRecoveryError', portalState.recoveryError || '');
-  byId('lecRecoveryError')?.classList?.toggle('visible', Boolean(portalState.recoveryError));
-
-  if (portalState.mode === 'form') renderFormSections();
-  if (portalState.mode === 'success') {
-    const isEditUpdate = portalState.isEditMode && !portalState.editUrl;
-    setElText('lecSuccessTitle', t(lang, isEditUpdate ? 'successTitleEdit' : 'successTitleNew'));
-    setElText('lecSuccessSubtitle', t(lang, isEditUpdate ? 'successSubtitleEdit' : 'successSubtitleNew'));
-    const mailBox = byId('lecSuccessMailStatus');
-    if (mailBox) { mailBox.textContent = t(lang, portalState.emailSent ? 'successMailSent' : 'successMailFallback'); mailBox.className = portalState.emailSent ? 'lec-mail-status' : 'lec-mail-status is-warn'; }
-    setElText('lecContinueEditBtn', t(lang, 'continueEditBtn'));
-    renderSuccessSummary();
-  }
-}
 
 function bindDomEvents() {
   for (const [id, ev, fn] of [
