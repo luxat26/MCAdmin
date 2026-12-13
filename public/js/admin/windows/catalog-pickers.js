@@ -50,12 +50,9 @@ function stayHtml(id, k, value) {
   const side = (name, label, date, part) => `<label class="catalog-picker-side">${label}
       <input type="date" class="win-input" data-stay="${name}"${bounds} value="${escapeHtml(date)}">
       <select class="win-select" data-stay="${name}Part" aria-label="${label} – část dne"><option value="">— část dne —</option>${STAY_PARTS.map((p) => `<option ${p.value === part ? 'selected' : ''}>${escapeHtml(p.value)}</option>`).join('')}</select></label>`;
-  const legacy = stay.legacy
-    ? `<p class="catalog-info">Původní text „${escapeHtml(stay.legacy)}“ systém neumí přečíst. Vyber příjezd a odjezd, jinak zůstane beze změny.</p>`
-    : '';
   return `<div><div class="catalog-picker" id="${id}" ${k} data-picker="stay" data-legacy="${escapeHtml(stay.legacy)}">
     ${side('from', 'Příjezd', stay.from, stay.fromPart)}${side('to', 'Odjezd', stay.to, stay.toPart)}
-    <button type="button" class="win-btn" data-stay-clear title="Smazat dobu pobytu">✖</button></div>${legacy}</div>`;
+    <button type="button" class="win-btn" data-stay-clear title="Smazat dobu pobytu">✖</button></div></div>`;
 }
 
 /** Řádky mřížky jídel: dny akce (bez dat celý týden) a dny, které už má lektor vybrané. */
@@ -69,10 +66,9 @@ function mealsHtml(id, k, value) {
   const chosen = parseMealEntitlements({ meals: value }).byDay;
   // Text bez jediného rozpoznaného jídla (např. „jen obědy“) se nezahodí, dokud admin nic nezaškrtne.
   const legacy = Object.keys(chosen).length ? '' : String(value ?? '').trim();
-  const note = legacy ? `<p class="catalog-info">Původní text „${escapeHtml(legacy)}“ systém neumí přečíst. Zaškrtni jídla, jinak zůstane beze změny.</p>` : '';
   const rows = mealDays(chosen).map(({ day, date }) => `<tr><th scope="row">${escapeHtml(day)}${date ? ` <span class="catalog-muted">${dateLabel(date)}</span>` : ''}</th>${MEALS.map((m) => `
       <td><label class="win-checkbox-label"><input type="checkbox" class="win-checkbox" data-meal-day="${escapeHtml(day)}" data-meal-type="${m.key}" ${(chosen[day] || []).includes(m.key) ? 'checked' : ''}><span>${m.label}</span></label></td>`).join('')}</tr>`).join('');
-  return `<div><table class="catalog-meal-grid border-sunken" id="${id}" ${k} data-picker="meals" data-legacy="${escapeHtml(legacy)}"><tbody>${rows}</tbody></table>${note}</div>`;
+  return `<div><table class="catalog-meal-grid border-sunken" id="${id}" ${k} data-picker="meals" data-legacy="${escapeHtml(legacy)}"><tbody>${rows}</tbody></table></div>`;
 }
 
 /** Rozdělí uložené časy na známé možnosti a zbytek (poznámku), stejně jako portál. */
