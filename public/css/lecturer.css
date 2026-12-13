@@ -137,6 +137,7 @@
 .lec-equip-box { display: flex; flex-direction: column; gap: 10px; }
 .lec-stay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .lec-stay-side { display: flex; flex-direction: column; gap: 6px; }
+.lec-stay-side .field-label { font-size: 12.5px; color: var(--text-secondary); }
 /* Stay plan (#277): reminder / price notice and meals total */
 .lec-notice {
   margin: 8px 0 0 0; padding: 9px 12px; border-radius: var(--radius-input);
@@ -170,4 +171,11 @@
   .lec-ws-header { align-items: flex-start; flex-direction: column; }
   .lec-submit-footer { flex-direction: column; align-items: stretch; }
   .lec-submit-footer .btn { width: 100%; }
+  /* Ticket #31: even pill rows, finger-sized targets, compact stay dates, no iOS zoom on focus */
+  .lec-slots-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lec-slot-pill, .lec-radio-pill { justify-content: center; text-align: center; min-height: 44px; padding: 10px 12px; border-radius: 22px; }
+  .lec-radio-pill { flex: 1 1 auto; }
+  .lec-stay-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .lec-stay-side .field-label { grid-column: 1 / -1; margin-bottom: 0; }
+  .field-input, .field-select, .field-textarea { font-size: 16px; }
 }

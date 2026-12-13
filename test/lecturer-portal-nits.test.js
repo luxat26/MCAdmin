@@ -123,5 +123,13 @@ test('help text keeps line breaks from the Studio (multi-line hint)', () => {
   const css = fs.readFileSync('public/css/lecturer.css', 'utf8');
   const rule = css.match(/\.lec-field-hint\s*\{([^}]*)\}/)?.[1] || '';
   assert.match(rule, /white-space:\s*pre-line/);
-  assert.ok(fs.readFileSync('public/lecturer.html', 'utf8').includes('href="/css/lecturer.css?v=5"'));
+  assert.ok(fs.readFileSync('public/lecturer.html', 'utf8').includes('href="/css/lecturer.css?v=6"'));
+});
+
+test('mobile pills sit in even rows (ticket #31)', () => {
+  const css = fs.readFileSync('public/css/lecturer.css', 'utf8');
+  const mobile = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
+  assert.match(mobile, /\.lec-slots-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,/);
+  assert.match(mobile, /\.lec-radio-pill\s*\{[^}]*flex:\s*1 1 auto/);
+  assert.match(mobile, /\.field-input, \.field-select, \.field-textarea\s*\{\s*font-size:\s*16px/);
 });
