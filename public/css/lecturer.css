@@ -113,6 +113,8 @@
 .lec-ws-title-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .lec-ws-title { margin: 0; font-size: 17.5px; font-weight: 700; color: var(--text-main); }
 .lec-ws-card.is-archived .lec-ws-title { text-decoration: line-through; color: var(--text-muted); }
+.lec-block-title { margin: 0 0 14px; font-size: 15.5px; font-weight: 700; color: var(--text-main); }
+.fields-grid + .lec-block-title { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--divider); }
 .lec-badge-archived {
   display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--radius-pill);
   background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text);
