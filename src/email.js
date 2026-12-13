@@ -260,7 +260,7 @@ export function createTransporter(config = null, channel = 'team') {
   if (sendMethodOf(cfg) === 'relay') {
     const relay = resolveRelay(cfg, channel);
     if (!relay) throw new Error('Pro tuto schránku není nastaven Apps Script relay (Pošta → Nastavení).');
-    return createRelayTransport(relay, cfg.senderName || 'MC 2026');
+    return createRelayTransport(relay, relay.fromName || 'MC 2026');
   }
 
   const transport = buildSmtpTransport(cfg);
