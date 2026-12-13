@@ -80,6 +80,15 @@ test('Číselníky UI – odkazy se vykreslí jako escapované štítky', () => 
   assert.equal(formatCatalogCell({ type: 'text' }, '<script>'), '&lt;script&gt;');
 });
 
+test('Číselníky UI – fotka lektora jako miniatura, která se rozklikne', () => {
+  const col = { key: 'photo_attachment_id', type: 'number' };
+  const html = formatCatalogCell(col, 5, lookup, { name: 'Jana <b>Z</b>' });
+  assert.match(html, /<img class="catalog-photo-thumb" src="\/api\/public\/catalog-attachments\/5"/);
+  assert.match(html, /data-lightbox-src="\/api\/public\/catalog-attachments\/5" data-lightbox-name="Jana &lt;b&gt;Z&lt;\/b&gt;"/);
+  assert.equal(formatCatalogCell(col, null, lookup), '');
+  assert.equal(formatCatalogCell(col, 'abc', lookup), 'abc');
+});
+
 test('Číselníky UI – hledání ignoruje diakritiku a prohledává popisky odkazů; archivované jen na přání', () => {
   assert.deepEqual(filterCatalogRows(terms, {}, lookup).map((r) => r.id), [41]);
   assert.deepEqual(filterCatalogRows(terms, { showArchived: true }, lookup).map((r) => r.id), [41, 42]);

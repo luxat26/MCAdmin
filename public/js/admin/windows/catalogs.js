@@ -10,7 +10,8 @@ import {
   showActionToast,
   adminState,
   openModal,
-  closeModal
+  closeModal,
+  lecturerPhotoUrl
 } from '../core/index.js';
 import { occupancyConfig, formatOccupancyCell } from './catalog-occupancy.js';
 import { sortCatalogRows, nextCatalogSort, catalogSortIndicator, OCCUPANCY_SORT_KEY } from './catalog-sort.js';
@@ -117,7 +118,12 @@ export function catalogLinkLabels(column, value, lookup = () => null) {
 }
 
 /** HTML obsah buňky mřížky (vše escapované). */
-export function formatCatalogCell(column, value, lookup = () => null) {
+export function formatCatalogCell(column, value, lookup = () => null, rowData = {}) {
+  const photoSrc = column.key === 'photo_attachment_id' ? lecturerPhotoUrl(value) : '';
+  if (photoSrc) {
+    const name = escapeHtml(rowData?.name || 'Fotka lektora');
+    return `<img class="catalog-photo-thumb" src="${photoSrc}" alt="${name}" title="Zvětšit fotku" loading="lazy" data-lightbox-src="${photoSrc}" data-lightbox-name="${name}">`;
+  }
   switch (column.type) {
     case 'bool':
       return value ? '✔' : '<span class="catalog-muted">–</span>';
@@ -395,7 +401,7 @@ function renderCatalogGrid() {
     + (occ ? `<th data-sort-key="${OCCUPANCY_SORT_KEY}" title="Počítá se za zvolený ročník">${escapeHtml(occ.label)}${catalogSortIndicator(sort, OCCUPANCY_SORT_KEY)}</th>` : '');
   const body = rows.map((r) => `
     <tr data-row-id="${r.id}" tabindex="0" class="${r.id === catalogsState.selectedRowId ? 'selected' : ''}${r.archived ? ' catalog-row-archived' : ''}">
-      ${detail.columns.map((c) => `<td class="${c.type === 'number' ? 'catalog-num' : ''}">${formatCatalogCell(c, r.data?.[c.key], lookupDetail)}</td>`).join('')}
+      ${detail.columns.map((c) => `<td class="${c.type === 'number' ? 'catalog-num' : ''}">${formatCatalogCell(c, r.data?.[c.key], lookupDetail, r.data)}</td>`).join('')}
       ${occ ? `<td>${formatOccupancyCell(catalogsState.occupancy[r.id], r.data?.[occ.limitKey], occ.fullText)}</td>` : ''}
     </tr>`).join('');
   const emptyText = detail.rows.length ? 'Nic neodpovídá hledání.' : 'Žádné záznamy. Přidejte první přes „Nový záznam“.';

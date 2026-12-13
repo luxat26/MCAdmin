@@ -5,7 +5,7 @@
 //  vizitky workshopu, uložení jde jedním POST /api/admin/catalogs/workshop-detail (tx()).
 // =============================================================================
 
-import { escapeHtml, showActionToast } from '../core/index.js';
+import { escapeHtml, showActionToast, lecturerPhotoUrl } from '../core/index.js';
 import { openCatalogDialog, closeCatalogDialog, catalogInputHtml, readCatalogInputs, assertCatalogInputsValid } from './catalog-dialogs.js';
 import { wirePickers } from './catalog-pickers.js';
 import { formatOccupancyCell } from './catalog-occupancy.js';
@@ -94,7 +94,7 @@ export function sortWorkshopBoardRows(rows, sort) {
  * @param {Array<{ name: string, photoId?: unknown }>} lecturerList
  */
 export function renderWorkshopCardPreviewHtml(data = {}, lecturerList = []) {
-  const photoId = lecturerList.map((l) => Number(l.photoId)).find((n) => Number.isInteger(n) && n > 0);
+  const photoSrc = lecturerList.map((l) => lecturerPhotoUrl(l.photoId)).find(Boolean);
   const names = lecturerList.map((l) => l.name).filter(Boolean).join(', ');
   const badges = [CATEGORY_LABELS[data.category] || data.category, INTERACTION_LABELS[data.interaction_rate] || data.interaction_rate]
     .filter(Boolean).map((b) => `<span class="ws-detail-badge">${escapeHtml(b)}</span>`).join('');
@@ -103,7 +103,7 @@ export function renderWorkshopCardPreviewHtml(data = {}, lecturerList = []) {
     data.what_to_bring ? `<div><b>🎒 Co s sebou:</b> ${escapeHtml(data.what_to_bring)}</div>` : ''
   ].join('');
   return `<article class="ws-detail-card border-sunken">
-    <div class="ws-detail-card-head">${photoId ? `<img class="ws-detail-photo" src="/api/public/catalog-attachments/${photoId}" alt="${escapeHtml(names || 'Lektor')}" loading="lazy">` : '<div class="ws-detail-photo ws-detail-photo-empty">🎤</div>'}
+    <div class="ws-detail-card-head">${photoSrc ? `<img class="ws-detail-photo" src="${photoSrc}" alt="${escapeHtml(names || 'Lektor')}" title="Zvětšit fotku" loading="lazy" data-lightbox-src="${photoSrc}" data-lightbox-name="${escapeHtml(names || 'Fotka lektora')}">` : '<div class="ws-detail-photo ws-detail-photo-empty">🎤</div>'}
       <div><div class="ws-detail-title">${escapeHtml(data.name || 'Nový workshop')}</div>${names ? `<div class="ws-detail-lecturer">${escapeHtml(names)}</div>` : ''}${badges ? `<div class="ws-detail-badges">${badges}</div>` : ''}</div>
     </div>
     ${data.brief_description ? `<p class="ws-detail-brief">${escapeHtml(data.brief_description)}</p>` : ''}${meta ? `<div class="ws-detail-meta">${meta}</div>` : ''}

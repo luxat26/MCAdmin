@@ -126,6 +126,7 @@ test('#21: vizitka v detailu escapuje text a fotku bere z prvního lektora s fot
   assert.ok(!html.includes('<b>X</b>') && !html.includes('<script>'));
   assert.match(html, /&lt;b&gt;X&lt;\/b&gt;/);
   assert.match(html, /src="\/api\/public\/catalog-attachments\/7"/);
+  assert.match(html, /data-lightbox-src="\/api\/public\/catalog-attachments\/7" data-lightbox-name="Jan, Eva"/);
   assert.match(html, /Svědectví/);
   assert.match(html, /Vysoká interakce/);
   assert.match(renderWorkshopCardPreviewHtml({}, []), /Nový workshop/);
