@@ -116,13 +116,15 @@ app.use(programRouter);
 app.use('/api/admin', adminRouter);
 
 const pub = path.join(ROOT, 'public');
+// HTML stránky přes `root`: dotfile kontrola knihovny `send` se týká jen názvu souboru, ne cesty checkoutu (např. `.claude/worktrees/`).
+const sendPage = (res, file) => res.sendFile(file, { root: pub });
 
 // Nezávislý veřejný formulář pro účastníky (bez přístupu k internímu rozhraní)
-app.get('/f/:slug', (_req, res) => res.sendFile(path.join(pub, 'participant.html')));
+app.get('/f/:slug', (_req, res) => sendPage(res, 'participant.html'));
 app.get('/r/:slug', (req, res) => res.redirect(`/f/${encodeURIComponent(req.params.slug)}`));
 app.get('/lektori', (_req, res) => {
   const lecturerPage = path.join(pub, 'lecturer.html');
-  if (fs.existsSync(lecturerPage)) return res.sendFile(lecturerPage);
+  if (fs.existsSync(lecturerPage)) return sendPage(res, 'lecturer.html');
   return res.status(404).type('text/plain; charset=utf-8').send('Lektorský portál se připravuje.');
 });
 
@@ -131,7 +133,7 @@ app.get('/studio', (req, res) => {
   if (!req.user || req.user.status !== 'active' || !permissions(req.user).accessStudio) {
     return res.redirect('/');
   }
-  res.sendFile(path.join(pub, 'index.html'));
+  sendPage(res, 'index.html');
 });
 
 app.get(['/index', '/index.html'], (req, res) => {
@@ -146,10 +148,10 @@ app.get(['/', '/admin', '/databases', '/catalogs', '/nfc-kiosk', '/service'], (r
     const qs = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
     return res.redirect('/studio' + qs);
   }
-  res.sendFile(path.join(pub, 'admin.html'));
+  sendPage(res, 'admin.html');
 });
 
-app.get('/kiosk', (_req, res) => res.sendFile(path.join(pub, 'kiosk.html')));
+app.get('/kiosk', (_req, res) => sendPage(res, 'kiosk.html'));
 // Pevné cesty (ne vstup uživatele): `dotfiles: 'allow'`, aby šly poslat i z checkoutu pod `.claude/worktrees/`.
 const SHARED_MODULE_SEND = { dotfiles: 'allow' };
 // Jádro podmíněné logiky (L0, bez závislostí) sdílené s prohlížečem – jeden zdroj pravdy (issue #121).
