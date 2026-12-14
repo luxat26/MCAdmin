@@ -9,6 +9,10 @@ import {
   createLecturerSubmission, deleteCatalogAttachment, deleteLecturerAccount,
   findLecturerAccountByEmail, hashLecturerToken, issueLecturerLookupToken,
 } from '../src/db/repos/lecturer-portal.repo.js';
+import { buildDefaultLecturerPortalSchema, listVisibleLecturerPortalFields } from '../src/domain/lecturer-portal-schema.js';
+import { I18N } from '../public/js/lecturer/i18n.js';
+import { loadSessionByToken, portalState, resetPortalStateForTest } from '../public/js/lecturer.js';
+import { createMockDom } from './helpers/lecturer-mock-dom.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 const EDITION_FORM_ID = getCurrentEditionFormId();
@@ -216,4 +220,83 @@ test('Lektorský portál #328: povýšení lookup tokenu na jediný platný odka
     for (const id of createdAccountIds) { try { deleteLecturerAccount(id, { actor: 'Test cleanup' }); } catch {} }
     for (const id of createdLecturerIds) { try { deleteRow('lecturers', id, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {} }
   }
+});
+
+test('Lektorský portál #328 (UI): loadSessionByToken aktivuje lookup token proti serveru a zneplatní původní odkaz', async () => {
+  const stamp = Date.now();
+  const superadmin = await devLogin('superadmin@test.local');
+  const schemaRes = await portalApi('GET', '/api/lecturer-portal/schema');
+  assert.equal(schemaRes.status, 200);
+  const schemaJson = await schemaRes.json();
+  const origOpen = schemaJson.isOpen;
+  if (!origOpen) {
+    assert.equal((await adminApi(superadmin, 'PATCH', `/api/admin/lecturer-portal/status?formId=${EDITION_FORM_ID}`, { isOpen: true })).status, 200);
+  }
+
+  const origFetch = globalThis.fetch;
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origStorage = globalThis.localStorage;
+  let accountId = null;
+  let lecturerId = null;
+  let workshopId = null;
+
+  try {
+    const email = `ui-promote.${stamp}@test.local`;
+    const subRes = await portalApi('POST', '/api/lecturer-portal/submit', {
+      email,
+      lecturer: { name: `UI Lektor ${stamp}`, stay_duration: 'Celý víkend', meals_wanted: 'Ano', lang: 'cs' },
+      workshops: [{ name: `UI WS ${stamp}`, recording_consent: 'Ano' }],
+    });
+    assert.equal(subRes.status, 200);
+    const sub = await subRes.json();
+    const oldPrimary = sub.token;
+    lecturerId = sub.lecturer.id;
+    workshopId = sub.workshops[0].id;
+    const account = findLecturerAccountByEmail(email, { formId: EDITION_FORM_ID });
+    assert.ok(account);
+    accountId = account.id;
+
+    const lookup = issueLecturerLookupToken(account.id, { actor: 'UI Test Lookup' });
+    const fields = Array.isArray(schemaJson.fields) && schemaJson.fields.length
+      ? schemaJson.fields
+      : listVisibleLecturerPortalFields(buildDefaultLecturerPortalSchema());
+    const ctx = createMockDom(`?token=${encodeURIComponent(lookup.token)}`);
+    globalThis.document = ctx.documentMock;
+    globalThis.window = ctx.windowMock;
+    globalThis.localStorage = ctx.localStorageMock;
+    globalThis.fetch = (url, init) => origFetch(typeof url === 'string' && url.startsWith('/') ? `${BASE}${url}` : url, init);
+    resetPortalStateForTest('cs', fields);
+
+    await loadSessionByToken(lookup.token);
+    assert.equal(portalState.mode, 'form');
+    assert.equal(portalState.isEditMode, true);
+    assert.equal(portalState.token, lookup.token);
+    assert.equal(portalState.email, email);
+    assert.equal(portalState.workshops.length, 1);
+    assert.equal(portalState.workshops[0].id, workshopId);
+
+    assert.equal(accountTokenHash(account.id), hashLecturerToken(lookup.token));
+    const oldGetRes = await origFetch(`${BASE}/api/lecturer-portal/session?token=${encodeURIComponent(oldPrimary)}`);
+    assert.equal(oldGetRes.status, 401);
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.localStorage = origStorage;
+    resetPortalStateForTest('cs');
+    await adminApi(superadmin, 'PATCH', `/api/admin/lecturer-portal/status?formId=${EDITION_FORM_ID}`, { isOpen: origOpen });
+    if (workshopId) { try { deleteRow('workshops', workshopId, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {} }
+    if (accountId) { try { deleteLecturerAccount(accountId, { actor: 'Test cleanup' }); } catch {} }
+    if (lecturerId) { try { deleteRow('lecturers', lecturerId, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {} }
+  }
+});
+
+test('Lektorský portál #328 (UI): úvodní texty v CS a EN bez věty o tajném odkazu a se slovní číslovkou', () => {
+  assert.ok(I18N.cs.introBody.includes('otevře se vám formulář pro vaše údaje a jeden či více workshopů.'));
+  assert.equal(I18N.cs.introBody.includes('1 či více'), false);
+  assert.ok(I18N.en.introBody.includes('the form for your profile and one or more workshops will open right away.'));
+  assert.equal(I18N.en.introBody.includes('1 or more'), false);
+  assert.equal(I18N.cs.lookupSubtitle, 'Zadejte svůj kontaktní e-mail.');
+  assert.equal(I18N.en.lookupSubtitle, 'Enter your contact email.');
 });
