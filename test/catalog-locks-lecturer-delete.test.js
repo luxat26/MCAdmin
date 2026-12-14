@@ -34,7 +34,7 @@ test('#327: všechny výchozí sloupce systémových tabulek jsou zamčené', ()
 });
 
 test('#327: migrace 031 zamkne dřív odemčené výchozí sloupce, vlastní tabulky nechá a je idempotentní', () => {
-  assert.equal(MIGRATIONS.at(-1).name, '031_lock_default_catalog_columns');
+  assert.equal(MIGRATIONS.find((m) => m.name === '031_lock_default_catalog_columns')?.up, migrateLockDefaultCatalogColumns);
   const mem = new DatabaseSync(':memory:');
   try {
     mem.exec(`

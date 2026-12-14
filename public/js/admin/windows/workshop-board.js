@@ -183,7 +183,7 @@ function captureLecturers(draft, lecturers, { applyClearing = false } = {}) {
  * Otevře detail workshopu. `rowKey` = `t:<termId>` / `w:<workshopId>`, `n:<workshopId>` = další termín
  * existujícího workshopu, `null` = nový workshop.
  * @param {string|null} rowKey
- * @param {object} ctx { details, getActiveFormId, requestJson, refreshAfterWrite, catalogsState, occupancy }
+ * @param {object} ctx { details, getActiveFormId, requestJson, refreshAfterWrite, catalogsState, occupancy, deleteOrRestoreRow }
  */
 export function openWorkshopDetail(rowKey, ctx) {
   const { details, getActiveFormId, requestJson, refreshAfterWrite, catalogsState } = ctx;
