@@ -187,8 +187,43 @@ export async function openCatalogRowEditor(rowId = null) {
     <div class="catalog-form-row"><label>${escapeHtml(usageLabel(u, catalogsState.list))}</label><span><span class="badge-tag badge-blue">${Number(u.count)}</span></span></div>`).join('');
     } catch { /* přehled použití je jen informativní */ }
   }
+  // 🗑️ Smazat otevře potvrzení ve stejném dialogu (nezavírat), ↩️ Obnovit dialog zavře.
+  const removeButton = row
+    ? [{ label: row.archived ? '↩️ Obnovit' : '🗑️ Smazat', onClick: async () => { await deleteOrArchiveCatalogRow({ catalogId: detail.id, rowId: row.id }); return row.archived ? undefined : false; } }]
+    : [];
   openCatalogDialog(row ? `Upravit záznam – ${detail.name}` : `Nový záznam – ${detail.name}`, body, [
     { label: 'OK', primary: true, onClick: () => saveCatalogRow(detail, row) },
+    ...removeButton,
+    { label: 'Storno' }
+  ]);
+}
+
+/**
+ * Smazání lektora (#327): workshopy, které vede sám, se smažou s ním;
+ * přihlášení účastníci na nich smazání blokují (jen počty, ADR-003).
+ */
+async function openLecturerDeleteDialog(detail, row, name) {
+  const { catalogsState, requestJson, refreshAfterWrite, getActiveFormId } = getCtx();
+  const plan = await requestJson(`${API}/${detail.id}/rows/${row.id}/impact?formId=${getActiveFormId()}`);
+  if (plan.blocked.length) {
+    const rows = plan.blocked.map((w) => `
+    <div class="catalog-form-row"><label>${escapeHtml(w.name)}</label><span><span class="badge-tag badge-blue">${Number(w.affected)}</span></span></div>`).join('');
+    openCatalogDialog('Lektora nelze smazat', `<p class="catalog-dialog-text">Na workshopy lektora <b>„${escapeHtml(name)}“</b> jsou přihlášení účastníci. Nejdřív je přesuňte.</p>${rows}`, [
+      { label: 'OK', primary: true }
+    ]);
+    return;
+  }
+  const names = (list) => list.map((w) => `„${escapeHtml(w.name)}“`).join(', ');
+  const body = `<p class="catalog-dialog-text">Opravdu smazat lektora <b>„${escapeHtml(name)}“</b>?</p>`
+    + (plan.ownWorkshops.length ? `<p class="catalog-dialog-text">Smažou se i jeho workshopy: ${names(plan.ownWorkshops)}.</p>` : '')
+    + (plan.sharedWorkshops.length ? `<p class="catalog-dialog-text">Ze společných workshopů se jen odebere: ${names(plan.sharedWorkshops)}.</p>` : '');
+  openCatalogDialog('Smazat lektora', body, [
+    { label: 'Smazat', primary: true, onClick: async () => {
+      await requestJson(`${API}/${detail.id}/rows/${row.id}`, { method: 'DELETE' });
+      catalogsState.selectedRowId = null;
+      showActionToast(plan.ownWorkshops.length ? `„${name}“ smazáno (workshopů: ${plan.ownWorkshops.length})` : `„${name}“ smazáno`);
+      await refreshAfterWrite();
+    } },
     { label: 'Storno' }
   ]);
 }
@@ -212,6 +247,7 @@ export async function deleteOrArchiveCatalogRow(target = null) {
   };
   try {
     if (row.archived) return await archive(false);
+    if (detail.slug === 'lecturers') return await openLecturerDeleteDialog(detail, row, name);
     if (isImpactCatalog(detail)) {
       const impact = await requestJson(`${API}/${detail.id}/rows/${row.id}/impact?formId=${formId}`);
       const mailable = mailableImpactBlocks(impact, adminState.currentUser, adminState.availableColumns);
