@@ -9,6 +9,7 @@ import { lecturerRouter } from './routes/lecturer.js';
 import { programRouter } from './routes/program.js';
 import { adminRouter } from './routes/admin.js';
 import { seedDemoParticipantsIfEmpty } from './db/repos/kiosk.repo.js';
+import { pruneStagedCatalogAttachments } from './db/repos/lecturer-portal.repo.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { seedParticipants } from './services/seed.service.js';
 import { closeAllSseClients } from './services/kiosk-events.service.js';
@@ -212,6 +213,10 @@ const server = app.listen(config.port, '0.0.0.0', () => {
   console.log(`  Další záloha:    ${next.toLocaleString('cs-CZ')}`);
   console.log('');
   startSyncScheduler();
+  if (process.env.NODE_ENV !== 'test') {
+    pruneStagedCatalogAttachments();
+    setInterval(() => { try { pruneStagedCatalogAttachments(); } catch {} }, 6 * 3600_000).unref?.();
+  }
 });
 
 let isShuttingDown = false;

@@ -47,7 +47,7 @@ const FIXED_KEY_TYPES = Object.fromEntries(Object.entries(FIXED_TYPE_KEYS).map((
 // Schémata uložená před zavedením kalendáře (#252) mají dobu pobytu jako text – při čtení se převede
 // (jakýkoli uložený typ, aby neplatné pole nezahodilo celé schéma ze Studia).
 // Stejně požadovaná kapacita (posuvník místo textu).
-const LEGACY_TEXT_KEYS = new Set(['lecturer.stay_duration', 'workshop.desired_capacity']);
+const LEGACY_TEXT_KEYS = new Set(['lecturer.stay_duration', 'workshop.desired_capacity', 'lecturer.stay_type', 'lecturer.meals']);
 const MANDATORY_KEYS = { 'lecturer.name': 'Jméno lektora', 'workshop.name': 'Název workshopu' };
 // Klíče, které portál a číselníky používají pro metadata řádku a účtu – nesmí z nich být otázka.
 export const RESERVED_PORTAL_KEYS = ['id', 'archived', 'email', 'token'];

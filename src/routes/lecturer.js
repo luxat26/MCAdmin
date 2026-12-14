@@ -12,7 +12,7 @@ import { listVisibleLecturerPortalFields, validateLecturerPortalAnswer } from '.
 import { findLecturerPortalSchema } from '../db/repos/lecturer-portal-schema.repo.js';
 import { findFormById, getCurrentEditionFormId } from '../db/repos/forms.repo.js';
 import {
-  findLecturerAccountByEmail, findLecturerSessionByToken, rotateLecturerToken,
+  findLecturerAccountByEmail, findLecturerSessionByToken, issueLecturerLookupToken, deleteLecturerLookupToken,
   createLecturerSubmission, updateLecturerSubmission, createCatalogAttachment,
   findCatalogAttachmentById, listCatalogAttachmentsByOwner, deleteCatalogAttachment,
 } from '../db/repos/lecturer-portal.repo.js';
@@ -23,7 +23,7 @@ import { updateRowWithCascade } from '../services/catalog-migration.service.js';
 import { getLecturerStayOffer, invalidateCatalogState } from '../services/catalog-options.service.js';
 import { eventDays } from '../domain/edition-days.js';
 import { normalizeMealsForPlan } from '../domain/pricing.js';
-import { dropSlotsOutsideStay, parseStayText, slotsWithinStay } from '../domain/lecturer-stay.js';
+import { availableLecturerMeals, dropSlotsOutsideStay, parseStayText, slotsWithinStay } from '../domain/lecturer-stay.js';
 import { broadcastAllPublicCardsUpdate } from '../services/kiosk-events.service.js';
 import { requestSync } from '../sheets.js';
 
@@ -82,7 +82,7 @@ const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArr
  * Při úpravě (`isUpdate`) se povinnost u lektora a existujících workshopů hlídá jen u poslaných klíčů.
  * Neobjektové vstupy nechá beze změny – jejich tvar odmítne následná validace.
  */
-function applyPortalSchema({ lecturer, workshops = [], isUpdate = false, formId = getCurrentEditionFormId(), lang = 'cs' }) {
+function applyPortalSchema({ lecturer, workshops = [], isUpdate = false, formId = getCurrentEditionFormId(), lang = 'cs', existingLecturer = null }) {
   const schema = findLecturerPortalSchema(formId);
   const errors = {};
   const pick = (entity, input, { path, prefix = '', isPartial }) => {
@@ -102,15 +102,29 @@ function applyPortalSchema({ lecturer, workshops = [], isUpdate = false, formId 
 
   const messages = Object.values(errors);
   if (messages.length) throw new PortalValidationError(messages[0], errors);
-  // Vybraná jídla jen z nabídky ceníku ročníku, ve formátu pole `meals` (#277).
+  const stay = parseStayText(typeof cleanLecturer?.stay_duration === 'string' ? cleanLecturer.stay_duration : (isUpdate ? existingLecturer?.stay_duration : ''));
+  const edition = stay?.from ? findFormById(formId) : null;
+  const days = stay?.from ? eventDays(edition?.event_start, edition?.event_end) : [];
+
+  // Vybraná jídla jen z nabídky ceníku ročníku a termínu pobytu, ve formátu pole `meals` (#277, #316).
   // Bez nabídky jídel (vymazaný řádek ceníku) se uložená jídla nemažou.
-  const mealPlan = isPlainObject(cleanLecturer) && typeof cleanLecturer.meals === 'string' && cleanLecturer.meals ? getLecturerStayOffer(formId).mealPlan : null;
-  if (mealPlan && Object.keys(mealPlan).length) cleanLecturer.meals = normalizeMealsForPlan(cleanLecturer.meals, mealPlan);
+  const mealPlan = isPlainObject(cleanLecturer) ? getLecturerStayOffer(formId).mealPlan : null;
+  if (isPlainObject(cleanLecturer) && mealPlan && Object.keys(mealPlan).length > 0) {
+    const rawMeals = typeof cleanLecturer.meals === 'string'
+      ? cleanLecturer.meals
+      : (isUpdate && typeof cleanLecturer.stay_duration === 'string' && stay?.from && typeof existingLecturer?.meals === 'string' && existingLecturer.meals
+        ? existingLecturer.meals
+        : '');
+    if (rawMeals) {
+      const effectivePlan = stay?.from && days.length > 0
+        ? Object.fromEntries(availableLecturerMeals({ days, mealPlan, stay }).map((d) => [d.day, d.types]))
+        : mealPlan;
+      cleanLecturer.meals = normalizeMealsForPlan(rawMeals, effectivePlan);
+    }
+  }
+
   // Preferované časy jen ve dnech pobytu lektora na otočku (termín je v odpovědi jen u pobytu na otočku).
-  const stay = isPlainObject(cleanLecturer) && typeof cleanLecturer.stay_duration === 'string' ? parseStayText(cleanLecturer.stay_duration) : null;
   if (stay?.from) {
-    const edition = findFormById(formId);
-    const days = eventDays(edition?.event_start, edition?.event_end);
     for (const field of listVisibleLecturerPortalFields(schema, 'workshop').filter((f) => f.type === 'slots')) {
       const allowed = slotsWithinStay({ options: field.options, days, stay });
       for (const ws of cleanWorkshops) if (isPlainObject(ws) && typeof ws[field.key] === 'string') ws[field.key] = dropSlotsOutsideStay(ws[field.key], field.options, allowed);
@@ -250,13 +264,14 @@ lecturerRouter.post('/api/lecturer-portal/lookup', express.json({ limit: '16kb' 
   if (!account) return res.json({ ok: true, exists: false });
 
   try {
-    const rotated = rotateLecturerToken(account.id, { actor: `Lektor (${account.email})` });
-    const session = findLecturerSessionByToken(rotated.token);
+    const issued = issueLecturerLookupToken(account.id, { actor: `Lektor (${account.email})` });
+    const session = findLecturerSessionByToken(issued.token);
     const lang = body.lang === 'en' || body.lang === 'cs' ? body.lang : (session?.lecturer?.data?.lang === 'en' ? 'en' : 'cs');
-    const editUrl = buildLecturerEditUrl({ token: rotated.token, lang });
+    const editUrl = buildLecturerEditUrl({ token: issued.token, lang });
     try {
       await sendLecturerMagicLinkEmail({ email: account.email, lang, lecturerName: session?.lecturer?.data?.name || '', editUrl, eventName: editionEventName(editionFormId) });
     } catch {
+      deleteLecturerLookupToken(issued.id);
       res.locals.serviceLogged = true;
       return res.status(500).json({ error: 'Nepodařilo se odeslat e-mail s odkazem pro úpravu.' });
     }
@@ -324,6 +339,7 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
       isUpdate: true,
       formId: session.account.formId,
       lang: body.lang,
+      existingLecturer: session.lecturer?.data,
     });
     const claimed = new Set();
     const validLecturer = hasLecturer
