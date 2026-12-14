@@ -103,9 +103,9 @@ test('Issue #145: GET /impact – dopad zrušení workshopu po blocích bez PII 
       const other = await (await api(admin, 'GET', `/api/admin/catalogs/workshops/rows/${created.workshop}/impact?formId=999999`)).json();
       assert.equal(other.totalAffected, 0);
       const lecturers = await (await api(admin, 'GET', '/api/admin/catalogs/lecturers')).json();
+      // Lektoři vrací plán smazání (#327), viz test/catalog-locks-lecturer-delete.test.js.
       const lec = await (await api(admin, 'GET', `/api/admin/catalogs/lecturers/rows/${lecturers.rows[0].id}/impact?formId=${formId}`)).json();
-      assert.deepEqual(lec.blocks, []);
-      assert.equal(lec.totalAffected, 0);
+      assert.ok(Array.isArray(lec.ownWorkshops) && Array.isArray(lec.blocked));
     });
   } finally {
     for (const id of created.terms) await api(admin, 'DELETE', `/api/admin/catalogs/workshop_terms/rows/${id}`);

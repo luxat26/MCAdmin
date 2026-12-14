@@ -249,8 +249,13 @@ export function openWorkshopDetail(rowKey, ctx) {
     await refreshAfterWrite();
   };
 
+  // 🗑️ Smazat otevře potvrzení ve stejném dialogu (nezavírat), ↩️ Obnovit dialog zavře.
+  const removeButton = boardRow && ctx.deleteOrRestoreRow
+    ? [{ label: boardRow.archived ? '↩️ Obnovit' : '🗑️ Smazat', onClick: async () => { await ctx.deleteOrRestoreRow(rowKey); return boardRow.archived ? undefined : false; } }]
+    : [];
   openCatalogDialog(workshop ? `${addTermFor ? 'Nový termín' : 'Workshop'} – ${workshop.data?.name || ''}` : 'Nový workshop', body, [
     { label: 'OK', primary: true, onClick: save },
+    ...removeButton,
     { label: 'Storno' }
   ]);
   document.querySelector('.catalog-dialog')?.classList.add('ws-detail-dialog');

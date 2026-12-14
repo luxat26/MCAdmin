@@ -4,7 +4,7 @@
 
 import { nowLocal } from '../validate.js';
 import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
-import { migrateCatalogs, migrateCatalogAliases, migrateCatalogsPerForm, migratePricingCatalog } from './migrations-catalogs.js';
+import { migrateCatalogs, migrateCatalogAliases, migrateCatalogsPerForm, migrateLockDefaultCatalogColumns, migratePricingCatalog } from './migrations-catalogs.js';
 import { migrateLecturerEquipmentOptions, migrateLecturerPortal, migrateLecturerStayPlan, migrateLecturerTokensAndStayCols, seedLecturerPortalSchema, seedLecturerReminderTemplates, seedLecturerAutoEmailTemplates, stripLecturerPortalHelp } from './migrations-lecturer.js';
 import { migratePayments, seedPaymentTemplates } from './migrations-payments.js';
 import { WEEKDAYS } from '../domain/edition-days.js';
@@ -157,6 +157,11 @@ export const MIGRATIONS = [
         db.exec('ALTER TABLE catalog_attachments ADD COLUMN shared_with_participants INTEGER NOT NULL DEFAULT 0');
       }
     }
+  },
+  {
+    // Číselníky: všechny výchozí sloupce systémových tabulek zamčené (#327)
+    name: '031_lock_default_catalog_columns',
+    up: migrateLockDefaultCatalogColumns
   }
 ];
 

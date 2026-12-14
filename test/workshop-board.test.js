@@ -257,7 +257,7 @@ test('#21: zapojení – route před /:catalogId, toolbar, ikona Rozpisu na plo�
   assert.ok(!html.includes('catalogScheduleBtn'), 'tlačítko Rozpisu z Číselníků pryč');
   assert.match(html, /id="desktopIconSchedule" onclick="openWorkshopLogisticsWindow\(\)" style="display: none;"/);
   assert.match(html, /onclick="newCatalogRow\(\)">➕ Nový záznam/);
-  assert.match(html, /onclick="deleteSelectedCatalogRow\(\)"/);
+  assert.ok(!html.includes('deleteSelectedCatalogRow()'), 'mazání jen klávesou Delete a v dialogu záznamu (#327)');
   assert.match(html, /onclick="openCurrentCatalogColumns\(\)"/);
   assert.match(read('public/js/admin/windows/auth-session.js'), /setVisibleFlex\('desktopIconSchedule', flags\.canCatalogs\)/);
   assert.match(read('public/js/admin/core/keyboard-nav.js'), /w\?\.deleteSelectedCatalogRow\?\.\(\)/);

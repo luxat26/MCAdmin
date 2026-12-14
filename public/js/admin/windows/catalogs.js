@@ -327,26 +327,9 @@ export async function selectCatalog(id) {
   renderCatalogsWindow();
 }
 
-function syncCatalogRowActions(detail = lookupDetail(catalogsState.currentId)) {
-  if (typeof document === 'undefined') return;
-  const canWrite = canWriteCatalogs();
-  const selected = isBoard()
-    ? findWorkshopBoardRow(boardDetails(), catalogsState.selectedRowId)
-    : detail?.rows?.find((r) => r.id === catalogsState.selectedRowId) || null;
-  for (const id of ['catalogEditRowBtn', 'catalogDeleteRowBtn']) {
-    const el = document.getElementById(id);
-    if (!el) continue;
-    el.style.display = canWrite ? '' : 'none';
-    el.disabled = !selected;
-  }
-  const del = document.getElementById('catalogDeleteRowBtn');
-  if (del) del.textContent = selected?.archived ? '↩️ Obnovit' : '🗑️ Smazat';
-}
-
 /** Označí řádek v mřížce číselníku. */
 export function selectCatalogRow(rowId) {
   catalogsState.selectedRowId = isBoard() ? String(rowId) : Number(rowId);
-  syncCatalogRowActions();
   if (typeof document === 'undefined') return;
   const table = document.getElementById('catalogsGrid');
   const rows = table?.querySelectorAll?.('tbody tr[data-row-id]');
@@ -385,12 +368,19 @@ function renderCatalogList() {
     : '');
 }
 
+/** Zaškrtávátko „archivované“ jen v tabulce, kde nějaký archivovaný řádek je. */
+function syncArchivedToggle(archivedCount) {
+  const el = document.getElementById('catalogArchivedToggle');
+  if (el) el.style.display = archivedCount ? '' : 'none';
+}
+
 function renderCatalogGrid() {
   const table = document.getElementById('catalogsGrid');
   const detail = lookupDetail(catalogsState.currentId);
   if (!table) return;
   if (isBoard()) return renderBoardGrid(table);
   if (!detail) {
+    syncArchivedToggle(0);
     table.innerHTML = '<tbody><tr><td class="catalog-empty">Vyberte tabulku vlevo.</td></tr></tbody>';
     return;
   }
@@ -409,6 +399,7 @@ function renderCatalogGrid() {
   table.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${detail.columns.length + (occ ? 1 : 0)}" class="catalog-empty">${emptyText}</td></tr>`}</tbody>`;
 
   const archived = detail.rows.filter((r) => r.archived).length;
+  syncArchivedToggle(archived);
   const status = document.getElementById('catalogsStatus');
   if (status) {
     const pane = (text) => `<span class="win-status-pane">${escapeHtml(text)}</span>`;
@@ -421,6 +412,7 @@ function renderCatalogGrid() {
 
 function renderBoardGrid(table) {
   const { visible, archived } = renderWorkshopBoardGrid(table, { catalogsState, details: boardDetails() });
+  syncArchivedToggle(archived);
   const status = document.getElementById('catalogsStatus');
   if (!status) return;
   const pane = (text) => `<span class="win-status-pane">${escapeHtml(text)}</span>`;
@@ -435,7 +427,8 @@ function boardContext() {
     occupancy: catalogsState.occupancy,
     getActiveFormId: getActiveCatalogFormId,
     requestJson,
-    refreshAfterWrite: refreshAfterCatalogWrite
+    refreshAfterWrite: refreshAfterCatalogWrite,
+    deleteOrRestoreRow: deleteOrRestoreBoardRow
   };
 }
 
@@ -466,14 +459,8 @@ function renderCatalogsWindow() {
   btn('catalogColumnsBtn', canWrite, !detail && !isBoard());
   btn('catalogDeleteTableBtn', canWrite && detail && !detail.isSystem);
   btn('catalogLecturerReminderBtn', !isBoard() && canSendLecturerReminder(detail));
-  btn('catalogPlannerBtn', isBoard() || ['blocks', 'lecturers'].includes(detail?.slug));
-  syncCatalogRowActions(detail);
+  btn('catalogPlannerBtn', isBoard());
   renderCatalogGrid();
-}
-
-/** Otevře editor právě vybraného řádku číselníku. */
-export function editSelectedCatalogRow() {
-  if (catalogsState.selectedRowId) openRowEditor(catalogsState.selectedRowId);
 }
 
 /** ➕ Nový záznam: v tabulce Workshopy prázdný detail workshopu. */
@@ -482,14 +469,22 @@ export function newCatalogRow() {
   return openCatalogRowEditor();
 }
 
-/** 🗑️ Smazat / archivovat: v tabulce Workshopy termín, u workshopu bez termínu workshop. */
-export function deleteSelectedCatalogRow() {
-  if (!isBoard()) return deleteOrArchiveCatalogRow();
-  const row = findWorkshopBoardRow(boardDetails(), catalogsState.selectedRowId);
+/** 🗑️ Smazat / ↩️ Obnovit řádek tabulky Workshopy: termín, u workshopu bez termínu workshop. */
+function deleteOrRestoreBoardRow(rowKey) {
+  const row = findWorkshopBoardRow(boardDetails(), rowKey);
   if (!row) return;
   return row.termId
     ? deleteOrArchiveCatalogRow({ catalogId: catalogBySlug('workshop_terms')?.id, rowId: row.termId })
     : deleteOrArchiveCatalogRow({ catalogId: catalogBySlug('workshops')?.id, rowId: row.workshopId });
+}
+
+/** Klávesa Delete: smaže vybraný řádek; archivovaný obnoví jen tlačítko v dialogu záznamu. */
+export function deleteSelectedCatalogRow() {
+  const selected = isBoard()
+    ? findWorkshopBoardRow(boardDetails(), catalogsState.selectedRowId)
+    : lookupDetail(catalogsState.currentId)?.rows?.find((r) => r.id === catalogsState.selectedRowId);
+  if (!selected || selected.archived) return;
+  return isBoard() ? deleteOrRestoreBoardRow(catalogsState.selectedRowId) : deleteOrArchiveCatalogRow();
 }
 
 /** ✉️ Upomínka k registraci lektorům „Celý MC“ aktuálního ročníku okna (issue #280). */
@@ -540,7 +535,6 @@ if (typeof window !== 'undefined') {
   window.onCatalogSearchInput = onCatalogSearchInput;
   window.onCatalogArchivedToggle = onCatalogArchivedToggle;
   window.openCatalogRowEditor = openCatalogRowEditor;
-  window.editSelectedCatalogRow = editSelectedCatalogRow;
   window.newCatalogRow = newCatalogRow;
   window.deleteSelectedCatalogRow = deleteSelectedCatalogRow;
   window.openCurrentCatalogColumns = openCurrentCatalogColumns;

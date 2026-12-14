@@ -177,7 +177,7 @@ test('UI: zapojení – tlačítko v Číselníkách, okno přes openModal, sdí
   assert.match(html, /id="workshopPlannerBackdrop"/);
   for (const fn of ['autoPlanWorkshops()', 'saveWorkshopPlanner()', 'discardWorkshopPlanner()', 'closeWorkshopPlanner()']) assert.ok(html.includes(`onclick="${fn}"`), fn);
   const catalogs = read('public/js/admin/windows/catalogs.js');
-  assert.match(catalogs, /btn\('catalogPlannerBtn', isBoard\(\) \|\| \['blocks', 'lecturers'\]\.includes\(detail\?\.slug\)\)/);
+  assert.match(catalogs, /btn\('catalogPlannerBtn', isBoard\(\)\);/);
   assert.match(read('public/js/admin/core/window-manager.js'), /isVisible\('workshopPlannerBackdrop'\)\) return '\/catalogs'/);
   const mod = read('public/js/admin/windows/workshop-planner.js');
   assert.match(mod, /openModal\(BACKDROP_ID\)/);

@@ -1986,14 +1986,12 @@
           <div class="catalogs-toolbar">
             <select class="win-select" id="catalogsFormSelect" aria-label="Ročník / Databáze" onchange="onCatalogsFormChange(this.value)"></select>
             <button type="button" class="win-btn" id="catalogNewRowBtn" onclick="newCatalogRow()">➕ Nový záznam</button>
-            <button type="button" class="win-btn" id="catalogEditRowBtn" onclick="editSelectedCatalogRow()" disabled>✏️ Upravit</button>
-            <button type="button" class="win-btn" id="catalogDeleteRowBtn" onclick="deleteSelectedCatalogRow()" disabled>🗑️ Smazat</button>
             <button type="button" class="win-btn" id="catalogColumnsBtn" onclick="openCurrentCatalogColumns()">🧩 Sloupce…</button>
             <button type="button" class="win-btn" id="catalogDeleteTableBtn" onclick="deleteCurrentCatalog()" style="display: none;">❌ Smazat tabulku</button>
             <button type="button" class="win-btn" id="catalogLecturerReminderBtn" onclick="openLecturerReminder()" style="display: none;">✉️ Upomínka k registraci…</button>
             <button type="button" class="win-btn" id="catalogPlannerBtn" onclick="openCatalogWorkshopPlanner()" style="display: none;" title="Kdy který lektor může a do kterého bloku dát který workshop">🗓️ Rozvrh workshopů…</button>
             <input type="search" class="win-input" id="catalogSearchInput" placeholder="Hledat…" aria-label="Hledat v tabulce" oninput="onCatalogSearchInput(this.value)">
-            <label class="win-checkbox-label"><input type="checkbox" class="win-checkbox" onchange="onCatalogArchivedToggle(this.checked)"><span>archivované</span></label>
+            <label class="win-checkbox-label" id="catalogArchivedToggle" style="display: none;"><input type="checkbox" class="win-checkbox" onchange="onCatalogArchivedToggle(this.checked)"><span>archivované</span></label>
           </div>
           <div class="win-table-container catalogs-grid-wrap">
             <table class="win-table" id="catalogsGrid" data-no-sort></table>
