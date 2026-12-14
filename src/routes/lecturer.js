@@ -13,7 +13,7 @@ import { findLecturerPortalSchema } from '../db/repos/lecturer-portal-schema.rep
 import { findFormById, getCurrentEditionFormId } from '../db/repos/forms.repo.js';
 import {
   findLecturerAccountByEmail, findLecturerSessionByToken, issueLecturerLookupToken, deleteLecturerLookupToken,
-  createLecturerSubmission, updateLecturerSubmission, createCatalogAttachment,
+  promoteLecturerLookupToken, createLecturerSubmission, updateLecturerSubmission, createCatalogAttachment,
   findCatalogAttachmentById, listCatalogAttachmentsByOwner, deleteCatalogAttachment, setWorkshopAttachmentsShared,
 } from '../db/repos/lecturer-portal.repo.js';
 import {
@@ -288,6 +288,17 @@ lecturerRouter.get('/api/lecturer-portal/session', (req, res) => {
   return res.json({ ok: true, ...sessionPayload(session) });
 });
 
+lecturerRouter.post('/api/lecturer-portal/session/activate', express.json({ limit: '16kb' }), (req, res) => {
+  const token = readToken(req, { fromBody: true });
+  const session = findLecturerSessionByToken(token);
+  if (!session) return res.status(401).json({ error: 'Neplatný nebo chybějící přístupový odkaz.' });
+  if (session.account.formId !== getCurrentEditionFormId()) return res.status(410).json(PAST_EDITION_BODY);
+  if (!promoteLecturerLookupToken(token, { actor: `Lektor (${session.account.email})`, expectedFormId: session.account.formId })) {
+    return res.status(401).json({ error: 'Neplatný nebo chybějící přístupový odkaz.' });
+  }
+  return res.json({ ok: true, ...sessionPayload(session) });
+});
+
 lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb' }), async (req, res) => {
   const body = req.body ?? {};
   if (body.website) return res.json({ ok: true, id: 0 });
@@ -357,6 +368,7 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
     });
 
     tx(() => {
+      promoteLecturerLookupToken(token, { actor: `Lektor (${session.account.email})`, expectedFormId: session.account.formId });
       const prevLecAtts = validLecturer
         ? listCatalogAttachmentsByOwner({ ownerSlug: 'lecturers', ownerRowId: session.account.lecturerRowId })
         : [];
@@ -438,15 +450,18 @@ lecturerRouter.post('/api/lecturer-portal/attachments', express.json({ limit: '4
   }
 
   let ownerRowId = null;
+  let attachSession = null;
+  let attachToken = '';
   if (body.ownerRowId !== undefined && body.ownerRowId !== null && body.ownerRowId !== '') {
-    const session = findLecturerSessionByToken(readToken(req, { fromBody: true }));
-    if (!session) return res.status(401).json({ error: 'Neplatný nebo chybějící přístupový odkaz.' });
-    if (session.account.formId !== getCurrentEditionFormId()) return res.status(410).json(PAST_EDITION_BODY);
+    attachToken = readToken(req, { fromBody: true });
+    attachSession = findLecturerSessionByToken(attachToken);
+    if (!attachSession) return res.status(401).json({ error: 'Neplatný nebo chybějící přístupový odkaz.' });
+    if (attachSession.account.formId !== getCurrentEditionFormId()) return res.status(410).json(PAST_EDITION_BODY);
     const numRowId = Number(body.ownerRowId);
     if (!Number.isInteger(numRowId) || numRowId <= 0) return res.status(400).json({ error: 'Neplatné ID cílového záznamu.' });
     const ownsTarget = ownerSlug === 'lecturers'
-      ? numRowId === session.account.lecturerRowId
-      : session.workshops.some((w) => w.id === numRowId);
+      ? numRowId === attachSession.account.lecturerRowId
+      : attachSession.workshops.some((w) => w.id === numRowId);
     if (!ownsTarget) return res.status(403).json({ error: 'Nemáte oprávnění nahrát přílohu k tomuto záznamu.' });
     const maxCount = ownerSlug === 'lecturers' ? 1 : 5;
     if (listCatalogAttachmentsByOwner({ ownerSlug, ownerRowId: numRowId }).length >= maxCount) {
@@ -457,7 +472,13 @@ lecturerRouter.post('/api/lecturer-portal/attachments', express.json({ limit: '4
   if (mimeType === 'application/pdf' && decoded.subarray(0, 5).toString('latin1') !== '%PDF-') return res.status(400).json({ error: mimeError });
 
   try {
-    const attachment = createCatalogAttachment({ ownerSlug, ownerRowId, filename, mimeType, dataBase64: cleanBase64 });
+    const attachment = tx(() => {
+      const created = createCatalogAttachment({ ownerSlug, ownerRowId, filename, mimeType, dataBase64: cleanBase64 });
+      if (ownerRowId !== null && attachSession) {
+        promoteLecturerLookupToken(attachToken, { actor: `Lektor (${attachSession.account.email})`, expectedFormId: attachSession.account.formId });
+      }
+      return created;
+    });
     return res.json({ ok: true, attachment });
   } catch (err) {
     return handleError(res, err);

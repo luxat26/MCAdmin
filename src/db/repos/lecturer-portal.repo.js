@@ -215,6 +215,41 @@ export function rotateLecturerToken(accountId, { tokenHash = null, actor = 'Lekt
 }
 
 /**
+ * Povýší platný dočasný lookup token na primární `lecturer_accounts.token_hash` uvnitř tx(),
+ * smaže všechny ostatní lookup tokeny účtu a zapíše auditní záznam. Idempotentní pro již aktivní primární token.
+ * @param {string} rawToken
+ * @param {{ actor?: string, expectedFormId?: number|null, now?: Date }} [options={}]
+ * @returns {boolean}
+ */
+export function promoteLecturerLookupToken(rawToken, { actor = 'Lektorský portál', expectedFormId = null, now = new Date() } = {}) {
+  const tokenHash = hashLecturerToken(rawToken);
+  if (!tokenHash) return false;
+  return tx(() => {
+    const direct = db.prepare('SELECT id, form_id FROM lecturer_accounts WHERE token_hash = ?').get(tokenHash);
+    if (direct) return !expectedFormId || Number(direct.form_id) === Number(expectedFormId);
+
+    const nowStr = nowLocal(now instanceof Date ? now : new Date(now));
+    const hit = db.prepare(`
+      SELECT t.id AS lookup_id, a.id AS account_id, a.form_id, a.lecturer_row_id
+      FROM lecturer_lookup_tokens t
+      JOIN lecturer_accounts a ON a.id = t.account_id
+      WHERE t.token_hash = ? AND t.expires_at > ?
+    `).get(tokenHash, nowStr);
+    if (!hit) return false;
+    if (expectedFormId && Number(hit.form_id) !== Number(expectedFormId)) return false;
+
+    db.prepare('UPDATE lecturer_accounts SET token_hash = ?, updated_at = ? WHERE id = ?').run(tokenHash, nowStr, hit.account_id);
+    db.prepare('DELETE FROM lecturer_lookup_tokens WHERE account_id = ?').run(hit.account_id);
+    audit({
+      actor, action: 'lecturer_lookup_token_promoted', field: 'lecturer_accounts',
+      newValue: JSON.stringify({ accountId: hit.account_id, lecturerRowId: hit.lecturer_row_id, lookupTokenId: hit.lookup_id }),
+      note: `Aktivován nový odkaz lektora #${hit.lecturer_row_id} (předchozí odkazy zneplatněny)`,
+    });
+    return true;
+  });
+}
+
+/**
  * Atomicky založí lektorský účet, naváže/vytvoří lektora a 1..N workshopů v tx() (ADR-003).
  * @param {{ email: string, formId: number, tokenHash?: string|null, lecturer?: object, workshops?: object[], actor?: string|null }} [options={}]
  * @returns {{ account: object, token: string|null, tokenHash: string, lecturer: object, workshops: object[] }}
