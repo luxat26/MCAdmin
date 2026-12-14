@@ -57,8 +57,9 @@ export function formatCapacity(value, lang) {
   return v ? t(lang, 'capacityPeople', { range: serializeCapacity(v) }) : '';
 }
 
-// Label i sits under the thumb centre: thumb is 22px wide, so centres run from 11px to 100% − 11px.
-const tick = (n, i) => `<span style="left:calc(11px + (100% - 22px) * ${i} / ${LAST})">${n}</span>`;
+// Thumb centre of stop i: thumb is 22px wide, so centres run from 11px to 100% − 11px.
+const at = (i) => `calc(11px + (100% - 22px) * ${i} / ${LAST})`;
+const tick = (n, i) => `<span style="left:${at(i)}">${n}</span>`;
 // Both thumbs at the top stop: the lower one must stay grabbable (it is drawn above the upper one).
 const topAttr = (lo) => (lo === LAST ? 'min' : 'max');
 
@@ -71,7 +72,8 @@ export function renderCapacityControl(value, { id, lang, errCls = '' }) {
   const legacyAttr = v?.legacy ? ` data-cap-legacy="${esc(v.legacy)}"` : '';
   return `<div class="lec-cap${errCls}" id="${id}" data-cap-set="${v && !v.legacy ? '1' : '0'}" data-cap-top="${topAttr(slider.min)}"${legacyAttr}>`
     + `<div class="lec-cap-value" id="${id}-label">${esc(label)}</div>`
-    + `<div class="lec-cap-track">${range('min', slider.min)}${range('max', slider.max)}</div>`
+    + `<div class="lec-cap-track"><div class="lec-cap-fill" id="${id}-fill" style="left:${at(slider.min)};right:${at(LAST - slider.max)}"${v && !v.legacy ? '' : ' hidden'}></div>`
+    + `${range('min', slider.min)}${range('max', slider.max)}</div>`
     + `<div class="lec-cap-ticks">${CAPACITY_STOPS.map(tick).join('')}</div></div>`;
 }
 
@@ -95,6 +97,11 @@ export function syncCapacityInput(input, doc, lang) {
   box.dataset.capSet = '1';
   box.dataset.capTop = topAttr(Number(lo.value));
   for (const el of [lo, hi]) el.setAttribute?.('aria-valuetext', String(CAPACITY_STOPS[Number(el.value)]));
+  const fill = doc.getElementById(`${id}-fill`);
+  if (fill) {
+    fill.hidden = false;
+    Object.assign(fill.style, { left: at(Number(lo.value)), right: at(LAST - Number(hi.value)) });
+  }
   const label = doc.getElementById(`${id}-label`);
   if (label) label.textContent = formatCapacity({ min: Number(lo.value), max: Number(hi.value) }, lang);
   return true;
