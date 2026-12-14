@@ -9,7 +9,7 @@ const PUBLIC_ATTACHMENT_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png'
 export const isPublicAttachmentMime = (mimeType) => PUBLIC_ATTACHMENT_MIMES.has(String(mimeType ?? ''));
 
 const toSafeAsciiFilename = (name) => String(name ?? 'attachment')
-  .normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 120) || 'attachment';
 
 const encodeRfc5987 = (value) => encodeURIComponent(value)
