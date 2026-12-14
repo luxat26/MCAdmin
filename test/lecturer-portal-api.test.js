@@ -5,9 +5,9 @@ import { db, tx, createForm, deleteForm, getForm, getCurrentEditionFormId, delet
 import { config } from '../src/config.js';
 import { createRow, deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import {
-  deleteCatalogAttachment,
-  deleteLecturerAccount,
-  findLecturerAccountByEmail,
+  createCatalogAttachment, deleteCatalogAttachment, deleteLecturerAccount,
+  findCatalogAttachmentById, findLecturerAccountByEmail, issueLecturerLookupToken,
+  pruneStagedCatalogAttachments, rotateLecturerToken,
 } from '../src/db/repos/lecturer-portal.repo.js';
 import {
   buildLecturerConfirmationEmail,
@@ -400,19 +400,32 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       })).status, 400);
     });
 
-    await t.test('Lookup: neznámý false, známý striktně { ok, exists, sent } a rotace zneplatní starý token', async () => {
+    await t.test('Lookup: neznámý false, známý { ok, exists, sent }, původní token zůstává platný, expirace a rotace', async () => {
       const unknown = await portalApi('POST', '/api/lecturer-portal/lookup', { email: `unknown.${stamp}@test.local` });
       assert.equal(unknown.status, 200);
       assert.deepEqual(await unknown.json(), { ok: true, exists: false });
 
+      const accBefore = findLecturerAccountByEmail(lecturerEmail, { formId: EDITION_FORM_ID });
       const known = await portalApi('POST', '/api/lecturer-portal/lookup', { email: lecturerEmail.toUpperCase() });
       assert.equal(known.status, 200);
       const knownBody = await known.json();
       assert.deepEqual(knownBody, { ok: true, exists: true, sent: true });
       assert.deepEqual(Object.keys(knownBody).sort(), ['exists', 'ok', 'sent']);
 
-      // Starý token je po rotaci neplatný
+      assert.equal(findLecturerAccountByEmail(lecturerEmail, { formId: EDITION_FORM_ID }).tokenHash, accBefore.tokenHash);
+      assert.equal((await portalApi('GET', `/api/lecturer-portal/session?token=${encodeURIComponent(activeToken)}`)).status, 200);
+
+      const issued = issueLecturerLookupToken(accBefore.id, { actor: 'Test' });
+      assert.equal((await portalApi('GET', `/api/lecturer-portal/session?token=${encodeURIComponent(issued.token)}`)).status, 200);
+      assert.equal((await portalApi('GET', `/api/lecturer-portal/session?token=${encodeURIComponent(activeToken)}`)).status, 200);
+
+      const expired = issueLecturerLookupToken(accBefore.id, { actor: 'Test', ttlMs: 1000, now: new Date(Date.now() - 10_000) });
+      assert.equal((await portalApi('GET', `/api/lecturer-portal/session?token=${encodeURIComponent(expired.token)}`)).status, 401);
+
+      const rotated = rotateLecturerToken(accBefore.id, { actor: 'Test' });
       assert.equal((await portalApi('GET', `/api/lecturer-portal/session?token=${encodeURIComponent(activeToken)}`)).status, 401);
+      assert.equal((await portalApi('GET', `/api/lecturer-portal/session?token=${encodeURIComponent(issued.token)}`)).status, 401);
+      assert.equal((await portalApi('GET', `/api/lecturer-portal/session?token=${encodeURIComponent(rotated.token)}`)).status, 200);
     });
 
     await t.test('Přejmenování a zrušení workshopu přes PUT se ihned propíše do registrace (catalogs_live)', async () => {
@@ -539,22 +552,30 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
   } finally {
     await adminApi(superadmin, 'PUT', '/api/admin/catalogs/live', { enabled: initialLive });
     try { deleteForm(formId); } catch {}
-    for (const termId of createdTermIds) {
-      try { deleteRow('workshop_terms', termId, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {}
-    }
-    for (const attId of createdAttachmentIds) {
-      try { deleteCatalogAttachment(attId); } catch {}
-    }
-    for (const wsId of createdWorkshopIds) {
-      try { deleteRow('workshops', wsId, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {}
-    }
-    for (const accId of createdAccountIds) {
-      try { deleteLecturerAccount(accId, { actor: 'Test cleanup' }); } catch {}
-    }
-    for (const lecId of createdLecturerIds) {
-      try { deleteRow('lecturers', lecId, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {}
-    }
+    for (const id of createdTermIds) { try { deleteRow('workshop_terms', id, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {} }
+    for (const id of createdAttachmentIds) { try { deleteCatalogAttachment(id); } catch {} }
+    for (const id of createdWorkshopIds) { try { deleteRow('workshops', id, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {} }
+    for (const id of createdAccountIds) { try { deleteLecturerAccount(id, { actor: 'Test cleanup' }); } catch {} }
+    for (const id of createdLecturerIds) { try { deleteRow('lecturers', id, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {} }
     try { removeUser(readerId); } catch {}
     try { removeUser(editorId); } catch {}
+  }
+});
+
+test('pruneStagedCatalogAttachments(): smaže staré staged (> 24 h) a osiřelé přílohy, čerstvé nechá', () => {
+  const wsRow = createRow('workshops', { name: `Prune WS ${Date.now()}` }, 'Test', { formId: EDITION_FORM_ID });
+  const pdf = Buffer.from('%PDF-1.4 p').toString('base64');
+  const att = (filename, ownerRowId = null) => createCatalogAttachment({ ownerSlug: 'workshops', ownerRowId, filename, mimeType: 'application/pdf', dataBase64: pdf });
+  const freshStaged = att('fresh.pdf'), oldStaged = att('old.pdf'), orphaned = att('orphan.pdf', 99999999), bound = att('bound.pdf', wsRow.id);
+  try {
+    tx(() => db.prepare("UPDATE catalog_attachments SET created_at = '2020-01-01 00:00:00' WHERE id = ?").run(oldStaged.id));
+    assert.ok(pruneStagedCatalogAttachments() >= 2);
+    assert.equal(findCatalogAttachmentById(oldStaged.id), null);
+    assert.equal(findCatalogAttachmentById(orphaned.id), null);
+    assert.ok(findCatalogAttachmentById(freshStaged.id), 'čerstvá staged příloha (< 24 h) zůstane');
+    assert.ok(findCatalogAttachmentById(bound.id), 'přiřazená příloha k existujícímu řádku zůstane');
+  } finally {
+    for (const id of [freshStaged.id, oldStaged.id, orphaned.id, bound.id]) { try { deleteCatalogAttachment(id); } catch {} }
+    try { deleteRow('workshops', wsRow.id, 'Test cleanup', { formId: EDITION_FORM_ID }); } catch {}
   }
 });

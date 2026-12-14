@@ -134,8 +134,15 @@ export function listRegistrationIdsByImport(importId) {
   `).all(Number(importId)).map((r) => r.id);
 }
 
-/** Registration ids that have any allocation or an auto-set status. */
-export function listRegistrationIdsForRecheck() {
+/** Registration ids that have any allocation or an auto-set status (optionally filtered by formId). */
+export function listRegistrationIdsForRecheck(formId = null) {
+  const n = Number(formId);
+  if (Number.isInteger(n) && n > 0) {
+    return db.prepare(`
+      SELECT id FROM registrations
+      WHERE form_id = ? AND (payment_status_auto = 1 OR id IN (SELECT registration_id FROM payment_allocations))
+    `).all(n).map((r) => r.id);
+  }
   return db.prepare(`
     SELECT id FROM registrations WHERE payment_status_auto = 1
     UNION SELECT DISTINCT registration_id FROM payment_allocations

@@ -290,47 +290,45 @@ export async function applyStatementImport({ fileName, buffer, formId = null, de
 
 /** Ruční přiřazení platby k registracím. */
 export function assignPayment(paymentId, allocations, actor = '') {
-  const payment = repo.getPayment(paymentId);
-  if (!payment) throw new PaymentsError('Platba nenalezena.', 404);
-  const touched = tx(() => {
-    const ids = assignInTx(payment, allocations);
+  return tx(() => {
+    const payment = repo.getPayment(paymentId);
+    if (!payment) throw new PaymentsError('Platba nenalezena.', 404);
+    const touched = assignInTx(payment, allocations);
     audit({ actor, action: 'payments_assign', note: `Platba #${payment.id} (${payment.text}) přiřazena ručně` });
-    return ids;
+    return { warnings: recomputeMany(touched, actor, true) };
   });
-  return { warnings: tx(() => recomputeMany(touched, actor, true)) };
 }
 
 /** Označí platbu jako ignorovanou. */
 export function ignorePayment(paymentId, actor = '') {
-  const payment = repo.getPayment(paymentId);
-  if (!payment) throw new PaymentsError('Platba nenalezena.', 404);
-  const touched = tx(() => {
-    const ids = ignoreInTx(payment);
+  return tx(() => {
+    const payment = repo.getPayment(paymentId);
+    if (!payment) throw new PaymentsError('Platba nenalezena.', 404);
+    const touched = ignoreInTx(payment);
     audit({ actor, action: 'payments_ignore', note: `Platba #${payment.id} (${payment.text}) ignorována` });
-    return ids;
+    return { warnings: recomputeMany(touched, actor, true) };
   });
-  return { warnings: tx(() => recomputeMany(touched, actor, true)) };
 }
 
 /** Vrátí celý import (smaže jeho platby a alokace) a přepočítá dotčené registrace. */
 export function revertImport(importId, actor = '') {
-  const imp = repo.getImport(importId);
-  if (!imp) throw new PaymentsError('Import nenalezen.', 404);
-  if (imp.reverted_at) throw new PaymentsError('Import už byl vrácen.');
-  const touched = tx(() => {
-    const ids = repo.listRegistrationIdsByImport(imp.id);
+  return tx(() => {
+    const imp = repo.getImport(importId);
+    if (!imp) throw new PaymentsError('Import nenalezen.', 404);
+    if (imp.reverted_at) throw new PaymentsError('Import už byl vrácen.');
+    const touched = repo.listRegistrationIdsByImport(imp.id);
     repo.deletePaymentsByImport(imp.id);
     repo.markImportReverted(imp.id);
     audit({ actor, action: 'payments_revert', note: `Vrácen import výpisu #${imp.id} (${imp.file_name})` });
-    return ids;
+    return { warnings: recomputeMany(touched, actor, true) };
   });
-  return { warnings: tx(() => recomputeMany(touched, actor, true)) };
 }
 
-/** Přepočte všechny registrace s alokacemi nebo automatickým stavem. */
+/** Přepočte registrace s alokacemi nebo automatickým stavem (volitelně jen v rámci ročníku). */
 export function recheckAll({ formId = null, actor = '' } = {}) {
-  const warnings = tx(() => recomputeMany(repo.listRegistrationIdsForRecheck(), actor, false));
-  return { ...getPaymentsOverview({ formId }), warnings };
+  const fid = normFormId(formId);
+  const warnings = tx(() => recomputeMany(repo.listRegistrationIdsForRecheck(fid), actor, false));
+  return { ...getPaymentsOverview({ formId: fid }), warnings };
 }
 
 function personItem(reg) {

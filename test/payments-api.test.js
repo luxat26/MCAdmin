@@ -352,4 +352,35 @@ describe('payments API (#189)', () => {
     assert.ok(ov.overdue.some((o) => o.id === old.id), 'stará nezaplacená registrace je po splatnosti');
     assert.ok(!ov.overdue.some((o) => o.id === fresh.id), 'čerstvá registrace není po splatnosti');
   });
+
+  test('13. POST /recheck s formId nepřepočítá registraci jiného ročníku', async () => {
+    const otherSlug = `payments-other-${RUN}`;
+    const otherFormId = createForm({ slug: otherSlug, title: `Platby Jiný ${RUN}` });
+    let otherRegId = null;
+    try {
+      ipCounter += 1;
+      const regRes = await fetch(`${BASE}/api/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `10.${ipA}.${ipB}.${ipCounter}` },
+        body: JSON.stringify({
+          slug: otherSlug, gdpr_consent: true, first_name: 'Jiny', last_name: 'Rocnik',
+          email: `pay.other.${RUN}@test.local`, ticket_type: 'Standard',
+        }),
+      });
+      assert.equal(regRes.status, 200);
+      otherRegId = (await regRes.json()).internalId;
+      await patchReg(otherRegId, 'total_price', '1000');
+      db.prepare("UPDATE registrations SET payment_status = 'Zaplaceno', payment_status_auto = 1 WHERE id = ?").run(otherRegId);
+
+      const recheckRes = await api('POST', '/recheck', { formId });
+      assert.equal(recheckRes.status, 200);
+      assert.equal(status(otherRegId), 'Zaplaceno', 'registrace jiného ročníku nesmí být přepočítána');
+    } finally {
+      if (otherRegId) {
+        try { deleteRegistration(otherRegId); } catch {}
+        try { db.prepare('DELETE FROM deleted_registrations WHERE id = ?').run(otherRegId); } catch {}
+      }
+      try { deleteForm(otherFormId); } catch {}
+    }
+  });
 });
