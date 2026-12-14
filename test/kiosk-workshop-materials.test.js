@@ -15,6 +15,8 @@ import {
 import { renderCardHtml } from '../public/js/kiosk-card.js';
 import { pickerInputHtml, readSharedAttachmentIds } from '../public/js/admin/windows/catalog-pickers.js';
 import { restoreDraft, sessionSignature } from '../public/js/lecturer/draft.js';
+import { portalState, resetPortalStateForTest, handlePortalSubmit } from '../public/js/lecturer.js';
+import { createMockDom } from './helpers/lecturer-mock-dom.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 const FORM_ID = getCurrentEditionFormId();
@@ -279,4 +281,51 @@ test('UI: 📖 tlačítka na kartě (CS/EN, escapování), přepínač v adminu 
   assert.equal(known.get(5).sharedWithParticipants, true, 'neuložená volba z konceptu');
   assert.equal(known.get(6).sharedWithParticipants, true, 'koncept bez příznaku nic nepřepíše');
   assert.equal(known.get(8).sharedWithParticipants, true);
+});
+
+test('Portál (468d46f): skryté pole attachment_ids ve Studiu neposílá sharedAttachmentIds a zachová sdílení admina', async () => {
+  const origFetch = globalThis.fetch;
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origStorage = globalThis.localStorage;
+  const ctx = createMockDom();
+  const sentBodies = [];
+  globalThis.document = ctx.documentMock;
+  globalThis.window = ctx.windowMock;
+  globalThis.localStorage = ctx.localStorageMock;
+  globalThis.fetch = async (_url, opts) => {
+    sentBodies.push(JSON.parse(opts.body));
+    return new Response(JSON.stringify({ ok: true, lecturer: { data: { name: 'L' } }, workshops: [], attachments: [] }), { status: 200 });
+  };
+  try {
+    const baseFields = [
+      { entity: 'lecturer', key: 'name', type: 'text', required: false, visible: true },
+      { entity: 'workshop', key: 'name', type: 'text', required: false, visible: true },
+    ];
+    resetPortalStateForTest('cs', baseFields);
+    portalState.mode = 'form';
+    portalState.isEditMode = true;
+    portalState.token = 'tok-hidden-att';
+    portalState.workshops = [{ id: 1, values: { name: 'W', attachment_ids: [5] }, archived: false }];
+    portalState.attachmentsById = new Map([[5, { id: 5, sharedWithParticipants: false }]]);
+    await handlePortalSubmit();
+    assert.equal(sentBodies.length, 1);
+    assert.equal('sharedAttachmentIds' in sentBodies[0], false, 'skryté pole příloh nesmí poslat sharedAttachmentIds');
+
+    resetPortalStateForTest('cs', [...baseFields, { entity: 'workshop', key: 'attachment_ids', type: 'attachments', required: false, visible: true }]);
+    portalState.mode = 'form';
+    portalState.isEditMode = true;
+    portalState.token = 'tok-visible-att';
+    portalState.workshops = [{ id: 1, values: { name: 'W', attachment_ids: [5] }, archived: false }];
+    portalState.attachmentsById = new Map([[5, { id: 5, sharedWithParticipants: true }]]);
+    await handlePortalSubmit();
+    assert.equal(sentBodies.length, 2);
+    assert.deepEqual(sentBodies[1].sharedAttachmentIds, [5]);
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.localStorage = origStorage;
+    resetPortalStateForTest('cs');
+  }
 });
