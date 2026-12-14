@@ -91,11 +91,15 @@ function slotsHtml(id, k, value) {
     <input type="text" class="win-input" data-slot-note maxlength="500" placeholder="Další časová poznámka (volitelné)" value="${escapeHtml(note)}"></div>`;
 }
 
-/** Soubory workshopu jako odkazy ke stažení; uložená hodnota (ID) se při uložení vrací beze změny. */
+/**
+ * Soubory workshopu jako odkazy ke stažení s přepínačem sdílení s účastníky v Kiosku (#322);
+ * uložená hodnota (ID) se při uložení vrací beze změny, sdílení čte `readSharedAttachmentIds()`.
+ */
 function attachmentsHtml(id, k, value, attachments = []) {
   const ids = String(value ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
   const files = ids.map((fileId) => attachments.find((a) => a.id === fileId)).filter(Boolean);
-  const links = files.map((a) => `<a class="win-btn catalog-attachment-link" href="/api/admin/catalogs/attachments/${Number(a.id)}" download title="Stáhnout soubor">📎 ${escapeHtml(a.filename)} <span class="catalog-muted">${escapeHtml(formatFileSize(a.sizeBytes))}</span></a>`).join('');
+  const links = files.map((a) => `<div class="catalog-attachment-item"><a class="win-btn catalog-attachment-link" href="/api/admin/catalogs/attachments/${Number(a.id)}" download title="Stáhnout soubor">📎 ${escapeHtml(a.filename)} <span class="catalog-muted">${escapeHtml(formatFileSize(a.sizeBytes))}</span></a>
+    <label class="catalog-attachment-share"><input type="checkbox" data-share-attachment="${Number(a.id)}"${a.sharedWithParticipants ? ' checked' : ''}> Sdílet s účastníky</label></div>`).join('');
   return `<div class="catalog-attachments" id="${id}" ${k} data-picker="attachments" data-value="${escapeHtml(value ?? '')}">${links || '<span class="catalog-muted">—</span>'}</div>`;
 }
 
@@ -151,6 +155,15 @@ export function readPickerValue(el) {
     case 'attachments': return el.dataset.value ?? '';
     default: return undefined;
   }
+}
+
+/**
+ * ID příloh zaškrtnutých „Sdílet s účastníky“ uvnitř `root` (detail workshopu, #322).
+ * @param {ParentNode|null} root
+ * @returns {number[]}
+ */
+export function readSharedAttachmentIds(root) {
+  return [...(root?.querySelectorAll('[data-share-attachment]:checked') || [])].map((el) => Number(el.dataset.shareAttachment));
 }
 
 /**

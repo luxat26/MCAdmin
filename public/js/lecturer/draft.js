@@ -56,9 +56,11 @@ export function readDraft({ mode, email, base }, { storage, now = Date.now() } =
 
 /** Short fingerprint of the saved lecturer + workshops in a session payload (edit drafts apply only to the same server version). */
 export function sessionSignature(data) {
+  const shared = (Array.isArray(data?.attachments) ? data.attachments : []).filter((a) => a?.sharedWithParticipants).map((a) => a.id);
   const json = JSON.stringify({
     l: data?.lecturer?.data ?? null,
     w: (Array.isArray(data?.workshops) ? data.workshops : []).map((ws) => [ws.id ?? null, Boolean(ws.archived), ws.data ?? null]),
+    ...(shared.length ? { s: shared } : {}), // Kiosk sharing (#322); omitted when empty so older drafts stay valid
   });
   let hash = 5381;
   for (let i = 0; i < json.length; i++) hash = ((hash * 33) ^ json.charCodeAt(i)) >>> 0;
@@ -73,11 +75,16 @@ export function draftValues(fields, entity, stored) {
 }
 
 /**
- * Turns a stored draft into portal state parts; stored attachment metadata is added to `attachmentsById` (without previews).
+ * Turns a stored draft into portal state parts; stored attachment metadata is added to `attachmentsById` (without previews),
+ * known attachments only take over the unsaved „share with participants“ choice.
  * @returns {{ email: string, lecturer: object, workshops: object[] }}
  */
 export function restoreDraft(fields, draft, attachmentsById) {
-  for (const att of draft.attachments || []) if (!attachmentsById.has(att.id)) attachmentsById.set(att.id, { ...att, previewDataUrl: '' });
+  for (const att of draft.attachments || []) {
+    const known = attachmentsById.get(att.id);
+    if (known) { if ('sharedWithParticipants' in att) known.sharedWithParticipants = Boolean(att.sharedWithParticipants); }
+    else attachmentsById.set(att.id, { ...att, previewDataUrl: '' });
+  }
   return {
     email: draft.email,
     lecturer: draftValues(fields, 'lecturer', draft.lecturer),

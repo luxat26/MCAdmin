@@ -9,6 +9,7 @@ import { CatalogError, buildRowData } from '../domain/catalog-values.js';
 import { requireCatalog, listColumns, listRows } from '../db/repos/catalogs.repo.js';
 import { createRow } from '../db/repos/catalog-rows.repo.js';
 import { updateRowWithCascade } from './catalog-migration.service.js';
+import { setWorkshopAttachmentsShared } from '../db/repos/lecturer-portal.repo.js';
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const toId = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
@@ -46,8 +47,9 @@ function saveLinkedRow(catalog, entry, actor) {
  *   workshop: { id?: number, data: object },
  *   lecturers?: Array<{ id?: number, data?: object }>,
  *   room?: { id?: number, data?: object } | null,
- *   term?: { id?: number, block?: number|null, capacity?: unknown } | null
- * }} input
+ *   term?: { id?: number, block?: number|null, capacity?: unknown } | null,
+ *   sharedAttachmentIds?: number[]
+ * }} input `sharedAttachmentIds` = přílohy workshopu sdílené s účastníky v Kiosku (#322); bez pole beze změny
  * @param {string} actor
  * @returns {{ formId: number, workshopId: number, termId: number|null, cascade: object[] }}
  */
@@ -65,6 +67,9 @@ export function saveWorkshopDetail(formId, input, actor) {
       .map((entry) => collect(saveLinkedRow(catalogs.lecturers, entry, actor)));
     const workshopId = collect(upsertRow(catalogs.workshops, toId(input.workshop.id),
       { ...input.workshop.data, lecturers: [...new Set(lecturerIds)] }, actor));
+    if (Array.isArray(input.sharedAttachmentIds)) {
+      setWorkshopAttachmentsShared({ workshopRowIds: [workshopId], sharedIds: input.sharedAttachmentIds, actor });
+    }
     const term = isPlainObject(input.term) ? input.term : {};
     const termId = toId(term.id);
     const blockId = toId(term.block);

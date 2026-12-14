@@ -7,7 +7,7 @@
 
 import { escapeHtml, showActionToast, lecturerPhotoUrl } from '../core/index.js';
 import { openCatalogDialog, closeCatalogDialog, catalogInputHtml, readCatalogInputs, assertCatalogInputsValid } from './catalog-dialogs.js';
-import { wirePickers } from './catalog-pickers.js';
+import { wirePickers, readSharedAttachmentIds } from './catalog-pickers.js';
 import { formatOccupancyCell } from './catalog-occupancy.js';
 import { catalogSortIndicator } from './catalog-sort.js';
 
@@ -227,9 +227,11 @@ export function openWorkshopDetail(rowKey, ctx) {
     assertCatalogInputsValid();
     captureLecturers(draft, lecturers, { applyClearing: true });
     const roomEl = document.getElementById('wsDetailRoomFields');
+    const workshopEl = document.getElementById('wsDetailWorkshop');
     const payload = {
       formId: getActiveFormId(),
-      workshop: { id: workshop?.id ?? null, data: readCatalogInputs({ columns: editableColumns(workshops, ['lecturers']) }, document.getElementById('wsDetailWorkshop')) },
+      workshop: { id: workshop?.id ?? null, data: readCatalogInputs({ columns: editableColumns(workshops, ['lecturers']) }, workshopEl) },
+      ...(workshopEl?.querySelector('[data-picker="attachments"]') ? { sharedAttachmentIds: readSharedAttachmentIds(workshopEl) } : {}),
       lecturers: draft.lecturers.map((l) => ({ id: l.id || null, data: l.data })),
       room: !draft.roomId ? null : draft.roomId === NEW_ROOM
         ? { data: readCatalogInputs(rooms, roomEl) }

@@ -6,7 +6,8 @@ import crypto from 'node:crypto';
 import { fold, nowLocal } from '../../validate.js';
 import { db, tx, audit, insertRegistration, kvGet } from '../../db.js';
 import { FIELDS } from '../../fields.js';
-import { buildFieldOptionSets, resolveWorkshopBlockDetails } from '../../domain/catalog-options.js';
+import { buildFieldOptionSets, findWorkshopItem, resolveWorkshopBlockDetails } from '../../domain/catalog-options.js';
+import { findCatalogAttachmentById, listSharedWorkshopMaterials } from './lecturer-portal.repo.js';
 import { loadProgramCatalogs } from './catalog-usage.repo.js';
 import { eventDays } from '../../domain/edition-days.js';
 import { getKioskLinks } from './kiosk-links.repo.js';
@@ -154,8 +155,33 @@ export function findParticipantCardByUid(uid) {
   if (kvGet('catalogs_live', false) === true) {
     const optionSets = buildFieldOptionSets(FIELDS, loadProgramCatalogs(card.form_id || 1));
     card.workshop_details = resolveWorkshopBlockDetails(card, optionSets, { live: true }).kioskBlocks;
+    attachWorkshopMaterials(card, optionSets);
   }
   return card;
+}
+
+/** Doplní k blokům workshopů na kartě sdílené materiály lektorů (`materials`, jen metadata; #322). */
+function attachWorkshopMaterials(card, optionSets) {
+  const rowIds = Object.fromEntries(Object.keys(card.workshop_details || {})
+    .map((key) => [key, findWorkshopItem(optionSets?.[key], card[key])?.workshopRowId]));
+  const materials = listSharedWorkshopMaterials(Object.values(rowIds));
+  for (const [key, rowId] of Object.entries(rowIds)) {
+    if (materials.has(rowId)) card.workshop_details[key].materials = materials.get(rowId);
+  }
+}
+
+/**
+ * Sdílený materiál ke stažení v Kiosku: jen když je na kartě visačky `uid` u workshopu, na který je účastník zapsán.
+ * @param {string} uid
+ * @param {number|string} attachmentId
+ * @returns {ReturnType<typeof findCatalogAttachmentById>}
+ */
+export function findKioskMaterialByUid(uid, attachmentId) {
+  const id = Number(attachmentId);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const card = findParticipantCardByUid(uid);
+  const isOnCard = Object.values(card?.workshop_details || {}).some((b) => (b.materials || []).some((m) => m.id === id));
+  return isOnCard ? findCatalogAttachmentById(id) : null;
 }
 
 /**
