@@ -62,6 +62,10 @@ test('klient: dva posuvníky, nezadaná kapacita se neuloží, jezdci se nepřek
   const html = renderPortalField(field, null, { id: 'cap', errKey: 'workshops.0.desired_capacity', lang: 'cs' });
   assert.equal((html.match(/type="range"/g) || []).length, 2);
   assert.match(html, /max="8"/);
+  // Nezadaná kapacita: celá dráha šedá (bez výplně mezi jezdci).
+  assert.match(html, /id="cap-fill"[^>]*hidden/);
+  const setHtml = renderPortalField(field, '10–30', { id: 'c2', errKey: 'x', lang: 'cs' });
+  assert.match(setHtml, /id="c2-fill"(?![^>]*hidden)[^>]*left:calc\(11px \+ \(100% - 22px\) \* 1 \/ 8\);right:calc\(11px \+ \(100% - 22px\) \* 4 \/ 8\)/);
 
   const inputs = {
     min: { value: '0', id: 'cap-min', getAttribute: (a) => ({ 'data-cap-of': 'cap', 'data-cap-side': 'min' })[a] },
@@ -69,7 +73,8 @@ test('klient: dva posuvníky, nezadaná kapacita se neuloží, jezdci se nepřek
   };
   const box = { dataset: { capSet: '0' } };
   const label = { textContent: '' };
-  const doc = { getElementById: (id) => ({ 'cap-min': inputs.min, 'cap-max': inputs.max, cap: box, 'cap-label': label })[id] || null };
+  const fill = { hidden: true, style: {} };
+  const doc = { getElementById: (id) => ({ 'cap-min': inputs.min, 'cap-max': inputs.max, cap: box, 'cap-label': label, 'cap-fill': fill })[id] || null };
   assert.equal(readCapacityFromDom('cap', doc), null);
 
   inputs.min.value = '6';
@@ -78,6 +83,9 @@ test('klient: dva posuvníky, nezadaná kapacita se neuloží, jezdci se nepřek
   assert.equal(inputs.max.value, '6', 'horní jezdec se posune s dolním');
   assert.deepEqual(readCapacityFromDom('cap', doc), { min: 6, max: 6 });
   assert.equal(label.textContent, '100 osob');
+  assert.equal(fill.hidden, false, 'po posunutí se úsek mezi jezdci vybarví');
+  assert.equal(fill.style.left, 'calc(11px + (100% - 22px) * 6 / 8)');
+  assert.equal(fill.style.right, 'calc(11px + (100% - 22px) * 2 / 8)');
 
   // Oba jezdce na 500: dolní je navrchu, aby šel chytit.
   inputs.min.value = '8';

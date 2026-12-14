@@ -142,6 +142,8 @@
 .lec-cap-track { position: relative; height: 28px; }
 .lec-cap-track::before { content: ""; position: absolute; left: 0; right: 0; top: 12px; height: 4px; border-radius: 2px; background: var(--input-border); }
 .lec-cap-input { position: absolute; left: 0; top: 0; width: 100%; height: 28px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.lec-cap-fill { position: absolute; top: 12px; height: 4px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.lec-cap-fill[hidden] { display: none; }
 .lec-cap[data-cap-top="min"] .lec-cap-input[data-cap-side="min"] { z-index: 2; }
 .lec-cap-input::-webkit-slider-runnable-track { background: none; }
 .lec-cap-input::-moz-range-track { background: none; }
