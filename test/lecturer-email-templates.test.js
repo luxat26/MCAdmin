@@ -126,3 +126,34 @@ test('E-maily lektorům vypadají jako osobní zpráva: bez systémové hlavičk
   }
   assert.match(mails[0].html, /ZRUŠENO/);
 });
+
+test('#325 rekapitulace techniky přeloží zaškrtané volby v CS/EN a vlastní poznámku nechá beze změny', () => {
+  const schema = buildDefaultLecturerPortalSchema();
+  const noteField = schema.fields.find((f) => f.entity === 'workshop' && f.key === 'note');
+  noteField.options.push({ value: 'Mic', label: { cs: 'Mikrofon', en: 'Microphone' }, desc: { cs: '', en: '' } });
+
+  const enEntries = buildLecturerSummaryEntries(
+    schema,
+    'workshop',
+    { note: ' projektor ; mic ; HDMI kabel ' },
+    { lang: 'en' },
+  );
+  assert.deepEqual(enEntries, [['Equipment & technical needs', 'Projector; Microphone; HDMI kabel']]);
+
+  const csEntries = buildLecturerSummaryEntries(
+    schema,
+    'workshop',
+    { note: 'Projektor; Mic; HDMI kabel' },
+    { lang: 'cs' },
+  );
+  assert.deepEqual(csEntries, [['Technika & vybavení', 'Projektor; Mikrofon; HDMI kabel']]);
+
+  const mailEn = buildLecturerConfirmationEmail({
+    lang: 'en',
+    schema,
+    lecturer: { name: 'Jane' },
+    workshops: [{ data: { name: 'Talk', note: 'Projektor; HDMI' } }],
+    editUrl: EDIT_URL,
+  });
+  assert.match(mailEn.text, /Equipment & technical needs: Projector; HDMI/);
+});

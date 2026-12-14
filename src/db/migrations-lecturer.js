@@ -271,6 +271,33 @@ export function migrateLecturerTokensAndStayCols(db) {
   ensureLecturerStayColumns(db);
 }
 
+const DEFAULT_EQUIPMENT_OPTIONS = [{ value: 'Projektor', label: { cs: 'Projektor', en: 'Projector' }, desc: { cs: '', en: '' } }];
+
+/**
+ * Migrace 029 (#325): doplní výchozí zaškrtávací volbu `Projektor` k poli `workshop.note`
+ * v uložených schématech portálu, pokud mají `options` prázdné nebo chybějící.
+ * Vyplněné možnosti a nečitelný JSON nechá beze změny; opakované volání je no-op.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function migrateLecturerEquipmentOptions(db) {
+  const rows = db.prepare('SELECT key, value FROM kv WHERE key = ? OR key LIKE ?')
+    .all(LECTURER_PORTAL_SCHEMA_KV_KEY, `${LECTURER_PORTAL_SCHEMA_KV_KEY}:%`);
+  const update = db.prepare('UPDATE kv SET value = ? WHERE key = ?');
+  for (const row of rows) {
+    let schema;
+    try { schema = JSON.parse(row.value); } catch { continue; }
+    if (!Array.isArray(schema?.fields)) continue;
+    let changed = false;
+    for (const field of schema.fields) {
+      if (field?.entity === 'workshop' && field.key === 'note' && (!Array.isArray(field.options) || field.options.length === 0)) {
+        field.options = structuredClone(DEFAULT_EQUIPMENT_OPTIONS);
+        changed = true;
+      }
+    }
+    if (changed) update.run(JSON.stringify(schema), row.key);
+  }
+}
+
 function insertSystemTemplates(db, templates) {
   const now = nowLocal();
   const ins = db.prepare(`

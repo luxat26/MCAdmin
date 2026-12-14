@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { db, tx, kvGet, kvSet, getCurrentEditionFormId } from '../src/db.js';
 import {
   buildDefaultLecturerPortalSchema,
@@ -11,7 +12,7 @@ import { deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import { deleteColumn, listColumns, requireCatalog } from '../src/db/repos/catalogs.repo.js';
 import { deleteLecturerAccount, findLecturerAccountByEmail } from '../src/db/repos/lecturer-portal.repo.js';
 import { findLecturerPortalSchema, schemaKeyForForm } from '../src/db/repos/lecturer-portal-schema.repo.js';
-import { seedLecturerPortalSchema } from '../src/db/migrations-lecturer.js';
+import { migrateLecturerEquipmentOptions, seedLecturerPortalSchema } from '../src/db/migrations-lecturer.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 const FORM_ID = getCurrentEditionFormId();
@@ -70,6 +71,9 @@ test('L0 lecturer-portal-schema: výchozí schéma odpovídá dnešním polím p
   assert.equal(findField(schema, 'lecturer', 'photo_attachment_id').type, 'photo');
   assert.equal(findField(schema, 'workshop', 'attachment_ids').type, 'attachments');
   assert.equal(findField(schema, 'workshop', 'note').type, 'equipment');
+  assert.deepEqual(findField(schema, 'workshop', 'note').options, [
+    { value: 'Projektor', label: { cs: 'Projektor', en: 'Projector' }, desc: { cs: '', en: '' } },
+  ]);
   assert.equal(findField(schema, 'workshop', 'preferred_slots').type, 'slots');
   const langField = findField(schema, 'lecturer', 'lang');
   assert.deepEqual(langField.options.map((o) => ({ value: o.value, cs: o.label.cs, en: o.label.en })), [
@@ -129,6 +133,26 @@ test('L0 validateLecturerPortalSchema: odmítne rozbité schéma s českou chybo
   const ynResult = validateLecturerPortalSchema(yesNo);
   assert.equal(ynResult.valid, true);
   assert.deepEqual(findField(ynResult.data, 'lecturer', 'meals_wanted').options.map((o) => o.value), ['Ano', 'Ne']);
+
+  // Equipment smí mít 0 možností i více upravitelných možností (duplicity odmítne)
+  const eqEmpty = base();
+  findField(eqEmpty, 'workshop', 'note').options = [];
+  const eqEmptyRes = validateLecturerPortalSchema(eqEmpty);
+  assert.equal(eqEmptyRes.valid, true, eqEmptyRes.errors.join(' '));
+  assert.deepEqual(findField(eqEmptyRes.data, 'workshop', 'note').options, []);
+
+  const eqMulti = base();
+  findField(eqMulti, 'workshop', 'note').options = [
+    { value: 'Projektor', label: { cs: 'Projektor', en: 'Projector' } },
+    { value: 'Mic', label: { cs: 'Mikrofon', en: 'Microphone' } },
+  ];
+  const eqMultiRes = validateLecturerPortalSchema(eqMulti);
+  assert.equal(eqMultiRes.valid, true, eqMultiRes.errors.join(' '));
+  assert.deepEqual(findField(eqMultiRes.data, 'workshop', 'note').options.map((o) => o.value), ['Projektor', 'Mic']);
+
+  expectInvalid((s) => {
+    findField(s, 'workshop', 'note').options = [{ value: 'Projektor' }, { value: 'projektor' }];
+  }, /dvakrát/);
 });
 
 test('L0 validateLecturerPortalAnswer: viditelnost, povinnost, délky, slova a možnosti', () => {
@@ -194,6 +218,43 @@ test('Migrace 016/017: výchozí schéma je uložené v kv pod formId a čte se 
     kvSet(SCHEMA_KV_KEY, stored);
     tx(() => db.prepare("DELETE FROM kv WHERE key = 'lecturer_portal_schema'").run());
   }
+});
+
+test('Migrace 029: doplní výchozí možnosti techniky jen když chybí nebo jsou prázdné (#325)', () => {
+  const applied = db.prepare("SELECT name FROM schema_migrations WHERE name = '029_lecturer_equipment_options'").get();
+  assert.ok(applied, 'Migrace 029_lecturer_equipment_options musí být aplikovaná');
+
+  const mem = new DatabaseSync(':memory:');
+  mem.exec('CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT)');
+  const ins = mem.prepare('INSERT INTO kv (key, value) VALUES (?, ?)');
+  const read = (key) => mem.prepare('SELECT value FROM kv WHERE key = ?').get(key).value;
+
+  const withoutOptions = { fields: [{ entity: 'workshop', key: 'note', type: 'equipment' }] };
+  const emptyOptions = { fields: [{ entity: 'workshop', key: 'note', type: 'equipment', options: [] }] };
+  const customOptions = {
+    fields: [{
+      entity: 'workshop',
+      key: 'note',
+      type: 'equipment',
+      options: [{ value: 'Mic', label: { cs: 'Mikrofon', en: 'Microphone' }, desc: { cs: '', en: '' } }],
+    }],
+  };
+
+  ins.run('lecturer_portal_schema', JSON.stringify(withoutOptions));
+  ins.run('lecturer_portal_schema:2', JSON.stringify(emptyOptions));
+  ins.run('lecturer_portal_schema:3', JSON.stringify(customOptions));
+  ins.run('lecturer_portal_schema:4', 'broken-json{');
+  ins.run('payment_settings', JSON.stringify({ note: 'keep' }));
+
+  migrateLecturerEquipmentOptions(mem);
+  migrateLecturerEquipmentOptions(mem);
+
+  const expectedDefault = [{ value: 'Projektor', label: { cs: 'Projektor', en: 'Projector' }, desc: { cs: '', en: '' } }];
+  assert.deepEqual(JSON.parse(read('lecturer_portal_schema')).fields[0].options, expectedDefault);
+  assert.deepEqual(JSON.parse(read('lecturer_portal_schema:2')).fields[0].options, expectedDefault);
+  assert.deepEqual(JSON.parse(read('lecturer_portal_schema:3')).fields[0].options, customOptions.fields[0].options);
+  assert.equal(read('lecturer_portal_schema:4'), 'broken-json{');
+  assert.equal(read('payment_settings'), JSON.stringify({ note: 'keep' }));
 });
 
 test('API schématu lektorského portálu: veřejné GET, admin GET/PUT, validace submit/session', async (t) => {

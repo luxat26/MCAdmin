@@ -122,7 +122,10 @@ const DEFAULT_FIELDS = [
       opt('Neděle odpoledne', 'Neděle odpoledne', 'Sunday afternoon'),
     ],
   }],
-  ['workshop', 'note', 'equipment', txt('Technika & vybavení', 'Equipment & technical needs'), { placeholder: txt('např. HDMI kabel, 2 mikrofony, flipchart…', 'e.g. HDMI cable, 2 microphones, flipchart…') }],
+  ['workshop', 'note', 'equipment', txt('Technika & vybavení', 'Equipment & technical needs'), {
+    placeholder: txt('např. HDMI kabel, 2 mikrofony, flipchart…', 'e.g. HDMI cable, 2 microphones, flipchart…'),
+    options: [opt('Projektor', 'Projektor', 'Projector')],
+  }],
   ['workshop', 'recording_consent', 'yes_no', txt('Souhlas s nahráváním', 'Recording consent'), {
     required: true,
   }],
@@ -201,9 +204,9 @@ function cleanField(raw, index, errors) {
 
   let options = [];
   if (FIXED_OPTIONS[type]) options = structuredClone(FIXED_OPTIONS[type]);
-  else if (OPTION_TYPES.has(type)) {
+  else if (OPTION_TYPES.has(type) || type === 'equipment') {
     options = cleanOptions(raw.options, named, errors);
-    if (!options.length) errors.push(`${named}: výběr potřebuje alespoň jednu možnost.`);
+    if (OPTION_TYPES.has(type) && !options.length) errors.push(`${named}: výběr potřebuje alespoň jednu možnost.`);
   }
 
   const textLimit = TEXT_LIMITS[type];
