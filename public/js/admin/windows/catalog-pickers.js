@@ -1,7 +1,7 @@
 // =============================================================================
 //  Win98 Admin Module: výběry místo volného textu u lektorů a workshopů
 //  Doba pobytu = kalendář od–do s částí dne, vybraná jídla = mřížka den × S/O/V,
-//  preferované časy = zaškrtávání z možností portálu, ID příloh jen ke čtení.
+//  preferované časy = zaškrtávání z možností portálu, přílohy = soubory ke stažení.
 //  Hodnoty se ukládají ve stejném textovém formátu jako z lektorského portálu.
 // =============================================================================
 
@@ -9,11 +9,12 @@ import { escapeHtml } from '../core/index.js';
 import { STAY_PARTS, parseStay, formatStay } from '../../lecturer/stay-range.js';
 import { parseMealEntitlements } from '../../shared/pricing.js';
 import { clearedStayKeys } from '../../shared/lecturer-stay.js';
+import { formatFileSize } from '../../lecturer/i18n.js';
 
 const WEEKDAYS = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
 const MEALS = [{ key: 'S', label: 'Snídaně' }, { key: 'O', label: 'Oběd' }, { key: 'V', label: 'Večeře' }];
 const PART_RANK = Object.fromEntries(STAY_PARTS.map((p, i) => [p.value, i]));
-const READONLY_KEYS = new Set(['photo_attachment_id', 'attachment_ids']);
+const READONLY_KEYS = new Set(['photo_attachment_id']);
 const STAY_CONTROL_KEYS = new Set(['stay_type', 'meals_wanted']);
 
 /** Možnosti výběrů pro aktivní ročník (`GET /api/admin/catalogs/picker-options`). */
@@ -35,6 +36,7 @@ function pickerKind(column) {
   if (column.key === 'stay_duration') return 'stay';
   if (column.key === 'meals') return 'meals';
   if (column.key === 'preferred_slots' && pickerOptions.slotOptions.length) return 'slots';
+  if (column.key === 'attachment_ids') return 'attachments';
   if (READONLY_KEYS.has(column.key)) return 'readonly';
   return null;
 }
@@ -89,16 +91,26 @@ function slotsHtml(id, k, value) {
     <input type="text" class="win-input" data-slot-note maxlength="500" placeholder="Další časová poznámka (volitelné)" value="${escapeHtml(note)}"></div>`;
 }
 
+/** Soubory workshopu jako odkazy ke stažení; uložená hodnota (ID) se při uložení vrací beze změny. */
+function attachmentsHtml(id, k, value, attachments = []) {
+  const ids = String(value ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
+  const files = ids.map((fileId) => attachments.find((a) => a.id === fileId)).filter(Boolean);
+  const links = files.map((a) => `<a class="win-btn catalog-attachment-link" href="/api/admin/catalogs/attachments/${Number(a.id)}" download title="Stáhnout soubor">📎 ${escapeHtml(a.filename)} <span class="catalog-muted">${escapeHtml(formatFileSize(a.sizeBytes))}</span></a>`).join('');
+  return `<div class="catalog-attachments" id="${id}" ${k} data-picker="attachments" data-value="${escapeHtml(value ?? '')}">${links || '<span class="catalog-muted">—</span>'}</div>`;
+}
+
 /**
  * HTML výběru pro sloupec, nebo null, když sloupec výběr nemá.
  * @param {object} column @param {unknown} value @param {string} id @param {string} k atribut `data-k`
+ * @param {{ attachments?: Array<{ id: number, filename: string, sizeBytes: number }> }} [ctx] metadata příloh tabulky
  * @returns {string|null}
  */
-export function pickerInputHtml(column, value, id, k) {
+export function pickerInputHtml(column, value, id, k, ctx = {}) {
   switch (pickerKind(column)) {
     case 'stay': return stayHtml(id, k, value);
     case 'meals': return mealsHtml(id, k, value);
     case 'slots': return slotsHtml(id, k, value);
+    case 'attachments': return attachmentsHtml(id, k, value, ctx.attachments);
     case 'readonly': return `<input type="text" class="win-input" id="${id}" ${k} value="${escapeHtml(value ?? '')}" readonly title="Vyplňuje systém při nahrání souboru lektorem">`;
     default: return null;
   }
@@ -136,6 +148,7 @@ export function readPickerValue(el) {
     case 'stay': return readStay(el);
     case 'meals': return readMeals(el);
     case 'slots': return readSlots(el);
+    case 'attachments': return el.dataset.value ?? '';
     default: return undefined;
   }
 }
