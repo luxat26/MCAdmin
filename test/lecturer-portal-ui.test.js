@@ -214,8 +214,8 @@ describe('Lecturer Portal UI E2E state & DOM flows (AC 1–AC 4)', () => {
     const putBodies = [];
     let putEmailSent = true;
     globalThis.fetch = async (url, init = {}) => {
-      if (url.includes('token=bad-tok')) return new Response(JSON.stringify({ error: 'Neplatný odkaz.' }), { status: 401 });
-      if (url.includes('token=good-tok') && (!init.method || init.method === 'GET')) {
+      if (url.endsWith('/session/activate') && init.method === 'POST' && JSON.parse(init.body).token === 'bad-tok') return new Response(JSON.stringify({ error: 'Neplatný odkaz.' }), { status: 401 });
+      if (url.endsWith('/session/activate') && init.method === 'POST' && JSON.parse(init.body).token === 'good-tok') {
         return new Response(JSON.stringify({
           ok: true, email: 'lec@test.cz',
           lecturer: { id: 5, data: { name: 'Eva', lang: 'cs', meals_wanted: 'Ano' } },
@@ -469,11 +469,11 @@ describe('Lecturer Portal rendered from the editable schema (issue #172)', () =>
     globalThis.window = ctx.windowMock;
     resetPortalStateForTest('cs', DEFAULT_FIELDS);
 
-    globalThis.fetch = async (url) => {
+    globalThis.fetch = async (url, init = {}) => {
       if (url.endsWith('/schema')) return schemaResponse();
-      if (url.includes('token=old-tok')) return new Response(JSON.stringify({ error: 'Tento odkaz patří k minulému ročníku.', code: 'PAST_EDITION' }), { status: 410 });
-      if (url.includes('token=bad-tok')) return new Response(JSON.stringify({ error: 'Neplatný odkaz.' }), { status: 401 });
-      if (url.endsWith('/session')) return new Response(JSON.stringify({ error: 'Tento odkaz patří k minulému ročníku.', code: 'PAST_EDITION' }), { status: 410 });
+      const tok = init.body ? JSON.parse(init.body).token : '';
+      if (tok === 'bad-tok') return new Response(JSON.stringify({ error: 'Neplatný odkaz.' }), { status: 401 });
+      if (tok === 'old-tok' || url.endsWith('/session')) return new Response(JSON.stringify({ error: 'Tento odkaz patří k minulému ročníku.', code: 'PAST_EDITION' }), { status: 410 });
       return new Response('{}', { status: 404 });
     };
 
