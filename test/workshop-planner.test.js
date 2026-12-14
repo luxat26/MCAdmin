@@ -276,6 +276,41 @@ test('Service: termín s přihláškami nejde přesunout ani zrušit (409), nic 
   assert.equal(p.termsOf(p.ws[0].id)[0].data.block, p.blocks.BLOK1);
 });
 
+test('Service: přesun ponechá místnost, jen když je v novém bloku volná', (t) => {
+  const stamp = Date.now();
+  const p = tempProgram(t, stamp);
+  const rooms = requireCatalog('rooms', { formId: p.formId });
+  const terms = requireCatalog('workshop_terms', { formId: p.formId });
+  const room = createRow(rooms.id, { code: `PL${stamp}`, name: `Plán místnost ${stamp}` }, ACTOR);
+  t.after(() => {
+    for (const term of listRows(terms.id).filter((r) => Number(r.data.room) === room.id)) { try { deleteRow(terms.id, term.id, ACTOR); } catch {} }
+    try { deleteRow(rooms.id, room.id, ACTOR); } catch {}
+    invalidateCatalogState(p.formId);
+  });
+  const first = createRow(terms.id, { block: p.blocks.BLOK1, workshop: p.ws[0].id, room: room.id, capacity: 12 }, ACTOR);
+  const second = createRow(terms.id, { block: p.blocks.BLOK3, workshop: p.ws[1].id, room: room.id }, ACTOR);
+  invalidateCatalogState(p.formId);
+
+  const result = saveWorkshopPlan(p.formId, {
+    add: [{ workshopId: p.ws[0].id, blockId: p.blocks.BLOK2 }, { workshopId: p.ws[1].id, blockId: p.blocks.BLOK2 }],
+    remove: [first.id, second.id],
+  }, ACTOR);
+  assert.deepEqual(result, { formId: p.formId, added: 0, moved: 2, removed: 0 });
+  const [a] = p.termsOf(p.ws[0].id);
+  const [b] = p.termsOf(p.ws[1].id);
+  assert.deepEqual([a.id, a.data.block, a.data.room, a.data.capacity], [first.id, p.blocks.BLOK2, room.id, 12], 'volná místnost i kapacita zůstanou');
+  assert.deepEqual([b.id, b.data.block], [second.id, p.blocks.BLOK2]);
+  assert.ok(!b.data.room, 'místnost obsazená v novém bloku se uvolní');
+});
+
+test('API: /workshop-plan bez přihlášení 401, mutace bez X-Requested-With 403', async () => {
+  const url = `${BASE}/api/admin/catalogs/workshop-plan?formId=${getCurrentEditionFormId()}`;
+  const body = JSON.stringify({ add: [{ workshopId: 1, blockId: 1 }] });
+  assert.equal((await fetch(url)).status, 401);
+  assert.equal((await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body })).status, 401);
+  assert.equal((await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status, 403);
+});
+
 test('API: GET /workshop-plan pro čtenáře, POST jen canCatalogs a s platným formId', async (t) => {
   const stamp = Date.now();
   const p = tempProgram(t, stamp);
