@@ -5,6 +5,7 @@ import {
 } from '../public/js/lecturer/i18n.js';
 import {
   serializeEquipmentNote, parseEquipmentNote, serializePreferredSlots, parsePreferredSlots,
+  renderPortalField, formatFieldForSummary, readFieldFromDom, emptyFieldValue,
 } from '../public/js/lecturer/schema-fields.js';
 import { buildDefaultLecturerPortalSchema, listVisibleLecturerPortalFields } from '../src/domain/lecturer-portal-schema.js';
 import { computeScaledDimensions, compressImageFile } from '../public/js/lecturer.js';
@@ -31,12 +32,12 @@ describe('Lecturer Portal i18n, word counter, equipment & slots helpers', () => 
     assert.equal(countWords('  jedna   dva\ntři  '), 3);
     assert.equal(formatFileSize(1536), '2 KB');
 
-    assert.equal(serializeEquipmentNote({ hasProjector: true, otherText: '' }), 'Projektor');
-    assert.equal(serializeEquipmentNote({ hasProjector: true, otherText: 'HDMI kabel' }), 'Projektor; HDMI kabel');
+    assert.equal(serializeEquipmentNote({ selectedItems: ['Projektor'], otherText: '' }), 'Projektor');
+    assert.equal(serializeEquipmentNote({ hasProjector: true, otherText: 'HDMI' }), 'Projektor; HDMI');
     assert.equal(serializeEquipmentNote({ hasProjector: false, otherText: 'Flipchart' }), 'Flipchart');
-    assert.deepEqual(parseEquipmentNote('Projector, 2 mics'), { hasProjector: true, otherText: '2 mics' });
-    assert.deepEqual(parseEquipmentNote('Projektor; HDMI kabel'), { hasProjector: true, otherText: 'HDMI kabel' });
-    assert.deepEqual(parseEquipmentNote('Mikrofon'), { hasProjector: false, otherText: 'Mikrofon' });
+    assert.deepEqual(parseEquipmentNote('Projector, 2 mics'), { selectedItems: ['Projektor'], otherText: '2 mics' });
+    assert.deepEqual(parseEquipmentNote('Projektor; HDMI kabel'), { selectedItems: ['Projektor'], otherText: 'HDMI kabel' });
+    assert.deepEqual(parseEquipmentNote('Mikrofon'), { selectedItems: [], otherText: 'Mikrofon' });
 
     const serialized = serializePreferredSlots({ selectedSlots: ['Sobota dopoledne', 'Pátek dopoledne'], extraNote: 'jen do 17:00', options: SLOT_OPTIONS });
     assert.equal(serialized, 'Pátek dopoledne, Sobota dopoledne, jen do 17:00');
@@ -49,6 +50,60 @@ describe('Lecturer Portal i18n, word counter, equipment & slots helpers', () => 
   it('offers Saturday morning (not afternoon) among the default preferred slots', () => {
     assert.deepEqual(SLOT_OPTIONS.map((o) => o.value), ['Pátek dopoledne', 'Pátek odpoledne', 'Sobota dopoledne', 'Neděle dopoledne', 'Neděle odpoledne']);
     assert.equal(SLOT_OPTIONS.find((o) => o.value === 'Sobota dopoledne').label.en, 'Saturday morning');
+  });
+
+  it('supports multiple custom equipment checkboxes (CS/EN) and 0-checkbox mode (options: [])', () => {
+    const equipOptions = [
+      { value: 'Projektor', label: { cs: 'Projektor', en: 'Projector' } },
+      { value: 'Flipchart', label: { cs: 'Flipchart', en: 'Flipchart' } },
+      { value: 'Ozvučení', label: { cs: 'Ozvučení sálu', en: 'Sound system' } },
+    ];
+    const equipField = {
+      entity: 'workshop', key: 'note', type: 'equipment',
+      label: { cs: 'Technika', en: 'Equipment' }, help: { cs: '', en: '' },
+      placeholder: { cs: 'Jiné', en: 'Other' }, options: equipOptions,
+    };
+
+    assert.deepEqual(emptyFieldValue(equipField), { selectedItems: [], otherText: '' });
+    assert.equal(
+      serializeEquipmentNote({ selectedItems: ['Ozvučení', 'Projektor'], otherText: 'prodlužka', options: equipOptions }),
+      'Projektor; Ozvučení; prodlužka',
+    );
+    assert.deepEqual(parseEquipmentNote('Sound system; flipchart; prodlužka', equipOptions), {
+      selectedItems: ['Flipchart', 'Ozvučení'],
+      otherText: 'prodlužka',
+    });
+
+    const val = { selectedItems: ['Projektor', 'Ozvučení'], otherText: 'prodlužka' };
+    assert.equal(formatFieldForSummary(equipField, val, 'cs'), 'Projektor; Ozvučení sálu; prodlužka');
+    assert.equal(formatFieldForSummary(equipField, val, 'en'), 'Projector; Sound system; prodlužka');
+
+    const htmlCs = renderPortalField(equipField, val, { id: 'lec-ws0-note', errKey: 'ws.0.note', lang: 'cs' });
+    assert.ok(htmlCs.includes('<div class="lec-equip-checks">'));
+    assert.ok(htmlCs.includes('data-equip-of="lec-ws0-note" value="Projektor" checked'));
+    assert.ok(htmlCs.includes('data-equip-of="lec-ws0-note" value="Flipchart">'));
+    assert.ok(htmlCs.includes('<span class="checkbox-card-text">Ozvučení sálu</span>'));
+    assert.ok(htmlCs.includes('<label class="field-label" for="lec-ws0-note-other">'));
+
+    const domMock = {
+      getElementById: (id) => (id === 'lec-ws0-note-other' ? { value: 'HDMI' } : null),
+      querySelectorAll: (sel) => (sel === 'input[data-equip-of="lec-ws0-note"]'
+        ? [{ value: 'Projektor', checked: false }, { value: 'Flipchart', checked: true }, { value: 'Ozvučení', checked: true }]
+        : []),
+    };
+    assert.deepEqual(readFieldFromDom(equipField, 'lec-ws0-note', domMock), {
+      selectedItems: ['Flipchart', 'Ozvučení'],
+      otherText: 'HDMI',
+    });
+
+    // 0 checkboxes (options: []) -> renders only the text input without .lec-equip-checks and without other label
+    const emptyOptsField = { ...equipField, options: [] };
+    assert.deepEqual(parseEquipmentNote('Projektor; HDMI', []), { selectedItems: [], otherText: 'Projektor; HDMI' });
+    const htmlEmpty = renderPortalField(emptyOptsField, { selectedItems: [], otherText: 'Mikrofon' }, { id: 'lec-ws0-note', errKey: 'ws.0.note', lang: 'cs' });
+    assert.equal(htmlEmpty.includes('lec-equip-checks'), false);
+    assert.equal(htmlEmpty.includes('for="lec-ws0-note-other"'), false);
+    assert.ok(htmlEmpty.includes('id="lec-ws0-note-other" type="text"'));
+    assert.equal(formatFieldForSummary(emptyOptsField, { selectedItems: [], otherText: 'Mikrofon' }, 'cs'), 'Mikrofon');
   });
 });
 

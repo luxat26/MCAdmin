@@ -54,7 +54,7 @@ describe('Lecturer Portal UI ↔ real server round trip (issue #172)', () => {
       Object.assign(portalState.workshops[0].values, {
         name: `Roundtrip WS ${Date.now()}`, recording_consent: 'Ano', category: 'Bible gems', interaction_rate: 'High',
         brief_description: 'Krátká anotace', preferred_slots: { selectedSlots: ['Neděle odpoledne', 'Pátek dopoledne'], extraNote: 'po 10:00' },
-        note: { hasProjector: true, otherText: 'HDMI' },
+        note: { selectedItems: ['Projektor'], otherText: 'HDMI' },
       });
       await handlePortalSubmit();
       assert.equal(portalState.formError, '');

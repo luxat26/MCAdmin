@@ -57,7 +57,7 @@ describe('Lecturer Portal UI (/lektori): Static, HTTP & Security Guardrails', ()
       seen.add(m[1]);
     }
     assert.ok(html.includes('href="/css/participant.css?v=8"'));
-    assert.ok(html.includes('href="/css/lecturer.css?v=9"'));
+    assert.ok(html.includes('href="/css/lecturer.css?v=10"'));
 
     const read = (rel) => fs.readFileSync(path.join(ROOT, 'public/js', rel), 'utf8');
     const stateJs = read('lecturer/state.js');
@@ -254,7 +254,7 @@ describe('Lecturer Portal UI E2E state & DOM flows (AC 1–AC 4)', () => {
     assert.equal(portalState.mode, 'form');
     assert.equal(portalState.lang, 'cs');
     assert.deepEqual(portalState.workshops[0].values.preferred_slots, { selectedSlots: ['Pátek dopoledne'], extraNote: '' });
-    assert.deepEqual(portalState.workshops[0].values.note, { hasProjector: true, otherText: 'Kabel' });
+    assert.deepEqual(portalState.workshops[0].values.note, { selectedItems: ['Projektor'], otherText: 'Kabel' });
 
     portalState.lecturer.name = 'Eva Upravená';
     portalState.workshops[0].values.brief_description = 'Rozpracovaná úprava';

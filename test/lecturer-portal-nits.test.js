@@ -8,7 +8,7 @@ import { findLecturerPortalSchema, setLecturerPortalOpen } from '../src/db/repos
 import { deleteLecturerAccount, findLecturerAccountByEmail } from '../src/db/repos/lecturer-portal.repo.js';
 import { deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import { formatPortalOptionsText, parsePortalOptionsText } from '../public/js/form/lecturer-portal-studio.js';
-import { initLecturerPortal, portalFetch, portalState, renderCurrentView, resetPortalStateForTest } from '../public/js/lecturer.js';
+import { initLecturerPortal, portalFetch, portalState, renderCurrentView, resetPortalStateForTest, handlePortalSubmit } from '../public/js/lecturer.js';
 import { FILE_TYPES } from '../public/js/lecturer/schema-fields.js';
 import { t } from '../public/js/lecturer/i18n.js';
 import { createMockDom } from './helpers/lecturer-mock-dom.js';
@@ -124,7 +124,7 @@ test('help text keeps line breaks from the Studio (multi-line hint)', () => {
   const css = fs.readFileSync('public/css/lecturer.css', 'utf8');
   const rule = css.match(/\.lec-field-hint\s*\{([^}]*)\}/)?.[1] || '';
   assert.match(rule, /white-space:\s*pre-line/);
-  assert.ok(fs.readFileSync('public/lecturer.html', 'utf8').includes('href="/css/lecturer.css?v=9"'));
+  assert.ok(fs.readFileSync('public/lecturer.html', 'utf8').includes('href="/css/lecturer.css?v=10"'));
 });
 
 test('mobile pills sit in even rows (ticket #31)', () => {
@@ -173,6 +173,27 @@ test('live revalidation flags data-word-max over limit and clears error + banner
     assert.equal(briefErr.classList.contains('visible'), false);
     assert.equal(ctx.domMap.get('lecErrorBanner').className, 'alert-banner');
     assert.equal(ctx.domMap.get('lecErrorBanner').textContent, '');
+
+    // Live revalidation of equipment checkboxes via data-equip-of (#325)
+    portalState.fields.find((f) => f.entity === 'workshop' && f.key === 'note').required = true;
+    portalState.lecturer.name = 'Eva';
+    portalState.workshops[0].values.name = 'WS';
+    portalState.workshops[0].values.recording_consent = 'Ano';
+    await handlePortalSubmit();
+    assert.ok('ws.0.note' in portalState.fieldErrors);
+    const equipErr = ctx.makeEl('err-ws.0.note');
+    equipErr.textContent = portalState.fieldErrors['ws.0.note'];
+    equipErr.classList.add('visible');
+    ctx.domMap.set('err-ws.0.note', equipErr);
+    ctx.documentMock.querySelectorAll = (sel) => (sel === 'input[data-equip-of="lec-ws0-note"]' ? [{ value: 'Projektor', checked: true }] : []);
+    const equipBox = ctx.makeEl('');
+    equipBox.type = 'checkbox';
+    equipBox.setAttribute('data-equip-of', 'lec-ws0-note');
+    equipBox.value = 'Projektor';
+    equipBox.checked = true;
+    await wsContainer.listeners.change[0]({ target: equipBox });
+    assert.deepEqual(portalState.fieldErrors, {});
+    assert.equal(equipErr.classList.contains('visible'), false);
   } finally {
     globalThis.fetch = orig.fetch;
     globalThis.document = orig.doc;

@@ -10,6 +10,7 @@ import {
   formatPortalOptionsText, parsePortalOptionsText, movePortalField, PORTAL_SELECT_VALUE, renderPortalBlockRow,
   initLecturerPortalStudio, showLecturerPortalEditor, hideLecturerPortalEditor,
   saveLecturerPortalSchema, toggleLecturerPortalOpen, isLecturerPortalActive,
+  openLecturerPortalFieldModal, submitLecturerPortalFieldModal,
 } from '../public/js/form/lecturer-portal-studio.js';
 import { onSelectPublicForm } from '../public/js/form/studio-shell.js';
 import { studio } from '../public/js/form/studio-state.js';
@@ -291,6 +292,83 @@ test('Fáze 4b Studio: per-edition formId v schema/PUT/PATCH, badge aktuálního
     const patchReq = requests.find((r) => r.method === 'PATCH');
     assert.deepEqual(patchReq.body, { formId: 22, isOpen: true });
     assert.equal(dom.get('quickStatusToggleBtn').textContent, '🟢 Otevřeno');
+  } finally {
+    clearActionToast();
+    hideLecturerPortalEditor();
+    studio.currentUser = origUser;
+    studio.currentForm = origForm;
+    studio.availableForms = origForms;
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('Studio #325: modal pole typu equipment (workshop.note) zobrazí a uloží upravené Možnosti', async () => {
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origFetch = globalThis.fetch;
+  const origUser = studio.currentUser;
+  const origForm = studio.currentForm;
+  const origForms = studio.availableForms;
+
+  const makeEl = (id) => ({
+    id, textContent: '', innerHTML: '', className: '', hidden: false, disabled: false, checked: false, value: '',
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    style: {}, addEventListener() {}, querySelectorAll: () => [],
+  });
+  const ids = [
+    'builderModeView', 'lecturerPortalView', 'participantShareUrl', 'quickStatusToggleBtn',
+    'portalEditionBadge', 'portalLecturerTbody', 'portalWorkshopTbody', 'winActionToast',
+    'portalFieldModalBackdrop', 'pfModalTitle', 'pfEntity', 'pfType', 'pfKeyInfo',
+    'pfLabelCs', 'pfLabelEn', 'pfBlockCs', 'pfBlockEn', 'pfHelpCs', 'pfHelpEn', 'pfPlaceholderCs', 'pfPlaceholderEn',
+    'pfOptions', 'pfOptionsGroup', 'pfMaxWords', 'pfMaxWordsGroup', 'pfVisible', 'pfRequired', 'pfRemoveBtn', 'pfSubmitBtn',
+  ];
+  const dom = new Map(ids.map((id) => [id, makeEl(id)]));
+  globalThis.document = {
+    body: { appendChild() {} },
+    getElementById: (id) => dom.get(id) || null,
+    createElement: (tag) => makeEl(tag),
+    querySelector: () => null,
+  };
+  globalThis.window = { location: { origin: 'https://mc.test' } };
+
+  let savedFields = null;
+  const defaultFields = buildDefaultLecturerPortalSchema().fields;
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    if (String(url).includes('/api/admin/lecturer-portal/schema') && method === 'GET') {
+      return new Response(JSON.stringify({ ok: true, isOpen: true, fields: defaultFields }), { status: 200 });
+    }
+    if (String(url).endsWith('/api/admin/lecturer-portal/schema') && method === 'PUT') {
+      const body = JSON.parse(init.body);
+      savedFields = body.fields;
+      return new Response(JSON.stringify({ ok: true, isOpen: true, fields: body.fields }), { status: 200 });
+    }
+    return new Response('{}', { status: 404 });
+  };
+
+  try {
+    const form1 = { id: 11, slug: 'mc-2026', title: 'MC 2026', is_current_edition: true };
+    studio.currentUser = { permissions: { superadmin: true } };
+    studio.availableForms = [form1];
+    studio.currentForm = form1;
+    await showLecturerPortalEditor();
+
+    openLecturerPortalFieldModal('workshop', 'note');
+    assert.equal(dom.get('pfOptionsGroup').hidden, false);
+    assert.equal(dom.get('pfOptions').value, 'Projektor |  | Projector');
+
+    dom.get('pfOptions').value = 'Projektor | Projektor | Projector\nFlipchart\nOzvučení | Ozvučení sálu | Sound system';
+    await submitLecturerPortalFieldModal();
+    await saveLecturerPortalSchema();
+
+    const savedNote = savedFields.find((f) => f.entity === 'workshop' && f.key === 'note');
+    assert.deepEqual(savedNote.options, [
+      { value: 'Projektor', label: { cs: 'Projektor', en: 'Projector' }, desc: { cs: '', en: '' } },
+      { value: 'Flipchart', label: { cs: 'Flipchart', en: '' }, desc: { cs: '', en: '' } },
+      { value: 'Ozvučení', label: { cs: 'Ozvučení sálu', en: 'Sound system' }, desc: { cs: '', en: '' } },
+    ]);
   } finally {
     clearActionToast();
     hideLecturerPortalEditor();
