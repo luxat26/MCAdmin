@@ -3,14 +3,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { getCurrentEditionFormId } from '../src/db.js';
-import { buildDefaultLecturerPortalSchema, validateLecturerPortalAnswer } from '../src/domain/lecturer-portal-schema.js';
+import { buildDefaultLecturerPortalSchema, listVisibleLecturerPortalFields, validateLecturerPortalAnswer } from '../src/domain/lecturer-portal-schema.js';
 import { findLecturerPortalSchema, setLecturerPortalOpen } from '../src/db/repos/lecturer-portal-schema.repo.js';
 import { deleteLecturerAccount, findLecturerAccountByEmail } from '../src/db/repos/lecturer-portal.repo.js';
 import { deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import { formatPortalOptionsText, parsePortalOptionsText } from '../public/js/form/lecturer-portal-studio.js';
-import { portalFetch, resetPortalStateForTest } from '../public/js/lecturer.js';
+import { initLecturerPortal, portalFetch, portalState, renderCurrentView, resetPortalStateForTest } from '../public/js/lecturer.js';
 import { FILE_TYPES } from '../public/js/lecturer/schema-fields.js';
 import { t } from '../public/js/lecturer/i18n.js';
+import { createMockDom } from './helpers/lecturer-mock-dom.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 const findField = (schema, entity, key) => schema.fields.find((f) => f.entity === entity && f.key === key);
@@ -132,4 +133,51 @@ test('mobile pills sit in even rows (ticket #31)', () => {
   assert.match(mobile, /\.lec-slots-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,/);
   assert.match(mobile, /\.lec-radio-pill\s*\{[^}]*flex:\s*1 1 auto/);
   assert.match(mobile, /\.field-input, \.field-select, \.field-textarea\s*\{\s*font-size:\s*16px/);
+});
+
+test('live revalidation flags data-word-max over limit and clears error + banner when reduced', async () => {
+  const orig = { fetch: globalThis.fetch, doc: globalThis.document, win: globalThis.window, ls: globalThis.localStorage };
+  const ctx = createMockDom();
+  const fields = listVisibleLecturerPortalFields(buildDefaultLecturerPortalSchema());
+  try {
+    globalThis.document = ctx.documentMock;
+    globalThis.window = ctx.windowMock;
+    globalThis.localStorage = ctx.localStorageMock;
+    globalThis.fetch = async (url) => (url.endsWith('/schema') ? new Response(JSON.stringify({ ok: true, fields }), { status: 200 }) : new Response('{}', { status: 404 }));
+    resetPortalStateForTest('cs', fields);
+    await initLecturerPortal();
+    portalState.mode = 'form';
+    renderCurrentView();
+
+    const wsContainer = ctx.domMap.get('lecWorkshopsContainer');
+    const briefInput = ctx.makeEl('lec-ws0-brief_description');
+    briefInput.setAttribute('data-word-max', 250);
+    const briefErr = ctx.makeEl('err-ws.0.brief_description');
+    const briefCounter = ctx.makeEl('lec-ws0-brief_description-counter');
+    for (const el of [briefInput, briefErr, briefCounter]) ctx.domMap.set(el.id, el);
+
+    const onInput = wsContainer.listeners.input[0];
+    briefInput.value = Array(251).fill('slovo').join(' ');
+    onInput({ target: briefInput });
+    assert.ok('ws.0.brief_description' in portalState.fieldErrors);
+    assert.equal(briefInput.classList.contains('has-error'), true);
+    assert.equal(briefCounter.classList.contains('is-over-limit'), true);
+    assert.equal(briefErr.classList.contains('visible'), true);
+    assert.equal(ctx.domMap.get('lecErrorBanner').className, 'alert-banner error');
+
+    briefInput.value = 'Krátký popis';
+    onInput({ target: briefInput });
+    assert.deepEqual(portalState.fieldErrors, {});
+    assert.equal(briefInput.classList.contains('has-error'), false);
+    assert.equal(briefCounter.classList.contains('is-over-limit'), false);
+    assert.equal(briefErr.classList.contains('visible'), false);
+    assert.equal(ctx.domMap.get('lecErrorBanner').className, 'alert-banner');
+    assert.equal(ctx.domMap.get('lecErrorBanner').textContent, '');
+  } finally {
+    globalThis.fetch = orig.fetch;
+    globalThis.document = orig.doc;
+    globalThis.window = orig.win;
+    globalThis.localStorage = orig.ls;
+    resetPortalStateForTest('cs');
+  }
 });
