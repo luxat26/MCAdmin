@@ -92,7 +92,7 @@ export function renderCurrentView() {
   const isPast = Boolean(portalState.tokenErrorIsPastEdition);
   for (const [id, key] of [
     ['lecLoadingText', portalState.schemaError ? 'schemaLoadError' : (portalState.isClosed ? 'portalClosed' : 'loadingText')], ['lecIntroEyebrow', 'introEyebrow'], ['lecIntroTitle', 'introTitle'], ['lecIntroBody', 'introBody'],
-    ['lecLookupTitle', 'lookupTitle'], ['lecLookupSubtitle', 'lookupSubtitle'], ['lecLookupEmailLabel', 'lookupEmailLabel'],
+    ['lecLookupEmailLabel', 'lookupEmailLabel'],
     ['lecMagicSentTitle', 'magicSentTitle'], ['lecTryAnotherEmailBtn', 'tryAnotherEmailBtn'],
     ['lecTokenErrorTitle', isPast ? 'tokenPastEditionTitle' : 'tokenErrorTitle'],
     ['lecTokenErrorText', isPast ? 'tokenPastEditionText' : 'tokenErrorText'],
