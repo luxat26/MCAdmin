@@ -313,6 +313,7 @@ export function updateColumn(catalogId, columnId, input, actor, { fromPortalSche
     const catalog = requireCatalog(catalogId, { formId });
     const column = requireColumn(catalog.id, columnId);
     const label = input?.label !== undefined ? cleanName(input.label, 'sloupce') : column.label;
+    if (column.locked && label !== column.label) throw new CatalogError('Systémový sloupec nelze přejmenovat.', 409);
     if (listColumns(catalog.id).some((c) => c.id !== column.id && c.label.toLowerCase() === label.toLowerCase())) {
       throw new CatalogError(`Sloupec „${label}“ už v tabulce je.`, 409);
     }

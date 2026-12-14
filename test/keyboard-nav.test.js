@@ -205,8 +205,6 @@ test('In-place výběr řádku: Číselníky, Tickety i Servisní log nepřepisu
     const r2 = makeEl('tr', { dataset: { rowId: '20' } });
     gridBody.append(r1, r2);
     grid.append(gridBody);
-    const editBtn = makeEl('button', { id: 'catalogEditRowBtn', disabled: true });
-    const delBtn = makeEl('button', { id: 'catalogDeleteRowBtn', disabled: true });
 
     const fbBody = makeEl('tbody', { id: 'srvFbTableBody' });
     const fb1 = makeEl('tr', { dataset: { ticketId: '1' }, classes: ['selected'] });
@@ -219,7 +217,7 @@ test('In-place výběr řádku: Číselníky, Tickety i Servisní log nepřepisu
     logBody.append(l1, l2);
     const detailPre = makeEl('pre', { id: 'srvDetailPre' });
 
-    root.append(grid, editBtn, delBtn, fbBody, logBody, detailPre);
+    root.append(grid, fbBody, logBody, detailPre);
 
     const prevState = {
       serviceFeedbackTickets: adminState.serviceFeedbackTickets,

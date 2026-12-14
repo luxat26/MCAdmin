@@ -131,7 +131,7 @@ function buildProgramCatalogs() {
       slug: 'lecturers', name: 'Lektoři', group: 'Program', uniqueKeys: [['name']],
       columns: [
         col('name', 'Jméno', 'text', { required: true }),
-        col('note', 'Poznámka', 'text', { locked: false }),
+        col('note', 'Poznámka', 'text'),
         ...LECTURER_PORTAL_COLUMNS.lecturers,
       ],
       rows: lecturers,
@@ -150,7 +150,7 @@ function buildProgramCatalogs() {
       columns: [
         col('name', 'Název', 'text', { required: true }),
         col('lecturers', 'Lektoři', 'link', { link: 'lecturers', multi: true }),
-        col('note', 'Poznámka pro techniku', 'text', { locked: false }),
+        col('note', 'Poznámka pro techniku', 'text'),
         ...LECTURER_PORTAL_COLUMNS.workshops,
       ],
       rows: workshops,
@@ -176,7 +176,7 @@ export const PRICING_CATALOG = Object.freeze({
   slug: 'pricing', name: 'Ceník', group: 'Služby', uniqueKeys: [['code']],
   columns: [
     col('code', 'Kód', 'text', { required: true }),
-    col('name', 'Položka', 'text', { locked: false }),
+    col('name', 'Položka', 'text'),
     col('amount_czk', 'Cena Kč', 'number'),
     col('valid_until', 'Platí do (RRRR-MM-DD)', 'text'),
     col('value', 'Hodnota', 'text'),
@@ -197,7 +197,7 @@ function buildServiceCatalogs() {
   return [
     {
       slug: 'diets', name: 'Strava', group: 'Služby', uniqueKeys: [['name']],
-      columns: [col('name', 'Název', 'text', { required: true }), col('kitchen_note', 'Pro kuchyň', 'text', { locked: false }), DIET_SURCHARGE_COLUMN],
+      columns: [col('name', 'Název', 'text', { required: true }), col('kitchen_note', 'Pro kuchyň', 'text'), DIET_SURCHARGE_COLUMN],
       rows: fieldOptions('diet').map((name, i) => ({ ref: `diet:${i + 1}`, data: { name, kitchen_note: '', surcharge: false } })),
     },
     PRICING_CATALOG,
@@ -242,8 +242,8 @@ function buildAccommodationCatalogs() {
       slug: 'houses', name: 'Ubytovací objekty', group: 'Ubytování', uniqueKeys: [['name']],
       columns: [
         col('name', 'Název', 'text', { required: true }),
-        col('short_name', 'Zkratka', 'text', { locked: false }),
-        col('subtitle', 'Popis', 'text', { locked: false }),
+        col('short_name', 'Zkratka', 'text'),
+        col('subtitle', 'Popis', 'text'),
         col('price_czk', 'Cena Kč', 'number'),
         col('price_eur', 'Cena €', 'number'),
         col('unlimited', 'Bez omezení lůžek', 'bool'),
@@ -258,8 +258,8 @@ function buildAccommodationCatalogs() {
         col('beds', 'Lůžek', 'number', { required: true }),
         col('price_czk', 'Cena Kč', 'number'),
         col('price_eur', 'Cena €', 'number'),
-        col('badge', 'Štítek', 'text', { locked: false }),
-        col('badge_color', 'Barva štítku', 'text', { locked: false }),
+        col('badge', 'Štítek', 'text'),
+        col('badge_color', 'Barva štítku', 'text'),
         col('audience', 'Pro koho', 'select', { options: ROOM_AUDIENCE_OPTIONS }),
       ],
       rows: rooms,

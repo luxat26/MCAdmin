@@ -14,9 +14,10 @@ import {
 } from '../../db/repos/catalogs.repo.js';
 import { findFormById as getForm, getCurrentEditionFormId } from '../../db/repos/forms.repo.js';
 import {
-  createRow, setRowArchived, deleteRow, getRowUsage,
+  createRow, setRowArchived, getRowUsage,
 } from '../../db/repos/catalog-rows.repo.js';
 import { updateRowWithCascade } from '../../services/catalog-migration.service.js';
+import { deleteCatalogRowWithLecturerWorkshops, getLecturerDeletePlan } from '../../services/lecturer-delete.service.js';
 import { saveWorkshopDetail } from '../../services/workshop-detail.service.js';
 import { getWorkshopPlanData, saveWorkshopPlan } from '../../services/workshop-plan.service.js';
 import { requestSync } from '../../sheets.js';
@@ -227,13 +228,15 @@ catalogsRouter.post('/:catalogId/rows/:rowId/archive', canWrite, (req, res) => r
 )));
 
 catalogsRouter.delete('/:catalogId/rows/:rowId', canWrite, (req, res) => respondWrite(res, () => (
-  deleteRow(req.params.catalogId, req.params.rowId, actorOf(req.user), { formId: queryOrEditionFormId(req) })
+  deleteCatalogRowWithLecturerWorkshops(req.params.catalogId, req.params.rowId, actorOf(req.user), { formId: queryOrEditionFormId(req) })
 )));
 
 // Hlídač dopadu zrušení workshopu (issue #145): jen počty po blocích, bez PII (ADR-003).
 catalogsRouter.get('/:catalogId/rows/:rowId/impact', canWrite, (req, res) => respond(res, () => {
   const formId = Number(req.query.formId) || getCurrentEditionFormId();
   const catalog = findCatalog(req.params.catalogId, { formId }) || getCatalogDetail(req.params.catalogId, { formId: getCurrentEditionFormId() });
+  // Lektoři (#327): které workshopy se smažou s lektorem a které blokují přihlášky.
+  if (catalog.slug === 'lecturers') return getLecturerDeletePlan(catalog.id, req.params.rowId);
   return getProgramRowImpact(catalog.slug, req.params.rowId, formId);
 }));
 

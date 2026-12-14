@@ -321,3 +321,24 @@ export function migratePricingCatalog(db) {
     insertColumn(id, DIET_SURCHARGE_COLUMN, colMax.get(id).m + 10);
   }
 }
+
+/** Výchozí sloupce, které seed dřív zakládal jako vlastní (#327): `[slug tabulky, klíč sloupce]`. */
+const FORMERLY_UNLOCKED_COLUMNS = [
+  ['workshops', 'note'], ['lecturers', 'note'], ['pricing', 'name'],
+  ['houses', 'short_name'], ['houses', 'subtitle'],
+  ['rooms_accommodation', 'badge'], ['rooms_accommodation', 'badge_color'],
+  ['diets', 'kitchen_note'],
+];
+
+/**
+ * Migrace 031 (#327): zamkne výchozí sloupce systémových tabulek ve všech ročnících.
+ * Název sloupce zůstane, opakované volání je no-op.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function migrateLockDefaultCatalogColumns(db) {
+  const lock = db.prepare(`
+    UPDATE catalog_columns SET is_locked = 1
+    WHERE key = ? AND catalog_id IN (SELECT id FROM catalogs WHERE slug = ? AND is_system = 1)
+  `);
+  for (const [slug, key] of FORMERLY_UNLOCKED_COLUMNS) lock.run(key, slug);
+}
