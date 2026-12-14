@@ -62,7 +62,7 @@
 }
 .lec-slot-pill input, .lec-radio-pill input { position: absolute; opacity: 0; pointer-events: none; }
 .lec-radio-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-.lec-radio-row.has-error .lec-radio-pill { border-color: var(--danger); }
+.lec-radio-row.has-error .lec-radio-pill, .lec-choice-grid.has-error .lec-choice-card { border-color: var(--danger); }
 
 /* Word Counter & Field Hints */
 .lec-field-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 5px; }

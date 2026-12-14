@@ -57,7 +57,7 @@ describe('Lecturer Portal UI (/lektori): Static, HTTP & Security Guardrails', ()
       seen.add(m[1]);
     }
     assert.ok(html.includes('href="/css/participant.css?v=8"'));
-    assert.ok(html.includes('href="/css/lecturer.css?v=8"'));
+    assert.ok(html.includes('href="/css/lecturer.css?v=9"'));
 
     const read = (rel) => fs.readFileSync(path.join(ROOT, 'public/js', rel), 'utf8');
     const stateJs = read('lecturer/state.js');
@@ -110,7 +110,7 @@ describe('Lecturer Portal UI E2E state & DOM flows (AC 1–AC 4)', () => {
     setLanguage('cs');
     assert.equal(portalState.lang, 'cs');
     assert.equal(portalState.workshops[0].values.name, 'Practical Prayer');
-    assert.ok(ctx.domMap.get('lecWorkshopsContainer').innerHTML.includes('Bible gems (Biblické poklady)'));
+    assert.ok(ctx.domMap.get('lecWorkshopsContainer').innerHTML.includes('Tajemství Bible'));
     assert.ok(ctx.domMap.get('lecWorkshopsContainer').innerHTML.includes('Pro koho je workshop vhodný'));
 
     setLanguage('en');
@@ -405,15 +405,15 @@ describe('Lecturer Portal rendered from the editable schema (issue #172)', () =>
     assert.equal('stay_duration' in portalState.lecturer, false);
     assert.ok(prof.includes('Velikost trička &lt;i&gt;'));
     assert.ok(prof.includes('id="lec-lecturer-shirt" type="text" maxlength="5"'));
-    assert.ok(ws.includes('<select class="field-select" id="lec-ws0-level">'));
+    assert.ok(ws.includes('<div class="lec-radio-row"><label class="lec-radio-pill"><input type="radio" name="lec-ws0-level"'));
     assert.ok(ws.includes('Pro koho &lt;b&gt;'));
     assert.ok(ws.includes('id="lec-ws0-seats" type="number"'));
-    assert.ok(ws.includes('Bible gems (Biblické poklady)'));
+    assert.ok(ws.includes('Tajemství Bible'));
 
     setLanguage('en');
     const wsEn = ctx.domMap.get('lecWorkshopsContainer').innerHTML;
     assert.ok(wsEn.includes('>Level<span class="required-star">*</span>'));
-    assert.ok(wsEn.includes('>Beginners</option>'));
+    assert.ok(wsEn.includes('<span>Beginners</span>'));
     assert.ok(ctx.domMap.get('lecProfileContainer').innerHTML.includes('Velikost trička &lt;i&gt;'), 'missing EN label falls back to CS');
 
     portalState.lecturer.name = 'Eva';
@@ -516,5 +516,78 @@ describe('Lecturer Portal rendered from the editable schema (issue #172)', () =>
     await handlePortalSubmit();
     assert.equal(portalState.mode, 'tokenError');
     assert.equal(portalState.tokenErrorIsPastEdition, true);
+  });
+
+  it('renders lecturer.lang as radio pills and clears field errors + banner live on input/change', async () => {
+    const fields = structuredClone(DEFAULT_FIELDS);
+    fields.find((f) => f.entity === 'workshop' && f.key === 'brief_description').required = true;
+    globalThis.fetch = async (url) => (url.endsWith('/schema') ? schemaResponse(fields) : new Response('{}', { status: 404 }));
+    await initLecturerPortal();
+
+    portalState.mode = 'form';
+    portalState.lecturer.name = 'Eva';
+    renderCurrentView();
+
+    const profCs = ctx.domMap.get('lecProfileContainer').innerHTML;
+    assert.ok(profCs.includes('<div class="lec-radio-row">') && profCs.includes('name="lec-lecturer-lang"'));
+    assert.ok(profCs.includes('<span>Čeština</span>') && profCs.includes('<span>Angličtina</span>'));
+    assert.equal(profCs.includes('<select class="field-select" id="lec-lecturer-lang"'), false);
+
+    setLanguage('en');
+    const profEn = ctx.domMap.get('lecProfileContainer').innerHTML;
+    assert.ok(profEn.includes('<span>Czech</span>') && profEn.includes('<span>English</span>'));
+    setLanguage('cs');
+
+    await handlePortalSubmit();
+    assert.ok('ws.0.name' in portalState.fieldErrors);
+    assert.ok('ws.0.brief_description' in portalState.fieldErrors);
+    assert.ok('ws.0.recording_consent' in portalState.fieldErrors);
+    assert.equal(ctx.domMap.get('lecErrorBanner').className, 'alert-banner error');
+
+    const wsContainer = ctx.domMap.get('lecWorkshopsContainer');
+    const nameInput = ctx.makeEl('lec-ws0-name');
+    nameInput.classList.add('has-error');
+    const nameErr = ctx.makeEl('err-ws.0.name');
+    nameErr.textContent = portalState.fieldErrors['ws.0.name'];
+    nameErr.classList.add('visible');
+    const briefInput = ctx.makeEl('lec-ws0-brief_description');
+    briefInput.classList.add('has-error');
+    const briefErr = ctx.makeEl('err-ws.0.brief_description');
+    briefErr.textContent = portalState.fieldErrors['ws.0.brief_description'];
+    briefErr.classList.add('visible');
+    const consentErr = ctx.makeEl('err-ws.0.recording_consent');
+    consentErr.textContent = portalState.fieldErrors['ws.0.recording_consent'];
+    consentErr.classList.add('visible');
+    for (const el of [nameInput, nameErr, briefInput, briefErr, consentErr]) ctx.domMap.set(el.id, el);
+
+    const onInput = wsContainer.listeners.input[0];
+    const onChange = wsContainer.listeners.change[0];
+
+    nameInput.value = 'Jak se modlit se zaslíbeními';
+    onInput({ target: nameInput });
+    assert.equal('ws.0.name' in portalState.fieldErrors, false);
+    assert.equal(nameInput.classList.contains('has-error'), false);
+    assert.equal(nameErr.classList.contains('visible'), false);
+    assert.equal(nameErr.textContent, '');
+    assert.equal(ctx.domMap.get('lecErrorBanner').textContent.includes('Název workshopu'), false);
+    assert.equal(ctx.domMap.get('lecErrorBanner').textContent.includes('Souhlas s nahráváním'), true);
+
+    briefInput.value = 'Bude to jízda';
+    onInput({ target: briefInput });
+    assert.equal('ws.0.brief_description' in portalState.fieldErrors, false);
+    assert.equal(briefInput.classList.contains('has-error'), false);
+    assert.equal(briefErr.classList.contains('visible'), false);
+
+    ctx.documentMock.querySelectorAll = (sel) => (sel === 'input[name="lec-ws0-recording_consent"]:checked' ? [{ value: 'Ano', checked: true }] : []);
+    const consentRadio = ctx.makeEl('');
+    consentRadio.type = 'radio';
+    consentRadio.name = 'lec-ws0-recording_consent';
+    consentRadio.value = 'Ano';
+    consentRadio.checked = true;
+    await onChange({ target: consentRadio });
+    assert.deepEqual(portalState.fieldErrors, {});
+    assert.equal(consentErr.classList.contains('visible'), false);
+    assert.equal(ctx.domMap.get('lecErrorBanner').className, 'alert-banner');
+    assert.equal(ctx.domMap.get('lecErrorBanner').textContent, '');
   });
 });

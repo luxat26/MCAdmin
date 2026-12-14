@@ -180,12 +180,9 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
     }
     case 'number':
       return `<input class="field-input${errCls}" id="${id}" type="number" step="any" value="${escapeHtml(value)}" placeholder="${ph}">`;
-    case 'select': {
-      const blank = field.entity === 'lecturer' && field.key === 'lang' ? '' : `<option value="">${escapeHtml(t(lang, 'selectPlaceholder'))}</option>`;
-      return `<select class="field-select${errCls}" id="${id}">${blank}${opts.map((o) => `<option value="${escapeHtml(o.value)}"${o.value === value ? ' selected' : ''}>${escapeHtml(loc(o.label, lang))}</option>`).join('')}</select>`;
-    }
     case 'meals':
       return renderMealsControl(field, value, { id, lang, offer, stay });
+    case 'select':
     case 'yes_no':
     case 'stay_type':
       return `<div class="lec-radio-row${errCls}">${opts.map((o) => `<label class="lec-radio-pill${selectedCls(value === o.value)}"><input type="radio" name="${id}" value="${escapeHtml(o.value)}"${checked(value === o.value)}><span>${escapeHtml(loc(o.label, lang))}</span></label>`).join('')}</div>`;
@@ -231,7 +228,7 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
 export function renderPortalField(field, value, { id, errKey, lang, error = '', wsIndex = null, attachments = [], isUploading = false, offer = null, stay = null, notice = '', allowedSlots = null }) {
   const wide = WIDE_TYPES.has(field.type) || WIDE_KEYS.has(`${field.entity}.${field.key}`);
   const labelText = `${escapeHtml(loc(field.label, lang))}${field.required ? '<span class="required-star">*</span>' : ''}`;
-  const isSingle = ['text', 'textarea', 'number', 'select'].includes(field.type);
+  const isSingle = ['text', 'textarea', 'number'].includes(field.type);
   const label = isSingle ? `<label class="field-label" for="${id}">${labelText}</label>` : `<span class="field-label">${labelText}</span>`;
   const help = loc(field.help, lang);
   const errBlock = errHtml(errKey, error);
@@ -239,7 +236,7 @@ export function renderPortalField(field, value, { id, errKey, lang, error = '', 
   const noticeHtml = notice ? `<p class="lec-notice">${escapeHtml(notice)}</p>` : '';
   const controlWithNotice = noticeHtml && field.type === 'yes_no' ? `<div class="lec-control-with-notice">${control}${noticeHtml}</div>` : `${control}${noticeHtml}`;
   const body = field.type === 'textarea' && field.maxWords ? controlWithNotice : `${controlWithNotice}${errBlock}`;
-  return `<div class="field-item${wide ? ' full-width' : ''}">${label}${help ? `<p class="lec-field-hint">${escapeHtml(help)}</p>` : ''}${body}</div>`;
+  return `<div class="field-item${wide ? ' full-width' : ''}" data-err-key="${escapeHtml(errKey)}">${label}${help ? `<p class="lec-field-hint">${escapeHtml(help)}</p>` : ''}${body}</div>`;
 }
 
 /**
@@ -249,9 +246,9 @@ export function renderPortalField(field, value, { id, errKey, lang, error = '', 
  */
 export function readFieldFromDom(field, id, doc) {
   const el = doc.getElementById(id);
-  if (['text', 'textarea', 'number', 'select'].includes(field.type)) return el ? el.value : undefined;
+  if (['text', 'textarea', 'number'].includes(field.type)) return el ? el.value : undefined;
   if (field.type === 'meals') return readMealsFromDom(id, doc);
-  if (field.type === 'yes_no' || field.type === 'choice_cards' || field.type === 'stay_type') {
+  if (OPTION_TYPES.has(field.type)) {
     const picked = doc.querySelectorAll?.(`input[name="${id}"]:checked`);
     return picked?.length ? picked[0].value : undefined;
   }

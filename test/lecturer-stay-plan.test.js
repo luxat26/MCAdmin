@@ -138,7 +138,8 @@ test('#277 UI: mřížka jídel s cenami a součtem, upozornění a skrytá pole
   assert.equal(readMealsFromDom('m', { querySelectorAll: () => [], getElementById: () => null }), undefined);
   assert.equal(formatMealsSummary('Pátek (S, O), Sobota (V)', 'cs', offer), 'Pátek: Snídaně, Oběd · Sobota: Večeře (Celkem za stravu: 380 Kč)');
 
-  assert.match(stayFieldNotice({ entity: 'lecturer', key: 'stay_type' }, { stay_type: STAY_TYPE_FULL }, offer, 'cs'), /přihlásit i přes běžný přihlašovací formulář/);
+  assert.equal(stayFieldNotice({ entity: 'lecturer', key: 'stay_type' }, { stay_type: STAY_TYPE_FULL }, offer, 'cs'), 'Nezapomeňte se přihlásit i přes běžný přihlašovací formulář na Mission Camp, až bude přihlašování spuštěno');
+  assert.equal(stayFieldNotice({ entity: 'lecturer', key: 'stay_type' }, { stay_type: STAY_TYPE_FULL }, offer, 'en'), 'Please don’t forget to also register via the regular Mission Camp registration form once registration opens.');
   assert.equal(stayFieldNotice({ entity: 'lecturer', key: 'stay_type' }, { stay_type: STAY_TYPE_SHORT }, offer, 'cs'), '');
   assert.match(stayFieldNotice({ entity: 'lecturer', key: 'accommodation_wanted' }, {}, offer, 'cs'), /300 Kč za noc/);
   assert.equal(stayFieldNotice({ entity: 'lecturer', key: 'accommodation_wanted' }, {}, { ...offer, nightPrice: null }, 'cs'), '');

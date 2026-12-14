@@ -71,9 +71,15 @@ test('L0 lecturer-portal-schema: výchozí schéma odpovídá dnešním polím p
   assert.equal(findField(schema, 'workshop', 'attachment_ids').type, 'attachments');
   assert.equal(findField(schema, 'workshop', 'note').type, 'equipment');
   assert.equal(findField(schema, 'workshop', 'preferred_slots').type, 'slots');
+  const langField = findField(schema, 'lecturer', 'lang');
+  assert.deepEqual(langField.options.map((o) => ({ value: o.value, cs: o.label.cs, en: o.label.en })), [
+    { value: 'cs', cs: 'Čeština', en: 'Czech' },
+    { value: 'en', cs: 'Angličtina', en: 'English' },
+  ]);
   const category = findField(schema, 'workshop', 'category');
   assert.equal(category.type, 'choice_cards');
   assert.deepEqual(category.options.map((o) => o.value), ['Lifestyle', 'Testimonies', 'Bible gems', 'Hands on']);
+  assert.deepEqual(category.options.map((o) => o.label.cs), ['Životní styl', 'Osobní zkušenosti', 'Tajemství Bible', 'Na vlastní kůži']);
   assert.ok(category.options.every((o) => o.label.cs && o.label.en && o.desc.cs && o.desc.en));
   assert.equal(findField(schema, 'workshop', 'name').label.en, 'Workshop title');
   // Každé volání vrací čerstvou kopii (mutace nesmí prosáknout)

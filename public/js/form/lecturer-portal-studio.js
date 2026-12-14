@@ -17,7 +17,7 @@ const MODAL_ID = 'portalFieldModalBackdrop';
 const ENTITIES = [['lecturer', 'portalLecturerTbody'], ['workshop', 'portalWorkshopTbody']];
 const CATALOG_NAMES = { lecturer: 'Lektoři', workshop: 'Workshopy' };
 const TYPE_LABELS = {
-  text: 'Krátký text', textarea: 'Dlouhý text', number: 'Číslo', select: 'Výběr (seznam)', yes_no: 'Ano / Ne',
+  text: 'Krátký text', textarea: 'Dlouhý text', number: 'Číslo', select: 'Výběr (bubliny)', yes_no: 'Ano / Ne',
   choice_cards: 'Výběr (karty)', slots: 'Časové bloky', equipment: 'Technika', photo: 'Fotka', attachments: 'Přílohy',
   stay: 'Pobyt (příjezd – odjezd)', stay_type: 'Délka pobytu (celý MC / otočka)', meals: 'Výběr jídel',
   capacity: 'Kapacita (posuvník)',
