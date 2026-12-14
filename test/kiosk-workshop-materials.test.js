@@ -2,7 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { db, tx, getCurrentEditionFormId, insertRegistration, deleteRegistration } from '../src/db.js';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  db, tx, getCurrentEditionFormId, insertRegistration, deleteRegistration, runMigrations, getAppliedMigrations, MIGRATIONS,
+} from '../src/db.js';
 import { createRow, deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import { listRows, requireCatalog } from '../src/db/repos/catalogs.repo.js';
 import {
@@ -50,6 +53,23 @@ function addPdf(ownerRowId, filename, ids) {
   ids.push(att.id);
   return att;
 }
+
+test('Migrace 030_attachment_participant_share: sloupec NOT NULL DEFAULT 0, opakované spuštění je idempotentní', () => {
+  assert.ok(getAppliedMigrations(db).some((m) => m.name === '030_attachment_participant_share'));
+  const memDb = new DatabaseSync(':memory:');
+  try {
+    runMigrations(memDb, (fn) => fn());
+    const col = () => memDb.prepare('PRAGMA table_info(catalog_attachments)').all().find((c) => c.name === 'shared_with_participants');
+    assert.equal(col()?.type, 'INTEGER');
+    assert.equal(col()?.notnull, 1);
+    assert.equal(String(col()?.dflt_value), '0');
+    const mig030 = MIGRATIONS.find((m) => m.name === '030_attachment_participant_share');
+    assert.doesNotThrow(() => mig030.up(memDb));
+    assert.equal(memDb.prepare('PRAGMA table_info(catalog_attachments)').all().filter((c) => c.name === 'shared_with_participants').length, 1);
+  } finally {
+    memDb.close();
+  }
+});
 
 test('setWorkshopAttachmentsShared(): mění jen přílohy zadaných workshopů, audituje; listSharedWorkshopMaterials vrací jen sdílené', () => {
   const stamp = Date.now();
@@ -168,7 +188,10 @@ test('Lektorský portál: sharedAttachmentIds při odeslání i úpravě, část
   let accountId = null;
   let lecturerRowId = null;
   let workshopId = null;
+  let foreignWsId = null;
   try {
+    foreignWsId = createRow('workshops', { name: `Cizí WS materiály ${stamp}` }, 'Test', { formId: FORM_ID }).id;
+    const foreign = addPdf(foreignWsId, 'cizi.pdf', attachmentIds).id;
     const upload = async (filename) => {
       const res = await portalApi('POST', '/api/lecturer-portal/attachments', {
         ownerSlug: 'workshops', filename, mimeType: 'application/pdf', dataBase64: pdfBytes(filename).toString('base64'),
@@ -189,9 +212,10 @@ test('Lektorský portál: sharedAttachmentIds při odeslání i úpravě, část
         name: `WS materiály ${stamp}`, category: 'Hands on', brief_description: 'Krátká anotace.',
         desired_capacity: '20–30', recording_consent: 'Ano', attachment_ids: [p1, p2],
       }],
-      sharedAttachmentIds: [p1],
+      sharedAttachmentIds: [p1, foreign],
     });
     assert.equal(sub.status, 200);
+    assert.equal(isShared(foreign), false, 'odeslání nesdílí přílohu cizího workshopu');
     const body = await sub.json();
     accountId = findLecturerAccountByEmail(email, { formId: FORM_ID })?.id ?? null;
     lecturerRowId = body.lecturer.id;
@@ -205,17 +229,20 @@ test('Lektorský portál: sharedAttachmentIds při odeslání i úpravě, část
     assert.equal(isShared(p1), true, 'archivace bez sharedAttachmentIds sdílení nemění');
 
     const update = await portalApi('PUT', '/api/lecturer-portal/session', {
-      token: body.token, workshops: [{ id: workshopId, attachment_ids: [p1, p2] }], sharedAttachmentIds: [p2],
+      token: body.token, workshops: [{ id: workshopId, attachment_ids: [p1, p2] }], sharedAttachmentIds: [p2, foreign],
     });
     assert.equal(update.status, 200);
     const updated = await update.json();
     assert.equal(flag(updated.attachments, p1), false);
     assert.equal(flag(updated.attachments, p2), true);
+    assert.equal(isShared(foreign), false, 'úprava nesdílí přílohu cizího workshopu');
+    assert.equal(updated.attachments.some((a) => a.id === foreign), false);
     const audit = db.prepare("SELECT actor FROM audit_log WHERE action = 'catalog_attachment_share' ORDER BY id DESC LIMIT 1").get();
     assert.equal(audit.actor, `Lektor (${email})`);
   } finally {
     for (const id of attachmentIds) { try { deleteCatalogAttachment(id); } catch {} }
     if (workshopId) { try { deleteRow('workshops', workshopId, 'Test cleanup', { formId: FORM_ID }); } catch {} }
+    if (foreignWsId) { try { deleteRow('workshops', foreignWsId, 'Test cleanup', { formId: FORM_ID }); } catch {} }
     if (accountId) { try { deleteLecturerAccount(accountId, { actor: 'Test cleanup' }); } catch {} }
     if (lecturerRowId) { try { deleteRow('lecturers', lecturerRowId, 'Test cleanup', { formId: FORM_ID }); } catch {} }
   }
