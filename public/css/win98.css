@@ -2490,6 +2490,46 @@ tr.selected .catalog-full { color: #fff; }
 .ws-roster-table td:first-child, .ws-roster-table th:first-child { width: 32px; text-align: right; }
 #wsLogisticsPrintArea { display: none; }
 
+/* Rozvrh workshopů (issue #317) – mapa workshop × časový blok */
+.ws-plan-options { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 4px; }
+.ws-plan-options .win-input { width: 80px; }
+.ws-plan-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 11px; }
+.ws-plan-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.ws-plan-swatch { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 16px; border: 1px solid #808080; background: #fff; color: #000080; font-style: normal; font-size: 11px; }
+.ws-plan-swatch.is-preferred { background: #c6efce; color: #2e7d32; }
+.ws-plan-swatch.is-unavailable { background: repeating-linear-gradient(45deg, #e6e6e6 0 4px, #f6f6f6 4px 8px); color: #9a9a9a; }
+.ws-plan-swatch.is-added { color: #0050c8; outline: 1px dashed #0050c8; outline-offset: -3px; }
+.ws-plan-swatch.is-removed { color: #b71c1c; }
+.ws-plan-content.ws-log-content { padding: 0; }
+.ws-plan-grid { border-collapse: collapse; background: #fff; font-size: 11px; }
+.ws-plan-grid th, .ws-plan-grid td { border: 1px solid #c0c0c0; padding: 2px 4px; }
+.ws-plan-grid thead th { background: var(--w98-gray); text-align: center; vertical-align: bottom; }
+.ws-plan-day { color: #000080; }
+.ws-plan-block small, .ws-plan-sub { display: block; font-weight: normal; color: #404040; font-size: 10px; }
+.ws-plan-grid .ws-plan-who, .ws-plan-grid .ws-plan-ws { text-align: left; min-width: 120px; max-width: 220px; }
+.ws-plan-grid tbody th { vertical-align: top; }
+.ws-plan-grid tbody .ws-plan-who { background: #f6f6f6; }
+.ws-plan-grid tbody .ws-plan-ws { font-weight: normal; }
+.ws-plan-count { text-align: center; font-variant-numeric: tabular-nums; }
+.ws-plan-count.is-missing { color: #b71c1c; font-weight: bold; }
+.ws-plan-grid .ws-plan-cell { padding: 0; min-width: 46px; text-align: center; }
+.ws-plan-cell.is-preferred { background: #c6efce; }
+.ws-plan-cell.is-unavailable { background: repeating-linear-gradient(45deg, #e6e6e6 0 4px, #f6f6f6 4px 8px); }
+.ws-plan-cell.is-conflict { background: #f8c9c9; }
+.ws-plan-btn { display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%; min-height: 26px; border: 0; background: transparent; color: #9a9a9a; font: inherit; font-size: 14px; cursor: pointer; }
+.ws-plan-btn:disabled { cursor: default; }
+.ws-plan-btn:hover:not(:disabled) { box-shadow: inset 0 0 0 1px #000080; }
+.ws-plan-btn:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+.ws-plan-btn small { color: #404040; font-size: 9px; font-weight: normal; }
+.ws-plan-cell.is-preferred > .ws-plan-btn { color: #2e7d32; }
+.ws-plan-cell.is-assigned > .ws-plan-btn { color: #000080; font-weight: bold; }
+.ws-plan-cell.is-added > .ws-plan-btn { color: #0050c8; outline: 2px dashed #0050c8; outline-offset: -3px; }
+.ws-plan-cell.is-removed > .ws-plan-btn { color: #b71c1c; }
+.ws-plan-load, .ws-plan-grid .ws-plan-foot-label { background: var(--w98-gray); }
+.ws-plan-load { text-align: center; font-variant-numeric: tabular-nums; }
+.ws-plan-grid .ws-plan-foot-label { text-align: right; }
+.ws-plan-load.is-over, .ws-plan-status-warn { color: #b71c1c; font-weight: bold; }
+
 @media print {
   body[data-ws-print] > *:not(#wsLogisticsPrintArea) { display: none !important; }
   body[data-ws-print] { background: #fff !important; }

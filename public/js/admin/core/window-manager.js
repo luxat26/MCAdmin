@@ -59,7 +59,7 @@ export function computeActiveDesktopPath() {
     return Boolean(el && el.style && el.style.display && el.style.display !== 'none');
   };
   if (isVisible('loginScreen')) return '/';
-  if (isVisible('catalogsModalBackdrop') || isVisible('workshopLogisticsBackdrop')) return '/catalogs';
+  if (isVisible('catalogsModalBackdrop') || isVisible('workshopLogisticsBackdrop') || isVisible('workshopPlannerBackdrop')) return '/catalogs';
   if (isVisible('kioskAdminModalBackdrop')) return '/nfc-kiosk';
   if (isVisible('formsManagerModalBackdrop') || isVisible('createFormModalBackdrop')) return '/databases';
   const serviceVisible = isVisible('serviceWindow');
@@ -237,7 +237,7 @@ export function closeServiceWindowDom() {
 export function showDesktop() {
   if (typeof document === 'undefined') return;
   // Modals first, so their nav steps are dropped before the windows below them.
-  for (const id of ['workshopLogisticsBackdrop', 'catalogDialogBackdrop', 'catalogsModalBackdrop', 'kioskAdminModalBackdrop', 'formsManagerModalBackdrop']) {
+  for (const id of ['workshopPlannerBackdrop', 'workshopLogisticsBackdrop', 'catalogDialogBackdrop','catalogsModalBackdrop', 'kioskAdminModalBackdrop', 'formsManagerModalBackdrop']) {
     closeModal(id);
   }
   minimizeAdminWindow();

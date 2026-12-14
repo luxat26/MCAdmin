@@ -1991,6 +1991,7 @@
             <button type="button" class="win-btn" id="catalogColumnsBtn" onclick="openCurrentCatalogColumns()">🧩 Sloupce…</button>
             <button type="button" class="win-btn" id="catalogDeleteTableBtn" onclick="deleteCurrentCatalog()" style="display: none;">❌ Smazat tabulku</button>
             <button type="button" class="win-btn" id="catalogLecturerReminderBtn" onclick="openLecturerReminder()" style="display: none;">✉️ Upomínka k registraci…</button>
+            <button type="button" class="win-btn" id="catalogPlannerBtn" onclick="openCatalogWorkshopPlanner()" style="display: none;" title="Kdy který lektor může a do kterého bloku dát který workshop">🗓️ Rozvrh workshopů…</button>
             <input type="search" class="win-input" id="catalogSearchInput" placeholder="Hledat…" aria-label="Hledat v tabulce" oninput="onCatalogSearchInput(this.value)">
             <label class="win-checkbox-label"><input type="checkbox" class="win-checkbox" onchange="onCatalogArchivedToggle(this.checked)"><span>archivované</span></label>
           </div>
@@ -2031,6 +2032,46 @@
         </div>
         <div class="ws-log-content border-sunken" id="wsLogisticsContent"></div>
         <div class="win-statusbar catalogs-status" id="wsLogisticsStatus"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FULLSCREEN WINDOW: ROZVRH WORKSHOPŮ (issue #317) ================= -->
+  <div class="win-modal-backdrop fullscreen-modal-backdrop" id="workshopPlannerBackdrop" style="display: none;">
+    <div class="win-window fullscreen-workspace-window" id="workshopPlannerWindow">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title">
+          <span>🗓️</span>
+          <span id="wsPlanWindowTitle">Rozvrh workshopů</span>
+        </div>
+        <div class="win-titlebar-controls">
+          <button type="button" class="win-btn-control" onclick="closeWorkshopPlanner()" title="Zavřít okno">×</button>
+        </div>
+      </div>
+      <div class="admin-content-area ws-log-layout">
+        <div class="catalogs-toolbar ws-plan-toolbar">
+          <button type="button" class="win-btn" id="wsPlanAutoBtn" onclick="autoPlanWorkshops()" title="Doplní termíny workshopům bez termínu podle preferencí, pobytu lektorů a souběhu v blocích">⚡ Automaticky rozvrhnout</button>
+          <span class="ws-plan-options" id="wsPlanOptions">
+            <label for="wsPlanRepeats">Každý workshop</label>
+            <select class="win-select" id="wsPlanRepeats" onchange="setWorkshopPlanOption('repeats', this.value)"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option></select>
+            <label for="wsPlanMax">Max. v bloku</label>
+            <input type="number" min="1" step="1" class="win-input" id="wsPlanMax" placeholder="bez limitu" onchange="setWorkshopPlanOption('max', this.value)">
+          </span>
+          <button type="button" class="win-btn" id="wsPlanSaveBtn" onclick="saveWorkshopPlanner()" disabled>💾 Uložit</button>
+          <button type="button" class="win-btn" id="wsPlanDiscardBtn" onclick="discardWorkshopPlanner()" disabled>↩️ Zahodit změny</button>
+          <button type="button" class="win-btn" onclick="reloadWorkshopPlanner()" title="Načíst aktuální data">🔄 Obnovit</button>
+        </div>
+        <div class="ws-plan-legend" aria-label="Legenda">
+          <span><i class="ws-plan-swatch is-preferred">★</i>preferuje</span>
+          <span><i class="ws-plan-swatch is-possible"></i>může</span>
+          <span><i class="ws-plan-swatch is-unavailable">✕</i>nemůže</span>
+          <span><i class="ws-plan-swatch">●</i>termín</span>
+          <span><i class="ws-plan-swatch is-added">◆</i>návrh</span>
+          <span><i class="ws-plan-swatch is-removed">○</i>zrušit</span>
+          <span><i class="ws-plan-swatch">🔒</i>přihlášky</span>
+        </div>
+        <div class="ws-log-content border-sunken ws-plan-content" id="wsPlanContent"></div>
+        <div class="win-statusbar catalogs-status" id="wsPlanStatus"></div>
       </div>
     </div>
   </div>
