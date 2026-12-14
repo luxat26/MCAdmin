@@ -115,11 +115,15 @@ test('Klient: kalendář příjezdu a odjezdu', async (t) => {
     assert.equal(validateFieldValue(field, parseStay('Pátek – Neděle'), 'cs'), '');
   });
 
-  await t.test('vykreslení: 2× kalendář s mezemi akce, části dne a skrytý původní text', () => {
+  await t.test('vykreslení: 2× výběr jen ze dnů akce, části dne a skrytý původní text', () => {
     const html = renderPortalField(stayField(), parseStay('Pátek <b>večer</b>'), { id: 'lec-lecturer-stay_duration', errKey: 'lecturer.stay_duration', lang: 'cs' });
-    assert.equal((html.match(/type="date"/g) || []).length, 2);
-    assert.match(html, /min="2027-03-25"/);
-    assert.match(html, /max="2027-03-29"/);
+    assert.doesNotMatch(html, /type="date"/);
+    const from = /<select class="field-select" id="lec-lecturer-stay_duration-from">(.*?)<\/select>/.exec(html)?.[1] || '';
+    assert.deepEqual([...from.matchAll(/value="(\d{4}-\d{2}-\d{2})"/g)].map((m) => m[1]), ['2027-03-25', '2027-03-26', '2027-03-27', '2027-03-28', '2027-03-29']);
+    assert.match(from, /<option value="2027-03-25">čt 25\. 3\. 2027<\/option>/);
+    assert.match(html, /id="lec-lecturer-stay_duration-to">/);
+    const picked = renderPortalField(stayField(), { ...emptyFieldValue(stayField()), from: '2027-03-26' }, { id: 's', errKey: 'lecturer.stay_duration', lang: 'cs' });
+    assert.match(picked, /<option value="2027-03-26" selected>/);
     assert.match(html, /Příjezd/);
     assert.match(html, /Odjezd/);
     assert.match(html, /<option value="dopoledne">dopoledne<\/option>/);
@@ -130,7 +134,7 @@ test('Klient: kalendář příjezdu a odjezdu', async (t) => {
     const en = renderPortalField(stayField({ minDate: '', maxDate: '' }), emptyFieldValue(stayField()), { id: 'x', errKey: 'lecturer.stay_duration', lang: 'en' });
     assert.match(en, /Arrival/);
     assert.match(en, /<option value="večer">evening<\/option>/);
-    assert.doesNotMatch(en, /min="/);
+    assert.equal((en.match(/type="date"/g) || []).length, 2, 'bez dat akce zůstane kalendář');
   });
 
   await t.test('čtení hodnoty z DOM', () => {

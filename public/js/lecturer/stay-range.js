@@ -81,13 +81,30 @@ export function stayError(field, value, lang) {
   return '';
 }
 
+/** ISO dates of the event (min..max), or [] when the event dates are not set. */
+function eventDates(field) {
+  const start = isoToDate(field?.minDate), end = isoToDate(field?.maxDate);
+  if (!start || !end || end < start) return [];
+  const out = [];
+  for (let d = start; d <= end && out.length < 31; d = new Date(d.getTime() + 86400000)) out.push(d.toISOString().slice(0, 10));
+  return out;
+}
+
+/** Date control: a select of the event days (native date pickers ignore min/max on iOS), else a calendar. */
+function dateControlHtml(field, date, { id, lang, errCls }) {
+  const dates = eventDates(field);
+  if (!dates.length) return `<input class="field-input${errCls}" id="${id}" type="date" value="${esc(date)}">`;
+  const opts = dates.map((iso) => `<option value="${iso}"${iso === date ? ' selected' : ''}>${esc(formatSide(iso, '', lang))}</option>`).join('');
+  const stale = date && !dates.includes(date) ? `<option value="${esc(date)}" selected>${esc(formatSide(date, '', lang) || date)}</option>` : '';
+  return `<select class="field-select${errCls}" id="${id}"><option value="">${esc(t(lang, 'stayDatePlaceholder'))}</option>${opts}${stale}</select>`;
+}
+
 function sideHtml(field, value, side, { id, lang, errCls }) {
   const date = side === 'from' ? value?.from : value?.to;
   const part = side === 'from' ? value?.fromPart : value?.toPart;
-  const bounds = `${field.minDate ? ` min="${esc(field.minDate)}"` : ''}${field.maxDate ? ` max="${esc(field.maxDate)}"` : ''}`;
   const options = STAY_PARTS.map((p) => `<option value="${esc(p.value)}"${p.value === part ? ' selected' : ''}>${esc(lang === 'en' ? p.en : p.value)}</option>`).join('');
   return `<div class="lec-stay-side"><label class="field-label" for="${id}-${side}">${esc(t(lang, side === 'from' ? 'stayArrival' : 'stayDeparture'))}</label>`
-    + `<input class="field-input${errCls}" id="${id}-${side}" type="date"${bounds} value="${esc(date)}">`
+    + dateControlHtml(field, date, { id: `${id}-${side}`, lang, errCls })
     + `<select class="field-select" id="${id}-${side}-part" aria-label="${esc(t(lang, side === 'from' ? 'stayArrivalPart' : 'stayDeparturePart'))}"><option value="">${esc(t(lang, 'stayPartPlaceholder'))}</option>${options}</select></div>`;
 }
 
