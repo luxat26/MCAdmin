@@ -107,7 +107,8 @@ export function saveWorkshopPlan(formId, input, actor) {
         result.added++;
       } else if (reuse >= 0) {
         const [row] = freed.splice(reuse, 1);
-        const roomTaken = row.data.room && listRows(terms.id).some((r) => !r.archived && r.id !== row.id
+        // Termíny, které tento koncept ruší (zbývají ve `freed`), místnost v novém bloku nedrží.
+        const roomTaken = row.data.room && listRows(terms.id).some((r) => !r.archived && r.id !== row.id && !freed.some((f) => f.id === r.id)
           && Number(r.data.block) === blockId && Number(r.data.room) === Number(row.data.room));
         updateRow(terms.id, row.id, { block: blockId, ...(roomTaken ? { room: null } : {}) }, actor);
         result.moved++;

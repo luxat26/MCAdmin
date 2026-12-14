@@ -301,6 +301,17 @@ test('Service: přesun ponechá místnost, jen když je v novém bloku volná', 
   assert.deepEqual([a.id, a.data.block, a.data.room, a.data.capacity], [first.id, p.blocks.BLOK2, room.id, 12], 'volná místnost i kapacita zůstanou');
   assert.deepEqual([b.id, b.data.block], [second.id, p.blocks.BLOK2]);
   assert.ok(!b.data.room, 'místnost obsazená v novém bloku se uvolní');
+
+  // Místnost v cílovém bloku drží termín, který stejný koncept ruší → přesouvaný termín ji ponechá.
+  const third = createRow(terms.id, { block: p.blocks.BLOK3, workshop: p.ws[1].id, room: room.id }, ACTOR);
+  invalidateCatalogState(p.formId);
+  const freedResult = saveWorkshopPlan(p.formId, {
+    add: [{ workshopId: p.ws[0].id, blockId: p.blocks.BLOK3 }],
+    remove: [first.id, third.id],
+  }, ACTOR);
+  assert.deepEqual(freedResult, { formId: p.formId, added: 0, moved: 1, removed: 1 });
+  assert.deepEqual(p.termsOf(p.ws[0].id).map((r) => [r.id, r.data.block, r.data.room]), [[first.id, p.blocks.BLOK3, room.id]]);
+  assert.deepEqual(p.termsOf(p.ws[1].id).map((r) => r.id), [second.id]);
 });
 
 test('API: /workshop-plan bez přihlášení 401, mutace bez X-Requested-With 403', async () => {
