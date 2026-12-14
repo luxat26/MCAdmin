@@ -226,9 +226,8 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       photo2Id = (await upPhoto2.json()).attachment.id;
       createdAttachmentIds.push(photo2Id);
 
-      const pdfBytes = Buffer.from('%PDF-1.4 sample');
       const upPdf1 = await portalApi('POST', '/api/lecturer-portal/attachments', {
-        ownerSlug: 'workshops', filename: 'osnova.pdf', mimeType: 'application/pdf', dataBase64: pdfBytes.toString('base64'),
+        ownerSlug: 'workshops', filename: 'osnova.pdf', mimeType: 'application/pdf', dataBase64: Buffer.from('%PDF-1.4 sample').toString('base64'),
       });
       assert.equal(upPdf1.status, 200);
       pdf1Id = (await upPdf1.json()).attachment.id;
@@ -241,12 +240,14 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       pdf2Id = (await upPdf2.json()).attachment.id;
       createdAttachmentIds.push(pdf2Id);
 
-      const dl = await fetch(`${BASE}/api/public/catalog-attachments/${pdf1Id}`);
+      // Veřejně jen obrázky (fotky lektorů); PDF lektorů se navenek tváří jako neexistující.
+      const dl = await fetch(`${BASE}/api/public/catalog-attachments/${photo1Id}`);
       assert.equal(dl.status, 200);
-      assert.equal(dl.headers.get('content-type'), 'application/pdf');
+      assert.equal(dl.headers.get('content-type'), 'image/png');
       assert.equal(dl.headers.get('x-content-type-options'), 'nosniff');
-      assert.match(dl.headers.get('content-disposition'), /^inline; filename="osnova\.pdf"$/);
-      assert.deepEqual(Buffer.from(await dl.arrayBuffer()), pdfBytes);
+      assert.match(dl.headers.get('content-disposition'), /^inline; filename="ceska_fotka\.png"/);
+      assert.deepEqual(Buffer.from(await dl.arrayBuffer()), pngBytes);
+      assert.equal((await fetch(`${BASE}/api/public/catalog-attachments/${pdf1Id}`)).status, 404);
 
       assert.equal((await fetch(`${BASE}/api/public/catalog-attachments/99999999`)).status, 404);
     });
@@ -386,7 +387,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       assert.equal((await lastSpam.json()).emailSent, false);
       assert.deepEqual(repBody.attachments.map((a) => a.id).sort((a, b) => a - b), [photo2Id, pdf2Id].sort((a, b) => a - b));
       assert.equal((await fetch(`${BASE}/api/public/catalog-attachments/${photo1Id}`)).status, 404);
-      assert.equal((await fetch(`${BASE}/api/public/catalog-attachments/${pdf1Id}`)).status, 404);
+      assert.equal(db.prepare('SELECT id FROM catalog_attachments WHERE id = ?').get(pdf1Id), undefined);
 
       // Bound upload limit (lektor max 1, cizí rowId 403, bez tokenu 401)
       assert.equal((await portalApi('POST', '/api/lecturer-portal/attachments', {
@@ -516,6 +517,35 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       assert.equal(superRes.status, 200);
       const superMatched = (await superRes.json()).rows.find((r) => r.id === lecturerRowId);
       assert.equal(superMatched?.email, lecturerEmail.toLowerCase());
+    });
+
+    await t.test('Admin: přílohy workshopu v detailu a stažení pod původním názvem jen s canCatalogs', async () => {
+      const url = `/api/admin/catalogs/attachments/${pdf2Id}`;
+      assert.equal((await fetch(`${BASE}${url}`)).status, 401);
+
+      const readerCookie = await devLogin(readerEmail);
+      assert.equal((await adminApi(readerCookie, 'GET', url)).status, 403);
+      const readerDetail = await (await adminApi(readerCookie, 'GET', '/api/admin/catalogs/workshops')).json();
+      assert.equal('attachments' in readerDetail, false);
+
+      const editorCookie = await devLogin(editorEmail);
+      const editorDetail = await (await adminApi(editorCookie, 'GET', '/api/admin/catalogs/workshops')).json();
+      const meta = editorDetail.attachments.find((a) => a.id === pdf2Id);
+      assert.deepEqual(
+        { filename: meta?.filename, mimeType: meta?.mimeType, ownerRowId: meta?.ownerRowId, sizeBytes: meta?.sizeBytes },
+        { filename: 'osnova2.pdf', mimeType: 'application/pdf', ownerRowId: workshop1Id, sizeBytes: Buffer.from('%PDF-1.4 two').byteLength },
+      );
+      assert.equal('dataBase64' in meta, false);
+
+      const dl = await adminApi(editorCookie, 'GET', url);
+      assert.equal(dl.status, 200);
+      assert.equal(dl.headers.get('content-type'), 'application/pdf');
+      assert.equal(dl.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(dl.headers.get('content-disposition'), "attachment; filename=\"osnova2.pdf\"; filename*=UTF-8''osnova2.pdf");
+      assert.deepEqual(Buffer.from(await dl.arrayBuffer()), Buffer.from('%PDF-1.4 two'));
+
+      assert.equal((await adminApi(editorCookie, 'GET', '/api/admin/catalogs/attachments/99999999')).status, 404);
+      assert.equal((await adminApi(superadmin, 'GET', url)).status, 200);
     });
 
     await t.test('Rate limit: 21. požadavek na /lookup a 16. požadavek na /submit vrátí 429', async () => {

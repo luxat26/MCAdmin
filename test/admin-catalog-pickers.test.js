@@ -106,9 +106,24 @@ test('Výběry v editoru lektorů a workshopů (HTML)', async (t) => {
     setPickerOptions({ minDate: '2027-03-25', maxDate: '2027-03-27', days: DAYS, slotOptions: SLOTS });
   });
 
-  await t.test('ID příloh a fotky jsou jen ke čtení', () => {
-    assert.match(pickerInputHtml(col('attachment_ids'), '5, 6', 'f', 'data-k="attachment_ids"'), /readonly/);
+  await t.test('ID fotky je jen ke čtení', () => {
     assert.match(pickerInputHtml(col('photo_attachment_id', { type: 'number' }), 7, 'f', ''), /value="7" readonly/);
+  });
+
+  await t.test('Přílohy workshopu: názvy souborů ke stažení místo ID, hodnota se při uložení nemění', () => {
+    const attachments = [
+      { id: 5, filename: 'Program <b>.pdf', sizeBytes: 348160, mimeType: 'application/pdf' },
+      { id: 9, filename: 'Cizí.pdf', sizeBytes: 10, mimeType: 'application/pdf' },
+    ];
+    const html = pickerInputHtml(col('attachment_ids'), '5, 6', 'f', 'data-k="attachment_ids"', { attachments });
+    assert.match(html, /data-picker="attachments"/);
+    assert.match(html, /data-value="5, 6"/);
+    assert.match(html, /<a class="win-btn catalog-attachment-link" href="\/api\/admin\/catalogs\/attachments\/5" download title="Stáhnout soubor">📎 Program &lt;b&gt;\.pdf <span class="catalog-muted">340 KB<\/span><\/a>/);
+    assert.doesNotMatch(html, /attachments\/6|attachments\/9|readonly/, 'neznámé ID a cizí soubor se nevypíšou');
+    assert.equal(readPickerValue({ dataset: { picker: 'attachments', value: '5, 6' } }), '5, 6');
+
+    assert.match(pickerInputHtml(col('attachment_ids'), '', 'f', 'data-k="attachment_ids"', { attachments }), /<span class="catalog-muted">—<\/span>/);
+    assert.match(pickerInputHtml(col('attachment_ids'), '5', 'f', 'data-k="attachment_ids"'), /<span class="catalog-muted">—<\/span>/);
   });
 });
 
@@ -162,7 +177,7 @@ test('Výběry v editoru: čtení hodnot a kontrola', async (t) => {
 
 test('Napojení výběrů do dialogů číselníků a detailu workshopu', () => {
   const dialogs = read('public/js/admin/windows/catalog-dialogs.js');
-  assert.match(dialogs, /const picker = pickerInputHtml\(column, value, id, k\);/);
+  assert.match(dialogs, /const picker = pickerInputHtml\(column, value, id, k, \{ attachments: lookupDetail\(column\.catalogId\)\?\.attachments \}\);/);
   assert.match(dialogs, /const picked = readPickerValue\(el\);/);
   assert.match(dialogs, /clearedPickerKeys\(data, detail\.columns\)/);
   assert.match(dialogs, /wirePickers\(document\.getElementById\('catalogDialogBody'\)\)/);

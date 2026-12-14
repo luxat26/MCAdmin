@@ -339,6 +339,12 @@ export function listCatalogAttachmentsByOwner({ ownerSlug, ownerRowId = null } =
   return db.prepare(`SELECT ${ATTACHMENT_META_COLS} FROM catalog_attachments WHERE owner_slug = ? AND owner_row_id = ? ORDER BY id ASC`).all(cleanSlug, Number(ownerRowId)).map(mapAttachmentMeta);
 }
 
+/** Metadata příloh všech řádků jedné tabulky číselníku (bez `dataBase64`). @param {{ ownerSlug: string, catalogId: number }} options @returns {Array<ReturnType<typeof mapAttachmentMeta>>} */
+export function listCatalogAttachmentsByCatalog({ ownerSlug, catalogId }) {
+  return db.prepare(`SELECT ${ATTACHMENT_META_COLS} FROM catalog_attachments WHERE owner_slug = ? AND owner_row_id IN (SELECT id FROM catalog_rows WHERE catalog_id = ?) ORDER BY id ASC`)
+    .all(String(ownerSlug ?? ''), Number(catalogId)).map(mapAttachmentMeta);
+}
+
 /** Smaže přílohu z `catalog_attachments` uvnitř tx(). @param {number} id @returns {boolean} */
 export function deleteCatalogAttachment(id) {
   const numId = Number(id);

@@ -23,7 +23,8 @@ import {
   isCatalogsLive, setCatalogsLive, invalidateCatalogState, getCatalogOccupancy, getProgramRowImpact, getProgramSchedule,
   getProgramRoster,
 } from '../../services/catalog-options.service.js';
-import { listLecturerEmailsByRowIds } from '../../db/repos/lecturer-portal.repo.js';
+import { listLecturerEmailsByRowIds, findCatalogAttachmentById, listCatalogAttachmentsByCatalog } from '../../db/repos/lecturer-portal.repo.js';
+import { attachmentContentDisposition } from '../../domain/attachment-files.js';
 import { findLecturerPortalSchema } from '../../db/repos/lecturer-portal-schema.repo.js';
 import { eventDays } from '../../domain/edition-days.js';
 import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
@@ -132,11 +133,26 @@ catalogsRouter.post('/lecturer-reminder', canWrite, canEmail, async (req, res) =
   }
 });
 
-/** Obohatí detail číselníku `lecturers` o e-maily pouze pro oprávněné role (ADR-003). */
+// Stažení přílohy lektora (PDF k workshopu) pod původním názvem: jen canCatalogs, protože
+// PDF bývají interní (podrobný program pro tým). Musí být před /:catalogId.
+catalogsRouter.get('/attachments/:attachmentId', canWrite, (req, res) => {
+  const att = findCatalogAttachmentById(req.params.attachmentId);
+  if (!att) return res.status(404).json({ error: 'Příloha nebyla nalezena.' });
+  const buf = Buffer.from(att.dataBase64, 'base64');
+  res.setHeader('Content-Type', att.mimeType || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Length', String(buf.byteLength));
+  res.setHeader('Content-Disposition', attachmentContentDisposition(att.filename, 'attachment'));
+  return res.send(buf);
+});
+
+/** Obohatí detail číselníku `lecturers` o e-maily a `workshops` o názvy příloh, jen pro canCatalogs (ADR-003). */
 function enrichCatalogDetail(detail, perms) {
-  if (!detail || detail.slug !== 'lecturers' || (!perms?.canCatalogs && !perms?.superadmin)) {
-    return detail;
+  if (!detail || (!perms?.canCatalogs && !perms?.superadmin)) return detail;
+  if (detail.slug === 'workshops') {
+    return { ...detail, attachments: listCatalogAttachmentsByCatalog({ ownerSlug: 'workshops', catalogId: detail.id }) };
   }
+  if (detail.slug !== 'lecturers') return detail;
   const emailMap = listLecturerEmailsByRowIds(detail.rows.map((r) => r.id));
   return {
     ...detail,

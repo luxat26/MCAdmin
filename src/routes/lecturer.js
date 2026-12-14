@@ -25,6 +25,7 @@ import { eventDays } from '../domain/edition-days.js';
 import { normalizeMealsForPlan } from '../domain/pricing.js';
 import { dropSlotsOutsideStay, parseStayText, slotsWithinStay } from '../domain/lecturer-stay.js';
 import { broadcastAllPublicCardsUpdate } from '../services/kiosk-events.service.js';
+import { attachmentContentDisposition, isPublicAttachmentMime } from '../domain/attachment-files.js';
 import { requestSync } from '../sheets.js';
 
 export const lecturerRouter = express.Router();
@@ -127,10 +128,6 @@ const readToken = (req, { fromBody = false } = {}) => {
 const parseIdSet = (raw) => new Set(
   String(raw ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0),
 );
-
-const toSafeAsciiFilename = (name) => String(name ?? 'attachment')
-  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  .replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 120) || 'attachment';
 
 const sessionPayload = (session) => ({
   email: session.account.email,
@@ -439,14 +436,15 @@ lecturerRouter.post('/api/lecturer-portal/attachments', express.json({ limit: '4
   }
 });
 
+// Veřejně jen fotky (veřejný program, kiosk); PDF lektorů jsou interní → stejná 404 jako neexistující.
 lecturerRouter.get('/api/public/catalog-attachments/:id', (req, res) => {
   const att = findCatalogAttachmentById(req.params.id);
-  if (!att) return res.status(404).json({ error: 'Příloha nebyla nalezena.' });
+  if (!att || !isPublicAttachmentMime(att.mimeType)) return res.status(404).json({ error: 'Příloha nebyla nalezena.' });
 
   const buf = Buffer.from(att.dataBase64, 'base64');
   res.setHeader('Content-Type', att.mimeType || 'application/octet-stream');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Length', String(buf.byteLength));
-  res.setHeader('Content-Disposition', `inline; filename="${toSafeAsciiFilename(att.filename)}"`);
+  res.setHeader('Content-Disposition', attachmentContentDisposition(att.filename, 'inline'));
   return res.send(buf);
 });
