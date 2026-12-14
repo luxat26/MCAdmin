@@ -80,8 +80,15 @@ const SKIPPED_TYPES = new Set(['photo', 'attachments']);
 function formatValue(field, raw, lang) {
   const value = raw === null || raw === undefined ? '' : String(raw).trim();
   if (!value || !field.options?.length) return value;
+  const pickLabel = (hit) => (lang === 'en' && hit.label?.en) || hit.label?.cs || hit.value;
+  if (field.type === 'equipment') {
+    return value.split(';').map((s) => s.trim()).filter(Boolean).map((part) => {
+      const hit = field.options.find((o) => String(o.value).toLowerCase() === part.toLowerCase());
+      return hit ? pickLabel(hit) : part;
+    }).join('; ');
+  }
   const hit = field.options.find((o) => String(o.value).toLowerCase() === value.toLowerCase());
-  return hit ? ((lang === 'en' && hit.label?.en) || hit.label?.cs || hit.value) : value;
+  return hit ? pickLabel(hit) : value;
 }
 
 /**

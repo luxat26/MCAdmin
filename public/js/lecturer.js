@@ -236,7 +236,7 @@ function resolveEditedField(target) {
   if (!target) return null;
   let errKey = target.closest?.('[data-err-key]')?.getAttribute?.('data-err-key') || '';
   if (!errKey) {
-    const rawId = target.id || target.name || target.getAttribute?.('data-slot-of') || target.getAttribute?.('data-meal-of') || '';
+    const rawId = target.id || target.name || target.getAttribute?.('data-slot-of') || target.getAttribute?.('data-meal-of') || target.getAttribute?.('data-equip-of') || '';
     const m = /^lec-(?:lecturer|ws(\d+))-([a-z0-9_]+)/.exec(rawId);
     if (!m) return null;
     errKey = m[1] === undefined ? `lecturer.${m[2]}` : `ws.${m[1]}.${m[2]}`;

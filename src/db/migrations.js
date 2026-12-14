@@ -5,7 +5,7 @@
 import { nowLocal } from '../validate.js';
 import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
 import { migrateCatalogs, migrateCatalogAliases, migrateCatalogsPerForm, migratePricingCatalog } from './migrations-catalogs.js';
-import { migrateLecturerPortal, migrateLecturerStayPlan, migrateLecturerTokensAndStayCols, seedLecturerPortalSchema, seedLecturerReminderTemplates, seedLecturerAutoEmailTemplates, stripLecturerPortalHelp } from './migrations-lecturer.js';
+import { migrateLecturerEquipmentOptions, migrateLecturerPortal, migrateLecturerStayPlan, migrateLecturerTokensAndStayCols, seedLecturerPortalSchema, seedLecturerReminderTemplates, seedLecturerAutoEmailTemplates, stripLecturerPortalHelp } from './migrations-lecturer.js';
 import { migratePayments, seedPaymentTemplates } from './migrations-payments.js';
 import { WEEKDAYS } from '../domain/edition-days.js';
 
@@ -142,6 +142,11 @@ export const MIGRATIONS = [
     // Lookup tokeny lektorského portálu bez rotace a oprava sloupců pobytu/jídel (#316)
     name: '028_lecturer_portal_tokens_and_stay_cols',
     up: migrateLecturerTokensAndStayCols
+  },
+  {
+    // Výchozí zaškrtávací možnost „Projektor“ u pole Technika & vybavení (#325)
+    name: '029_lecturer_equipment_options',
+    up: migrateLecturerEquipmentOptions
   }
 ];
 

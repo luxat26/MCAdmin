@@ -135,6 +135,7 @@
 }
 .lec-add-row { display: flex; justify-content: center; margin-bottom: 8px; }
 .lec-equip-box { display: flex; flex-direction: column; gap: 10px; }
+.lec-equip-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
 /* Desired capacity: two-thumb slider over log stops (only thumbs take pointer events) */
 .lec-cap { display: flex; flex-direction: column; gap: 6px; }
 .lec-cap-value { font-weight: 600; color: var(--accent-text); }

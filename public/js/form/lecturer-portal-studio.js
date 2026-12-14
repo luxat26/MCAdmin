@@ -23,7 +23,7 @@ const TYPE_LABELS = {
   capacity: 'Kapacita (posuvník)',
 };
 const NEW_FIELD_TYPES = ['text', 'textarea', 'number', 'select', 'yes_no', 'choice_cards'];
-const EDITABLE_OPTION_TYPES = new Set(['select', 'choice_cards', 'slots']);
+const EDITABLE_OPTION_TYPES = new Set(['select', 'choice_cards', 'slots', 'equipment']);
 // Pevné typy se nedají znovu přidat (mají vazbu na konkrétní sloupec) → jen skrýt, ne odebrat.
 const FIXED_TYPES = new Set(['photo', 'attachments', 'equipment', 'stay', 'stay_type', 'meals', 'capacity']);
 const isMandatory = (f) => f.key === 'name';

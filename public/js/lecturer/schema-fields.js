@@ -17,6 +17,7 @@ const WIDE_KEYS = new Set(['lecturer.note', 'workshop.name', 'workshop.recording
 // Pole, která prohlížeč umí předvyplnit z uložených údajů (HTML autocomplete token).
 const AUTOFILL_TOKENS = { 'lecturer.name': 'name' };
 const PROJECTOR_RE = /\b(?:projektor|projector)\b/i;
+const DEFAULT_EQUIP_OPTIONS = [{ value: 'Projektor', label: { cs: 'Projektor', en: 'Projector' } }];
 
 /** Escapes HTML special characters to prevent XSS. @param {unknown} str @returns {string} */
 export function escapeHtml(str) {
@@ -28,27 +29,35 @@ export function escapeHtml(str) {
 /** Picks the cs/en text of a localized schema object (falls back to cs). @param {{ cs?: string, en?: string }} obj @param {'cs'|'en'} lang @returns {string} */
 export const loc = (obj, lang) => (lang === 'en' && obj?.en) || obj?.cs || '';
 
-/** Serializes projector flag and custom note into canonical workshop.note. @param {{ hasProjector?: boolean, otherText?: string }} [options={}] @returns {string} */
-export function serializeEquipmentNote({ hasProjector = false, otherText = '' } = {}) {
+/** Serializes selected equipment items (and legacy hasProjector) + custom note into workshop.note. @param {{ selectedItems?: string[], hasProjector?: boolean, otherText?: string, options?: object[] }} [input={}] @returns {string} */
+export function serializeEquipmentNote({ selectedItems, hasProjector = false, otherText = '', options = [] } = {}) {
+  const raw = Array.isArray(selectedItems) ? selectedItems : (hasProjector ? ['Projektor'] : []);
+  const unique = [...new Set(raw.map((s) => String(s ?? '').trim()).filter(Boolean))];
+  const idx = new Map((options || []).map((o, i) => [o.value, i]));
+  const items = idx.size ? unique.sort((a, b) => (idx.get(a) ?? idx.size) - (idx.get(b) ?? idx.size)) : unique;
   const other = String(otherText ?? '').trim();
-  return hasProjector && other ? `Projektor; ${other}` : hasProjector ? 'Projektor' : other;
+  return [...items, other].filter(Boolean).join('; ');
 }
 
-/** Parses workshop.note bidirectionally for Projektor/Projector and remaining note. @param {unknown} raw @returns {{ hasProjector: boolean, otherText: string }} */
-export function parseEquipmentNote(raw) {
+/** Parses workshop.note bidirectionally against equipment options (with legacy Projektor/Projector fallback). @param {unknown} raw @param {object[]} [options=DEFAULT_EQUIP_OPTIONS] @returns {{ selectedItems: string[], otherText: string }} */
+export function parseEquipmentNote(raw, options = DEFAULT_EQUIP_OPTIONS) {
   const text = String(raw ?? '').trim();
-  if (!text) return { hasProjector: false, otherText: '' };
-  let hasProjector = false;
-  const rest = [];
+  if (!text) return { selectedItems: [], otherText: '' };
+  const opts = Array.isArray(options) ? options : DEFAULT_EQUIP_OPTIONS;
+  const lookup = new Map(opts.flatMap((o) => [o.value, o.label?.cs, o.label?.en].filter(Boolean).map((s) => [s.toLowerCase(), o.value])));
+  const matched = new Set(), rest = [];
   for (const part of text.split(';').map((s) => s.trim()).filter(Boolean)) {
-    if (/^(?:projektor|projector)$/i.test(part)) hasProjector = true;
+    const canon = lookup.get(part.toLowerCase());
+    if (canon) matched.add(canon);
     else rest.push(part);
   }
-  if (!hasProjector && PROJECTOR_RE.test(text)) {
-    const cleaned = text.replace(/\b(?:projektor|projector)\b\s*[,;:\-]?\s*/gi, '').replace(/^[,;\s]+|[,;\s]+$/g, '').trim();
-    return { hasProjector: true, otherText: cleaned };
+  const projOpt = opts.find((o) => PROJECTOR_RE.test(o.value) || PROJECTOR_RE.test(o.label?.cs) || PROJECTOR_RE.test(o.label?.en));
+  let otherText = rest.join('; ');
+  if (projOpt && !matched.has(projOpt.value) && PROJECTOR_RE.test(otherText)) {
+    matched.add(projOpt.value);
+    otherText = otherText.replace(/\b(?:projektor|projector)\b\s*[,;:\-]?\s*/gi, '').replace(/^[,;\s]+|[,;\s]+$/g, '').trim();
   }
-  return { hasProjector, otherText: rest.join('; ') };
+  return { selectedItems: opts.map((o) => o.value).filter((v) => matched.has(v)), otherText };
 }
 
 /** Serializes selected slot values (in schema option order) and an optional note. @param {{ selectedSlots?: string[], extraNote?: string, options?: object[] }} [input={}] @returns {string} */
@@ -76,7 +85,7 @@ export function parsePreferredSlots(raw, options = []) {
 /** Empty UI value of a field. @param {object} field @returns {unknown} */
 export function emptyFieldValue(field) {
   if (field.type === 'slots') return { selectedSlots: [], extraNote: '' };
-  if (field.type === 'equipment') return { hasProjector: false, otherText: '' };
+  if (field.type === 'equipment') return { selectedItems: [], otherText: '' };
   if (field.type === 'stay') return emptyStay();
   if (field.type === 'photo' || field.type === 'capacity') return null;
   if (field.type === 'attachments') return [];
@@ -86,7 +95,7 @@ export function emptyFieldValue(field) {
 /** Converts a stored catalog value into the UI value of a field. @param {object} field @param {unknown} raw @returns {unknown} */
 export function fieldValueFromCatalog(field, raw) {
   if (field.type === 'slots') return parsePreferredSlots(raw, field.options);
-  if (field.type === 'equipment') return parseEquipmentNote(raw);
+  if (field.type === 'equipment') return parseEquipmentNote(raw, field.options);
   if (field.type === 'stay') return parseStay(raw);
   if (field.type === 'capacity') return parseCapacity(raw);
   if (field.type === 'photo') return Number(raw) || null;
@@ -97,7 +106,7 @@ export function fieldValueFromCatalog(field, raw) {
 /** Converts a UI value into the payload value sent to the server. @param {object} field @param {unknown} value @returns {unknown} */
 export function fieldValueToCatalog(field, value) {
   if (field.type === 'slots') return serializePreferredSlots({ ...value, options: field.options });
-  if (field.type === 'equipment') return serializeEquipmentNote(value);
+  if (field.type === 'equipment') return serializeEquipmentNote({ ...value, options: field.options });
   if (field.type === 'stay') return serializeStay(value);
   if (field.type === 'capacity') return serializeCapacity(value);
   if (field.type === 'photo') return value || null;
@@ -136,8 +145,10 @@ export function formatFieldForSummary(field, value, lang, offer) {
   if (field.type === 'stay') return formatStay(value, lang) || String(value?.legacy ?? '').trim();
   if (field.type === 'capacity') return formatCapacity(value, lang);
   if (field.type === 'equipment') {
-    const other = String(value?.otherText ?? '').trim();
-    return [value?.hasProjector ? t(lang, 'wsEquipProjector') : '', other].filter(Boolean).join('; ');
+    const opts = field.options?.length ? field.options : DEFAULT_EQUIP_OPTIONS;
+    const sel = Array.isArray(value?.selectedItems) ? value.selectedItems : (value?.hasProjector ? ['Projektor'] : []);
+    const labels = opts.filter((o) => sel.includes(o.value)).map((o) => loc(o.label, lang));
+    return [...labels, String(value?.otherText ?? '').trim()].filter(Boolean).join('; ');
   }
   return String(value ?? '').trim();
 }
@@ -197,8 +208,13 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
       return renderStayControl(field, value, { id, lang, errCls });
     case 'capacity':
       return renderCapacityControl(value, { id, lang, errCls });
-    case 'equipment':
-      return `<div class="lec-equip-box"><label class="checkbox-card" for="${id}-proj"><input type="checkbox" id="${id}-proj"${checked(value?.hasProjector)}><span class="checkbox-card-text">${escapeHtml(t(lang, 'wsEquipProjector'))}</span></label><label class="field-label" for="${id}-other">${escapeHtml(t(lang, 'wsEquipOtherLabel'))}</label><input class="field-input${errCls}" id="${id}-other" type="text"${maxLen} value="${escapeHtml(value?.otherText)}" placeholder="${ph}"></div>`;
+    case 'equipment': {
+      const sel = Array.isArray(value?.selectedItems) ? value.selectedItems : (value?.hasProjector ? ['Projektor'] : []);
+      const checks = opts.length
+        ? `<div class="lec-equip-checks">${opts.map((o) => `<label class="checkbox-card"><input type="checkbox" data-equip-of="${id}" value="${escapeHtml(o.value)}"${checked(sel.includes(o.value))}><span class="checkbox-card-text">${escapeHtml(loc(o.label, lang))}</span></label>`).join('')}</div><label class="field-label" for="${id}-other">${escapeHtml(t(lang, 'wsEquipOtherLabel'))}</label>`
+        : '';
+      return `<div class="lec-equip-box">${checks}<input class="field-input${errCls}" id="${id}-other" type="text"${maxLen} value="${escapeHtml(value?.otherText)}" placeholder="${ph}"></div>`;
+    }
     case 'photo': {
       const photo = attachments[0];
       const preview = photo ? `<div class="lec-photo-preview"><img src="${escapeHtml(photo.src)}" alt="${escapeHtml(photo.filename)}"><span>${escapeHtml(photo.filename)}</span><button type="button" class="lec-btn-mini" data-action="remove-photo">${escapeHtml(t(lang, 'profPhotoRemoveBtn'))}</button></div>` : '';
@@ -260,9 +276,9 @@ export function readFieldFromDom(field, id, doc) {
   if (field.type === 'stay') return readStayFromDom(id, doc);
   if (field.type === 'capacity') return readCapacityFromDom(id, doc);
   if (field.type === 'equipment') {
-    const proj = doc.getElementById(`${id}-proj`), other = doc.getElementById(`${id}-other`);
-    if (!proj && !other) return undefined;
-    return { hasProjector: Boolean(proj?.checked), otherText: other ? other.value : '' };
+    const boxes = doc.querySelectorAll?.(`input[data-equip-of="${id}"]`), other = doc.getElementById(`${id}-other`);
+    if (!boxes?.length && !other) return undefined;
+    return { selectedItems: [...(boxes || [])].filter((b) => b.checked).map((b) => b.value), otherText: other ? other.value : '' };
   }
   return undefined;
 }
