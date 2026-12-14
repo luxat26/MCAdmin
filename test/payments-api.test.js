@@ -383,4 +383,32 @@ describe('payments API (#189)', () => {
       try { deleteForm(otherFormId); } catch {}
     }
   });
+
+  test('14. assignPayment a ignorePayment: atomický rollback při chybě a obnova stavu', async () => {
+    const regItem = await mkReg(1000);
+    const imp = await applyOk([rowFor(regItem, 1000)], { doc: `TX${RUN}`, fileName: `tx-${RUN}.xlsx` });
+    const paymentRow = db.prepare('SELECT id, state FROM payments WHERE import_id = ?').get(imp.importId);
+    assert.ok(paymentRow?.id);
+    assert.equal(status(regItem.id), 'Zaplaceno');
+
+    // Chybná alokace musí vrátit celou tx() zpět včetně deleteAllocationsByPayment
+    const badAssign = await api('POST', `/${paymentRow.id}/assign`, { allocations: [{ registrationId: 999999999 }] });
+    assert.equal(badAssign.status, 404);
+    assert.equal(status(regItem.id), 'Zaplaceno');
+    assert.equal(db.prepare('SELECT state FROM payments WHERE id = ?').get(paymentRow.id).state, 'matched');
+    assert.equal(db.prepare('SELECT COUNT(*) AS c FROM payment_allocations WHERE payment_id = ?').get(paymentRow.id).c, 1);
+
+    // ignorePayment v jedné tx() smaže alokaci a přepočte stav registrace
+    const ign = await api('POST', `/${paymentRow.id}/ignore`, {});
+    assert.equal(ign.status, 200);
+    assert.equal(db.prepare('SELECT state FROM payments WHERE id = ?').get(paymentRow.id).state, 'ignored');
+    assert.equal(db.prepare('SELECT COUNT(*) AS c FROM payment_allocations WHERE payment_id = ?').get(paymentRow.id).c, 0);
+    assert.equal(status(regItem.id), 'Čeká na platbu');
+
+    // Opětovné assignPayment v jedné tx() obnoví alokaci i stav registrace
+    const reAssign = await api('POST', `/${paymentRow.id}/assign`, { allocations: [{ registrationId: regItem.id }] });
+    assert.equal(reAssign.status, 200);
+    assert.equal(db.prepare('SELECT state FROM payments WHERE id = ?').get(paymentRow.id).state, 'matched');
+    assert.equal(status(regItem.id), 'Zaplaceno');
+  });
 });

@@ -6,8 +6,8 @@ import { config } from '../src/config.js';
 import { createRow, deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import {
   createCatalogAttachment, deleteCatalogAttachment, deleteLecturerAccount,
-  findCatalogAttachmentById, findLecturerAccountByEmail, issueLecturerLookupToken,
-  pruneStagedCatalogAttachments, rotateLecturerToken,
+  deleteLecturerLookupToken, findCatalogAttachmentById, findLecturerAccountByEmail,
+  issueLecturerLookupToken, pruneStagedCatalogAttachments, rotateLecturerToken,
 } from '../src/db/repos/lecturer-portal.repo.js';
 import {
   buildLecturerConfirmationEmail,
@@ -421,6 +421,11 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
 
       const expired = issueLecturerLookupToken(accBefore.id, { actor: 'Test', ttlMs: 1000, now: new Date(Date.now() - 10_000) });
       assert.equal((await portalApi('GET', `/api/lecturer-portal/session?token=${encodeURIComponent(expired.token)}`)).status, 401);
+
+      const failedMailToken = issueLecturerLookupToken(accBefore.id, { actor: 'Test' });
+      assert.equal(deleteLecturerLookupToken(failedMailToken.id), true);
+      assert.equal((await portalApi('GET', `/api/lecturer-portal/session?token=${encodeURIComponent(failedMailToken.token)}`)).status, 401);
+      assert.equal((await portalApi('GET', `/api/lecturer-portal/session?token=${encodeURIComponent(activeToken)}`)).status, 200);
 
       const rotated = rotateLecturerToken(accBefore.id, { actor: 'Test' });
       assert.equal((await portalApi('GET', `/api/lecturer-portal/session?token=${encodeURIComponent(activeToken)}`)).status, 401);
