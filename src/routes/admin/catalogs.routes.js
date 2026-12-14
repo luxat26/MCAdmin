@@ -18,6 +18,7 @@ import {
 } from '../../db/repos/catalog-rows.repo.js';
 import { updateRowWithCascade } from '../../services/catalog-migration.service.js';
 import { saveWorkshopDetail } from '../../services/workshop-detail.service.js';
+import { getWorkshopPlanData, saveWorkshopPlan } from '../../services/workshop-plan.service.js';
 import { requestSync } from '../../sheets.js';
 import {
   isCatalogsLive, setCatalogsLive, invalidateCatalogState, getCatalogOccupancy, getProgramRowImpact, getProgramSchedule,
@@ -87,6 +88,20 @@ catalogsRouter.put('/live', requireSuperadmin, (req, res) => {
 // Rozpis místností & přípravy (issue #146): smí každý aktivní admin, jen programová data
 // a počty bez kontaktů a účastníků (ADR-003). Musí být před /:catalogId.
 catalogsRouter.get('/program-schedule', (req, res) => respond(res, () => getProgramSchedule(Number(req.query.formId) || getCurrentEditionFormId())));
+
+// Rozvrh workshopů (issue #317): mapa „kdy kdo může“ smí každý aktivní admin (jen programová data
+// a počty přihlášek, ADR-003), koncept uloží jen canCatalogs v jedné tx(). Musí být před /:catalogId.
+catalogsRouter.get('/workshop-plan', (req, res) => {
+  const formId = requireValidForm(req.query.formId, res);
+  if (!formId) return;
+  return respond(res, () => getWorkshopPlanData(formId));
+});
+
+catalogsRouter.post('/workshop-plan', canWrite, (req, res) => {
+  const formId = requireValidForm(req.query.formId ?? req.body?.formId, res);
+  if (!formId) return;
+  return respondWrite(res, () => saveWorkshopPlan(formId, req.body, actorOf(req.user)));
+});
 
 // Jmenný rozpis workshopů: osobní údaje → jen s modulem Administrativa a právem vidět jméno
 // a příjmení, bloky jen z viditelných sloupců (ADR-003). Musí být před /:catalogId.

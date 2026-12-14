@@ -37,6 +37,7 @@ import {
   openWorkshopDetail
 } from './workshop-board.js';
 import { canSendLecturerReminder, openLecturerReminderDialog } from './lecturer-reminder.js';
+import { openWorkshopPlanner } from './workshop-planner.js';
 
 export const CATALOG_TYPE_LABELS = { text: 'Text', textarea: 'Dlouhý text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
 
@@ -465,6 +466,7 @@ function renderCatalogsWindow() {
   btn('catalogColumnsBtn', canWrite, !detail && !isBoard());
   btn('catalogDeleteTableBtn', canWrite && detail && !detail.isSystem);
   btn('catalogLecturerReminderBtn', !isBoard() && canSendLecturerReminder(detail));
+  btn('catalogPlannerBtn', isBoard() || ['blocks', 'lecturers'].includes(detail?.slug));
   syncCatalogRowActions(detail);
   renderCatalogGrid();
 }
@@ -493,6 +495,11 @@ export function deleteSelectedCatalogRow() {
 /** ✉️ Upomínka k registraci lektorům „Celý MC“ aktuálního ročníku okna (issue #280). */
 export function openLecturerReminder() {
   return openLecturerReminderDialog(getActiveCatalogFormId());
+}
+
+/** 🗓️ Rozvrh workshopů aktuálního ročníku okna (issue #317); po uložení obnoví Číselníky. */
+export function openCatalogWorkshopPlanner() {
+  return openWorkshopPlanner({ formId: getActiveCatalogFormId(), onSaved: refreshAfterCatalogWrite });
 }
 
 /** 🧩 Sloupce…: v tabulce Workshopy sloupce workshopů. */
@@ -538,6 +545,7 @@ if (typeof window !== 'undefined') {
   window.deleteSelectedCatalogRow = deleteSelectedCatalogRow;
   window.openCurrentCatalogColumns = openCurrentCatalogColumns;
   window.openLecturerReminder = openLecturerReminder;
+  window.openCatalogWorkshopPlanner = openCatalogWorkshopPlanner;
   window.deleteOrArchiveCatalogRow = deleteOrArchiveCatalogRow;
   window.openCatalogColumnsDialog = openCatalogColumnsDialog;
   window.openNewCatalogDialog = openNewCatalogDialog;
