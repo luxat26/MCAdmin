@@ -26,7 +26,7 @@ export function createMockDom(initialSearch = '') {
     'lecTokenErrorCard', 'lecTokenErrorTitle', 'lecTokenErrorText', 'lecRecoveryForm',
     'lecRecoveryEmailLabel', 'lecRecoveryEmailInput', 'lecRecoveryError', 'lecRecoverySubmitBtn', 'lecRecoveryBackBtn',
     'lecLookupView', 'lecIntroCard', 'lecIntroEyebrow', 'lecIntroTitle', 'lecIntroBody',
-    'lecLookupCard', 'lecLookupTitle', 'lecLookupSubtitle', 'lecLookupForm', 'lecHoneypot',
+    'lecLookupCard', 'lecLookupForm', 'lecHoneypot',
     'lecLookupEmailLabel', 'lecLookupEmailInput', 'lecLookupError', 'lecLookupSubmitBtn',
     'lecMagicSentCard', 'lecMagicSentTitle', 'lecMagicSentText', 'lecTryAnotherEmailBtn',
     'lecFormView', 'lecFormHeader', 'lecFormEyebrow', 'lecFormTitle', 'lecFormSubtitle', 'lecModeBadge',

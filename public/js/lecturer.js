@@ -156,7 +156,7 @@ export async function loadSessionByToken(token, { adoptLecturerLang = false } = 
   portalState.tokenErrorIsPastEdition = false;
   if (!cleanToken) { portalState.mode = 'tokenError'; renderCurrentView(); return; }
   try {
-    const data = await portalFetch(`/api/lecturer-portal/session?token=${encodeURIComponent(cleanToken)}`);
+    const data = await portalFetch('/api/lecturer-portal/session/activate', { method: 'POST', body: { token: cleanToken } });
     portalState.isEditMode = true; portalState.token = cleanToken; hydrateSessionPayload(data, { adoptLecturerLang }); portalState.mode = 'form';
     portalState.draftDirty = false; applyStoredDraft({ mode: 'edit', email: data.email, base: portalState.draftBase });
   } catch (err) {
