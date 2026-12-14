@@ -14,7 +14,7 @@ import { findFormById, getCurrentEditionFormId } from '../db/repos/forms.repo.js
 import {
   findLecturerAccountByEmail, findLecturerSessionByToken, issueLecturerLookupToken, deleteLecturerLookupToken,
   createLecturerSubmission, updateLecturerSubmission, createCatalogAttachment,
-  findCatalogAttachmentById, listCatalogAttachmentsByOwner, deleteCatalogAttachment,
+  findCatalogAttachmentById, listCatalogAttachmentsByOwner, deleteCatalogAttachment, setWorkshopAttachmentsShared,
 } from '../db/repos/lecturer-portal.repo.js';
 import {
   buildLecturerEditUrl, sendLecturerConfirmationEmail, sendLecturerMagicLinkEmail,
@@ -142,6 +142,9 @@ const readToken = (req, { fromBody = false } = {}) => {
 const parseIdSet = (raw) => new Set(
   String(raw ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0),
 );
+
+// Sdílení příloh s účastníky v Kiosku (#322): ID sdílených příloh; bez pole (např. archivace) se sdílení nemění.
+const readSharedAttachmentIds = (body) => (Array.isArray(body?.sharedAttachmentIds) ? body.sharedAttachmentIds : null);
 
 const sessionPayload = (session) => ({
   email: session.account.email,
@@ -302,7 +305,12 @@ lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb'
     if (!validLecturer.lang && (body.lang === 'cs' || body.lang === 'en')) validLecturer.lang = body.lang;
     const validWorkshops = schemaClean.workshops.map((ws) => validateWorkshopItem(ws, null, claimed));
 
-    const created = createLecturerSubmission({ email, formId: editionFormId, lecturer: validLecturer, workshops: validWorkshops, actor: `Lektor (${email})` });
+    const sharedIds = readSharedAttachmentIds(body);
+    const created = tx(() => {
+      const result = createLecturerSubmission({ email, formId: editionFormId, lecturer: validLecturer, workshops: validWorkshops, actor: `Lektor (${email})` });
+      if (sharedIds) setWorkshopAttachmentsShared({ workshopRowIds: result.workshops.map((w) => w.id), sharedIds, actor: `Lektor (${email})` });
+      return result;
+    });
     syncCatalogState(editionFormId);
 
     const lang = created.lecturer?.data?.lang === 'en' ? 'en' : 'cs';
@@ -378,6 +386,10 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
         if (!prevList) continue;
         const keepIds = parseIdSet(ws.data?.attachment_ids);
         for (const att of prevList) if (!keepIds.has(att.id)) deleteCatalogAttachment(att.id);
+      }
+      const sharedIds = readSharedAttachmentIds(body);
+      if (sharedIds) {
+        setWorkshopAttachmentsShared({ workshopRowIds: updated.workshops.map((w) => w.id), sharedIds, actor: `Lektor (${session.account.email})` });
       }
     });
 

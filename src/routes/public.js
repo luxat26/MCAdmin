@@ -1,6 +1,7 @@
 import express from 'express';
 import { db, tx, audit, insertRegistration, getRegistration, allForms, getForm, getFormBySlug } from '../db.js';
-import { findParticipantCardByUid, findKioskGuestCard } from '../db/repos/kiosk.repo.js';
+import { findParticipantCardByUid, findKioskGuestCard, findKioskMaterialByUid } from '../db/repos/kiosk.repo.js';
+import { attachmentContentDisposition } from '../domain/attachment-files.js';
 import { markLiveMessagesReadByUid } from '../db/repos/live-mail.repo.js';
 import { registerPublicCardSseClient, broadcastLiveMailChange } from '../services/kiosk-events.service.js';
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
@@ -52,6 +53,19 @@ publicRouter.get('/api/kiosk/guest', (_req, res) => {
   const card = findKioskGuestCard();
   if (!card) return res.status(404).json({ error: 'Aktuální ročník nebyl nalezen.' });
   res.json({ ok: true, card });
+});
+
+// Materiál lektora (#322): jen soubor sdílený s účastníky u workshopu, na který je visačka zapsaná; jinak 404.
+publicRouter.get('/api/kiosk/materials/:id', (req, res) => {
+  const uid = String(req.query.uid ?? '').trim();
+  const att = uid ? findKioskMaterialByUid(uid, req.params.id) : null;
+  if (!att) return res.status(404).json({ error: 'Materiál nebyl nalezen.' });
+  const buf = Buffer.from(att.dataBase64, 'base64');
+  res.setHeader('Content-Type', att.mimeType || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Length', String(buf.byteLength));
+  res.setHeader('Content-Disposition', attachmentContentDisposition(att.filename, 'inline'));
+  return res.send(buf);
 });
 
 publicRouter.get('/api/kiosk/card-events', (req, res) => {

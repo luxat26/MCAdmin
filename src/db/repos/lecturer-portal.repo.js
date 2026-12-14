@@ -13,7 +13,7 @@ import { createRow, setRowArchived, updateRow } from './catalog-rows.repo.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SENSITIVE_KEYS = new Set(['email', 'token', 'token_hash', 'tokenHash']);
-const ATTACHMENT_META_COLS = 'id, owner_slug, owner_row_id, filename, mime_type, size_bytes, created_at';
+const ATTACHMENT_META_COLS = 'id, owner_slug, owner_row_id, filename, mime_type, size_bytes, created_at, shared_with_participants';
 
 const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase();
 
@@ -32,6 +32,7 @@ const mapAccount = (r) => (r ? {
 const mapAttachmentMeta = (r) => ({
   id: r.id, ownerSlug: r.owner_slug, ownerRowId: r.owner_row_id ?? null,
   filename: r.filename, mimeType: r.mime_type, sizeBytes: r.size_bytes, createdAt: r.created_at,
+  sharedWithParticipants: Boolean(r.shared_with_participants),
 });
 
 const mapAttachment = (r) => (r ? { ...mapAttachmentMeta(r), dataBase64: r.data_base64 } : null);
@@ -398,7 +399,7 @@ export function createCatalogAttachment({ ownerSlug = '', ownerRowId = null, fil
     const id = Number(db.prepare(
       'INSERT INTO catalog_attachments (owner_slug, owner_row_id, filename, mime_type, size_bytes, data_base64, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ).run(cleanOwnerSlug, cleanOwnerRowId, cleanName, cleanMime, sizeBytes, cleanBase64, now).lastInsertRowid);
-    return { id, ownerSlug: cleanOwnerSlug, ownerRowId: cleanOwnerRowId, filename: cleanName, mimeType: cleanMime, sizeBytes, createdAt: now };
+    return { id, ownerSlug: cleanOwnerSlug, ownerRowId: cleanOwnerRowId, filename: cleanName, mimeType: cleanMime, sizeBytes, createdAt: now, sharedWithParticipants: false };
   });
 }
 
@@ -422,6 +423,55 @@ export function listCatalogAttachmentsByOwner({ ownerSlug, ownerRowId = null } =
 export function listCatalogAttachmentsByCatalog({ ownerSlug, catalogId }) {
   return db.prepare(`SELECT ${ATTACHMENT_META_COLS} FROM catalog_attachments WHERE owner_slug = ? AND owner_row_id IN (SELECT id FROM catalog_rows WHERE catalog_id = ?) ORDER BY id ASC`)
     .all(String(ownerSlug ?? ''), Number(catalogId)).map(mapAttachmentMeta);
+}
+
+const toRowIds = (list) => [...new Set((Array.isArray(list) ? list : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+
+/**
+ * Sdílení příloh workshopů s účastníky v Kiosku (#322): u příloh zadaných workshopů budou sdílené
+ * právě `sharedIds`, ostatní ne. Cizí přílohy se nemění; každá změna jde do audit_log, vše v tx().
+ * @param {{ workshopRowIds: number[], sharedIds: unknown[], actor: string }} options
+ * @returns {number} Počet změněných příloh
+ */
+export function setWorkshopAttachmentsShared({ workshopRowIds = [], sharedIds = [], actor = 'Systém' } = {}) {
+  const ids = toRowIds(workshopRowIds);
+  if (!ids.length) return 0;
+  const wanted = new Set(toRowIds(sharedIds));
+  return tx(() => {
+    const rows = db.prepare(`SELECT id, owner_row_id, filename, shared_with_participants FROM catalog_attachments WHERE owner_slug = 'workshops' AND owner_row_id IN (${ids.map(() => '?').join(',')})`).all(...ids);
+    const update = db.prepare('UPDATE catalog_attachments SET shared_with_participants = ? WHERE id = ?');
+    let changed = 0;
+    for (const r of rows) {
+      const next = wanted.has(r.id) ? 1 : 0;
+      if (Number(r.shared_with_participants) === next) continue;
+      update.run(next, r.id);
+      audit({
+        actor, action: 'catalog_attachment_share', field: 'catalog_attachments',
+        oldValue: JSON.stringify({ attachmentId: r.id, sharedWithParticipants: !next }),
+        newValue: JSON.stringify({ attachmentId: r.id, sharedWithParticipants: Boolean(next) }),
+        note: `${next ? 'Sdíleno' : 'Nesdíleno'} s účastníky: „${r.filename}“ (workshop #${r.owner_row_id})`,
+      });
+      changed++;
+    }
+    return changed;
+  });
+}
+
+/**
+ * Sdílené materiály workshopů pro kartu účastníka v Kiosku (jen metadata, bez obsahu).
+ * @param {number[]} workshopRowIds
+ * @returns {Map<number, Array<{ id: number, filename: string, sizeBytes: number }>>}
+ */
+export function listSharedWorkshopMaterials(workshopRowIds) {
+  const ids = toRowIds(workshopRowIds);
+  const out = new Map();
+  if (!ids.length) return out;
+  const rows = db.prepare(`SELECT id, owner_row_id, filename, size_bytes FROM catalog_attachments WHERE owner_slug = 'workshops' AND shared_with_participants = 1 AND owner_row_id IN (${ids.map(() => '?').join(',')}) ORDER BY id ASC`).all(...ids);
+  for (const r of rows) {
+    if (!out.has(r.owner_row_id)) out.set(r.owner_row_id, []);
+    out.get(r.owner_row_id).push({ id: r.id, filename: r.filename, sizeBytes: r.size_bytes });
+  }
+  return out;
 }
 
 /** Smaže přílohu z `catalog_attachments` uvnitř tx(). @param {number} id @returns {boolean} */

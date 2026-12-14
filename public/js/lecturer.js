@@ -315,12 +315,16 @@ export async function handlePortalSubmit(event) {
     ...toPayload(fieldsOf('workshop'), ws.values),
     ...(ws.id ? { id: ws.id } : {}), ...(portalState.isEditMode ? { archived: Boolean(ws.archived) } : {}),
   }));
+  // Hidden attachments field (Studio) = no share list, so an admin's sharing is kept.
+  const sharedAttachmentIds = fieldsOf('workshop').some((f) => f.key === ATT_KEY)
+    ? portalState.workshops.flatMap((ws) => ws.values[ATT_KEY] || []).filter((id) => portalState.attachmentsById.get(id)?.sharedWithParticipants)
+    : undefined;
   try {
     if (portalState.isEditMode) {
-      const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload } });
+      const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload, sharedAttachmentIds } });
       portalState.editUrl = ''; hydrateSessionPayload(res); portalState.emailSent = Boolean(res.emailSent);
     } else {
-      const res = await portalFetch('/api/lecturer-portal/submit', { method: 'POST', body: { email: portalState.email, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload, website: '' } });
+      const res = await portalFetch('/api/lecturer-portal/submit', { method: 'POST', body: { email: portalState.email, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload, sharedAttachmentIds, website: '' } });
       portalState.token = res.token || ''; portalState.editUrl = res.editUrl || ''; portalState.emailSent = Boolean(res.emailSent); portalState.isEditMode = true; hydrateSessionPayload(res);
     }
     clearDraft(); portalState.draftDirty = false;
@@ -373,6 +377,8 @@ function bindDomEvents() {
   const onChange = async (e) => {
     const el = e.target;
     portalState.draftDirty = true;
+    const shareAtt = portalState.attachmentsById.get(Number(el.getAttribute?.('data-share-att')));
+    if (shareAtt) { shareAtt.sharedWithParticipants = Boolean(el.checked); return; } // Kiosk materials (#322), saved with the form
     if (el.type === 'radio' || el.type === 'checkbox' || String(el.id || '').startsWith(fieldDomId(null, 'stay_duration'))) { // stay dates redraw meals (#277)
       syncDomToState();
       el.closest?.('.lec-radio-row, .lec-choice-grid, .lec-slots-grid')?.querySelectorAll('label')

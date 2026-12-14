@@ -147,6 +147,16 @@ export const MIGRATIONS = [
     // Výchozí zaškrtávací možnost „Projektor“ u pole Technika & vybavení (#325)
     name: '029_lecturer_equipment_options',
     up: migrateLecturerEquipmentOptions
+  },
+  {
+    // Materiály lektorů pro účastníky v Kiosku: sdílení po jednotlivých souborech, výchozí = nesdílet (#322)
+    name: '030_attachment_participant_share',
+    up(db) {
+      const cols = new Set(db.prepare('PRAGMA table_info(catalog_attachments)').all().map((c) => c.name));
+      if (!cols.has('shared_with_participants')) {
+        db.exec('ALTER TABLE catalog_attachments ADD COLUMN shared_with_participants INTEGER NOT NULL DEFAULT 0');
+      }
+    }
   }
 ];
 

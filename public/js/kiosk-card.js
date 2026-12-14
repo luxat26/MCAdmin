@@ -40,10 +40,10 @@ export function escapeHtml(str) {
 /**
  * Builds the HTML markup for the complete participant card (Mode 2).
  * @param {object} card
- * @param {{ offlineSavedAt?: string|null, showAllDays?: boolean, isDirectPassMode?: boolean }} [view={}]
+ * @param {{ offlineSavedAt?: string|null, showAllDays?: boolean, isDirectPassMode?: boolean, currentUid?: string }} [view={}]
  * @returns {string}
  */
-export function renderCardHtml(card = {}, { offlineSavedAt = null, showAllDays = false, isDirectPassMode = false } = {}) {
+export function renderCardHtml(card = {}, { offlineSavedAt = null, showAllDays = false, isDirectPassMode = false, currentUid = '' } = {}) {
   const lang = kioskLang(card);
   const t = (key, vars) => kt(lang, key, vars);
   const offlineBanner = renderKioskOfflineBannerHtml(offlineSavedAt, escapeHtml, lang);
@@ -88,9 +88,13 @@ export function renderCardHtml(card = {}, { offlineSavedAt = null, showAllDays =
              bringText ? `<span class="lg-ws-meta-item">🎒 ${t('bring')}: ${escapeHtml(bringText)}</span>` : ''
            ].filter(Boolean);
            const metaHtml = metaItems.length ? `<div class="lg-ws-meta">${metaItems.join('')}</div>` : '';
+           const materials = currentUid && Array.isArray(detail?.materials) ? detail.materials : [];
+           const materialsHtml = materials.length
+             ? `<div class="lg-ws-materials">${materials.map((m) => `<a class="lg-btn lg-ws-material" href="${escapeHtml(`/api/kiosk/materials/${Number(m.id)}?uid=${encodeURIComponent(currentUid)}`)}" target="_blank" rel="noopener" title="${t('openMaterial')}">📖 ${escapeHtml(m.filename)}</a>`).join('')}</div>`
+             : '';
            return `<tr class="lg-ws-row-active">
              <th>${escapeHtml(kDayPart(lang, detail?.day ? `${detail.day} ${detail.part || ''}`.trim() : label))}</th>
-             <td class="lg-ws-active">${escapeHtml(displayTitle)}${metaHtml}</td>
+             <td class="lg-ws-active">${escapeHtml(displayTitle)}${metaHtml}${materialsHtml}</td>
            </tr>`;
          }).join('')}</tbody>
        </table>`
