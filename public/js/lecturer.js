@@ -315,8 +315,10 @@ export async function handlePortalSubmit(event) {
     ...toPayload(fieldsOf('workshop'), ws.values),
     ...(ws.id ? { id: ws.id } : {}), ...(portalState.isEditMode ? { archived: Boolean(ws.archived) } : {}),
   }));
-  const sharedAttachmentIds = portalState.workshops.flatMap((ws) => ws.values[ATT_KEY] || [])
-    .filter((id) => portalState.attachmentsById.get(id)?.sharedWithParticipants);
+  // Hidden attachments field (Studio) = no share list, so an admin's sharing is kept.
+  const sharedAttachmentIds = fieldsOf('workshop').some((f) => f.key === ATT_KEY)
+    ? portalState.workshops.flatMap((ws) => ws.values[ATT_KEY] || []).filter((id) => portalState.attachmentsById.get(id)?.sharedWithParticipants)
+    : undefined;
   try {
     if (portalState.isEditMode) {
       const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload, sharedAttachmentIds } });
