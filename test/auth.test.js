@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -9,6 +11,18 @@ import {
   devLoginEnabled,
   PROXY_OR_TUNNEL_HEADERS,
 } from '../src/auth.js';
+import { db, tx } from '../src/db.js';
+import {
+  createUserSession,
+  deleteSessionByTokenHash,
+  deleteUserById,
+  deleteUserSessions,
+  findUserByEmail,
+  findUserByIdOrEmail,
+  findUserBySessionTokenHash,
+  listDevUsers,
+  upsertOAuthUser,
+} from '../src/db/repos/users.repo.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 function httpGetWithCustomHeaders(urlStr, headers = {}) {
@@ -523,4 +537,58 @@ test('Ochrana dev-login: HTTP API integrace endpointů (/auth/dev/* a /api/me)',
     const dataHost = await resHost.json();
     assert.equal(dataHost.devLogin, false);
   });
+});
+
+test('Dockerfile obsahuje ENV TZ=Europe/Prague', () => {
+  const dockerfile = fs.readFileSync(path.join(process.cwd(), 'Dockerfile'), 'utf8');
+  assert.match(dockerfile, /^ENV TZ=Europe\/Prague$/m);
+});
+
+test('users.repo.js: OAuth upsert a správa sessions v tx()', () => {
+  const stamp = Date.now();
+  const email = `oauth.repo.${stamp}@test.local`;
+  const tokenHash1 = `test_hash_1_${stamp}`;
+  const tokenHash2 = `test_hash_2_${stamp}`;
+  let userId = null;
+
+  try {
+    const created = upsertOAuthUser({ email, name: 'První Jméno', picture: 'https://img/1.png', isSuper: false });
+    userId = created.id;
+    assert.equal(created.email, email);
+    assert.equal(created.role, 'admin');
+    assert.equal(created.status, 'pending');
+
+    const updated = upsertOAuthUser({ email: `  ${email.toUpperCase()} `, name: 'Nové Jméno', picture: 'https://img/2.png', isSuper: true });
+    assert.equal(updated.id, userId);
+    assert.equal(updated.name, 'Nové Jméno');
+    assert.equal(updated.role, 'superadmin');
+    assert.equal(updated.status, 'active');
+
+    assert.equal(findUserByEmail(email).id, userId);
+    assert.equal(findUserByIdOrEmail({ userId }).id, userId);
+    assert.equal(findUserByIdOrEmail({ email }).id, userId);
+    assert.ok(listDevUsers().some((u) => u.id === userId));
+
+    const futureMs = Date.now() + 3600_000;
+    createUserSession({ tokenHash: tokenHash1, userId, expiresAt: futureMs, loginAt: '2026-12-14 10:00:00' });
+    createUserSession({ tokenHash: tokenHash2, userId, expiresAt: futureMs, loginAt: '2026-12-14 10:05:00' });
+
+    const loaded1 = findUserBySessionTokenHash(tokenHash1, Date.now());
+    assert.equal(loaded1?.id, userId);
+    assert.equal(loaded1?.last_login_at, '2026-12-14 10:05:00');
+    assert.equal(findUserBySessionTokenHash(tokenHash1, futureMs + 1), null);
+
+    deleteSessionByTokenHash(tokenHash1);
+    assert.equal(findUserBySessionTokenHash(tokenHash1, Date.now()), null);
+    assert.equal(findUserBySessionTokenHash(tokenHash2, Date.now())?.id, userId);
+
+    deleteUserSessions(userId);
+    assert.equal(findUserBySessionTokenHash(tokenHash2, Date.now()), null);
+  } finally {
+    if (userId) {
+      try { deleteUserSessions(userId); } catch {}
+      try { deleteUserById(userId); } catch {}
+    }
+    try { tx(() => db.prepare('DELETE FROM audit_log WHERE note LIKE ?').run(`%${email}%`)); } catch {}
+  }
 });

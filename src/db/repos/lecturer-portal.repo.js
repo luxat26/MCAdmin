@@ -90,17 +90,26 @@ export function findLecturerAccountByEmail(email, { formId } = {}) {
     : null;
 }
 
-/** Vyhledá lektorský účet podle SHA-256 hashe tokenu. @param {string} tokenHash @returns {ReturnType<typeof mapAccount>} */
-export function findLecturerAccountByTokenHash(tokenHash) {
+/** Vyhledá lektorský účet podle SHA-256 hashe primárního nebo lookup tokenu. @param {string} tokenHash @param {{ now?: Date }} [options={}] @returns {ReturnType<typeof mapAccount>} */
+export function findLecturerAccountByTokenHash(tokenHash, { now = new Date() } = {}) {
   const clean = typeof tokenHash === 'string' ? tokenHash.trim() : '';
-  return clean ? mapAccount(db.prepare('SELECT * FROM lecturer_accounts WHERE token_hash = ?').get(clean)) : null;
+  if (!clean) return null;
+  const direct = db.prepare('SELECT * FROM lecturer_accounts WHERE token_hash = ?').get(clean);
+  if (direct) return mapAccount(direct);
+  const nowStr = nowLocal(now instanceof Date ? now : new Date(now));
+  const viaLookup = db.prepare(`
+    SELECT a.* FROM lecturer_accounts a
+    JOIN lecturer_lookup_tokens t ON t.account_id = a.id
+    WHERE t.token_hash = ? AND t.expires_at > ?
+  `).get(clean, nowStr);
+  return mapAccount(viaLookup);
 }
 
-/** Načte kompletní session lektora podle surového tokenu. @param {string} rawToken @returns {{ account: object, lecturer: object, workshops: object[], attachments: object[] } | null} */
-export function findLecturerSessionByToken(rawToken) {
+/** Načte kompletní session lektora podle surového tokenu. @param {string} rawToken @param {{ now?: Date }} [options={}] @returns {{ account: object, lecturer: object, workshops: object[], attachments: object[] } | null} */
+export function findLecturerSessionByToken(rawToken, options = {}) {
   const tokenHash = hashLecturerToken(rawToken);
   if (!tokenHash) return null;
-  const account = findLecturerAccountByTokenHash(tokenHash);
+  const account = findLecturerAccountByTokenHash(tokenHash, options);
   if (!account) return null;
 
   const formId = account.formId;
@@ -129,7 +138,60 @@ export function listLecturerEmailsByRowIds(rowIds = []) {
 }
 
 /**
- * Rotuje Magic-Link token lektorského účtu uvnitř tx() a zapíše auditní záznam.
+ * Vydá dočasný lookup Magic-Link token bez rotace primárního `lecturer_accounts.token_hash`.
+ * Uvnitř tx() smaže expirované tokeny, ořízne počet na `maxPerAccount` a zapíše audit.
+ * @param {number} accountId
+ * @param {{ actor?: string, ttlMs?: number, maxPerAccount?: number, now?: Date }} [options={}]
+ * @returns {{ id: number, account: object, token: string, tokenHash: string, expiresAt: string }}
+ */
+export function issueLecturerLookupToken(accountId, { actor = 'Lektorský portál', ttlMs = 7 * 86400_000, maxPerAccount = 5, now = new Date() } = {}) {
+  return tx(() => {
+    const existing = db.prepare('SELECT * FROM lecturer_accounts WHERE id = ?').get(Number(accountId));
+    if (!existing) throw new CatalogError('Účet lektora nebyl nalezen.', 404);
+    const nowDate = now instanceof Date ? now : new Date(now);
+    const createdAt = nowLocal(nowDate);
+    const expiresAt = nowLocal(new Date(nowDate.getTime() + ttlMs));
+    db.prepare('DELETE FROM lecturer_lookup_tokens WHERE expires_at <= ?').run(createdAt);
+
+    const { token, tokenHash } = generateLecturerToken();
+    const id = Number(db.prepare(
+      'INSERT INTO lecturer_lookup_tokens (account_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)'
+    ).run(existing.id, tokenHash, expiresAt, createdAt).lastInsertRowid);
+
+    const keepLimit = Math.max(1, Number(maxPerAccount) || 5);
+    db.prepare(`
+      DELETE FROM lecturer_lookup_tokens
+      WHERE account_id = ? AND id NOT IN (
+        SELECT id FROM lecturer_lookup_tokens
+        WHERE account_id = ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
+      )
+    `).run(existing.id, existing.id, keepLimit);
+
+    audit({
+      actor, action: 'lecturer_lookup_link_issued', field: 'lecturer_accounts',
+      newValue: JSON.stringify({ accountId: existing.id, lecturerRowId: existing.lecturer_row_id, lookupTokenId: id, expiresAt }),
+      note: `Vydán nový odkaz lektora #${existing.lecturer_row_id}`,
+    });
+    return { id, account: mapAccount(existing), token, tokenHash, expiresAt };
+  });
+}
+
+/**
+ * Smaže konkrétní lookup token podle jeho ID uvnitř tx() (např. při selhání e-mailu).
+ * @param {number} id
+ * @returns {boolean}
+ */
+export function deleteLecturerLookupToken(id) {
+  const numId = Number(id);
+  return Number.isInteger(numId) && numId > 0
+    ? tx(() => db.prepare('DELETE FROM lecturer_lookup_tokens WHERE id = ?').run(numId).changes > 0)
+    : false;
+}
+
+/**
+ * Rotuje Magic-Link token lektorského účtu uvnitř tx(), smaže jeho lookup tokeny a zapíše auditní záznam.
  * @param {number} accountId
  * @param {{ tokenHash?: string|null, actor?: string }} [options={}]
  * @returns {{ account: object, token: string|null, tokenHash: string }}
@@ -140,6 +202,7 @@ export function rotateLecturerToken(accountId, { tokenHash = null, actor = 'Lekt
     if (!existing) throw new CatalogError('Účet lektora nebyl nalezen.', 404);
     const { token, tokenHash: nextHash } = resolveTokenPair(tokenHash);
     db.prepare('UPDATE lecturer_accounts SET token_hash = ?, updated_at = ? WHERE id = ?').run(nextHash, nowLocal(), existing.id);
+    db.prepare('DELETE FROM lecturer_lookup_tokens WHERE account_id = ?').run(existing.id);
     const updated = mapAccount(db.prepare('SELECT * FROM lecturer_accounts WHERE id = ?').get(existing.id));
     audit({
       actor, action: 'lecturer_token_rotated', field: 'lecturer_accounts',
@@ -298,6 +361,21 @@ export function deleteLecturerAccount(accountId, { actor = 'Systém' } = {}) {
 }
 
 /**
+ * Uklidí staré nepřipojené (staged) přílohy a osiřelé přílohy po smazaných řádcích číselníků v tx().
+ * @param {{ maxAgeMs?: number, now?: Date }} [options={}]
+ * @returns {number} Počet smazaných příloh
+ */
+export function pruneStagedCatalogAttachments({ maxAgeMs = 86400_000, now = new Date() } = {}) {
+  const nowDate = now instanceof Date ? now : new Date(now);
+  const cutoff = nowLocal(new Date(nowDate.getTime() - maxAgeMs));
+  return tx(() => db.prepare(`
+    DELETE FROM catalog_attachments
+    WHERE (owner_row_id IS NULL AND created_at < ?)
+       OR (owner_row_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM catalog_rows r WHERE r.id = catalog_attachments.owner_row_id))
+  `).run(cutoff).changes);
+}
+
+/**
  * Uloží přílohu do `catalog_attachments` uvnitř tx() a vrátí metadata bez Base64 obsahu.
  * @param {{ ownerSlug?: string, ownerRowId?: number|null, filename: string, mimeType: string, dataBase64: string }} [options={}]
  * @returns {ReturnType<typeof mapAttachmentMeta>}
@@ -316,6 +394,7 @@ export function createCatalogAttachment({ ownerSlug = '', ownerRowId = null, fil
   const now = nowLocal();
 
   return tx(() => {
+    if (cleanOwnerRowId === null) pruneStagedCatalogAttachments();
     const id = Number(db.prepare(
       'INSERT INTO catalog_attachments (owner_slug, owner_row_id, filename, mime_type, size_bytes, data_base64, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ).run(cleanOwnerSlug, cleanOwnerRowId, cleanName, cleanMime, sizeBytes, cleanBase64, now).lastInsertRowid);
