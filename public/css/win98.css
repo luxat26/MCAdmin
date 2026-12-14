@@ -2449,6 +2449,9 @@ tr.selected .catalog-full { color: #fff; }
 /* Lecturer photo: thumbnail in Číselníky → Lektoři, click opens the shared image lightbox */
 .catalog-photo-thumb { width: 28px; height: 28px; object-fit: cover; border: 1px solid #808080; vertical-align: middle; }
 [data-lightbox-src] { cursor: zoom-in; }
+/* Workshop attachments (lecturer PDFs) in the workshop detail: one download button per file */
+.catalog-attachments { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.catalog-attachment-link { display: inline-flex; gap: 6px; align-items: center; color: inherit; text-decoration: none; max-width: 100%; overflow-wrap: anywhere; }
 .ws-detail-title { font-weight: bold; font-size: 15px; }
 .ws-detail-lecturer { color: #333; }
 .ws-detail-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }

@@ -89,7 +89,7 @@ export function catalogInputHtml(column, value, idPrefix = '') {
   const { lookupDetail, catalogRowLabel } = getCtx();
   const id = `catalogField_${escapeHtml(idPrefix)}${escapeHtml(column.key)}`;
   const k = `data-k="${escapeHtml(column.key)}"`;
-  const picker = pickerInputHtml(column, value, id, k);
+  const picker = pickerInputHtml(column, value, id, k, { attachments: lookupDetail(column.catalogId)?.attachments });
   if (picker !== null) return picker;
   switch (column.type) {
     case 'bool':
