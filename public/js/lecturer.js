@@ -193,13 +193,30 @@ export async function toggleWorkshopArchived(index) {
   renderFormSections();
 }
 
+function fieldErrorLabel(errKey) {
+  const lang = portalState.lang;
+  const isLecturer = errKey.startsWith('lecturer.');
+  const parts = errKey.split('.');
+  const wsIndex = isLecturer ? null : Number(parts[1]);
+  const key = isLecturer ? parts.slice(1).join('.') : parts.slice(2).join('.');
+  const field = fieldsOf(isLecturer ? 'lecturer' : 'workshop').find((f) => f.key === key);
+  const label = field ? loc(field.label, lang) : key;
+  return wsIndex === null ? label : `${t(lang, 'wsTitlePrefix')} #${wsIndex + 1}: ${label}`;
+}
+
+function syncErrorBanner() {
+  const keys = Object.keys(portalState.fieldErrors);
+  portalState.formError = keys.length ? t(portalState.lang, 'errFixFields', { fields: keys.map(fieldErrorLabel).join(', ') }) : '';
+  const banner = byId('lecErrorBanner');
+  if (banner) { banner.textContent = portalState.formError; banner.className = portalState.formError ? 'alert-banner error' : 'alert-banner'; }
+}
+
 function validatePortalForm() {
-  const lang = portalState.lang, errors = {}, seenNames = new Set(), labels = {};
+  const lang = portalState.lang, errors = {}, seenNames = new Set();
   const check = (values, wsIndex, fields) => {
     for (const f of fields) {
-      const key = fieldErrKey(wsIndex, f.key);
-      labels[key] = `${wsIndex === null ? '' : `${t(lang, 'wsTitlePrefix')} #${wsIndex + 1}: `}${loc(f.label, lang)}`;
-      const msg = validateFieldValue(f, values[f.key], lang); if (msg) errors[key] = msg;
+      const msg = validateFieldValue(f, values[f.key], lang);
+      if (msg) errors[fieldErrKey(wsIndex, f.key)] = msg;
     }
   };
   check(portalState.lecturer, null, shownLecturerFields());
@@ -211,8 +228,77 @@ function validatePortalForm() {
     seenNames.add(cleanName);
   });
   portalState.fieldErrors = errors;
-  portalState.formError = Object.keys(errors).length ? t(lang, 'errFixFields', { fields: Object.keys(errors).map((k) => labels[k]).join(', ') }) : '';
+  syncErrorBanner();
   return Object.keys(errors).length === 0;
+}
+
+function resolveEditedField(target) {
+  if (!target) return null;
+  let errKey = target.closest?.('[data-err-key]')?.getAttribute?.('data-err-key') || '';
+  if (!errKey) {
+    const rawId = target.id || target.name || target.getAttribute?.('data-slot-of') || target.getAttribute?.('data-meal-of') || '';
+    const m = /^lec-(?:lecturer|ws(\d+))-([a-z0-9_]+)/.exec(rawId);
+    if (!m) return null;
+    errKey = m[1] === undefined ? `lecturer.${m[2]}` : `ws.${m[1]}.${m[2]}`;
+  }
+  const isLecturer = errKey.startsWith('lecturer.');
+  const parts = errKey.split('.');
+  const wsIndex = isLecturer ? null : Number(parts[1]);
+  const key = isLecturer ? parts.slice(1).join('.') : parts.slice(2).join('.');
+  const field = fieldsOf(isLecturer ? 'lecturer' : 'workshop').find((f) => f.key === key);
+  const values = isLecturer ? portalState.lecturer : portalState.workshops[wsIndex]?.values;
+  return field && values ? { errKey, field, wsIndex, values, domId: fieldDomId(wsIndex, key) } : null;
+}
+
+function applyFieldErrorDom(errKey, msg, { target = null, domId = '' } = {}) {
+  if (msg) portalState.fieldErrors[errKey] = msg;
+  else delete portalState.fieldErrors[errKey];
+  const errEl = byId(`err-${errKey}`);
+  if (errEl) { errEl.textContent = msg; errEl.classList?.toggle('visible', Boolean(msg)); }
+  const hasErr = Boolean(msg);
+  target?.closest?.('.field-item')?.querySelectorAll?.('.field-input, .field-select, .field-textarea, .lec-radio-row, .lec-choice-grid, .lec-cap')
+    .forEach((node) => node.classList?.toggle('has-error', hasErr));
+  target?.classList?.toggle?.('has-error', hasErr);
+  byId(domId)?.classList?.toggle?.('has-error', hasErr);
+}
+
+function workshopNameError(wsIndex, nameField) {
+  const lang = portalState.lang;
+  const val = portalState.workshops[wsIndex]?.values?.name;
+  const baseMsg = validateFieldValue(nameField, val, lang);
+  if (baseMsg) return baseMsg;
+  const clean = String(val || '').trim().toLowerCase();
+  const isDup = clean && portalState.workshops.some((ws, idx) => idx !== wsIndex && String(ws.values.name || '').trim().toLowerCase() === clean);
+  return isDup ? t(lang, 'errWorkshopNameDuplicate') : '';
+}
+
+function revalidateEditedField(target) {
+  const resolved = resolveEditedField(target);
+  if (!resolved) return;
+  const { errKey, field, wsIndex, values, domId } = resolved;
+  const nextVal = readFieldFromDom(field, domId, document);
+  if (nextVal !== undefined) values[field.key] = nextVal;
+  const max = Number(target.getAttribute?.('data-word-max'));
+  const words = max ? countWords(target.value) : 0;
+  if (max) {
+    const counter = byId(`${target.id}-counter`);
+    if (counter) { counter.textContent = t(portalState.lang, 'wsWordCounter', { count: words, max }); counter.classList.toggle('is-over-limit', words > max); }
+  }
+  const overWords = Boolean(max && words > max);
+  if (!(errKey in portalState.fieldErrors) && !overWords) return;
+  const msg = wsIndex !== null && field.key === 'name'
+    ? workshopNameError(wsIndex, field)
+    : validateFieldValue(field, values[field.key], portalState.lang);
+  applyFieldErrorDom(errKey, msg, { target, domId });
+  if (wsIndex !== null && field.key === 'name') {
+    portalState.workshops.forEach((_, idx) => {
+      const otherKey = `ws.${idx}.name`;
+      if (idx !== wsIndex && otherKey in portalState.fieldErrors) {
+        applyFieldErrorDom(otherKey, workshopNameError(idx, field), { domId: fieldDomId(idx, 'name') });
+      }
+    });
+  }
+  syncErrorBanner();
 }
 
 const toPayload = (fields, values) => Object.fromEntries(fields.map((f) => [f.key, fieldValueToCatalog(f, values[f.key])]));
@@ -266,12 +352,8 @@ function bindDomEvents() {
 
   const onInput = (e) => {
     scheduleDraftSave();
-    if (syncCapacityInput(e.target, document, portalState.lang)) return;
-    const max = Number(e.target.getAttribute?.('data-word-max'));
-    if (!max) return;
-    const words = countWords(e.target.value), counter = byId(`${e.target.id}-counter`);
-    if (counter) { counter.textContent = t(portalState.lang, 'wsWordCounter', { count: words, max }); counter.classList.toggle('is-over-limit', words > max); }
-    e.target.classList.toggle('has-error', words > max);
+    syncCapacityInput(e.target, document, portalState.lang);
+    revalidateEditedField(e.target);
   };
   const onClick = (e) => {
     const btn = e.target.closest?.('[data-action]');
@@ -295,6 +377,7 @@ function bindDomEvents() {
       syncDomToState();
       el.closest?.('.lec-radio-row, .lec-choice-grid, .lec-slots-grid')?.querySelectorAll('label')
         .forEach((p) => p.classList.toggle('is-selected', Boolean(p.querySelector('input')?.checked)));
+      revalidateEditedField(el);
       const sel = stayRedrawFocus(el);
       if (sel) { renderProfileSection(); if (!el.hasAttribute?.('data-meal-day')) renderWorkshopsSection(); document.querySelector(sel)?.focus?.(); } // stay limits preferred slots
       return;

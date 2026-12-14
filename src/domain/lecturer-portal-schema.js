@@ -86,17 +86,17 @@ const DEFAULT_FIELDS = [
   ['lecturer', 'meals_wanted', 'yes_no', txt('Zájem o stravu na místě', 'Meals on site')],
   ['lecturer', 'meals', 'meals', txt('Vyberte si jídla', 'Choose your meals')],
   ['lecturer', 'lang', 'select', txt('Preferovaný jazyk komunikace', 'Preferred communication language'), {
-    options: [opt('cs', 'Čeština (cs)', 'Czech (cs)'), opt('en', 'Angličtina (en)', 'English (en)')],
+    options: [opt('cs', 'Čeština', 'Czech'), opt('en', 'Angličtina', 'English')],
   }],
   ['lecturer', 'note', 'text', txt('Poznámka pro tým (ubytování, doprava…)', 'Note for the organizing team'), { placeholder: txt('Volitelná poznámka pro organizátory', 'Optional note (accommodation, travel…)') }],
   ['lecturer', 'photo_attachment_id', 'photo', txt('Fotka lektora (max. 1 obrázek)', 'Lecturer photo (max 1 image)')],
   ['workshop', 'name', 'text', txt('Název workshopu', 'Workshop title'), { required: true, placeholder: txt('Stručný a výstižný název', 'Clear and concise title') }],
   ['workshop', 'category', 'choice_cards', txt('Kategorie workshopu', 'Workshop category'), {
     options: [
-      opt('Lifestyle', 'Lifestyle', 'Lifestyle', 'Praktický křesťanský život, vztahy, návyky, psychická odolnost a každodenní výzvy.', 'Practical Christian living, relationships, habits, mental wellbeing, and everyday challenges.'),
-      opt('Testimonies', 'Testimonies (Svědectví)', 'Testimonies', 'Osobní příběhy víry, Božího jednání v životě, služby nebo misie.', 'Personal stories of faith, how God works in life, ministry, or mission.'),
-      opt('Bible gems', 'Bible gems (Biblické poklady)', 'Bible gems', 'Hlubší pohled do Písma, výklad konkrétních pasáží, souvislosti a teologické vhledy.', 'Deeper dive into Scripture, exploring passages, historical context, and biblical insights.'),
-      opt('Hands on', 'Hands on (Praktická dílna)', 'Hands on', 'Akční dílna zaměřená na konkrétní dovednost, tvorbu nebo praktický nácvik.', 'Action-oriented workshop focused on a concrete skill, craft, or hands-on practice.'),
+      opt('Lifestyle', 'Životní styl', 'Lifestyle', 'Aplikace víry v každodenním životě', 'Practical application of faith in everyday life'),
+      opt('Testimonies', 'Osobní zkušenosti', 'Testimonies', 'Chceš se s účastníky podělit o svou životní zkušenost / příběh?', 'Want to share your personal life experience or story with participants?'),
+      opt('Bible gems', 'Tajemství Bible', 'Bible gems', 'Tradiční i netradiční témata, texty a příběhy z Bible', 'Traditional and unconventional topics, passages, and stories from the Bible'),
+      opt('Hands on', 'Na vlastní kůži', 'Hands on', 'Více než polovina času bude věnována činnosti / tvorbě účastníků.', 'More than half of the time will be dedicated to participants’ own hands-on activity or creation.'),
     ],
   }],
   ['workshop', 'brief_description', 'textarea', txt('Krátká anotace pro účastníky', 'Short description for participants'), {
