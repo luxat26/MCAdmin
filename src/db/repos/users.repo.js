@@ -2,7 +2,8 @@
 //  Layer 1 Data Repository: Users (správa uživatelů a jejich oprávnění)
 // =============================================================================
 
-import { db, tx } from '../../db.js';
+import { db, tx, audit } from '../../db.js';
+import { nowLocal } from '../../validate.js';
 
 /**
  * Vrátí všechny uživatele (čekající na schválení první, pak aktivní, pak ostatní).
@@ -83,5 +84,124 @@ export function approveUser(id, grant) {
 export function deleteUserById(id) {
   tx(() => {
     db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  });
+}
+
+/**
+ * Vyhledá uživatele podle e-mailu (case-insensitive / trimmed).
+ * @param {string} email
+ * @returns {object|undefined}
+ */
+export function findUserByEmail(email) {
+  const clean = String(email ?? '').trim().toLowerCase();
+  return clean ? db.prepare('SELECT * FROM users WHERE email = ?').get(clean) : undefined;
+}
+
+/**
+ * Vyhledá uživatele podle ID nebo e-mailu (pro dev-login / přepnutí role).
+ * @param {{ userId?: number|string, email?: string }} [options={}]
+ * @returns {object|null}
+ */
+export function findUserByIdOrEmail({ userId, email } = {}) {
+  if (userId) return getUserById(Number(userId)) || null;
+  if (email) return findUserByEmail(email) || null;
+  return null;
+}
+
+/**
+ * Vrátí přehled uživatelů pro vývojářský rychlý výběr účtu.
+ * @returns {object[]}
+ */
+export function listDevUsers() {
+  return db.prepare('SELECT id, email, name, role, status, is_test FROM users ORDER BY is_test DESC, id').all();
+}
+
+/**
+ * Najde aktivního/existujícího uživatele podle SHA-256 hashe platné session.
+ * @param {string} tokenHash
+ * @param {number} [nowMs=Date.now()]
+ * @returns {object|null}
+ */
+export function findUserBySessionTokenHash(tokenHash, nowMs = Date.now()) {
+  if (!tokenHash) return null;
+  return db
+    .prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
+    .get(tokenHash, nowMs) || null;
+}
+
+/**
+ * Uloží novou session a aktualizuje `last_login_at` uživatele uvnitř jedné tx().
+ * @param {{ tokenHash: string, userId: number, expiresAt: number, loginAt?: string }} [options={}]
+ */
+export function createUserSession({ tokenHash, userId, expiresAt, loginAt = nowLocal() } = {}) {
+  tx(() => {
+    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(
+      tokenHash,
+      userId,
+      expiresAt
+    );
+    db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(loginAt, userId);
+  });
+}
+
+/**
+ * Smaže jednu session podle SHA-256 hashe tokenu uvnitř tx().
+ * @param {string} tokenHash
+ */
+export function deleteSessionByTokenHash(tokenHash) {
+  if (!tokenHash) return;
+  tx(() => {
+    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+  });
+}
+
+/**
+ * Smaže všechny sessions daného uživatele uvnitř tx().
+ * @param {number} userId
+ */
+export function deleteUserSessions(userId) {
+  tx(() => {
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+  });
+}
+
+/**
+ * Vytvoří nebo aktualizuje OAuth uživatele (jméno, avatar, případně superadmin roli) v tx().
+ * @param {{ email: string, name?: string, picture?: string, isSuper?: boolean }} [options={}]
+ * @returns {object} Surový DB řádek uživatele
+ */
+export function upsertOAuthUser({ email, name = '', picture = '', isSuper = false } = {}) {
+  const cleanEmail = String(email ?? '').trim().toLowerCase();
+  return tx(() => {
+    let user = findUserByEmail(cleanEmail);
+    if (!user) {
+      db.prepare(
+        'INSERT INTO users (email, name, picture, role, status, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(
+        cleanEmail,
+        name ?? '',
+        picture ?? '',
+        isSuper ? 'superadmin' : 'admin',
+        isSuper ? 'active' : 'pending',
+        nowLocal()
+      );
+      user = findUserByEmail(cleanEmail);
+      audit({
+        actor: 'Systém',
+        action: 'user_signup',
+        note: `Nový účet ${cleanEmail} (${isSuper ? 'superadmin z .env' : 'čeká na schválení'})`
+      });
+    } else {
+      db.prepare('UPDATE users SET name = ?, picture = ? WHERE id = ?').run(
+        name ?? user.name,
+        picture ?? user.picture,
+        user.id
+      );
+      if (isSuper && (user.role !== 'superadmin' || user.status !== 'active')) {
+        db.prepare("UPDATE users SET role = 'superadmin', status = 'active' WHERE id = ?").run(user.id);
+      }
+      user = findUserByEmail(cleanEmail);
+    }
+    return user;
   });
 }

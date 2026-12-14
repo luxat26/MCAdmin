@@ -10,6 +10,7 @@ COPY . .
 RUN mkdir -p /app/data/backups
 
 ENV NODE_ENV=production
+ENV TZ=Europe/Prague
 ENV PORT=3000
 ENV DATA_DIR=/app/data
 ENV BACKUP_DIR=/app/data/backups

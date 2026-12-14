@@ -352,4 +352,63 @@ describe('payments API (#189)', () => {
     assert.ok(ov.overdue.some((o) => o.id === old.id), 'stará nezaplacená registrace je po splatnosti');
     assert.ok(!ov.overdue.some((o) => o.id === fresh.id), 'čerstvá registrace není po splatnosti');
   });
+
+  test('13. POST /recheck s formId nepřepočítá registraci jiného ročníku', async () => {
+    const otherSlug = `payments-other-${RUN}`;
+    const otherFormId = createForm({ slug: otherSlug, title: `Platby Jiný ${RUN}` });
+    let otherRegId = null;
+    try {
+      ipCounter += 1;
+      const regRes = await fetch(`${BASE}/api/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `10.${ipA}.${ipB}.${ipCounter}` },
+        body: JSON.stringify({
+          slug: otherSlug, gdpr_consent: true, first_name: 'Jiny', last_name: 'Rocnik',
+          email: `pay.other.${RUN}@test.local`, ticket_type: 'Standard',
+        }),
+      });
+      assert.equal(regRes.status, 200);
+      otherRegId = (await regRes.json()).internalId;
+      await patchReg(otherRegId, 'total_price', '1000');
+      db.prepare("UPDATE registrations SET payment_status = 'Zaplaceno', payment_status_auto = 1 WHERE id = ?").run(otherRegId);
+
+      const recheckRes = await api('POST', '/recheck', { formId });
+      assert.equal(recheckRes.status, 200);
+      assert.equal(status(otherRegId), 'Zaplaceno', 'registrace jiného ročníku nesmí být přepočítána');
+    } finally {
+      if (otherRegId) {
+        try { deleteRegistration(otherRegId); } catch {}
+        try { db.prepare('DELETE FROM deleted_registrations WHERE id = ?').run(otherRegId); } catch {}
+      }
+      try { deleteForm(otherFormId); } catch {}
+    }
+  });
+
+  test('14. assignPayment a ignorePayment: atomický rollback při chybě a obnova stavu', async () => {
+    const regItem = await mkReg(1000);
+    const imp = await applyOk([rowFor(regItem, 1000)], { doc: `TX${RUN}`, fileName: `tx-${RUN}.xlsx` });
+    const paymentRow = db.prepare('SELECT id, state FROM payments WHERE import_id = ?').get(imp.importId);
+    assert.ok(paymentRow?.id);
+    assert.equal(status(regItem.id), 'Zaplaceno');
+
+    // Chybná alokace musí vrátit celou tx() zpět včetně deleteAllocationsByPayment
+    const badAssign = await api('POST', `/${paymentRow.id}/assign`, { allocations: [{ registrationId: 999999999 }] });
+    assert.equal(badAssign.status, 404);
+    assert.equal(status(regItem.id), 'Zaplaceno');
+    assert.equal(db.prepare('SELECT state FROM payments WHERE id = ?').get(paymentRow.id).state, 'matched');
+    assert.equal(db.prepare('SELECT COUNT(*) AS c FROM payment_allocations WHERE payment_id = ?').get(paymentRow.id).c, 1);
+
+    // ignorePayment v jedné tx() smaže alokaci a přepočte stav registrace
+    const ign = await api('POST', `/${paymentRow.id}/ignore`, {});
+    assert.equal(ign.status, 200);
+    assert.equal(db.prepare('SELECT state FROM payments WHERE id = ?').get(paymentRow.id).state, 'ignored');
+    assert.equal(db.prepare('SELECT COUNT(*) AS c FROM payment_allocations WHERE payment_id = ?').get(paymentRow.id).c, 0);
+    assert.equal(status(regItem.id), 'Čeká na platbu');
+
+    // Opětovné assignPayment v jedné tx() obnoví alokaci i stav registrace
+    const reAssign = await api('POST', `/${paymentRow.id}/assign`, { allocations: [{ registrationId: regItem.id }] });
+    assert.equal(reAssign.status, 200);
+    assert.equal(db.prepare('SELECT state FROM payments WHERE id = ?').get(paymentRow.id).state, 'matched');
+    assert.equal(status(regItem.id), 'Zaplaceno');
+  });
 });

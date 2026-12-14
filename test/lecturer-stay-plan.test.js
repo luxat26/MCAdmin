@@ -8,8 +8,8 @@ import {
 import { buildDefaultLecturerPortalSchema, validateLecturerPortalAnswer, validateLecturerPortalSchema } from '../src/domain/lecturer-portal-schema.js';
 import { buildLecturerOffer, buildPriceList, normalizeMealsForPlan } from '../src/domain/pricing.js';
 import { eventDays } from '../src/domain/edition-days.js';
-import { migrateLecturerStayPlan } from '../src/db/migrations-lecturer.js';
-import { getCurrentEditionFormId } from '../src/db.js';
+import { ensureLecturerStayColumns, migrateLecturerStayPlan, migrateLecturerTokensAndStayCols } from '../src/db/migrations-lecturer.js';
+import { getCurrentEditionFormId, getForm, updateForm } from '../src/db.js';
 import { deleteRow } from '../src/db/repos/catalog-rows.repo.js';
 import { deleteLecturerAccount, findLecturerAccountByEmail } from '../src/db/repos/lecturer-portal.repo.js';
 import { formatMealsSummary, readMealsFromDom, renderMealsControl, stayFieldNotice, stayRedrawFocus, visibleLecturerFields } from '../public/js/lecturer/stay-plan.js';
@@ -234,4 +234,119 @@ test('#277 migrace 025: nová pole převezmou skrytí od doby pobytu / zájmu o 
   assert.equal(visible.meals, false);
   assert.equal(visible.stay_type, true);
   assert.equal(visible.accommodation_wanted, true);
+});
+
+test('#316 API: server při vyplněných datech akce ořízne meals podle stay_duration při POST /submit i PUT /session', async () => {
+  const formId = getCurrentEditionFormId();
+  const prevForm = getForm(formId);
+  const email = `stay.meals.${Date.now()}@test.local`;
+  const ip = `10.78.${Date.now() % 250}.${(process.pid % 250) + 1}`;
+  const api = (method, url, body, token) => fetch(`${BASE}${url}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', 'X-Forwarded-For': ip, ...(token ? { 'x-lecturer-token': token } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  let created = null;
+  try {
+    updateForm(formId, { eventStart: '2027-03-25', eventEnd: '2027-03-29' });
+
+    const submitRes = await api('POST', '/api/lecturer-portal/submit', {
+      email, lang: 'cs', website: '',
+      lecturer: {
+        name: 'Lektor Ořez Jídel',
+        stay_type: STAY_TYPE_SHORT,
+        stay_duration: 'pá 26. 3. 2027 dopoledne – so 27. 3. 2027 dopoledne',
+        accommodation_wanted: 'Ano',
+        meals_wanted: 'Ano',
+        meals: 'Pátek (S, O, V), Sobota (S, O, V), Neděle (S)',
+      },
+      workshops: [{ name: `Ořez WS ${Date.now()}`, recording_consent: 'Ano' }],
+    });
+    created = await submitRes.json();
+    assert.equal(submitRes.status, 200, JSON.stringify(created));
+    assert.equal(created.lecturer.data.meals, 'Pátek (O, V), Sobota (S)');
+
+    // PUT s novými jídly i stay_duration ořízne podle nového termínu
+    const put1 = await api('PUT', '/api/lecturer-portal/session', {
+      token: created.token,
+      lang: 'cs',
+      lecturer: {
+        stay_duration: 'so 27. 3. 2027 dopoledne – ne 28. 3. 2027 dopoledne',
+        meals: 'Pátek (O, V), Sobota (S, O, V), Neděle (S, O)',
+      },
+      workshops: [],
+    }, created.token);
+    const updated1 = await put1.json();
+    assert.equal(put1.status, 200, JSON.stringify(updated1));
+    assert.equal(updated1.lecturer.data.meals, 'Sobota (O, V), Neděle (S)');
+
+    // PUT se zúžením stay_duration bez poslání meals ořízne i dříve uložená jídla
+    const put2 = await api('PUT', '/api/lecturer-portal/session', {
+      token: created.token,
+      lang: 'cs',
+      lecturer: {
+        stay_duration: 'so 27. 3. 2027 večer – ne 28. 3. 2027 dopoledne',
+      },
+      workshops: [],
+    }, created.token);
+    const updated2 = await put2.json();
+    assert.equal(put2.status, 200, JSON.stringify(updated2));
+    assert.equal(updated2.lecturer.data.meals, 'Neděle (S)');
+  } finally {
+    updateForm(formId, { eventStart: prevForm.event_start || '', eventEnd: prevForm.event_end || '' });
+    for (const w of created?.workshops || []) { try { deleteRow('workshops', w.id, 'Test cleanup', { formId }); } catch {} }
+    const account = findLecturerAccountByEmail(email, { formId });
+    if (account) { try { deleteLecturerAccount(account.id, { actor: 'Test cleanup' }); } catch {} }
+    if (created?.lecturer?.id) { try { deleteRow('lecturers', created.lecturer.id, 'Test cleanup', { formId }); } catch {} }
+  }
+});
+
+test('#316 migrace 028 / ensureLecturerStayColumns opraví předchozí nekompatibilní vlastní sloupce a zachová label/pořadí', () => {
+  const memDb = new DatabaseSync(':memory:');
+  memDb.exec(`
+    CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE catalogs (id INTEGER PRIMARY KEY, slug TEXT);
+    CREATE TABLE catalog_rows (id INTEGER PRIMARY KEY AUTOINCREMENT, catalog_id INTEGER, data TEXT, sort_order INTEGER, created_at TEXT, updated_at TEXT);
+    CREATE TABLE lecturer_accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, lecturer_row_id INTEGER NOT NULL, email TEXT NOT NULL, token_hash TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE catalog_columns (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, catalog_id INTEGER, key TEXT, label TEXT, type TEXT, options TEXT,
+      link_catalog_id INTEGER, link_multi INTEGER, is_locked INTEGER, is_required INTEGER, sort_order INTEGER,
+      UNIQUE (catalog_id, key)
+    );
+    INSERT INTO catalogs (id, slug) VALUES (1, 'lecturers');
+    INSERT INTO catalog_columns (catalog_id, key, label, type, options, link_catalog_id, link_multi, is_locked, is_required, sort_order) VALUES
+      (1, 'stay_type', 'Můj pobyt', 'text', '[]', 99, 1, 0, 0, 15),
+      (1, 'accommodation_wanted', 'Chce spát?', 'select', '["Ano"]', NULL, 0, 0, 0, 25),
+      (1, 'meals', 'Strava detail', 'select', '["X"]', NULL, 0, 0, 0, 35);
+  `);
+  const legacySchema = buildDefaultLecturerPortalSchema();
+  legacySchema.fields.find((f) => f.key === 'accommodation_wanted').type = 'text';
+  legacySchema.fields.find((f) => f.key === 'stay_type').type = 'text';
+  legacySchema.fields.find((f) => f.key === 'meals').type = 'text';
+  memDb.prepare('INSERT INTO kv (key, value) VALUES (?, ?)').run('lecturer_portal_schema:1', JSON.stringify(legacySchema));
+
+  migrateLecturerTokensAndStayCols(memDb);
+  ensureLecturerStayColumns(memDb);
+
+  const cols = memDb.prepare('SELECT key, label, type, options, link_catalog_id, link_multi, is_locked, sort_order FROM catalog_columns WHERE catalog_id = 1 ORDER BY sort_order').all();
+  assert.deepEqual(cols.map((c) => ({
+    key: c.key,
+    label: c.label,
+    type: c.type,
+    options: JSON.parse(c.options),
+    link_catalog_id: c.link_catalog_id,
+    link_multi: c.link_multi,
+    is_locked: c.is_locked,
+    sort_order: c.sort_order,
+  })), [
+    { key: 'stay_type', label: 'Můj pobyt', type: 'select', options: ['Celý MC', 'Na otočku'], link_catalog_id: null, link_multi: 0, is_locked: 1, sort_order: 15 },
+    { key: 'accommodation_wanted', label: 'Chce spát?', type: 'select', options: ['Ano', 'Ne'], link_catalog_id: null, link_multi: 0, is_locked: 1, sort_order: 25 },
+    { key: 'meals', label: 'Strava detail', type: 'text', options: [], link_catalog_id: null, link_multi: 0, is_locked: 1, sort_order: 35 },
+  ]);
+
+  const savedSchema = JSON.parse(memDb.prepare("SELECT value FROM kv WHERE key = 'lecturer_portal_schema:1'").get().value);
+  assert.equal(savedSchema.fields.find((f) => f.key === 'accommodation_wanted').type, 'yes_no');
+  assert.equal(validateLecturerPortalSchema(savedSchema).valid, true);
+  assert.ok(memDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'lecturer_lookup_tokens'").get());
 });
