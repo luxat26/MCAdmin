@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { Buffer } from 'node:buffer';
 import {
   db, createForm, deleteForm, getCurrentEditionFormId,
@@ -292,11 +293,21 @@ test('Lektorský portál #328 (UI): loadSessionByToken aktivuje lookup token pro
   }
 });
 
-test('Lektorský portál #328 (UI): úvodní texty v CS a EN bez věty o tajném odkazu a se slovní číslovkou', () => {
+test('Lektorský portál #328 (UI): úvodní texty v CS/EN a minimalistická karta e-mailu bez nadpisu/podnadpisu', () => {
   assert.ok(I18N.cs.introBody.includes('otevře se vám formulář pro vaše údaje a jeden či více workshopů.'));
   assert.equal(I18N.cs.introBody.includes('1 či více'), false);
   assert.ok(I18N.en.introBody.includes('the form for your profile and one or more workshops will open right away.'));
   assert.equal(I18N.en.introBody.includes('1 or more'), false);
-  assert.equal(I18N.cs.lookupSubtitle, 'Zadejte svůj kontaktní e-mail.');
-  assert.equal(I18N.en.lookupSubtitle, 'Enter your contact email.');
+  assert.equal(I18N.cs.lookupEmailLabel, 'Kontaktní e-mail');
+  assert.equal(I18N.en.lookupEmailLabel, 'Contact email');
+  assert.equal('lookupTitle' in I18N.cs, false);
+  assert.equal('lookupSubtitle' in I18N.cs, false);
+  assert.equal('lookupTitle' in I18N.en, false);
+  assert.equal('lookupSubtitle' in I18N.en, false);
+  const html = fs.readFileSync('public/lecturer.html', 'utf8');
+  assert.equal(html.includes('lecLookupTitle'), false);
+  assert.equal(html.includes('lecLookupSubtitle'), false);
+  assert.ok(html.includes('id="lecLookupEmailLabel"'));
+  assert.ok(html.includes('id="lecLookupEmailInput"'));
+  assert.ok(html.includes('id="lecLookupSubmitBtn"'));
 });
