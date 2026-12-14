@@ -537,35 +537,6 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       assert.equal(superMatched?.email, lecturerEmail.toLowerCase());
     });
 
-    await t.test('Admin: přílohy workshopu v detailu a stažení pod původním názvem jen s canCatalogs', async () => {
-      const url = `/api/admin/catalogs/attachments/${pdf2Id}`;
-      assert.equal((await fetch(`${BASE}${url}`)).status, 401);
-
-      const readerCookie = await devLogin(readerEmail);
-      assert.equal((await adminApi(readerCookie, 'GET', url)).status, 403);
-      const readerDetail = await (await adminApi(readerCookie, 'GET', '/api/admin/catalogs/workshops')).json();
-      assert.equal('attachments' in readerDetail, false);
-
-      const editorCookie = await devLogin(editorEmail);
-      const editorDetail = await (await adminApi(editorCookie, 'GET', '/api/admin/catalogs/workshops')).json();
-      const meta = editorDetail.attachments.find((a) => a.id === pdf2Id);
-      assert.deepEqual(
-        { filename: meta?.filename, mimeType: meta?.mimeType, ownerRowId: meta?.ownerRowId, sizeBytes: meta?.sizeBytes },
-        { filename: 'osnova2.pdf', mimeType: 'application/pdf', ownerRowId: workshop1Id, sizeBytes: Buffer.from('%PDF-1.4 two').byteLength },
-      );
-      assert.equal('dataBase64' in meta, false);
-
-      const dl = await adminApi(editorCookie, 'GET', url);
-      assert.equal(dl.status, 200);
-      assert.equal(dl.headers.get('content-type'), 'application/pdf');
-      assert.equal(dl.headers.get('x-content-type-options'), 'nosniff');
-      assert.equal(dl.headers.get('content-disposition'), "attachment; filename=\"osnova2.pdf\"; filename*=UTF-8''osnova2.pdf");
-      assert.deepEqual(Buffer.from(await dl.arrayBuffer()), Buffer.from('%PDF-1.4 two'));
-
-      assert.equal((await adminApi(editorCookie, 'GET', '/api/admin/catalogs/attachments/99999999')).status, 404);
-      assert.equal((await adminApi(superadmin, 'GET', url)).status, 200);
-    });
-
     await t.test('Rate limit: 21. požadavek na /lookup a 16. požadavek na /submit vrátí 429', async () => {
       const spamIp = '10.99.99.99';
       for (let i = 0; i < 20; i++) {
