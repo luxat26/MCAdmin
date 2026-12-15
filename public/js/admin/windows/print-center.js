@@ -13,6 +13,9 @@ import {
   NO_ROOM, canSeeRoster, filterSchedule, groupSchedule, renderScheduleHtml, renderDoorCardsHtml, renderRosterHtml
 } from './workshop-logistics.js';
 import { ACCOMMODATION_COLUMNS, groupAccommodation, renderAccommodationHtml, renderViewHtml } from './print-people.js';
+import {
+  KITCHEN_COLUMNS, TSHIRT_COLUMNS, groupSpecialDiets, renderKitchenCountsHtml, renderDietListHtml, renderTshirtMatrixHtml
+} from './print-kitchen.js';
 
 const BACKDROP_ID = 'printCenterBackdrop';
 const PRINT_AREA_ID = 'printArea';
@@ -29,8 +32,19 @@ export const PRINT_REPORTS = [
   { id: 'ws-names', group: 'Workshopy a místnosti', label: '👥 Seznam lidí na workshopy', title: 'Jmenný rozpis workshopů', source: 'schedule', list: true, roster: true },
   { id: 'ws-doors', group: 'Workshopy a místnosti', label: '🪧 Karty na dveře', title: 'Karty na dveře', source: 'schedule' },
   { id: 'accommodation', group: 'Ubytování', label: '🛏️ Seznam lidí podle objektů', title: 'Ubytování', source: 'people', list: true },
+  { id: 'kitchen-counts', group: 'Kuchyně a trička', label: '🍽️ Počty jídel a diet', title: 'Kuchyně – počty jídel', source: 'people' },
+  { id: 'kitchen-diets', group: 'Kuchyně a trička', label: '🥗 Diety a alergie', title: 'Kuchyně – diety a alergie', source: 'people', list: true },
+  { id: 'tshirts', group: 'Kuchyně a trička', label: '👕 Trička velikost × barva', title: 'Trička – velikost × barva', source: 'people' },
   { id: 'view', group: 'Uložené pohledy', label: '📋 Podle uloženého pohledu', title: 'Uložený pohled', source: 'people', list: true },
 ];
+
+/** Sloupce registrací, které si sestava vyžádá (server vrátí jen povolené). */
+const REPORT_COLUMNS = {
+  accommodation: ACCOMMODATION_COLUMNS,
+  'kitchen-counts': KITCHEN_COLUMNS,
+  'kitchen-diets': KITCHEN_COLUMNS,
+  tshirts: TSHIRT_COLUMNS,
+};
 
 const printState = {
   report: 'ws-rooms', data: null, roster: null, day: '', room: '', signature: false, orientation: 'portrait',
@@ -47,21 +61,27 @@ export function availableReports(columns, permissions) {
   const roster = canSeeRoster(columns, permissions);
   const admin = Boolean(permissions?.superadmin || permissions?.accessAdmin);
   const cols = new Set(columns || []);
-  const accommodation = admin && ['first_name', 'last_name', 'accommodation_house'].every((c) => cols.has(c));
-  return PRINT_REPORTS.filter((r) => (!r.roster || roster)
-    && (r.id !== 'accommodation' || accommodation) && (r.id !== 'view' || admin));
+  const names = cols.has('first_name') && cols.has('last_name');
+  const allowed = {
+    accommodation: admin && names && cols.has('accommodation_house'),
+    'kitchen-counts': admin && (cols.has('meals') || cols.has('sobotar_meals')),
+    'kitchen-diets': admin && names && (cols.has('diet') || cols.has('allergies')),
+    tshirts: admin && cols.has('tshirt_size') && cols.has('tshirt_color'),
+    view: admin,
+  };
+  return PRINT_REPORTS.filter((r) => (!r.roster || roster) && (allowed[r.id] ?? true));
 }
 
 /**
  * URL registrací pro sestavu se seznamem lidí (uložený pohled: jeho sloupce, filtry, řazení a hledání).
- * @param {'accommodation'|'view'} reportId
+ * @param {string} reportId sestava se zdrojem `people`
  * @param {number} formId
  * @param {{ columns?: string[], filters?: object, sortBy?: string, sortDir?: string, q?: string }} [viewConfig]
  */
 export function peopleUrl(reportId, formId, viewConfig = {}) {
   const params = new URLSearchParams({ pageSize: 'all', formId: String(formId) });
-  if (reportId === 'accommodation') {
-    params.set('columns', ACCOMMODATION_COLUMNS.join(','));
+  if (REPORT_COLUMNS[reportId]) {
+    params.set('columns', REPORT_COLUMNS[reportId].join(','));
     params.set('sort', 'last_name');
   } else {
     params.set('columns', (viewConfig.columns || []).join(','));
@@ -101,9 +121,13 @@ function renderReportHtml() {
     if (!peopleReady()) return '<p class="ws-log-empty">Načítám…</p>';
     if (printState.people.error) return `<p class="ws-log-empty">Seznam se nepodařilo načíst: ${escapeHtml(printState.people.error)}</p>`;
     const { rows, columns } = printState.people;
-    return report.id === 'accommodation'
-      ? renderAccommodationHtml(rows, columns, options)
-      : renderViewHtml(rows, columns, adminState.allMetaColumns, options);
+    switch (report.id) {
+      case 'accommodation': return renderAccommodationHtml(rows, columns, options);
+      case 'kitchen-counts': return renderKitchenCountsHtml(rows, columns);
+      case 'kitchen-diets': return renderDietListHtml(rows, columns, options);
+      case 'tshirts': return renderTshirtMatrixHtml(rows, columns);
+      default: return renderViewHtml(rows, columns, adminState.allMetaColumns, options);
+    }
   }
   switch (report.id) {
     case 'ws-names':
@@ -146,8 +170,11 @@ function renderStatus(report) {
   let parts = [];
   if (report.source === 'people') {
     const rows = peopleReady() ? printState.people.rows : null;
-    const count = rows && (report.id === 'accommodation' ? groupAccommodation(rows).reduce((n, g) => n + g.rows.length, 0) : rows.length);
-    parts = [`Formulář: ${formTitle(currentFormId())}`, rows ? `${count} osob` : ''];
+    const grouped = { accommodation: groupAccommodation, 'kitchen-diets': groupSpecialDiets }[report.id];
+    const count = !rows ? null
+      : grouped ? grouped(rows).reduce((n, g) => n + g.rows.length, 0)
+        : report.id === 'view' ? rows.length : null;
+    parts = [`Formulář: ${formTitle(currentFormId())}`, count === null ? '' : `${count} osob`];
   } else if (printState.data) {
     const entries = currentEntries();
     const taken = entries.reduce((sum, e) => sum + (Number(e.taken) || 0), 0);

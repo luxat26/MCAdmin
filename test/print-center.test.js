@@ -91,7 +91,7 @@ test('Tiskárna UI: ikona, okno přes openModal, zrušený Rozpis místností, p
 test('Tiskárna: sestavy podle práv a orientace stránky', async () => {
   const { availableReports, pageStyleCss, PRINT_REPORTS } = await import('../public/js/admin/windows/print-center.js');
   const ids = (cols, perms) => availableReports(cols, perms).map((r) => r.id);
-  assert.deepEqual(ids(['first_name', 'last_name', 'accommodation_house'], { superadmin: true }), PRINT_REPORTS.map((r) => r.id));
+  assert.deepEqual(ids(['first_name', 'last_name', 'accommodation_house', 'meals', 'diet', 'tshirt_size', 'tshirt_color'], { superadmin: true }), PRINT_REPORTS.map((r) => r.id));
   assert.ok(ids(['first_name', 'last_name'], { accessAdmin: true, canPrint: true }).includes('ws-names'));
   assert.ok(!ids(['first_name'], { accessAdmin: true, canPrint: true }).includes('ws-names'), 'bez příjmení žádný seznam lidí');
   assert.ok(ids([], { canPrint: true }).includes('ws-doors'));
@@ -144,4 +144,62 @@ test('Uložený pohled: URL nese sloupce, filtry, řazení a hledání; render s
   assert.ok(!ids(['first_name', 'last_name'], { accessAdmin: true, canPrint: true }).includes('accommodation'), 'bez objektu žádné ubytování');
   assert.ok(!ids(['first_name', 'last_name', 'accommodation_house'], { canPrint: true }).includes('view'), 'bez Administrativy žádné registrace');
   assert.match(read('public/admin.html'), /id="printViewSelect"[^>]*onchange="setPrintView\(this\.value\)"/);
+});
+
+test('Kuchyně: počty jídel po dnech, rozpad podle diety, výběr obědů a seznam diet', async () => {
+  const k = await import('../public/js/admin/windows/print-kitchen.js');
+  const rows = [
+    { first_name: 'Eva', last_name: 'Bílá', diet: 'Vegetariánská', meals: 'Pátek (O, V), Sobota (S)', lunch_friday: 'Mac and cheese', allergies: '' },
+    { first_name: 'Jan', last_name: 'Adam', diet: 'Bez omezení', meals: 'Pátek (S, O), Sobota (S)', lunch_friday: 'Kuličky', allergies: 'ořechy <b>' },
+    { first_name: 'Ota', last_name: 'Čech', diet: 'Bez omezení', meals: '', sobotar_meals: 'Ano, oběd i večeře' },
+    { first_name: 'Iva', last_name: 'Nová', diet: 'Bezlepková', meals: '' },
+  ];
+  const { days, diets } = k.countMeals(rows);
+  assert.deepEqual(days.map((d) => d.day), ['Pátek', 'Sobota']);
+  assert.deepEqual(days[0].meals.map((m) => [m.label, m.total]), [['Snídaně', 1], ['Oběd', 2], ['Večeře', 1]]);
+  assert.deepEqual(days[1].meals.map((m) => [m.label, m.total]), [['Snídaně', 2], ['Oběd', 1], ['Večeře', 1]], 'sobotář se počítá');
+  assert.deepEqual(days[0].meals[1].byDiet, { Vegetariánská: 1, 'Bez omezení': 1 });
+  assert.equal(days[0].meals[1].dishes.length, 2);
+  assert.ok(!diets.some((d) => d.label === 'Bezlepková'), 'kdo nemá jídlo, se do diet nepočítá');
+
+  const counts = k.renderKitchenCountsHtml(rows, ['diet', 'meals']);
+  assert.match(counts, /Počty jídel po dnech/);
+  assert.match(counts, /Počty podle diety/);
+  assert.ok(!k.renderKitchenCountsHtml(rows, ['meals']).includes('Počty podle diety'), 'bez sloupce diety bez rozpadu');
+  assert.match(k.renderKitchenCountsHtml([], []), /Nikdo nemá objednané jídlo/);
+
+  assert.deepEqual(k.groupSpecialDiets(rows).map((g) => [g.diet, g.rows.map((r) => r.last_name)]),
+    [['Bez omezení', ['Adam']], ['Bezlepková', ['Nová']], ['Vegetariánská', ['Bílá']]]);
+  const list = k.renderDietListHtml(rows, ['first_name', 'last_name', 'allergies'], { signature: true });
+  assert.ok(!list.includes('<b>ořechy') && list.includes('ořechy &lt;b&gt;'));
+  assert.match(list, /Alergie a omezení/);
+  assert.ok(!k.renderDietListHtml(rows, ['first_name', 'last_name']).includes('Alergie a omezení'), 'skrytý sloupec alergií se nevypíše');
+});
+
+test('Trička: matice velikost × barva se součty, jen objednaná', async () => {
+  const k = await import('../public/js/admin/windows/print-kitchen.js');
+  const rows = [
+    { tshirt_wanted: 'Ano', tshirt_size: 'L', tshirt_color: 'Zelené' },
+    { tshirt_wanted: 'Ano', tshirt_size: 'S', tshirt_color: 'Bílé' },
+    { tshirt_wanted: 'Ano', tshirt_size: 'S', tshirt_color: 'Zelené' },
+    { tshirt_wanted: 'Ne', tshirt_size: 'M', tshirt_color: 'Bílé' },
+    { tshirt_wanted: 'Ano', tshirt_size: '', tshirt_color: 'Bílé' },
+  ];
+  const m = k.tshirtMatrix(rows, ['tshirt_wanted', 'tshirt_size', 'tshirt_color']);
+  assert.deepEqual(m.rows.map((r) => r.size), ['S', 'L', 'Neuvedeno']);
+  assert.deepEqual(m.colors, ['Bílé', 'Zelené']);
+  assert.equal(m.rows[0].total, 2);
+  const html = k.renderTshirtMatrixHtml(rows, ['tshirt_wanted', 'tshirt_size', 'tshirt_color']);
+  assert.match(html, /<tr class="print-total"><th>Celkem<\/th><td class="print-num">2<\/td><td class="print-num">2<\/td><td class="print-num"><b>4<\/b>/);
+  assert.equal(k.tshirtMatrix(rows, ['tshirt_size', 'tshirt_color']).rows.reduce((n, r) => n + r.total, 0), 5, 'bez sloupce zájmu každý s velikostí/barvou');
+  assert.match(k.renderTshirtMatrixHtml([], []), /Nikdo si neobjednal/);
+
+  const { availableReports, peopleUrl } = await import('../public/js/admin/windows/print-center.js');
+  const ids = (cols) => availableReports(cols, { accessAdmin: true, canPrint: true }).map((r) => r.id);
+  assert.ok(ids(['meals']).includes('kitchen-counts'));
+  assert.ok(!ids(['meals']).includes('kitchen-diets'), 'seznam diet jen se jménem a příjmením');
+  assert.ok(ids(['first_name', 'last_name', 'allergies']).includes('kitchen-diets'));
+  assert.ok(ids(['tshirt_size', 'tshirt_color']).includes('tshirts'));
+  assert.ok(!ids(['tshirt_size']).includes('tshirts'));
+  assert.match(peopleUrl('tshirts', 1), /columns=tshirt_wanted%2Ctshirt_size%2Ctshirt_color/);
 });
