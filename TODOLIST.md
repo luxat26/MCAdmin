@@ -30,7 +30,7 @@
 
 ## ⏳ Aktivní fronta & Backlog
 
-> **Produkční tickety (2026-12-14):** uzavřené `#9–#29`, `#31` (PR #302), `#32` (PR #300); otevřené `#30` (ikona Tiskárna), `#33` (audit nepokrývá všechny akce), `#34`, `#35` (2026-12-14). Přepisy porad: `porady/` (mimo Git).
+> **Produkční tickety (2026-12-14):** uzavřené `#9–#29`, `#31` (PR #302), `#32` (PR #300); otevřené `#30` (ikona Tiskárna), `#33` (audit nepokrývá všechny akce), `#34` (2026-12-14); `#35` (ikona a dialog „O programu“) vyřešen v této větvi – po mergi uzavřít. Přepisy porad: `porady/` (mimo Git).
 
 ### P1 – Nejvyšší priorita (produkční opravy)
 * *(nic)* – Ticket #24 vyřešen 2026-12-11: MC2027 synchronizuje do tabulky na Disku `missioncamp7@gmail.com` (nasdílená `sheets-sync@mctest-511717.iam.gserviceaccount.com`). Zálohy na Google Disk vědomě vynechány (consent screen nejde publikovat bez Brandingu s home page / privacy policy) – zálohy jen na volume Railway `/app/data/backups`, tj. stejný disk jako DB.
@@ -38,7 +38,6 @@
 > **🔍 Noční audit 2026-12-11** – detaily, `file:line` a návrhy oprav v [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md).
 
 ### P2 – Střední priorita
-* **🖥️ Ticket #35 – odebrat ikonu „O programu“ z plochy (Tier 1):** `#desktopIconAbout` v `public/admin.html:44`; zvážit i Studio `#studioDesktopIconAbout` (`public/index.html:33`). `showAboutDialog()` a dialog smazat jen, pokud po odebrání osiří.
 * **🌐 Vlastní domény:** **rozhodnuto:** `mcadmin.missioncamp.cz` (admin, Studio) + `prihlaska.missioncamp.cz` (veřejné: `/mc2027` krátká cesta, `/lektori`, `/kiosk`), Railway Hobby (2 domény/služba). `mcadmin` přidána v Railway, **čeká na správce DNS**. ⚠️ Přidání vlastní domény v Railway změní `RAILWAY_PUBLIC_DOMAIN` (fallback `config.baseUrl`) → e-maily dostaly nefunkční odkaz; proto je na Railway explicitně `BASE_URL=https://mcadmin-web-production.up.railway.app` (2026-12-13) – přepnout až s DNS. Test. lektor z 2026-12-13 dostal odkaz na `mcadmin…` (po DNS začne fungovat) (CNAME + TXT `_railway-verify.*` pro obě); do té doby vše na staré adrese, nic nepřepínat. Pak PR: `BASE_URL` = veřejná doména + `ADMIN_URL`, krátká cesta `/<slug>`, přesměrování podle hostu (stará `*.up.railway.app` → nové, rovnou 301, jen GET stránek, API beze změny), kopírované odkazy / NFC na veřejnou doménu, Google OAuth redirect URI pro `mcadmin`, `scripts/tickets.js` + docs.
 * **🧩 Výběry místo volného textu – 2. kolo (navazuje na PR #282):** karta účastníka v adminu (Objednaná jídla, Strava – sobotár → mřížka jídel; Termín rezervace → kalendář; Oblast pomoci, Kombinovatelné slevy → zaškrtávání z možností formuláře; Vybraný pokoj / postel → výběr z Pokojů) a katalogy (Ceník „Platí do“ → datum, Pokoje „Barva štítku“ → paleta, Časové bloky „Část dne“ → výběr).
 
