@@ -12,8 +12,6 @@ import {
   toggleAdminMinimize,
   toggleMaximizeAdminWindow,
   closeAdminWindow,
-  showAboutDialog,
-  closeAboutDialog,
   showDesktop,
   adminState,
   initMobileHistoryNav,
@@ -328,8 +326,6 @@ window.openAdminWindow = openAdminWorkspace;
 window.showDesktop = showDesktop;
 window.reloadAdminDataIfLoaded = reloadAdminDataIfLoaded;
 window.switchToTab = switchToTab;
-window.showAboutDialog = showAboutDialog;
-window.closeAboutDialog = closeAboutDialog;
 window.showActionToast = showActionToast;
 window.openAdminFormStudio = openAdminFormStudio;
 window.copyAdminParticipantLink = copyAdminParticipantLink;

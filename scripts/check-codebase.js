@@ -100,7 +100,7 @@ export function checkBootloaderTwins(rootDir = process.cwd()) {
 }
 
 /**
- * Runs all in-memory architectural, governance, UTF-8, layer, line-cap, HTML ID and version checks.
+ * Runs all in-memory architectural, governance, UTF-8, layer, line-cap, HTML ID checks.
  * @param {string} [rootDir=process.cwd()]
  * @returns {{ errors: string[], warnings: string[], jsFiles: string[], textFiles: string[] }}
  */
@@ -323,20 +323,6 @@ export function runFastGuardrailChecks(rootDir = process.cwd()) {
     }
   }
 
-  // 4. Check version synchronization between package.json and public/admin.html
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
-    const adminHtml = fs.readFileSync(path.join(rootDir, 'public/admin.html'), 'utf8');
-    const expectedVerString = `Verze ${pkg.version}`;
-    if (!adminHtml.includes(expectedVerString)) {
-      fail(
-        `Version mismatch: package.json is "${pkg.version}", but public/admin.html does not contain "${expectedVerString}" in the About dialog.`
-      );
-    }
-  } catch (err) {
-    fail(`Could not verify version consistency: ${err.message}`);
-  }
-
   return { errors, warnings, jsFiles, textFiles };
 }
 
@@ -388,6 +374,6 @@ if (isMain) {
     console.error(`\n💥 Guardrail check failed with ${allErrors.length} error(s) and ${warnings.length} warning(s).`);
     process.exit(1);
   } else {
-    console.log(`✅ All ${jsFiles.length} JS files, ${CHARTER_ROLES.length} role charters & ${textFiles.length} source/doc files passed syntax, UTF-8, layer, symbol-drift, HTML ID, version, and architectural fitness checks (${warnings.length} legacy monolith warning(s)).`);
+    console.log(`✅ All ${jsFiles.length} JS files, ${CHARTER_ROLES.length} role charters & ${textFiles.length} source/doc files passed syntax, UTF-8, layer, symbol-drift, HTML ID, and architectural fitness checks (${warnings.length} legacy monolith warning(s)).`);
   }
 }

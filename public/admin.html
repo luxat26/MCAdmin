@@ -41,10 +41,6 @@
         <div class="icon-img">🛠️</div>
         <span>Servis</span>
       </div>
-      <div class="desktop-icon" id="desktopIconAbout" onclick="showAboutDialog()" title="O programu Správa registrací 98">
-        <div class="icon-img">❓</div>
-        <span>O programu</span>
-      </div>
       <div class="desktop-icon" id="desktopIconLogout" onclick="logout()" title="Odhlásit se ze systému">
         <div class="icon-img">🚪</div>
         <span>Odhlásit</span>
@@ -2088,32 +2084,6 @@
     </div>
   </div>
 
-  <!-- ================= MODAL: O PROGRAMU ================= -->
-  <div class="win-modal-backdrop" id="aboutModalBackdrop" style="display: none;">
-    <div class="win-window modal-content-window" style="width: 440px;">
-      <div class="win-titlebar">
-        <div class="win-titlebar-title">
-          <span>❓</span>
-          <span>O programu – Správa registrací 98</span>
-        </div>
-        <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closeAboutDialog()" title="Zavřít okno">×</button>
-        </div>
-      </div>
-      <div style="padding: 16px; background: var(--w98-gray);">
-        <div style="display: flex; gap: 14px; align-items: flex-start;">
-          <div style="font-size: 38px; line-height: 1;">💻</div>
-          <div style="flex: 1; font-size: 11px; line-height: 1.5;">
-            <b style="font-size: 12px;">Systém registrací a správy dat MC 2026</b><br>
-            Verze 2.8.0 (Windows 98 Retro Edition)<br>
-            Copyright © 2026 MC Team. Všechna práva vyhrazena.<br><br>
-            Tento systém umožňuje bezpečnou správu účastníků s granulárními právy pro jednotlivé administrátory, historii databází a automatickou jednosměrnou synchronizaci do Google Sheets.
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- ================= FULLSCREEN WINDOW: NFC KIOSEK & PREZENCE ================= -->
   <div class="win-modal-backdrop fullscreen-modal-backdrop" id="kioskAdminModalBackdrop" style="display: none;">
     <div class="win-window fullscreen-workspace-window" id="kioskAdminWindow">
@@ -2484,7 +2454,7 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=44"></script>
+  <script type="module" src="/js/admin/core/index.js?v=45"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=32"></script>
   <script type="module" src="/js/admin/windows/nfc-scanner.js?v=30"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=29"></script>
@@ -2499,6 +2469,6 @@
   <script type="module" src="/js/admin/windows/backups.js?v=1"></script>
   <script type="module" src="/js/admin/windows/audit.js?v=1"></script>
   <script type="module" src="/js/admin/windows/stats.js?v=1"></script>
-  <script type="module" src="/js/admin.js?v=52"></script>
+  <script type="module" src="/js/admin.js?v=53"></script>
 </body>
 </html>

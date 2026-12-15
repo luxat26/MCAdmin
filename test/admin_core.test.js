@@ -6,7 +6,7 @@ import {
   getAdminWindowState, setIsAdminMinimized, setIsAdminMaximized,
   minimizeAdminWindow, restoreAdminWindow, toggleAdminMinimize, toggleMaximizeAdminWindow,
   closeAdminWindow, openAdminWindow,
-  showAboutDialog, closeAboutDialog, openModal, closeModal,
+  openModal, closeModal,
   bringToFront, openWin, closeWin, minimizeWin, maximizeWin
 } from '../public/js/admin/core/window-manager.js';
 import { MCAdminCore } from '../public/js/admin/core/index.js';
@@ -202,7 +202,7 @@ describe('Win98 Core: window-manager.js', () => {
       domElements.set(id, el);
       return el;
     };
-    ['adminWindow', 'aboutModalBackdrop', 'customModal'].forEach(createFakeEl);
+    ['adminWindow', 'customModal'].forEach(createFakeEl);
     globalThis.document = { getElementById: (id) => domElements.get(id) || null };
   });
 
@@ -237,12 +237,7 @@ describe('Win98 Core: window-manager.js', () => {
     assert.equal(domElements.get('adminWindow').style.display, 'flex');
   });
 
-  it('controls modal dialogs and About dialog', () => {
-    showAboutDialog();
-    assert.equal(domElements.get('aboutModalBackdrop').style.display, 'flex');
-    closeAboutDialog();
-    assert.equal(domElements.get('aboutModalBackdrop').style.display, 'none');
-
+  it('controls modal dialogs', () => {
     openModal('customModal');
     assert.equal(domElements.get('customModal').style.display, 'flex');
     closeModal('customModal');
@@ -272,7 +267,7 @@ describe('Win98 Core: index.js (barrel & MCAdminCore namespace)', () => {
     for (const key of [
       'escapeHtml', 'apiFetch', 'api', 'fmtDate', 'showActionToast', 'showToast',
       'minimizeAdminWindow', 'restoreAdminWindow', 'toggleAdminMinimize',
-      'showAboutDialog', 'closeAboutDialog', 'openModal', 'closeModal'
+      'openModal', 'closeModal'
     ]) {
       assert.equal(typeof MCAdminCore[key], 'function');
     }

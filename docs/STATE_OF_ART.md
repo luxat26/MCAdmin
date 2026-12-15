@@ -32,7 +32,7 @@
 
 ## 3. Interní rozhraní (Windows 98, `admin.html` + `win98.css`)
 
-- **Plocha `/`** s ikonami: 📝 Studio (`/studio`), 📁 Databáze (`/databases`), 📚 Číselníky (`/catalogs`), 🗓️ Rozpis místností, 🔐 Administrativa (`/admin`), 🪪 NFC Kiosek & Prezence (`/nfc-kiosk`), 🛠️ Servis (`/service`), O programu, 🚪 Odhlásit. URL modulů se synchronizují přes `replaceState`; přihlášení Google OAuth, oprávnění 2-úrovňová (`access*` / `can*`) + `canCatalogs`, `canPayments`.
+- **Plocha `/`** s ikonami: 📝 Studio (`/studio`), 📁 Databáze (`/databases`), 📚 Číselníky (`/catalogs`), 🗓️ Rozpis místností, 🔐 Administrativa (`/admin`), 🪪 NFC Kiosek & Prezence (`/nfc-kiosk`), 🛠️ Servis (`/service`), 🚪 Odhlásit. URL modulů se synchronizují přes `replaceState`; přihlášení Google OAuth, oprávnění 2-úrovňová (`access*` / `can*`) + `canCatalogs`, `canPayments`.
 - **📝 Form Studio** (`public/js/form/*`): jen editor (pole, vlastní otázky, mapa lůžek, pravidla, zdroje z Číselníků, schéma lektorského portálu). Výchozí je ⭐ aktuální ročník; lišta Ročník + Režim.
 - **📁 Správa databází**: ročníky (`forms`) s daty akce (`event_start`/`event_end`) a vlastní Google Sheets tabulkou (`sheet_spreadsheet_id`), klon struktury do nového ročníku, 📥 Převzít z ročníku (ubytování, strava, trička, pole, pravidla), přepnutí ⭐ aktuálního ročníku (`superadmin`).
 - **📚 Číselníky** (po ročnících, `catalogs.form_id`): virtuální tabulka **Workshopy po termínech** s detailem vizitky (termíny, místnosti, lektoři, `POST /api/admin/catalogs/workshop-detail` v jedné `tx()`), Lektoři, Místnosti, Časové bloky, strava, trička, ubytování; kaskáda přejmenování a Time-Travel. **Číselníky jsou natrvalo** (`catalogs_live = true`; návrat jen tag `pre-catalogs-2026-11-24` + záloha DB).
