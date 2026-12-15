@@ -32,18 +32,6 @@ function closeModal() {
   document.getElementById('modalBackdrop').style.display = 'none';
 }
 
-function showAboutDialog() {
-  showModal({
-    title: 'O programu Registrace',
-    icon: '❓',
-    bigIcon: '🪟',
-    text: `<b>Interní studio formulářů &amp; Registrace MC 2026</b><br>
-           Verze 2.0 (Windows 98 Retro Edition pro vedoucí)<br><br>
-           Zde s vedoucími připravíte a upravíte registrační formuláře. Pro účastníky pak sdílíte čistý nezávislý web na adrese <code>/f/kod-akce</code> (náhled přes tlačítko 👁️ Otevřít ↗).<br><br>
-           Pro správu dat přejděte do <a href="/admin" style="color:var(--w98-navy); font-weight:bold;">Administrativy</a>.`
-  });
-}
-
 // ----------------------------------------- Participant Link & Status Controls ----
 function openParticipantPreview(customSlug) {
   if (isLecturerPortalActive()) return openLecturerPortalPreview();
@@ -159,7 +147,6 @@ window.focusApp = focusApp;
 window.closeApp = closeApp;
 window.minimizeApp = minimizeApp;
 window.toggleMaximizeApp = toggleMaximizeApp;
-window.showAboutDialog = showAboutDialog;
 window.showModal = showModal;
 window.closeModal = closeModal;
 window.onSelectPublicForm = onSelectPublicForm;

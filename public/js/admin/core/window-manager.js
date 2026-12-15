@@ -245,26 +245,6 @@ export function showDesktop() {
   syncDesktopModuleUrl();
 }
 
-/**
- * Shows the "About" dialog modal (#aboutModalBackdrop).
- */
-export function showAboutDialog() {
-  if (typeof document === 'undefined') return;
-  const modal = document.getElementById('aboutModalBackdrop');
-  if (modal) modal.style.display = 'flex';
-  pushNavStep('modal:aboutModalBackdrop', closeAboutDialog);
-}
-
-/**
- * Closes the "About" dialog modal (#aboutModalBackdrop).
- */
-export function closeAboutDialog() {
-  if (typeof document === 'undefined') return;
-  const modal = document.getElementById('aboutModalBackdrop');
-  if (modal) modal.style.display = 'none';
-  dropNavStep('modal:aboutModalBackdrop');
-}
-
 const modalReturnFocus = new Map();
 const MODAL_FOCUS_SELECTOR = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)';
 

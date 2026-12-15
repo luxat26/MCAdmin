@@ -37,8 +37,6 @@ import {
   toggleMaximizeAdminWindow,
   closeAdminWindow,
   openAdminWindow,
-  showAboutDialog,
-  closeAboutDialog,
   openModal,
   closeModal,
   bringToFront,
@@ -91,8 +89,6 @@ export const MCAdminCore = {
   toggleMaximizeAdminWindow,
   closeAdminWindow,
   openAdminWindow,
-  showAboutDialog,
-  closeAboutDialog,
   openModal,
   closeModal,
   bringToFront,
@@ -133,8 +129,6 @@ if (typeof window !== 'undefined') {
   window.toggleMaximizeAdminWindow = toggleMaximizeAdminWindow;
   window.closeAdminWindow = closeAdminWindow;
   window.openAdminWindow = openAdminWindow;
-  window.showAboutDialog = showAboutDialog;
-  window.closeAboutDialog = closeAboutDialog;
   window.openModal = openModal;
   window.closeModal = closeModal;
   window.bringToFront = bringToFront;
