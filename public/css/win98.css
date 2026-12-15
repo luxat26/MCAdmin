@@ -2467,7 +2467,7 @@ tr.selected .catalog-full { color: #fff; }
 .ws-detail-lecturer-head .win-btn { margin-left: auto; }
 .ws-detail-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
-/* Rozpis místností & přípravy sálů (issue #146) */
+/* Tiskárna (#335): náhled sestav, dříve Rozpis místností & přípravy sálů (issue #146) */
 .admin-content-area.ws-log-layout {
   display: flex;
   flex-direction: column;
@@ -2493,7 +2493,13 @@ tr.selected .catalog-full { color: #fff; }
 .ws-log-empty { color: #808080; padding: 12px; }
 .ws-roster-meta { margin: 0 0 4px; color: #404040; font-size: 11px; }
 .ws-roster-table td:first-child, .ws-roster-table th:first-child { width: 32px; text-align: right; }
-#wsLogisticsPrintArea { display: none; }
+#printArea { display: none; }
+.ws-roster-table .print-sign-col { width: 35%; }
+#printContent .ws-door-card { border: 1px solid #808080; padding: 8px 12px; margin-bottom: 12px; text-align: center; }
+#printContent .ws-door-card h1 { font-size: 22px; margin: 0 0 4px; }
+#printContent .ws-door-card h2 { font-size: 14px; margin: 8px 0 4px; border-bottom: 1px solid #000; }
+#printContent .ws-door-card table { width: 100%; border-collapse: collapse; text-align: left; }
+#printContent .ws-door-card td { padding: 3px 4px; border-bottom: 1px solid #c0c0c0; vertical-align: top; }
 
 /* Rozvrh workshopů (issue #317) – mapa workshop × časový blok */
 .ws-plan-options { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 4px; }
@@ -2536,37 +2542,37 @@ tr.selected .catalog-full { color: #fff; }
 .ws-plan-load.is-over, .ws-plan-status-warn { color: #b71c1c; font-weight: bold; }
 
 @media print {
-  body[data-ws-print] > *:not(#wsLogisticsPrintArea) { display: none !important; }
-  body[data-ws-print] { background: #fff !important; }
-  body[data-ws-print] #wsLogisticsPrintArea { display: block; color: #000; font-family: Arial, sans-serif; }
-  #wsLogisticsPrintArea .ws-print-title { font-size: 18px; margin: 0 0 8px; }
-  #wsLogisticsPrintArea .ws-log-group { break-inside: avoid; }
-  #wsLogisticsPrintArea .ws-log-group-title { color: #000; }
-  #wsLogisticsPrintArea .ws-log-table { border-collapse: collapse; }
-  #wsLogisticsPrintArea .ws-log-table th,
-  #wsLogisticsPrintArea .ws-log-table td { border: 1px solid #000; padding: 3px 5px; background: none; }
+  body[data-print] > *:not(#printArea) { display: none !important; }
+  body[data-print] { background: #fff !important; }
+  body[data-print] #printArea { display: block; color: #000; font-family: Arial, sans-serif; }
+  #printArea .print-title { font-size: 18px; margin: 0 0 8px; }
+  #printArea .ws-log-group { break-inside: avoid; }
+  #printArea .ws-log-group-title { color: #000; }
+  #printArea .ws-log-table { border-collapse: collapse; }
+  #printArea .ws-log-table th,
+  #printArea .ws-log-table td { border: 1px solid #000; padding: 3px 5px; background: none; }
   /* A4 má ~718 CSS px, mobilní @media (max-width: 900px) by z tabulky udělal karty. */
-  #wsLogisticsPrintArea .ws-log-table { display: table; width: 100%; }
-  #wsLogisticsPrintArea .ws-log-table thead { display: table-header-group; }
-  #wsLogisticsPrintArea .ws-log-table tbody { display: table-row-group; }
-  #wsLogisticsPrintArea .ws-log-table tr { display: table-row; }
-  #wsLogisticsPrintArea .ws-log-table th,
-  #wsLogisticsPrintArea .ws-log-table td { display: table-cell; width: auto; }
-  #wsLogisticsPrintArea .ws-log-table td::before { content: none; }
-  #wsLogisticsPrintArea .ws-roster-card { break-after: page; page-break-after: always; }
-  #wsLogisticsPrintArea .ws-roster-card:last-child { break-after: auto; page-break-after: auto; }
-  #wsLogisticsPrintArea .ws-roster-meta { color: #000; font-size: 13px; }
-  #wsLogisticsPrintArea .ws-roster-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  #wsLogisticsPrintArea .ws-roster-table th,
-  #wsLogisticsPrintArea .ws-roster-table td { border: 1px solid #000; padding: 4px 6px; background: none; }
-  #wsLogisticsPrintArea .ws-door-card { break-after: page; page-break-after: always; text-align: center; padding-top: 10mm; }
-  #wsLogisticsPrintArea .ws-door-card:last-child { break-after: auto; page-break-after: auto; }
-  #wsLogisticsPrintArea .ws-door-card h1 { font-size: 44px; margin: 0 0 6px; }
-  #wsLogisticsPrintArea .ws-door-where { font-size: 18px; margin: 0 0 16px; }
-  #wsLogisticsPrintArea .ws-door-card h2 { font-size: 22px; margin: 14px 0 6px; border-bottom: 2px solid #000; }
-  #wsLogisticsPrintArea .ws-door-card table { width: 100%; border-collapse: collapse; font-size: 18px; text-align: left; }
-  #wsLogisticsPrintArea .ws-door-card td { padding: 6px 4px; border-bottom: 1px solid #999; vertical-align: top; }
-  #wsLogisticsPrintArea .ws-door-time { width: 28%; font-weight: bold; white-space: nowrap; }
+  #printArea .ws-log-table { display: table; width: 100%; }
+  #printArea .ws-log-table thead { display: table-header-group; }
+  #printArea .ws-log-table tbody { display: table-row-group; }
+  #printArea .ws-log-table tr { display: table-row; }
+  #printArea .ws-log-table th,
+  #printArea .ws-log-table td { display: table-cell; width: auto; }
+  #printArea .ws-log-table td::before { content: none; }
+  #printArea .ws-roster-card { break-after: page; page-break-after: always; }
+  #printArea .ws-roster-card:last-child { break-after: auto; page-break-after: auto; }
+  #printArea .ws-roster-meta { color: #000; font-size: 13px; }
+  #printArea .ws-roster-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  #printArea .ws-roster-table th,
+  #printArea .ws-roster-table td { border: 1px solid #000; padding: 4px 6px; background: none; }
+  #printArea .ws-door-card { break-after: page; page-break-after: always; text-align: center; padding-top: 10mm; }
+  #printArea .ws-door-card:last-child { break-after: auto; page-break-after: auto; }
+  #printArea .ws-door-card h1 { font-size: 44px; margin: 0 0 6px; }
+  #printArea .ws-door-where { font-size: 18px; margin: 0 0 16px; }
+  #printArea .ws-door-card h2 { font-size: 22px; margin: 14px 0 6px; border-bottom: 2px solid #000; }
+  #printArea .ws-door-card table { width: 100%; border-collapse: collapse; font-size: 18px; text-align: left; }
+  #printArea .ws-door-card td { padding: 6px 4px; border-bottom: 1px solid #999; vertical-align: top; }
+  #printArea .ws-door-time { width: 28%; font-weight: bold; white-space: nowrap; }
 }
 
 /* Platby (issue #190) */

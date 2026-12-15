@@ -145,8 +145,9 @@ describe('Issue #167 – Desktop modulové routy a URL synchronizace', () => {
     assert.equal(wm.computeActiveDesktopPath(), '/catalogs');
 
     setElDisplay('catalogsModalBackdrop', 'none');
-    setElDisplay('workshopLogisticsBackdrop', 'flex');
+    setElDisplay('workshopPlannerBackdrop', 'flex');
     assert.equal(wm.computeActiveDesktopPath(), '/catalogs');
+    setElDisplay('workshopPlannerBackdrop', 'none');
 
     // Login obrazovka má nejvyšší prioritu -> '/'
     setElDisplay('loginScreen', 'flex');
@@ -202,7 +203,7 @@ describe('Issue #167 – Desktop modulové routy a URL synchronizace', () => {
     setElDisplay('adminWindow', 'flex', 101);
     setElDisplay('serviceWindow', 'flex', 102);
     setElDisplay('catalogsModalBackdrop', 'flex');
-    setElDisplay('workshopLogisticsBackdrop', 'flex');
+    setElDisplay('printCenterBackdrop', 'flex');
     setElDisplay('catalogDialogBackdrop', 'flex');
     setElDisplay('kioskAdminModalBackdrop', 'flex');
     setElDisplay('formsManagerModalBackdrop', 'flex');
@@ -213,7 +214,7 @@ describe('Issue #167 – Desktop modulové routy a URL synchronizace', () => {
       'adminWindow',
       'serviceWindow',
       'catalogsModalBackdrop',
-      'workshopLogisticsBackdrop',
+      'printCenterBackdrop',
       'catalogDialogBackdrop',
       'kioskAdminModalBackdrop',
       'formsManagerModalBackdrop'

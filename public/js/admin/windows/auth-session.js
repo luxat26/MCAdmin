@@ -49,7 +49,8 @@ export function getUserPermissionsFlags(user = adminState.currentUser) {
     canEmail: isSuper || !!perms.canEmail,
     canLiveMail: isSuper || !!perms.canLiveMail,
     canPayments: isSuper || !!perms.canPayments,
-    canCatalogs: isSuper || !!perms.canCatalogs
+    canCatalogs: isSuper || !!perms.canCatalogs,
+    canPrint: isSuper || !!perms.canPrint
   };
 }
 
@@ -219,7 +220,7 @@ export async function checkAuth() {
     setVisibleFlex('kioskDesktopIcon', flags.accessKiosk);
     setVisibleFlex('desktopIconService', flags.canService);
     setVisibleFlex('desktopIconCatalogs', flags.canCatalogs);
-    setVisibleFlex('desktopIconSchedule', flags.canCatalogs);
+    setVisibleFlex('desktopIconPrint', flags.canPrint);
 
     // Controls inside Administrativa window
     const exportGroup = document.getElementById('exportBtnGroup');

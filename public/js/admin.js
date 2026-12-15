@@ -128,7 +128,7 @@ import { loadPaymentsModule } from './admin/windows/payments.js';
 import { openUserPermModal, deleteUser } from './admin/windows/users.js';
 import './admin/windows/nfc-kiosk.js';
 import './admin/windows/catalogs.js';
-import './admin/windows/workshop-logistics.js';
+import './admin/windows/print-center.js';
 
 // ------------------------------------------------------------- Tabs ----
 // True while a tab is being restored by the mobile Back button, so restoring

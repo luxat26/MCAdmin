@@ -50,7 +50,7 @@ export function syncFormSelectors() {
     }).join('');
   }
 
-  for (const id of ['catalogsFormSelect', 'wsLogisticsFormSelect']) {
+  for (const id of ['catalogsFormSelect', 'printFormSelect']) {
     const sel = document.getElementById(id);
     if (!sel || !forms.length) continue;
     sel.innerHTML = forms.map((f) => {

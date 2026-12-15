@@ -86,9 +86,12 @@ catalogsRouter.put('/live', requireSuperadmin, (req, res) => {
   res.json({ enabled });
 });
 
-// Rozpis místností & přípravy (issue #146): smí každý aktivní admin, jen programová data
-// a počty bez kontaktů a účastníků (ADR-003). Musí být před /:catalogId.
-catalogsRouter.get('/program-schedule', (req, res) => respond(res, () => getProgramSchedule(Number(req.query.formId) || getCurrentEditionFormId())));
+// Tiskárna (#335): rozpis místností i jmenný rozpis jen s právem Tisk. Musí být před /:catalogId.
+const canPrint = requirePermission('canPrint', 'Nemáte oprávnění k Tiskárně.');
+
+// Rozpis místností & přípravy (issue #146): jen programová data a počty bez kontaktů
+// a účastníků (ADR-003).
+catalogsRouter.get('/program-schedule', canPrint, (req, res) => respond(res, () => getProgramSchedule(Number(req.query.formId) || getCurrentEditionFormId())));
 
 // Rozvrh workshopů (issue #317): mapa „kdy kdo může“ smí každý aktivní admin (jen programová data
 // a počty přihlášek, ADR-003), koncept uloží jen canCatalogs v jedné tx(). Musí být před /:catalogId.
@@ -107,7 +110,7 @@ catalogsRouter.post('/workshop-plan', canWrite, (req, res) => {
 // Jmenný rozpis workshopů: osobní údaje → jen s modulem Administrativa a právem vidět jméno
 // a příjmení, bloky jen z viditelných sloupců (ADR-003). Musí být před /:catalogId.
 const canSeeParticipants = requirePermission('accessAdmin', 'Nemáte oprávnění k modulu Administrativa.');
-catalogsRouter.get('/program-roster', canSeeParticipants, (req, res) => {
+catalogsRouter.get('/program-roster', canPrint, canSeeParticipants, (req, res) => {
   const cols = req.perms?.columns || [];
   if (!cols.includes('first_name') || !cols.includes('last_name')) {
     return res.status(403).json({ error: 'Jmenný rozpis vyžaduje právo vidět jméno a příjmení účastníků.' });

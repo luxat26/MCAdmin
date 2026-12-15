@@ -26,8 +26,8 @@ const api = (cookie, method, url, body) => fetch(`${BASE}${url}`, {
 
 function insertUser(email, columns, accessAdmin = 1) {
   return Number(db.prepare(`
-    INSERT INTO users (email, name, role, status, columns, can_catalogs, access_admin, is_test, created_at)
-    VALUES (?, 'Roster Test', 'admin', 'active', ?, 0, ?, 1, datetime('now'))
+    INSERT INTO users (email, name, role, status, columns, can_catalogs, can_print, access_admin, is_test, created_at)
+    VALUES (?, 'Roster Test', 'admin', 'active', ?, 0, 1, ?, 1, datetime('now'))
   `).run(email, JSON.stringify(columns), accessAdmin).lastInsertRowid);
 }
 
@@ -106,14 +106,16 @@ test('Jmenný rozpis UI: render escapuje, prázdný termín a viditelnost režim
   assert.equal((html.match(/class="ws-log-group ws-roster-card"/g) || []).length, 3);
   assert.match(renderRosterHtml([], {}), /Žádné termíny/);
 
-  assert.equal(canSeeRoster(['first_name', 'last_name'], { accessAdmin: true }), true);
+  assert.equal(canSeeRoster(['first_name', 'last_name'], { accessAdmin: true, canPrint: true }), true);
+  assert.equal(canSeeRoster(['first_name', 'last_name'], { accessAdmin: true }), false, 'bez práva Tisk');
   assert.equal(canSeeRoster(['first_name', 'last_name'], { superadmin: true }), true);
   assert.equal(canSeeRoster(['first_name', 'last_name'], { accessAdmin: false }), false);
-  assert.equal(canSeeRoster(['first_name'], { accessAdmin: true }), false);
+  assert.equal(canSeeRoster(['first_name'], { accessAdmin: true, canPrint: true }), false);
   assert.equal(canSeeRoster(undefined, undefined), false);
 
   const routes = read('src/routes/admin/catalogs.routes.js');
   assert.ok(routes.indexOf("'/program-roster'") > 0 && routes.indexOf("'/program-roster'") < routes.indexOf("'/:catalogId'"));
-  assert.match(read('public/admin.html'), /data-ws-log-mode="names"[^>]*style="display: none;"/);
-  assert.match(read('public/css/win98.css'), /#wsLogisticsPrintArea \.ws-roster-card \{ break-after: page;/);
+  const signed = renderRosterHtml(entries, { 1: [{ firstName: 'Eva', lastName: 'Malá' }] }, { signature: true });
+  assert.equal((signed.match(/class="print-sign-col"/g) || []).length, 2, 'záhlaví + 1 řádek s prázdným podpisem');
+  assert.ok(!html.includes('print-sign-col'), 'bez volby žádný sloupec pro podpis');
 });
