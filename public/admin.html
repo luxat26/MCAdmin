@@ -2018,6 +2018,7 @@
         <div class="catalogs-toolbar ws-log-toolbar">
           <select class="win-select" id="printFormSelect" aria-label="Ročník / Databáze" onchange="onPrintFormChange(this.value)"></select>
           <select class="win-select" id="printReportSelect" aria-label="Sestava" onchange="setPrintReport(this.value)"></select>
+          <select class="win-select" id="printViewSelect" aria-label="Uložený pohled" style="display: none;" onchange="setPrintView(this.value)"></select>
           <select class="win-select" id="printDay" aria-label="Den" onchange="setPrintOption('day', this.value)"><option value="">Všechny dny</option></select>
           <select class="win-select" id="printRoom" aria-label="Místnost" onchange="setPrintOption('room', this.value)"><option value="">Všechny místnosti</option></select>
           <label class="win-checkbox-label" id="printSignatureLabel" style="display: none;">
@@ -2476,6 +2477,6 @@
   <script type="module" src="/js/admin/windows/backups.js?v=1"></script>
   <script type="module" src="/js/admin/windows/audit.js?v=1"></script>
   <script type="module" src="/js/admin/windows/stats.js?v=1"></script>
-  <script type="module" src="/js/admin.js?v=54"></script>
+  <script type="module" src="/js/admin.js?v=55"></script>
 </body>
 </html>
