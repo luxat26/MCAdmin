@@ -166,7 +166,7 @@ test('Phase 3 – HTML & JS napojení: přepínače ročníku, režim Studia, cl
   const adminHtml = read('public/admin.html');
   assert.match(adminHtml, /id="newFormCloneSource"/);
   assert.match(adminHtml, /id="catalogsFormSelect"[^>]*onchange="onCatalogsFormChange\(this\.value\)"/);
-  assert.match(adminHtml, /id="wsLogisticsFormSelect"[^>]*onchange="onWsLogisticsFormChange\(this\.value\)"/);
+  assert.match(adminHtml, /id="printFormSelect"[^>]*onchange="onPrintFormChange\(this\.value\)"/);
   assert.match(adminHtml, /id="catalogsWindowTitle"/);
 
   const indexHtml = read('public/index.html');

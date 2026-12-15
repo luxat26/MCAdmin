@@ -250,16 +250,16 @@ test('#21: API POST /workshop-detail – 400 bez formId, 403 bez canCatalogs', a
 
 // ------------------------------------------------ Zapojení ----
 
-test('#21: zapojení – route před /:catalogId, toolbar, ikona Rozpisu na ploše, Delete v mřížce', () => {
+test('#21: zapojení – route před /:catalogId, toolbar, ikona Tiskárny na ploše, Delete v mřížce', () => {
   const routes = read('src/routes/admin/catalogs.routes.js');
   assert.ok(routes.indexOf("'/workshop-detail', canWrite") > 0 && routes.indexOf("'/workshop-detail'") < routes.indexOf("catalogsRouter.patch('/:catalogId'"));
   const html = read('public/admin.html');
   assert.ok(!html.includes('catalogScheduleBtn'), 'tlačítko Rozpisu z Číselníků pryč');
-  assert.match(html, /id="desktopIconSchedule" onclick="openWorkshopLogisticsWindow\(\)" style="display: none;"/);
+  assert.match(html, /id="desktopIconPrint" onclick="openPrintCenter\(\)" style="display: none;"/);
   assert.match(html, /onclick="newCatalogRow\(\)">➕ Nový záznam/);
   assert.ok(!html.includes('deleteSelectedCatalogRow()'), 'mazání jen klávesou Delete a v dialogu záznamu (#327)');
   assert.match(html, /onclick="openCurrentCatalogColumns\(\)"/);
-  assert.match(read('public/js/admin/windows/auth-session.js'), /setVisibleFlex\('desktopIconSchedule', flags\.canCatalogs\)/);
+  assert.match(read('public/js/admin/windows/auth-session.js'), /setVisibleFlex\('desktopIconPrint', flags\.canPrint\)/);
   assert.match(read('public/js/admin/core/keyboard-nav.js'), /w\?\.deleteSelectedCatalogRow\?\.\(\)/);
   const mod = read('public/js/admin/windows/workshop-board.js');
   assert.ok(!/\bconfirm\(/.test(mod));

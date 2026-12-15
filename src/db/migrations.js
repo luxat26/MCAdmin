@@ -162,6 +162,14 @@ export const MIGRATIONS = [
     // Číselníky: všechny výchozí sloupce systémových tabulek zamčené (#327)
     name: '031_lock_default_catalog_columns',
     up: migrateLockDefaultCatalogColumns
+  },
+  {
+    // Tiskárna (#335): samostatné právo Tisk, po nasazení ho nemá nikdo kromě superadmina
+    name: '032_user_can_print',
+    up(db) {
+      const cols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+      if (!cols.has('can_print')) db.exec('ALTER TABLE users ADD COLUMN can_print INTEGER NOT NULL DEFAULT 0');
+    }
   }
 ];
 

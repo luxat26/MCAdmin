@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=46">
+  <link rel="stylesheet" href="/css/win98.css?v=47">
 </head>
 <body>
 
@@ -25,9 +25,9 @@
         <div class="icon-img">📚</div>
         <span>Číselníky</span>
       </div>
-      <div class="desktop-icon" id="desktopIconSchedule" onclick="openWorkshopLogisticsWindow()" style="display: none;" title="Rozpis místností & přípravy: kde je která místnost, kdo přednáší, obsazenost, technika a nahrávání">
-        <div class="icon-img">🗓️</div>
-        <span>Rozpis místností</span>
+      <div class="desktop-icon" id="desktopIconPrint" onclick="openPrintCenter()" style="display: none;" title="Tiskárna: rozpisy místností, seznamy lidí na workshopy a karty na dveře k tisku">
+        <div class="icon-img">🖨️</div>
+        <span>Tiskárna</span>
       </div>
       <div class="desktop-icon" id="desktopIconAdmin" onclick="openAdminWindow()" title="Spustit nebo přenést do popředí Administrativu">
         <div class="icon-img">🔐</div>
@@ -1737,6 +1737,10 @@
                 <input type="checkbox" class="win-checkbox" id="permUserCanPayments">
                 <span>💰 Platby (import výpisu, stavy plateb)</span>
               </label>
+              <label class="win-checkbox-label">
+                <input type="checkbox" class="win-checkbox" id="permUserCanPrint">
+                <span>🖨️ Tisk (Tiskárna: rozpisy a seznamy k tisku)</span>
+              </label>
             </div>
             <div style="font-weight: bold; font-size: 11px; margin-bottom: 4px;">Viditelné sloupce:</div>
             <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px;">
@@ -1998,34 +2002,37 @@
     </div>
   </div>
 
-  <!-- ================= FULLSCREEN WINDOW: ROZPIS MÍSTNOSTÍ & PŘÍPRAVY (issue #146) ================= -->
-  <div class="win-modal-backdrop fullscreen-modal-backdrop" id="workshopLogisticsBackdrop" style="display: none;">
-    <div class="win-window fullscreen-workspace-window" id="workshopLogisticsWindow">
+  <!-- ================= FULLSCREEN WINDOW: TISKÁRNA (issue #335, ticket #30) ================= -->
+  <div class="win-modal-backdrop fullscreen-modal-backdrop" id="printCenterBackdrop" style="display: none;">
+    <div class="win-window fullscreen-workspace-window" id="printCenterWindow">
       <div class="win-titlebar">
         <div class="win-titlebar-title">
-          <span>🗓️</span>
-          <span>Rozpis místností & přípravy</span>
+          <span>🖨️</span>
+          <span>Tiskárna</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closeWorkshopLogisticsWindow()" title="Zavřít okno">×</button>
+          <button type="button" class="win-btn-control" onclick="closePrintCenter()" title="Zavřít okno">×</button>
         </div>
       </div>
       <div class="admin-content-area ws-log-layout">
         <div class="catalogs-toolbar ws-log-toolbar">
-          <select class="win-select" id="wsLogisticsFormSelect" aria-label="Ročník / Databáze" onchange="onWsLogisticsFormChange(this.value)"></select>
-          <span class="win-range-mode-toggle" role="group" aria-label="Seskupení">
-            <button type="button" class="win-btn active" data-ws-log-mode="rooms" aria-pressed="true" onclick="setWorkshopLogisticsMode('rooms')">🚪 Podle místností</button>
-            <button type="button" class="win-btn" data-ws-log-mode="blocks" aria-pressed="false" onclick="setWorkshopLogisticsMode('blocks')">🕒 Podle bloků</button>
-            <button type="button" class="win-btn" data-ws-log-mode="names" aria-pressed="false" style="display: none;" onclick="setWorkshopLogisticsMode('names')" title="Kdo je přihlášený na který workshop (náhled i tisk, stránka na workshop)">👥 Jmenný rozpis</button>
-          </span>
-          <select class="win-select" id="wsLogisticsDay" aria-label="Den" onchange="setWorkshopLogisticsFilter('day', this.value)"><option value="">Všechny dny</option></select>
-          <select class="win-select" id="wsLogisticsRoom" aria-label="Místnost" onchange="setWorkshopLogisticsFilter('room', this.value)"><option value="">Všechny místnosti</option></select>
-          <button type="button" class="win-btn" onclick="refreshWorkshopLogistics()" title="Načíst aktuální obsazenost">🔄 Obnovit</button>
-          <button type="button" class="win-btn" onclick="printWorkshopLogistics('list')">🖨️ Tisk rozpisu</button>
-          <button type="button" class="win-btn" onclick="printWorkshopLogistics('doors')" title="Jedna stránka na místnost s programem">🚪 Tisk karet na dveře</button>
+          <select class="win-select" id="printFormSelect" aria-label="Ročník / Databáze" onchange="onPrintFormChange(this.value)"></select>
+          <select class="win-select" id="printReportSelect" aria-label="Sestava" onchange="setPrintReport(this.value)"></select>
+          <select class="win-select" id="printDay" aria-label="Den" onchange="setPrintOption('day', this.value)"><option value="">Všechny dny</option></select>
+          <select class="win-select" id="printRoom" aria-label="Místnost" onchange="setPrintOption('room', this.value)"><option value="">Všechny místnosti</option></select>
+          <label class="win-checkbox-label" id="printSignatureLabel" style="display: none;">
+            <input type="checkbox" class="win-checkbox" id="printSignatureCol" onchange="setPrintOption('signature', this.checked)">
+            <span>Sloupec pro podpis</span>
+          </label>
+          <select class="win-select" id="printOrientation" aria-label="Orientace stránky" onchange="setPrintOption('orientation', this.value)">
+            <option value="portrait">📄 Na výšku</option>
+            <option value="landscape">📃 Na šířku</option>
+          </select>
+          <button type="button" class="win-btn" onclick="refreshPrintCenter()" title="Načíst aktuální data">🔄 Obnovit</button>
+          <button type="button" class="win-btn" onclick="printCurrentReport()">🖨️ Tisk</button>
         </div>
-        <div class="ws-log-content border-sunken" id="wsLogisticsContent"></div>
-        <div class="win-statusbar catalogs-status" id="wsLogisticsStatus"></div>
+        <div class="ws-log-content border-sunken" id="printContent"></div>
+        <div class="win-statusbar catalogs-status" id="printStatus"></div>
       </div>
     </div>
   </div>
@@ -2454,7 +2461,7 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=45"></script>
+  <script type="module" src="/js/admin/core/index.js?v=46"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=32"></script>
   <script type="module" src="/js/admin/windows/nfc-scanner.js?v=30"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=29"></script>
@@ -2464,11 +2471,11 @@
   <script type="module" src="/js/admin/windows/email-history.js?v=31"></script>
   <script type="module" src="/js/admin/windows/live-mail-history.js?v=2"></script>
   <script type="module" src="/js/admin/windows/live-mail.js?v=2"></script>
-  <script type="module" src="/js/admin/windows/users.js?v=1"></script>
+  <script type="module" src="/js/admin/windows/users.js?v=2"></script>
   <script type="module" src="/js/admin/windows/sync.js?v=2"></script>
   <script type="module" src="/js/admin/windows/backups.js?v=1"></script>
   <script type="module" src="/js/admin/windows/audit.js?v=1"></script>
   <script type="module" src="/js/admin/windows/stats.js?v=1"></script>
-  <script type="module" src="/js/admin.js?v=53"></script>
+  <script type="module" src="/js/admin.js?v=54"></script>
 </body>
 </html>

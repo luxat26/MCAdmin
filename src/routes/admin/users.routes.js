@@ -85,6 +85,7 @@ usersRouter.patch('/:id', (req, res) => {
     can_service: nextService,
     can_catalogs: b.canCatalogs === undefined ? (u.can_catalogs || 0) : (b.canCatalogs ? 1 : 0),
     can_payments: b.canPayments === undefined ? (u.can_payments || 0) : (b.canPayments ? 1 : 0),
+    can_print: b.canPrint === undefined ? (u.can_print || 0) : (b.canPrint ? 1 : 0),
   };
   if (self && !req.perms.superadmin && permissionsChanged(u, next)) {
     return res.status(403).json({ error: 'Vlastní oprávnění může měnit jen superadmin.' });
@@ -143,6 +144,7 @@ usersRouter.post('/:id/approve', (req, res) => {
     can_service: canService,
     can_catalogs: b.canCatalogs ? 1 : 0,
     can_payments: b.canPayments ? 1 : 0,
+    can_print: b.canPrint ? 1 : 0,
   };
   const ungrantable = findUngrantablePermissions(req.perms, u, grant);
   if (ungrantable.length) {

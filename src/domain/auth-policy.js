@@ -60,6 +60,7 @@ export function permissions(user) {
       canEmail: false,
       canLiveMail: false,
       canPayments: false,
+      canPrint: false,
       canCatalogs: false,
       superadmin: false,
       isRootOwner: false
@@ -89,6 +90,7 @@ export function permissions(user) {
       canEmail: true,
       canLiveMail: true,
       canPayments: true,
+      canPrint: true,
       canCatalogs: true,
       superadmin: true,
       isRootOwner: rootOwner
@@ -125,6 +127,7 @@ export function permissions(user) {
     canEmail: !!user.can_email,
     canLiveMail: !!user.can_live_mail,
     canPayments: !!user.can_payments,
+    canPrint: !!user.can_print,
     canCatalogs: !!user.can_catalogs,
     superadmin: false,
     isRootOwner: false,
@@ -181,6 +184,7 @@ export function publicUser(u) {
     canEmail: !!u.can_email,
     canLiveMail: !!u.can_live_mail,
     canPayments: !!u.can_payments,
+    canPrint: !!u.can_print,
     canCatalogs: !!u.can_catalogs,
     canService: !!u.can_service,
   };

@@ -84,12 +84,12 @@ test('Issue #146: L0 buildProgramSchedule – řazení, archivace, obsazenost, b
   assert.deepEqual(buildProgramSchedule({}, {}), { entries: [], days: [], rooms: [] });
 });
 
-test('Issue #146: GET /program-schedule – 401 bez přihlášení, čtení pro každého admina, bez PII', async () => {
+test('Issue #146: GET /program-schedule – 401 bez přihlášení, čtení jen s právem Tisk, bez PII', async () => {
   const stamp = Date.now();
   const readerEmail = `schedule.reader.${stamp}@test.local`;
   const readerId = Number(db.prepare(`
-    INSERT INTO users (email, name, role, status, columns, can_catalogs, access_admin, is_test, created_at)
-    VALUES (?, 'Schedule Test', 'admin', 'active', '["first_name"]', 0, 1, 1, datetime('now'))
+    INSERT INTO users (email, name, role, status, columns, can_catalogs, can_print, access_admin, is_test, created_at)
+    VALUES (?, 'Schedule Test', 'admin', 'active', '["first_name"]', 0, 1, 1, 1, datetime('now'))
   `).run(readerEmail).lastInsertRowid);
   const formId = getCurrentEditionFormId();
   const admin = await devLogin('superadmin@test.local');
@@ -168,21 +168,15 @@ test('Issue #146: UI – filtry, seskupení, render a karty na dveře (escapovan
   assert.ok(!doors.includes('mikrofon') && !doors.includes('PLNO'), 'karta na dveře bez techniky a počtů');
 });
 
-test('Issue #146: zapojení – trasa před /:catalogId, okno přes openModal/closeModal, tisk a mobilní CSS', () => {
+test('Issue #146: zapojení – trasa před /:catalogId, renderery bez okna (okno je Tiskárna #335), mobilní CSS', () => {
   const routes = read('src/routes/admin/catalogs.routes.js');
   assert.ok(routes.indexOf("'/program-schedule'") > 0 && routes.indexOf("'/program-schedule'") < routes.indexOf("'/:catalogId'"));
   const mod = read('public/js/admin/windows/workshop-logistics.js');
-  assert.match(mod, /openModal\(BACKDROP_ID\)/);
-  assert.match(mod, /closeModal\(BACKDROP_ID\)/);
-  assert.ok(!/\bconfirm\(/.test(mod));
+  assert.ok(!/openModal|window\.print|apiFetch/.test(mod), 'jen čisté renderery');
   assert.ok(mod.split('\n').length < 400, 'workshop-logistics.js do 400 řádků');
   assert.ok(read('src/domain/workshop-logistics.js').split('\n').length < 200, 'L0 modul do 200 řádků');
-  assert.match(read('public/js/admin.js'), /import '\.\/admin\/windows\/workshop-logistics\.js'/);
-  const html = read('public/admin.html');
-  assert.match(html, /id="workshopLogisticsBackdrop"/);
-  assert.match(html, /onclick="openWorkshopLogisticsWindow\(\)"/);
+  assert.match(read('public/js/admin/windows/print-center.js'), /from '\.\/workshop-logistics\.js'/);
   const css = read('public/css/win98.css');
-  assert.match(css, /@media print \{[\s\S]*body\[data-ws-print\] > \*:not\(#wsLogisticsPrintArea\)/);
   const mobileAt = css.indexOf('/* Rozpis místností (issue #146)');
   assert.ok(mobileAt > css.indexOf('/* Mobile Layout (Issue #82)'), 'mobilní pravidla v sekci Mobile Layout');
 });
