@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286, #288, #290, #292, #294, #295, #298, #300, #302, #304, #310, #312, #314, #318–#320, #323, #324, #326, #329, #330, #332–#334 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286, #288, #290, #292, #294, #295, #298, #300, #302, #304, #310, #312, #314, #318–#320, #323, #324, #326, #329–#334 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
   * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
@@ -23,7 +23,7 @@
 * 🔴 **Každé skutečné odeslání e-mailu jen se souhlasem uživatele** (CLAUDE.md §1); mimo Railway kód vždy vynutí simulaci (`isRealEmailAllowed()`).
 * **Moduly u limitu 600 ř.:** `feedback-tickets.js` 595, `live-mail.repo.js` 584 – při další úpravě nejdřív rozdělit.
 * **Známé drobnosti (neškodné):** serverové fallbacky `|| 1` na ročník (`admin.js`, `public.js`, `sheets-views.js`) a kiosk sken bez kontroly ročníku (UI posílá `formId`); `column-values` a Sheets pohledy bez sloupců mohou vrátit klíče vlastních otázek jiného ročníku; `/api/program` nevrací data akce.
-* **Prostředí:** ⚠️ `npm.cmd test` spouštěj přes **PowerShell** – v Bash sandboxu testovací server nenaběhne do 10 s. Testy běží izolovaně na dynamickém portu s DB `data/test-runner-<pid>.db`, `DISABLE_SHEETS_SYNC=1` a kompaktním výstupem (`--verbose` pro plný výpis). Port `3000` (živý náhled + `cloudflared` tunnel `task-1463`, nikdy nezabíjet) vlastní výhradně primární `MC` na `main`.
+* **Prostředí:** ⚠️ `npm.cmd test` spouštěj přes **PowerShell** – v Bash sandboxu testovací server nenaběhne do 10 s. Testy běží izolovaně na dynamickém portu s DB `data/test-runner-<pid>.db`, `DISABLE_SHEETS_SYNC=1` a kompaktním výstupem (`--verbose` pro plný výpis). Plná sada prochází i z worktree pod `.claude/worktrees/` (PR #331). Port `3000` (živý náhled + `cloudflared` tunnel `task-1463`, nikdy nezabíjet) vlastní výhradně primární `MC` na `main`.
 * **Workflow & UI invarianty:** **Lean Autopilot v3** (Tier 1 / Tier 2). `CLAUDE.md` a `GEMINI.md` musí být vždy totožné (kontroluje `npm.cmd run check`). Nový modal MUSÍ přes `openModal()`/`closeModal()` (mobilní Zpět); mobilní CSS jen do `@media` na konci `win98.css` (`test/mobile-ui.test.js`); stav tabulky v `adminState` (`test/admin-state-migration.test.js`).
 
 ---
@@ -52,6 +52,7 @@
 * **API programu pro web ([#187](https://github.com/luxat26/MCAdmin/issues/187), odloženo):** na Railway nastavit `PROGRAM_API_TOKEN` (min. 16 znaků), předat správci webu bezpečně, zjistit další pole. Běží nad ⭐ aktuálním ročníkem.
 * **💶 Platby v EUR** (odloženo z epicu #192).
 * **Lektorský portál EN:** zbylé serverové hlášky jen česky (429 rate limit, 409 „registrace pro e-mail už existuje“, chyby příloh) – případně přes `code` mapovaný na klientu jako `PORTAL_CLOSED`.
+* **Zálohy z worktree:** `res.download` záloh (`system.routes.js:116`) s absolutní cestou pod `.claude/` vrátí 500 (jako stránky před PR #331); produkce nedotčena – opravit přes `root`, až bude potřeba.
 * *(Volitelné)* Read-only přístup tokenu `TICKETS_API_TOKEN` k `GET /api/admin/service-logs/export` (`npm.cmd run tickets -- logs`).
 
 ---
@@ -59,8 +60,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #331](https://github.com/luxat26/MCAdmin/pull/331) | **Server: HTML stránky (`/`, `/admin`, `/studio`, `/lektori`, `/kiosk`, `/f/:slug`) přes `sendPage()` = `res.sendFile(file, { root: pub })` – z checkoutu pod `.claude/worktrees/` už nevrací 500 (`send` kontroloval dotfiles v celé absolutní cestě); dotfiles v `public/` dál skryté** | ✅ Merged |
 | Ticket #35 / [PR #334](https://github.com/luxat26/MCAdmin/pull/334) | **Plocha: odebrána ikona „O programu“ v adminu i Studiu a celý dialog (`#aboutModalBackdrop`, `showAboutDialog`/`closeAboutDialog`) + guardrail „Verze X“ v `check-codebase.js`; `admin.js?v=53`, `core/index.js?v=45`, `form.js?v=45`** | ✅ Merged |
 | [PR #333](https://github.com/luxat26/MCAdmin/pull/333) | **Lektorský portál: pobyt na otočku ▸ příjezd/odjezd jako výběr jen ze dnů akce ročníku (`forms.event_start`–`event_end`) místo nativního `<input type="date">`, jehož `min`/`max` iOS Safari ignoruje; bez dat akce zůstává kalendář, `?v=13`** | ✅ Merged |
 | [PR #332](https://github.com/luxat26/MCAdmin/pull/332) | **Lektorský portál UI: minimalistická karta pro zadání e-mailu (`#lecLookupTitle` a `#lecLookupSubtitle` odstraněny z `lecturer.html`, `render.js` i `i18n.js` CS/EN, výchozí `#lecLookupEmailLabel` = `Kontaktní e-mail`, `?v=12`)** | ✅ Merged |
 | [#328](https://github.com/luxat26/MCAdmin/issues/328) / [PR #329](https://github.com/luxat26/MCAdmin/pull/329) | **Lektorský portál: povýšení nového lookup odkazu na jediný platný token při otevření (`POST /api/lecturer-portal/session/activate`) nebo přímé mutaci (`PUT /session`, `POST /attachments` s `ownerRowId`) v `tx()` + `audit_log` (zneplatní starší tokeny, pasivní `GET` i `/lookup` zachovají původní token) + úprava úvodních textů (`jeden či více`, `lookupSubtitle`), `?v=11`** | ✅ Merged |
-| [#327](https://github.com/luxat26/MCAdmin/issues/327) / [PR #330](https://github.com/luxat26/MCAdmin/pull/330) | **Číselníky ▸ 8 výchozích sloupců zamčených (seed + migrace `031_lock_default_catalog_columns`, přejmenování zamčeného → 409), lišta bez Upravit/Smazat (dvojklik / Delete, 🗑️ Smazat / ↩️ Obnovit v dialogu záznamu i detailu workshopu), 🗓️ Rozvrh jen u Workshopů, „archivované“ jen při archivovaných řádcích; smazání lektora v 1 `tx()` smaže jeho vlastní workshopy i s termíny, ze společných ho odebere, přihlášky blokují (409, dialog „Lektora nelze smazat“)** | ✅ Merged |
