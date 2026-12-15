@@ -3,7 +3,7 @@
 > **Pro nový chat:** Tento soubor (`<= 80` ř.) + `.agents/CONTEXT_MAP.md` stačí k okamžité orientaci. Hotové funkce a historie jsou v `CHANGELOG.md` (studený archiv, poslední release `v2.8.0`), přehled nasazení v `docs/STATE_OF_ART.md`.
 
 ## 🟢 Hot State (Stav pro předání)
-* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286, #288, #290, #292, #294, #295, #298, #300, #302, #304, #310, #312, #314, #318–#320, #323, #324, #326, #329–#334 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
+* **Verze & `main`:** `v2.8.0` (2026-12-10, PR #66–#237 shrnuty v `CHANGELOG.md`) + PR #239–#241, #244, #247, #250, #253, #256, #259, #261, #263, #265, #267, #269, #273, #274, #278, #282, #284–#286, #288, #290, #292, #294, #295, #298, #300, #302, #304, #310, #312, #314, #318–#320, #323, #324, #326, #329–#334, #336–#338 (zatím bez záznamu v CHANGELOGu). `main` čistý. Bod návratu před číselníky: tag `pre-catalogs-2026-11-24`.
 * **MC2027 (25.–29. 3. 2027) – co zbývá nastavit v UI:**
   * **Ceník (PR #244):** Číselníky → Ceník vyplnit (EB 700 do data, Standard 900 do data, Late 1 100, slevy student/sourozenec 200, nováček 100, snídaně 80, oběd/večeře 150, spec. strava 300, tričko 150; sobotář dodá uživatel); vyplněním Standard se ceník zapne. Ve Stravě zaškrtnout „Příplatek“ u diet. Ve Studiu zapnout `is_student`, `first_time`, `sibling_*`, `meals` + práva sloupců. Sourozeneckou slevu **ne** pravidlem (odečetla by se 2×). Výhody týmů upřesní uživatel → značka v textu volby `team_role` (`tričko zdarma` / `-N Kč` / `-50%`);
   * Ubytování (objekty, pokoje, ceny 1 160 / 880) v Číselníkách MC2027 zatím 0 řádků;
@@ -18,6 +18,7 @@
   * Formát pole `meals` („Pátek (S, O, V)…“) pro nárok na jídlo v kiosku.
   * Service Worker kiosku na mobilu: otevřít svůj odkaz → režim letadlo → obnovit (vestavěný prohlížeč SW nepovolí). Při změně cachovaných souborů zvážit zvýšení `CACHE_NAME` v `/kiosk-sw.js`.
   * Materiály v Kiosku (PR #323, migrace `030`): u jednoho PDF zapnout „Sdílet s účastníky“ a ověřit 📖 na kartě zapsaného účastníka (soubor se otevře, cizí visačka 404).
+  * 🖨️ Tiskárna (#335, migrace `032`): okno 🗓️ Rozpis místností zrušeno → komu ho používal (Kača: jmenný rozpis) i kuchyni zapnout v Uživatelé & práva **🖨️ Tisk** (výchozí nikdo kromě superadmina). Zkusit tisk na papír / PDF (stránka na workshop/objekt/dietu, na šířku).
 * **📚 Číselníky natrvalo:** `catalogs_live = true`, návrat jen přes tag `pre-catalogs-2026-11-24` + zálohu DB; `catalogs_live` nepřepínat ručně.
 * **📧 E-maily (kanály [#246](https://github.com/luxat26/MCAdmin/issues/246), nasazeno 2026-12-10):** produkce posílá přes 2 Google Apps Script relaye (`tools/email-relay.gs`, každý ~100 příjemců/den): **formuláře** (potvrzení registrace, e-maily lektorům) pod `forms.missioncamp@gmail.com` přes `EMAIL_RELAY_FORMS_*` s Reply-To na info; **týmová schránka** (hromadné rozesílky, test) pod `info.missioncamp@gmail.com` přes `EMAIL_RELAY_*`. Odesílatel v nastavení `info.missioncamp@gmail.com`. Starý relay pod `missioncamp7@gmail.com` po pár dnech smazat. Od února Railway Pro → SMTP: kanál `forms` pak potřebuje vlastní `SMTP_FORMS_*` (jinak jde přes info); SMTP od PR #273 ověřuje TLS certifikát → po přechodu zkusit „Ověřit spojení“.
 * 🔴 **Každé skutečné odeslání e-mailu jen se souhlasem uživatele** (CLAUDE.md §1); mimo Railway kód vždy vynutí simulaci (`isRealEmailAllowed()`).
@@ -30,7 +31,7 @@
 
 ## ⏳ Aktivní fronta & Backlog
 
-> **Produkční tickety (2026-12-14):** uzavřené `#9–#29`, `#31` (PR #302), `#32` (PR #300); otevřené `#30` (ikona Tiskárna), `#33` (audit nepokrývá všechny akce), `#34` (2026-12-14); `#35` vyřešen (PR #334). Přepisy porad: `porady/` (mimo Git).
+> **Produkční tickety (2026-12-14):** uzavřené `#9–#29`, `#31` (PR #302), `#32` (PR #300); `#30` vyřešen (Tiskárna, #335 / PR #336–#338); otevřené `#33` (audit nepokrývá všechny akce), `#34` (2026-12-14); `#35` vyřešen (PR #334). Přepisy porad: `porady/` (mimo Git).
 
 ### P1 – Nejvyšší priorita (produkční opravy)
 * *(nic)* – Ticket #24 vyřešen 2026-12-11: MC2027 synchronizuje do tabulky na Disku `missioncamp7@gmail.com` (nasdílená `sheets-sync@mctest-511717.iam.gserviceaccount.com`). Zálohy na Google Disk vědomě vynechány (consent screen nejde publikovat bez Brandingu s home page / privacy policy) – zálohy jen na volume Railway `/app/data/backups`, tj. stejný disk jako DB.
@@ -60,8 +61,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [#335](https://github.com/luxat26/MCAdmin/issues/335) / [PR #338](https://github.com/luxat26/MCAdmin/pull/338) | **Tiskárna PR3: Kuchyně (počty jídel den × jídlo přes parser kiosku, rozpad podle diety, výběry obědů; diety a alergie stránka na dietu) a Trička (matice velikost × barva) v `print-kitchen.js`, počítáno z `/registrations` (bez práva Statistika)** | ✅ Merged |
+| [#335](https://github.com/luxat26/MCAdmin/issues/335) / [PR #337](https://github.com/luxat26/MCAdmin/pull/337) | **Tiskárna PR2: Ubytování (stránka na objekt, pokoj/postel přirozeně, „Nepřiřazení“) a Podle uloženého pohledu (sloupce, filtry, řazení, hledání) v `print-people.js` nad `/registrations` (ADR-003)** | ✅ Merged |
+| Ticket #30 / [PR #336](https://github.com/luxat26/MCAdmin/pull/336) | **Tiskárna PR1: ikona 🖨️ + okno `print-center.js` (sestava, filtry, Sloupec pro podpis, na výšku/šířku přes `@page`), právo Tisk `can_print` (migrace `032`), `/program-schedule` + `/program-roster` jen s `canPrint`; okno Rozpis místností zrušeno (`workshop-logistics.js` jen renderery)** | ✅ Merged |
 | [PR #331](https://github.com/luxat26/MCAdmin/pull/331) | **Server: HTML stránky (`/`, `/admin`, `/studio`, `/lektori`, `/kiosk`, `/f/:slug`) přes `sendPage()` = `res.sendFile(file, { root: pub })` – z checkoutu pod `.claude/worktrees/` už nevrací 500 (`send` kontroloval dotfiles v celé absolutní cestě); dotfiles v `public/` dál skryté** | ✅ Merged |
 | Ticket #35 / [PR #334](https://github.com/luxat26/MCAdmin/pull/334) | **Plocha: odebrána ikona „O programu“ v adminu i Studiu a celý dialog (`#aboutModalBackdrop`, `showAboutDialog`/`closeAboutDialog`) + guardrail „Verze X“ v `check-codebase.js`; `admin.js?v=53`, `core/index.js?v=45`, `form.js?v=45`** | ✅ Merged |
-| [PR #333](https://github.com/luxat26/MCAdmin/pull/333) | **Lektorský portál: pobyt na otočku ▸ příjezd/odjezd jako výběr jen ze dnů akce ročníku (`forms.event_start`–`event_end`) místo nativního `<input type="date">`, jehož `min`/`max` iOS Safari ignoruje; bez dat akce zůstává kalendář, `?v=13`** | ✅ Merged |
-| [PR #332](https://github.com/luxat26/MCAdmin/pull/332) | **Lektorský portál UI: minimalistická karta pro zadání e-mailu (`#lecLookupTitle` a `#lecLookupSubtitle` odstraněny z `lecturer.html`, `render.js` i `i18n.js` CS/EN, výchozí `#lecLookupEmailLabel` = `Kontaktní e-mail`, `?v=12`)** | ✅ Merged |
-| [#328](https://github.com/luxat26/MCAdmin/issues/328) / [PR #329](https://github.com/luxat26/MCAdmin/pull/329) | **Lektorský portál: povýšení nového lookup odkazu na jediný platný token při otevření (`POST /api/lecturer-portal/session/activate`) nebo přímé mutaci (`PUT /session`, `POST /attachments` s `ownerRowId`) v `tx()` + `audit_log` (zneplatní starší tokeny, pasivní `GET` i `/lookup` zachovají původní token) + úprava úvodních textů (`jeden či více`, `lookupSubtitle`), `?v=11`** | ✅ Merged |
