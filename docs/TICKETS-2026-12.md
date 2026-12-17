@@ -31,7 +31,7 @@ performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.incl
 1. **Padající test** `test/module-single-instance.test.js` (statický, bez serveru): pro každou stránku `public/{admin,index,kiosk,lecturer,participant}.html` vezmi `src` z `<script type="module">`, od těchto vstupů projdi importy (`import … from './x.js'`, `import './x.js'`, `export … from './x.js'`, relativní cesty rozřešit vůči souboru). Cesty `/js/shared/*` přeskoč: server je posílá ze `src/domain/` (`src/server.js:157–167`), `public/js/shared/*.js` jsou jen re-exporty pro Node. Test selže, když je stejný soubor načten pod dvěma URL (stejná cesta, jiný query string); v hlášce vypiš soubor a obě URL.
 2. **Smaž `<script>` tagy modulů, které už importuje jiný modul:**
    * `public/admin.html`: těch 11 výše. Zůstanou jen vstupy, které nikdo neimportuje (`kiosk-live.js`, `sync.js`, `backups.js`, `audit.js`, `admin.js`);
-   * `public/kiosk.html:123`: tag `kiosk.js?v=12` (načte ho `kiosk-staff.js`). Cachované soubory kiosku se mění → zvyš `CACHE_NAME` v `public/kiosk-sw.js:8` na `mc-kiosk-shell-v2`.
+   * `public/kiosk.html:123`: tag `kiosk.js?v=12` (načte ho `kiosk-staff.js`). `CACHE_NAME` v `public/kiosk-sw.js:8` **neměnit**: SW je network-first a novou URL si uloží sám. Zvýšení by při aktivaci smazalo cache a do dalšího načtení online by offline karta nefungovala.
 
    Test z bodu 1 to potvrdí. Pořadí zbylých tagů neměň.
 3. **Upravit testy, které tagy s `?v=` vyžadují** (jinak `npm.cmd test` spadne):
@@ -108,7 +108,7 @@ performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.incl
 | `backup` (actor) | `createBackupWithDriveSync(reason, actor = 'Systém')` (`src/backup.js:87`) → `createBackup` → audit na `:44` použije `actor`; ruční `POST /backups` předá uživatele. |
 | `audit_delete`, `audit_clear` | `src/db/repos/audit.repo.js` (`deleteAuditEntry` `:101`, `clearAllAuditLogs` `:111`), ve **stejné** `tx()`. `audit_delete`: nejdřív načíst `action` a `ts` mazaného řádku, smazat, pak zapsat `Smazán záznam auditu #ID (akce, čas)`. `audit_clear`: N = `.run().changes` z `DELETE`, K = `COUNT(*)` **před** vložením nového záznamu; zapsat `Promazán audit log (smazáno N, ponecháno K záloh smazaných účastníků)` a vracet dál K (jinak by `kept` v odpovědi narostl o 1). Routy `system.routes.js` (`DELETE /audit/:id`, `DELETE /audit`) předají `actor`. |
 | `service_log_clear` | `clearServiceLogs(actor)` (`src/db/repos/service-log.repo.js:259`): audit ve stejné `tx()` s počtem. |
-| `ticket_update`, `ticket_delete` | V repu, ve stávající `tx()`: `updateFeedbackTicket` (`src/db/repos/feedback.repo.js:270`) a `deleteFeedbackTicket` (`:311`) dostanou `actor` z rout `src/routes/admin/feedback.routes.js:85` a `:111`. `ticket_update` zapsat **jen při změně stavu** (změna samotné poznámky ne): note `Ticket #ID: stav new → resolved`. `ticket_delete`: `Smazán ticket #ID „předmět“`. Bez osobních údajů autora. |
+| `ticket_update`, `ticket_delete` | V repu, ve stávající `tx()`: `updateFeedbackTicket` (`src/db/repos/feedback.repo.js:270`) použije jako actor už předávané `resolvedBy` (`feedback.routes.js:93–96`); `deleteFeedbackTicket` (`:311`) dostane `actor` z routy `feedback.routes.js:111`. `ticket_update` zapsat **jen při změně stavu** (změna samotné poznámky ne): note `Ticket #ID: stav new → resolved`. `ticket_delete`: `Smazán ticket #ID „předmět“`. Bez osobních údajů autora. |
 
 **C) API a okno auditu**
 * `queryAuditLogs` (`src/db/repos/audit.repo.js:19`) rozšířit o `actions: string[]` (`action IN (…)`) a `q` (`LIKE`). Číslo přihlášky přidat **poddotazem, ne JOINem**: `SELECT audit_log.*, (SELECT seq_id FROM registrations WHERE id = audit_log.registration_id) AS reg_seq_id FROM audit_log … ORDER BY audit_log.id DESC`. ⚠️ `JOIN registrations` se současným `SELECT *` by poslal klientovi všechny sloupce registrace (`maskAuditRows` řádek jen kopíruje, `src/domain/audit-visibility.js:73–93`) a `registrations.id` by přepsalo `id` auditu (ADR-003). `COUNT(*)` nechat bez poddotazu.
@@ -116,7 +116,7 @@ performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.incl
 * `public/admin.html:1455–1462` (hlavička okna auditu): `<select id="auditGroupFilter">` („Vše“ + skupiny), `<input id="auditSearch" class="win-input" placeholder="Hledat…">` (debounce 300 ms). Pod tabulku stránkování `◀ Předchozí` · `Strana X / Y` · `Další ▶` a „Záznamů:“ + `badge-tag`. Sloupec `ID registrace` přejmenovat na `Přihláška`.
 * `public/js/admin/windows/audit.js`: stav `{ page, group, q }` v modulu, `loadAuditLog` skládá query, změna filtru vrací na stranu 1. V buňce akce `auditActionLabel(code)` s kódem v `title`. Barvy badge zůstávají. V buňce přihlášky `#${reg_seq_id}` (fallback interní `id`).
 
-**Testy:** `test/audit-actions.test.js`: (1) **statická kontrola**, že každý kód `action: '…'` předaný do `audit(` / `insertAuditEntry(` v `src/**/*.js` má záznam v `AUDIT_ACTIONS` (hlídá, aby audit zůstal aktuální); (2) `GET /audit?group=payments` vrací jen platební akce a `?page=2` další stránku; (3) promazání auditu nechá záznam `audit_clear` a odpověď `kept` se nezmění; (4) `PUT /payments/settings`, `DELETE /service-logs` a `DELETE /feedback/:id` zapíší audit s uživatelem jako actor; (5) řádek z `GET /audit` nemá klíč `email` (ani jiný sloupec registrace) a omezený admin s `q` = hodnota skrytého sloupce nedostane shodu přes `note`.
+**Testy:** `test/audit-actions.test.js`: (1) **statická kontrola**, že každý kód `action: '…'` předaný do `audit(` / `insertAuditEntry(` v `src/**/*.js` má záznam v `AUDIT_ACTIONS` (hlídá, aby audit zůstal aktuální); (2) `GET /audit?group=payments` vrací jen platební akce a `?page=2` další stránku; (3) promazání auditu nechá záznam `audit_clear` a `kept` v odpovědi nezahrnuje nový záznam `audit_clear`; (4) `PUT /payments/settings`, `DELETE /service-logs` a `DELETE /feedback/:id` zapíší audit s uživatelem jako actor; (5) řádek z `GET /audit` nemá klíč `email` (ani jiný sloupec registrace) a omezený admin s `q` = hodnota skrytého sloupce nedostane shodu přes `note`.
 
 **Mimo rozsah:** Time-Travel nálezy z `docs/AUDIT-2026-12.md` (P2 v `TODOLIST.md`), audit čtení dat (zobrazení, tisk).
 
@@ -195,15 +195,15 @@ performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.incl
 
 **Implementace:**
 1. L0 `src/domain/lecturer-claim.js`: `isLecturerClaim(reg)`, `buildLecturerIndex(lecturerRows)` (množina e-mailů a normalizovaných jmen) a `isUnverifiedLecturer(reg, index)`. Vše čisté funkce.
-2. L2 `src/services/registrations-query.service.js`: index lektorů ročníku sestavit jednou na požadavek:
+2. L2 `src/services/registrations-query.service.js`: index lektorů **podle `r.form_id`** a v mezipaměti `Map` na požadavek, stejně jako `siblingRowsByForm` (`:223–230`). `/registrations?formId=all` totiž vrací více ročníků. Když `findCatalog` vrátí `null` (ročník bez číselníku Lektoři), příznak nepřidávat. Index ročníku:
    * `findCatalog('lecturers', { formId })` + `listRows(catalog.id)` (`src/db/repos/catalogs.repo.js:95`, `:124`), jméno z `row.data.name`;
    * e-maily přes `listLecturerEmailsByRowIds(rowIds)` (`src/db/repos/lecturer-portal.repo.js:134`, vrací `Map<rowId, email>`; stejně ho používá `catalogs.routes.js:175`).
 
-   V `projectRegistrations` (`:215`) přidat odvozený příznak `lecturer_unverified: true` vedle `sibling_warning` (`:251`). Přidat ho **jen když** uživatel vidí `team_role` nebo `participant_group` (jsou v `cols`), jinak by příznak prozradil skrytý nárok. Ze zdrojového řádku se smí číst `email`, `first_name` a `last_name` i bez práva na ně, ven ale jde jen boolean (ADR-003).
+   V `projectRegistrations` (`:215`) přidat odvozený příznak `lecturer_unverified: true` vedle `sibling_warning` (`:251`). `isLecturerClaim` vyhodnocovat **jen ze sloupců, které jsou v `cols`**. Kdo vidí jen `participant_group`, nesmí dostat příznak kvůli skrytému `team_role`, jinak by příznak prozradil skrytou hodnotu. Ze zdrojového řádku se smí číst `email`, `first_name` a `last_name` i bez práva na ně, ven ale jde jen boolean (ADR-003).
 3. `public/js/admin/windows/registrations-grid.js`: v buňce s číslem přihlášky ⚠️ (`title="Není v číselníku Lektoři"`), když `row.lecturer_unverified`. Žádná žlutá poznámka ani alert.
 4. Testy `test/lecturer-claim.test.js`:
    * jednotky L0: e-mail bez ohledu na velikost písmen, jméno bez diakritiky, změněná částka v textu volby, žádný nárok → false;
-   * API: omezený admin s `team_role` dostane příznak, ale ne skrytý `email`; bez `team_role` i `participant_group` příznak nedostane;
+   * API: omezený admin s `team_role` dostane příznak, ale ne skrytý `email`; bez `team_role` i `participant_group` příznak nedostane; kdo vidí jen `participant_group`, nedostane příznak kvůli nároku ve skrytém `team_role`;
    * lektor s e-mailem v `lecturer_accounts` → bez příznaku.
 
 **Mimo rozsah:** změna veřejného formuláře, automatické odebrání slevy.
