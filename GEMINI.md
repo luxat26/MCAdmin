@@ -7,6 +7,7 @@
 > 2. Přečti **`.agents/CONTEXT_MAP.md`** (strojová GPS mapa s `file:line` kotvami).
 > * **Just-in-Time čtení:** `.agents/DECISIONS.md` (`ADR-001`–`ADR-010`), `.agents/CODING_STANDARDS.md`, `src/AGENTS.md` a `public/AGENTS.md` čti až když danou oblast upravuješ.
 > * **`CHANGELOG.md` je studený archiv** — při běžném startu se nečte (aktualizuje se jen při releasu verze).
+> * **Kdo pracuje?** Zjisti `gh api user --jq .login`. Není-li to `luxat26` (vlastník), platí **režim přispěvatele (§6)** a má přednost před §3–§5.
 
 ---
 
@@ -56,3 +57,13 @@ Po každém úspěšném mergi před rozloučením s uživatelem:
 * **Mapa, Hledání, Check, Testy:** `npm.cmd run map` · `npm.cmd run find -- <dotaz>` · `npm.cmd run check` · `npm.cmd test` (cíleně `npm.cmd test -- test/<soubor>.test.js`, `--verbose` pro plný výpis; izolováno na dynamickém OS portu / `TEST_PORT` a `data/test-runner-<pid>.db`).
 * **Produkční tickety (Railway):** `npm.cmd run tickets -- dump` (výpis + stažení screenshotů do `scratch/tickets/`) · `npm.cmd run tickets -- update <id> --status in_progress --note "..."`
 * **GitHub CLI (`luxat26/MCAdmin`):** `& "$env:LOCALAPPDATA\Programs\gh\gh.exe"` (`git reset -- scratch/` před každým commitem; `git tag -f` zakázáno).
+
+---
+
+## 6. Režim přispěvatele (kdokoli jiný než `luxat26`)
+Co se dělá, rozhoduje vlastník; přispěvatel rozhoduje, jak se to udělá. Plný postup: `CONTRIBUTING.md`.
+* **Bere jen** Issue se štítkem `status:ready` přiřazené jemu (`gh issue list --assignee @me --label status:ready`). Nic jiného nezačíná.
+* **Nemerguje** žádný PR a nepushuje do `main`. Práce končí otevřeným PR (`Closes #ID`) s komentářem `verify-agent`; merge dělá vlastník.
+* **Nezakládá zadání:** nové Issue jen přes šablonu *Návrh* (štítek `proposal`), nikdy `status:ready`, `priority:*` ani přiřazení; Issue nezavírá. Rozpor se zadáním nebo produktová otázka → komentář na Issue + `status:blocked`.
+* **Bez produkce:** žádné `npm.cmd run tickets`, Railway, produkční tokeny ani skutečné e-maily (lokálně běží vždy simulace).
+* **Handover (§4) neplatí:** `TODOLIST.md` a `CHANGELOG.md` neupravuje (dělá vlastník po mergi); port `3000` a tunel se týkají jen stroje vlastníka.
