@@ -40,6 +40,7 @@ Na `localhost` nabízí přihlašovací obrazovka tlačítka pro rychlé přihl�
 ## 📚 Dokumentace
 
 - [`CLAUDE.md`](CLAUDE.md) (= `GEMINI.md`) – pravidla projektu a workflow pro AI agenty.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) – jak se zapojit jako přispěvatel (Issue → PR, review vlastníka).
 - [`TODOLIST.md`](TODOLIST.md) – aktuální stav a fronta úkolů.
 - [`docs/STATE_OF_ART.md`](docs/STATE_OF_ART.md) – co aplikace umí a jak je nasazená.
 - [`.agents/DECISIONS.md`](.agents/DECISIONS.md) – architektonická rozhodnutí (`ADR-001`–`ADR-010`), [`.agents/CODING_STANDARDS.md`](.agents/CODING_STANDARDS.md), [`src/AGENTS.md`](src/AGENTS.md), [`public/AGENTS.md`](public/AGENTS.md).

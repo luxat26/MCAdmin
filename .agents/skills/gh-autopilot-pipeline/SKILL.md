@@ -17,6 +17,8 @@ Authoritative rules live in `.agents/charters/README.md` and `.agents/charters/o
 * **Tier 2 (`Full Pipeline`):** new features, DB migrations, Auth/RBAC, multi-file epics.
   * GitHub Issue (`spec-architect` for multi-issue epics only; 1 clear Issue created directly by Orchestrator) → Dev subagent → 1 fresh **`verify-agent`** → Merge (`ADR-008`, max 3 repair rounds).
 
+* **Contributor mode (`CLAUDE.md` §6, `gh` login ≠ `luxat26`):** work comes from `status:ready` Issues, the `TODOLIST.md` queue or production tickets; new features only as `proposal` Issues; no merge — the pipeline ends at an open PR with `verify-approve` (`TODOLIST.md` updated in that PR).
+
 ## 2. Lazy Bootstrap, Model Policy & Surgical Task Packet
 * **Lazy Bootstrap:** Register via `define_subagent` (`.agents/charters/README.md` §3) **only** the 1–2 roles needed for the current task.
 * **Tier-Based Models:** Routine Dev & Tier 1 `verify-agent` run on `Model: "flash"`. DB/Auth/Security `verify-agent` & complex architecture Dev run on `Model: "inherit"` / `"pro"`.

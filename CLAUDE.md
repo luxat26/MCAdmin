@@ -7,6 +7,7 @@
 > 2. Přečti **`.agents/CONTEXT_MAP.md`** (strojová GPS mapa s `file:line` kotvami).
 > * **Just-in-Time čtení:** `.agents/DECISIONS.md` (`ADR-001`–`ADR-010`), `.agents/CODING_STANDARDS.md`, `src/AGENTS.md` a `public/AGENTS.md` čti až když danou oblast upravuješ.
 > * **`CHANGELOG.md` je studený archiv** — při běžném startu se nečte (aktualizuje se jen při releasu verze).
+> * **Kdo pracuje?** Zjisti `gh api user --jq .login`. Není-li to `luxat26` (vlastník), platí **režim přispěvatele (§6)** a má přednost před §3–§5.
 
 ---
 
@@ -17,6 +18,7 @@
 * **Bezpečnost & UI (`ADR-003`, `ADR-005`):** Nepovolený sloupec (`req.perms.columns`) nesmí opustit server. Mutace vyžadují `X-Requested-With: fetch` (`apiFetch()`). HTML šablony používají `escapeHtml()`, sdílený stav `adminState`, žádné blokující `confirm()` při běžné práci v tabulce.
 * **🔴 Odesílání e-mailů jen se schválením uživatele:** Bez výslovného souhlasu uživatele v chatu pro konkrétní akci (kdo, kolik příjemců, jaká šablona) agent **nikdy** neodešle ani nespustí odeslání skutečného e-mailu – produkce, lokální server, relay (`action: send`), skripty i API (`/email/send*`, Pošta Live, upomínky, potvrzení). Schválení je potřeba i pro vypnutí `simulationMode`, zapnutí `autoConfirmEnabled`, vytváření registrací/lektorů se skutečnými adresami na serveru, který neběží v simulaci, a pro změny spouštějící e-maily hromadně. Testy posílají jen přes simulaci nebo falešný transport. Pojistka v kódu: mimo Railway (`isRealEmailAllowed()` v `src/config.js`) se vždy vynutí simulace – neobcházet ji (nenastavovat lokálně `RAILWAY_*`). Bez schválení nejdřív zeptat; při pochybnosti neodesílat.
 * **Žádné vysvětlující balastové hlášky v UI:** Do formulářů a dialogů nepřidávat žluté poznámky / alerty, které jen vysvětlují chování systému (např. „Původní text … systém neumí přečíst …“, „Záznam se používá: …“). Okrajové stavy řešit potichu v kódu; počty a stavy zobrazovat jako stručný stylový ukazatel (popisek + `badge-tag`, např. „Počet workshopů: 2“).
+* **Veřejné repo:** Do Issue, PR, commitů, `TODOLIST.md` ani kódu nepatří osobní údaje z produkce a ticketů (jména, e-maily, telefony, screenshoty, platby) – jen anonymizovaný popis.
 * **Jazyk:** Kód 100 % anglicky (`camelCase` / `kebab-case` / `snake_case`), UI texty a chyby česky v UTF-8 (zákaz `\uFFFD`).
 
 ---
@@ -56,3 +58,13 @@ Po každém úspěšném mergi před rozloučením s uživatelem:
 * **Mapa, Hledání, Check, Testy:** `npm.cmd run map` · `npm.cmd run find -- <dotaz>` · `npm.cmd run check` · `npm.cmd test` (cíleně `npm.cmd test -- test/<soubor>.test.js`, `--verbose` pro plný výpis; izolováno na dynamickém OS portu / `TEST_PORT` a `data/test-runner-<pid>.db`).
 * **Produkční tickety (Railway):** `npm.cmd run tickets -- dump` (výpis + stažení screenshotů do `scratch/tickets/`) · `npm.cmd run tickets -- update <id> --status in_progress --note "..."`
 * **GitHub CLI (`luxat26/MCAdmin`):** `& "$env:LOCALAPPDATA\Programs\gh\gh.exe"` (`git reset -- scratch/` před každým commitem; `git tag -f` zakázáno).
+
+---
+
+## 6. Režim přispěvatele (kdokoli jiný než `luxat26`)
+Přispěvatel si sám vybírá práci z níže uvedených zdrojů a rozhoduje, jak ji udělat; merge do `main` a velké produktové změny zůstávají vlastníkovi. Plný postup: `CONTRIBUTING.md`.
+* **Zdroje práce:** otevřená Issue se `status:ready` (nepřiřazené si přiřadí), aktivní fronta v `TODOLIST.md` a produkční tickety (`npm.cmd run tickets`) – ty zpracuje do `TODOLIST.md` a ticketu nastaví stav s poznámkou.
+* **Nemerguje** žádný PR a nepushuje do `main`. Práce končí otevřeným PR s komentářem `verify-agent`; merge dělá vlastník.
+* **Nová funkce mimo zdroje práce:** jen Issue přes šablonu *Návrh* (štítek `proposal`), nikdy `status:ready` ani `priority:*`; cizí Issue nezavírá. Rozpor se zadáním nebo produktová otázka → komentář na Issue + `status:blocked`.
+* **Produkce:** smí do webu jako superadmin a k ticketům; pravidlo o e-mailech (§1) platí beze změny a na Railway (nasazení, proměnné) nesahá.
+* **Handover (§4):** `TODOLIST.md` aktualizuje ve svém PR; `CHANGELOG.md`, port `3000` a tunel jsou jen věc vlastníka.

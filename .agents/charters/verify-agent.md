@@ -28,7 +28,8 @@ S **úplně čistým kontextem** provede QA i Code Review v jediném průchodu (
 5. Klasifikuje nálezy podle checklistu v `## 5` (`blocker`, `major`, `minor`, `nit`, případně `NORM_GAP`).
 6. **Rozhodnutí:**
    * **Existuje `blocker`, `major` nebo pád `check`/`test`:** Nemerguje! Zapíše nálezy se značkou `<!-- mcadmin:role=verify-agent verdict=verify-reject round=<N> -->` na PR; u Tier 2 také na Issue + přepne `status:in-review` $\rightarrow$ `status:in-progress`.
-   * **0 `blocker`/`major` nálezů:** Pokud přidal testy/docs/mapu, commitne (`git add -A; git reset -- scratch/; git commit -m "test/docs: ..."; git push`). U Tier 2 bez PR otevře PR (`Closes #<ID>`). Zapíše souhrnný komentář `<!-- mcadmin:role=verify-agent verdict=verify-approve round=<N> -->` na PR (u Tier 2 i 1řádkovou značku na Issue), mergne (`& $gh pr merge <PR> --merge --delete-branch`), u Tier 2 odebere `status:in-review` z Issue a stáhne `git checkout main && git pull origin main`.
+   * **0 `blocker`/`major` nálezů:** Pokud přidal testy/docs/mapu, commitne (`git add -A; git reset -- scratch/; git commit -m "test/docs: ..."; git push`). U Tier 2 bez PR otevře PR (`Closes #<ID>`). Zapíše souhrnný komentář `<!-- mcadmin:role=verify-agent verdict=verify-approve round=<N> -->` na PR (u Tier 2 i 1řádkovou značku na Issue), mergne (`& $gh pr merge <PR> --merge --delete-branch --admin`; `--admin` obchází pravidlo „Ochrana main“ a smí jen vlastník), u Tier 2 odebere `status:in-review` z Issue a stáhne `git checkout main && git pull origin main`.
+   * **Režim přispěvatele (`CLAUDE.md` §6, `gh` účet ≠ `luxat26`):** po `verify-approve` **nemerguje** – PR i Issue (`status:in-review`) nechá vlastníkovi.
 
 ## 5. Normy a šablony
 ### Self-Contained Blocker / Major Review Checklist
