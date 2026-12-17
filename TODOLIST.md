@@ -31,14 +31,20 @@
 
 ## ⏳ Aktivní fronta & Backlog
 
-> **Produkční tickety (2026-12-14):** uzavřené `#9–#29`, `#31` (PR #302), `#32` (PR #300); `#30` vyřešen (Tiskárna, #335 / PR #336–#338); otevřené `#33` (audit nepokrývá všechny akce), `#34` (2026-12-14); `#35` vyřešen (PR #334). Přepisy porad: `porady/` (mimo Git).
+> **Produkční tickety (2026-12-17):** uzavřené `#9–#32`, `#35`; otevřené `#33`, `#34`, `#36`–`#40` → **hotové zadání (rozhodnutí, `file:line`, testy, AC) v [`docs/TICKETS-2026-12.md`](docs/TICKETS-2026-12.md)**, řádky 🎫 níže. Přepisy porad: `porady/` (mimo Git).
 
 ### P1 – Nejvyšší priorita (produkční opravy)
-* *(nic)* – Ticket #24 vyřešen 2026-12-11: MC2027 synchronizuje do tabulky na Disku `missioncamp7@gmail.com` (nasdílená `sheets-sync@mctest-511717.iam.gserviceaccount.com`). Zálohy na Google Disk vědomě vynechány (consent screen nejde publikovat bez Brandingu s home page / privacy policy) – zálohy jen na volume Railway `/app/data/backups`, tj. stejný disk jako DB.
+* **🎫 Ticket #39 – moduly adminu se načítají 2× (Tier 1):** 11 modulů v `admin.html` má `<script …?v=N>` a zároveň import bez `?v` → dvě instance se stavem; v historii Pošty klik na kampaň vymaže seznam. Smazat zdvojené tagy + test na jedinou URL modulu. [Zadání §1](docs/TICKETS-2026-12.md)
+* Ticket #24 vyřešen 2026-12-11: MC2027 synchronizuje do tabulky na Disku `missioncamp7@gmail.com` (nasdílená `sheets-sync@mctest-511717.iam.gserviceaccount.com`). Zálohy na Google Disk vědomě vynechány (consent screen nejde publikovat bez Brandingu s home page / privacy policy) – zálohy jen na volume Railway `/app/data/backups`, tj. stejný disk jako DB.
 
 > **🔍 Noční audit 2026-12-11** – detaily, `file:line` a návrhy oprav v [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md).
 
 ### P2 – Střední priorita
+* **🎫 Tickety – připravené zadání v [`docs/TICKETS-2026-12.md`](docs/TICKETS-2026-12.md)** (vezmi si jeden, ticket přepni na `in_progress`):
+  * **#40 Historie Pošty (Tier 1, až po #39):** pryč horní lišta (Obnovit, Smazat simulované), zaškrtávátka + „Smazat vybrané“ přes nové `POST /email/history/batch-delete` (1 `tx()`, 1 audit). §2
+  * **#33 Audit (Tier 2):** dnes jen posledních 100 záznamů bez stránkování → stránkování, filtr skupin, hledání, české názvy akcí (`src/domain/audit-actions.js`), číslo přihlášky; doplnit chybějící zápisy (přihlášení, splatnost, Disk, mazání auditu / servisního logu / ticketů) + test, že každý kód akce má název. §3
+  * **#36 Cena v přihlášce (Tier 1):** živý výpočet už existuje, ale jen v posledním kroku → plovoucí lišta „💰 Předběžná cena“ s rozpisem ve všech krocích. §4
+  * **#37 Lišta úloh (Tier 2):** tlačítko `_` u 7 oken, minimalizace se zachovaným stavem, dole lišta otevřených oken (`core/taskbar.js`, `MutationObserver`), mobilní Zpět beze změny. §5
 * **🛡️ Dependabot (2026-12-17):** 4 zranitelnosti v závislostech – `unzipper` a `body-parser` (high), `glob` a `uuid` (medium); pro `body-parser` PR #341. Vhodné jako první úkol přispěvatele.
 * **🌐 Vlastní domény:** **rozhodnuto:** `mcadmin.missioncamp.cz` (admin, Studio) + `prihlaska.missioncamp.cz` (veřejné: `/mc2027` krátká cesta, `/lektori`, `/kiosk`), Railway Hobby (2 domény/služba). `mcadmin` přidána v Railway, **čeká na správce DNS**. ⚠️ Přidání vlastní domény v Railway změní `RAILWAY_PUBLIC_DOMAIN` (fallback `config.baseUrl`) → e-maily dostaly nefunkční odkaz; proto je na Railway explicitně `BASE_URL=https://mcadmin-web-production.up.railway.app` (2026-12-13) – přepnout až s DNS. Test. lektor z 2026-12-13 dostal odkaz na `mcadmin…` (po DNS začne fungovat) (CNAME + TXT `_railway-verify.*` pro obě); do té doby vše na staré adrese, nic nepřepínat. Pak PR: `BASE_URL` = veřejná doména + `ADMIN_URL`, krátká cesta `/<slug>`, přesměrování podle hostu (stará `*.up.railway.app` → nové, rovnou 301, jen GET stránek, API beze změny), kopírované odkazy / NFC na veřejnou doménu, Google OAuth redirect URI pro `mcadmin`, `scripts/tickets.js` + docs.
 * **🧩 Výběry místo volného textu – 2. kolo (navazuje na PR #282):** karta účastníka v adminu (Objednaná jídla, Strava – sobotár → mřížka jídel; Termín rezervace → kalendář; Oblast pomoci, Kombinovatelné slevy → zaškrtávání z možností formuláře; Vybraný pokoj / postel → výběr z Pokojů) a katalogy (Ceník „Platí do“ → datum, Pokoje „Barva štítku“ → paleta, Časové bloky „Část dne“ → výběr).
@@ -47,7 +53,8 @@
 * **👥 Správa uživatelů po PR #273 (UX):** modal schválení předvyplní všechna práva a sloupce → servisák (ne superadmin) dostane 403 a musí odškrtat; předvyplnit / povolit jen to, co sám má, a v 403 hlášce místo klíčů (`canPayments`, `birth_date`) české názvy. Servisák může znovu aktivovat vypnutý účet s vyššími právy.
 
 ### P3 – Poznámky na později
-* **🛡️ Ticket #34 – ověření lektora v přihlášce (nápad, nízká priorita):** kdo zaškrtne „jsem lektor WS“, vybere své workshopy z číselníku, aby se za lektora nevydával někdo cizí (párování podle jména/e-mailu je nespolehlivé). Autor sám uvádí, že stačí řešit individuálně – nejdřív rozhodnout, zda vůbec dělat.
+* **🎫 Ticket #38 – admin jako aplikace (PWA, Tier 1):** manifest + ikony + meta v `admin.html` / `index.html`, bez offline cache; ohlásit uživatelům až po přepnutí na `mcadmin.missioncamp.cz` (instalace je vázaná na doménu). [Zadání §6](docs/TICKETS-2026-12.md)
+* **🎫 Ticket #34 – „lektor“ mimo číselník (Tier 2):** přihláška beze změny; v Registracích ⚠️ u přihlášky, která tvrdí lektora / „Mám workshop“, ale e-mail ani jméno nesedí na číselník Lektoři ročníku (ven jen boolean, ADR-003). [Zadání §7](docs/TICKETS-2026-12.md)
 * **🧹 Audit P3 – úklid (detail v `docs/AUDIT-2026-12.md`):** duplicity Pošta × Pošta Live (~5 200 ř.), 6× `escapeHtml`, dvojí mapování oprávnění; 697 inline stylů v `admin.html`; ~70 zbytečných `export`, 13 mrtvých CSS tříd, mrtvá větev migrací, `scripts/migrate-normalize.js`; zastaralá čísla v dokumentaci; chybějící testy (OAuth callback, `GET /audit`, zálohy, Sheets).
 * **📧 Okrajové případy kanálů e-mailů ([#246](https://github.com/luxat26/MCAdmin/issues/246)):** `verifySmtp()` při nastaveném jen `EMAIL_RELAY_FORMS_*` (bez `EMAIL_RELAY_*`) ověří SMTP místo forms relay; selhání pingu forms relay shodí celé „Ověřit spojení“ i při funkčním týmovém relay (vracet stav každého relay zvlášť).
 * **📊 Statistiky, tickety a externí integrace (čeká na podklady):** úpravy statistik a formuláře podle ticketů; případná integrace s Registrovnou (Honza Smutný) a webem přes `GET /api/program` (Oliver).
