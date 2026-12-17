@@ -14,4 +14,4 @@ Follow **`.agents/charters/README.md`** and **`.agents/charters/verify-agent.md`
 3. **Verdict & Merge:** Classify findings (`blocker`, `major`, `minor`, `nit`; missing rules as `NORM_GAP`).
    * On any `blocker` / `major` / check failure: do NOT merge; post `<!-- mcadmin:role=verify-agent verdict=verify-reject round=<N> -->` (and move Tier 2 Issue `status:in-review` $\rightarrow$ `status:in-progress`). On environment failure, post `verify-env-failure` (`R` unchanged).
    * On pass: commit test/docs updates (`git reset -- scratch/`), push, open PR if needed (`Closes #<ID>` for Tier 2), post `verify-approve`, merge (`--merge --delete-branch`), and pull `main`.
-   * **Contributor mode (`CLAUDE.md` §6, `gh` login ≠ `luxat26`):** skip `TODOLIST.md`, stop after `verify-approve`, never merge — the owner reviews and merges.
+   * **Contributor mode (`CLAUDE.md` §6, `gh` login ≠ `luxat26`):** stop after `verify-approve`, never merge — the owner reviews and merges.
