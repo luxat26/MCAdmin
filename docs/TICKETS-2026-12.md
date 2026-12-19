@@ -1,7 +1,7 @@
 # 🎫 Zadání z produkčních ticketů – prosinec 2026
 
 > Zpracováno 2026-12-17 z otevřených ticketů `#33`–`#40` (`npm.cmd run tickets -- dump`). Každý úkol je připravený k rovnou implementaci: produktová rozhodnutí jsou udělaná a místa v kódu dohledaná (`file:line` platí pro `main` @ `bf821ce`). Když kód neodpovídá popisu, nehádej: komentář vlastníkovi v PR.
-> **Postup:** `CONTRIBUTING.md` + `CLAUDE.md` §1–§2. Jeden úkol = jedna větev = jeden PR (`fix/ticket-39-…`, `feat/ticket-40-…`), u bugfixu nejdřív padající test. Ticket si při začátku přepni: `npm.cmd run tickets -- update <id> --status in_progress --note "Řeší PR …"`; na `resolved` ho přepne vlastník po merge.
+> **Postup:** `CONTRIBUTING.md` + `CLAUDE.md` §1–§2. Jeden úkol = jedna větev = jeden PR (`fix/ticket-39-…`, `feat/ticket-40-…`), u bugfixu nejdřív padající test. Ticket si při začátku přepni: `npm.cmd run tickets -- update <id> --status in_progress --note "Řeší PR …"`; po merge ho přepni na `resolved`.
 
 ## Přehled a pořadí
 
