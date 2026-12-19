@@ -62,9 +62,9 @@ Po každém úspěšném mergi před rozloučením s uživatelem:
 ---
 
 ## 6. Režim přispěvatele (kdokoli jiný než `luxat26`)
-Přispěvatel si sám vybírá práci z níže uvedených zdrojů a rozhoduje, jak ji udělat; merge do `main` a velké produktové změny zůstávají vlastníkovi. Plný postup: `CONTRIBUTING.md`.
+Přispěvatel si sám vybírá práci z níže uvedených zdrojů a rozhoduje, jak ji udělat; jeho PR schvaluje a merguje nezávislý `verify-agent`, změny pravidel a velké produktové změny zůstávají vlastníkovi. Plný postup: `CONTRIBUTING.md`.
 * **Zdroje práce:** otevřená Issue se `status:ready` (nepřiřazené si přiřadí), aktivní fronta v `TODOLIST.md` a produkční tickety (`npm.cmd run tickets`) – ty zpracuje do `TODOLIST.md` a ticketu nastaví stav s poznámkou.
-* **Nemerguje** žádný PR a nepushuje do `main`. Práce končí otevřeným PR s komentářem `verify-agent`; merge dělá vlastník.
+* **Samoschválení přes `verify-agent`:** čerstvý `verify-agent` (bez kontextu vývoje) po `verify-approve` a zelené CI mergne PR sám (`gh pr merge <PR> --merge --delete-branch --match-head-commit <ověřený SHA>`, bez `--admin`); merge = nasazení na produkci (ověřit na webu, při chybě revert). Vývojový agent nemerguje a do `main` nepushuje. PR měnící soubory s vlastníkem v `.github/CODEOWNERS` (pravidla, proces, CI) nebo přidávající npm balíček merguje jen vlastník.
 * **Nová funkce mimo zdroje práce:** jen Issue přes šablonu *Návrh* (štítek `proposal`), nikdy `status:ready` ani `priority:*`; cizí Issue nezavírá. Rozpor se zadáním nebo produktová otázka → komentář na Issue + `status:blocked`.
 * **Produkce:** smí do webu jako superadmin a k ticketům; pravidlo o e-mailech (§1) platí beze změny a na Railway (nasazení, proměnné) nesahá.
-* **Handover (§4):** `TODOLIST.md` aktualizuje ve svém PR; `CHANGELOG.md`, port `3000` a tunel jsou jen věc vlastníka.
+* **Handover (§4):** `TODOLIST.md` aktualizuje ve svém PR, po mergi `git checkout main && git pull origin main`; `CHANGELOG.md`, port `3000` a tunel jsou jen věc vlastníka.

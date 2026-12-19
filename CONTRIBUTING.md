@@ -1,6 +1,6 @@
 # Jak přispívat do MCAdmin
 
-Vítej v projektu. Práci si vybíráš sám ze zdrojů níže a rozhoduješ, jak ji udělat. **Do `main` jde všechno přes Pull Request, který schvaluje a merguje vlastník projektu (`@luxat26`)**; větší nové funkce s ním nejdřív proberte.
+Vítej v projektu. Práci si vybíráš sám ze zdrojů níže a rozhoduješ, jak ji udělat. **Do `main` jde všechno přes Pull Request. Tvůj PR schválí a mergne nezávislý `verify-agent`, jakmile projde CI (§3), takže na vlastníka projektu (`@luxat26`) nečekáš.** Vlastník schvaluje jen změny pravidel, procesu a CI a nové npm balíčky; větší nové funkce s ním nejdřív proberte.
 
 ## 1. Rozjetí projektu (Windows PowerShell, Node.js 22+)
 
@@ -30,9 +30,15 @@ Nápad na novou funkci mimo tyto zdroje: založ Issue šablonou *Návrh* (štít
 
 1. **Větev** z aktuálního `main`: `feat|fix|refactor/<slug>` (u Issue `feat|fix/issue-<ID>-<slug>`). Na Issue přepni štítek na `status:in-progress`.
 2. **Implementace.** U bugfixu nejdřív padající test, pak oprava.
-3. **Ověření:** `npm.cmd run map`, `npm.cmd run check` a `npm.cmd test` musí projít na 100 %. Pak nezávislá kontrola `verify-agent` (subagent bez úprav `src/` a `public/`).
+3. **Ověření:** `npm.cmd run map`, `npm.cmd run check` a `npm.cmd test` musí projít na 100 %.
 4. **Pull Request** do `main` se šablonou (u Issue `Closes #<ID>`), včetně aktualizace `TODOLIST.md`. Na Issue přepni štítek na `status:in-review`.
-5. **Review a merge dělá vlastník.** Připomínky opravuješ na stejné větvi. Do `main` nikdy nepushuješ přímo.
+5. **Nezávislé schválení a merge:** spusť **čerstvého** `verify-agent` (Claude Code: subagent přes `Agent`, nikdy `fork`; Gemini: nový `define_subagent`). Dostane jen číslo PR, cíl a akceptační kritéria, ne kontext vývoje, a nesmí měnit `src/` ani `public/` ([`.agents/charters/verify-agent.md`](.agents/charters/verify-agent.md)).
+   - `verify-reject` (nález `blocker`/`major` nebo pád `check`/`test`): oprav na stejné větvi a spusť nového čerstvého `verify-agent`. Platí limit 3 opravných kol (`ADR-008`): při 4. zamítnutí přidej štítek `status:blocked` (na Issue, u Tier 1 na PR) a předej to vlastníkovi.
+   - `verify-approve`: `verify-agent` počká na zelenou CI (`gh pr checks <PR> --watch --required`) a PR sám mergne: `gh pr merge <PR> --merge --delete-branch --match-head-commit <SHA>`, bez `--admin`. SHA je poslední commit PR včetně vlastních úprav `verify-agent` (`TODOLIST.md`, mapa, testy) a uvede ho i v komentáři `verify-approve`. Push po schválení merge zablokuje, proto pak proběhne nové kolo.
+   - Vývojový agent ani ty PR ručně nemergujete (jedinou výjimkou je revert v kroku 6) a verdikt nepřepisujete. Do `main` nikdy nepushuješ přímo.
+6. **Po mergi:** `git checkout main && git pull origin main`, ticket přepni na `resolved` (`npm.cmd run tickets -- update <id> --status resolved --note "PR #…"`). Merge do `main` se **automaticky nasadí na produkci** (Railway), proto změnu hned zkontroluj na webu. Když něco nefunguje, PR revertni (tlačítko *Revert* na GitHubu); revert mergneš sám hned po zelené CI, bez `verify-agent`, a dáš vědět vlastníkovi. Vlastník může mergnuté PR projít i dodatečně, jeho připomínky řešíš novým PR.
+
+**Co mergne jen vlastník:** PR, který mění soubory s vlastníkem v [`.github/CODEOWNERS`](.github/CODEOWNERS) (pravidla, proces a CI: `CLAUDE.md`, `GEMINI.md`, `CONTRIBUTING.md`, `.agents/` kromě generované mapy, `.github/`, `.claude/`, `scripts/check-codebase.js`, `scripts/run-tests.js`), nebo přidává nový npm balíček. U souborů s vlastníkem to vynucuje GitHub; `verify-agent` takový PR po `verify-approve` nemerguje a nechá ho vlastníkovi.
 
 Nejasné nebo sporné zadání, produktová otázka: komentář na Issue a štítek `status:blocked`. Nehádej.
 
@@ -46,6 +52,6 @@ Nejasné nebo sporné zadání, produktová otázka: komentář na Issue a ští
 
 ## 5. Práce s AI agentem
 
-Agent (Claude Code, Gemini) si na začátku přečte [`CLAUDE.md`](CLAUDE.md) / `GEMINI.md`, pak `TODOLIST.md` a `.agents/CONTEXT_MAP.md`. Podle přihlášeného GitHub účtu pozná, že pracuje v **režimu přispěvatele** (`CLAUDE.md` §6): vybírá práci ze zdrojů výše, končí otevřeným PR a nic nemerguje. Doporučený první prompt:
+Agent (Claude Code, Gemini) si na začátku přečte [`CLAUDE.md`](CLAUDE.md) / `GEMINI.md`, pak `TODOLIST.md` a `.agents/CONTEXT_MAP.md`. Podle přihlášeného GitHub účtu pozná, že pracuje v **režimu přispěvatele** (`CLAUDE.md` §6): vybírá práci ze zdrojů výše a PR dotáhne přes nezávislého `verify-agent` až do mergnutí (kromě výjimek v §3). Doporučený první prompt:
 
-> Přečti CLAUDE.md a CONTRIBUTING.md. Vezmi Issue #<ID> a dotáhni ho do otevřeného PR.
+> Přečti CLAUDE.md a CONTRIBUTING.md. Vezmi Issue #<ID> a dotáhni ho přes verify-agent až do mergnutí.
