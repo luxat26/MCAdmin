@@ -1496,7 +1496,7 @@
           <span id="formModalTitle">Formulář – Úprava registrace</span>
         </div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeFormModal()">×</button>
+          <button type="button" class="win-btn-control" onclick="closeFormModal()" aria-label="Zavřít">×</button>
         </div>
       </div>
 
@@ -1554,7 +1554,7 @@
       <div class="win-titlebar">
         <div class="win-titlebar-title">👁️ Sloupce a filtry</div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeColumnSelectorModal()">×</button>
+          <button type="button" class="win-btn-control" onclick="closeColumnSelectorModal()" aria-label="Zavřít">×</button>
         </div>
       </div>
       <div style="padding: 6px 8px; background: var(--w98-gray); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-bottom: 1px solid #808080;">
@@ -1583,7 +1583,7 @@
       <div class="win-titlebar">
         <div class="win-titlebar-title">💰 Přiřadit platbu</div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" id="payAssignCloseBtn" type="button">×</button>
+          <button class="win-btn-control" id="payAssignCloseBtn" type="button" aria-label="Zavřít">×</button>
         </div>
       </div>
       <div class="pay-assign-body">
@@ -1607,7 +1607,7 @@
       <div class="win-titlebar">
         <div class="win-titlebar-title">💾 Uložit pohled</div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeSaveViewModal()">×</button>
+          <button type="button" class="win-btn-control" onclick="closeSaveViewModal()" aria-label="Zavřít">×</button>
         </div>
       </div>
       <div style="padding: 12px; background: var(--w98-gray);">
@@ -1629,7 +1629,7 @@
       <div class="win-titlebar">
         <div class="win-titlebar-title">📗 Exportovat pohled do Google Sheets</div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeExportSheetsModal()">×</button>
+          <button type="button" class="win-btn-control" onclick="closeExportSheetsModal()" aria-label="Zavřít">×</button>
         </div>
       </div>
       <form onsubmit="submitExportSheets(event)" style="padding: 12px; background: var(--w98-gray);">
@@ -1672,7 +1672,7 @@
           <span id="userPermModalTitle">Nastavení oprávnění uživatele</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closeUserPermModal()">×</button>
+          <button type="button" class="win-btn-control" onclick="closeUserPermModal()" aria-label="Zavřít">×</button>
         </div>
       </div>
       <div style="padding: 10px; background: var(--w98-gray); overflow-y: auto; flex: 1;">
@@ -1834,7 +1834,7 @@
           <span>Nový formulář</span>
         </div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeCreateFormModal()">×</button>
+          <button type="button" class="win-btn-control" onclick="closeCreateFormModal()" aria-label="Zavřít">×</button>
         </div>
       </div>
       <form onsubmit="submitCreateForm(event)" style="padding: 12px; background: var(--w98-gray);">
@@ -1875,7 +1875,7 @@
           <span id="adminFormsManagerTitle">Databáze</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closeFormsManagerModal()" title="Zavřít okno">×</button>
+          <button type="button" class="win-btn-control" onclick="closeFormsManagerModal()" title="Zavřít okno" aria-label="Zavřít">×</button>
         </div>
       </div>
 
@@ -1976,7 +1976,7 @@
           <span id="catalogsWindowTitle">Číselníky</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closeCatalogsWindow()" title="Zavřít okno">×</button>
+          <button type="button" class="win-btn-control" onclick="closeCatalogsWindow()" title="Zavřít okno" aria-label="Zavřít">×</button>
         </div>
       </div>
       <div class="admin-content-area catalogs-layout">
@@ -2011,7 +2011,7 @@
           <span>Tiskárna</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closePrintCenter()" title="Zavřít okno">×</button>
+          <button type="button" class="win-btn-control" onclick="closePrintCenter()" title="Zavřít okno" aria-label="Zavřít">×</button>
         </div>
       </div>
       <div class="admin-content-area ws-log-layout">
@@ -2047,7 +2047,7 @@
           <span id="wsPlanWindowTitle">Rozvrh workshopů</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closeWorkshopPlanner()" title="Zavřít okno">×</button>
+          <button type="button" class="win-btn-control" onclick="closeWorkshopPlanner()" title="Zavřít okno" aria-label="Zavřít">×</button>
         </div>
       </div>
       <div class="admin-content-area ws-log-layout">
@@ -2084,7 +2084,7 @@
       <div class="win-titlebar">
         <div class="win-titlebar-title"><span>📚</span><span id="catalogDialogTitle"></span></div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closeCatalogDialog()" title="Zavřít">×</button>
+          <button type="button" class="win-btn-control" onclick="closeCatalogDialog()" title="Zavřít" aria-label="Zavřít">×</button>
         </div>
       </div>
       <div class="catalog-dialog-body" id="catalogDialogBody"></div>
@@ -2101,7 +2101,7 @@
           <span id="kioskAdminWindowTitle">NFC Kiosek</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" id="kioskAdminCloseBtn" onclick="closeNfcKioskWindow()" title="Zavřít okno">×</button>
+          <button type="button" class="win-btn-control" id="kioskAdminCloseBtn" onclick="closeNfcKioskWindow()" title="Zavřít okno" aria-label="Zavřít">×</button>
         </div>
       </div>
 
@@ -2346,7 +2346,7 @@
           <span>Nový režim</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closeCreateKioskModeDialog()" title="Zavřít">×</button>
+          <button type="button" class="win-btn-control" onclick="closeCreateKioskModeDialog()" title="Zavřít" aria-label="Zavřít">×</button>
         </div>
       </div>
       <form onsubmit="submitCreateKioskMode(event)" style="padding: 12px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 8px; font-size: 11px;">
@@ -2401,7 +2401,7 @@
           <span>Rychlé odkazy na kartě</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closeKioskLinksDialog()" title="Zavřít">×</button>
+          <button type="button" class="win-btn-control" onclick="closeKioskLinksDialog()" title="Zavřít" aria-label="Zavřít">×</button>
         </div>
       </div>
       <div style="padding: 12px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 8px; font-size: 11px;">
@@ -2427,7 +2427,7 @@
           <span id="kioskParticipantModesModalTitle">Režimy účastníka</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closeKioskParticipantModesModal()" title="Zavřít">×</button>
+          <button type="button" class="win-btn-control" onclick="closeKioskParticipantModesModal()" title="Zavřít" aria-label="Zavřít">×</button>
         </div>
       </div>
       <div style="padding: 12px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 10px; font-size: 11px;">
@@ -2449,7 +2449,7 @@
           <span id="fbImageModalTitle">Příloha</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" onclick="closeFeedbackImageModal()" title="Zavřít">×</button>
+          <button type="button" class="win-btn-control" onclick="closeFeedbackImageModal()" title="Zavřít" aria-label="Zavřít">×</button>
         </div>
       </div>
       <div style="padding: 10px; background: var(--w98-gray); display: flex; flex-direction: column; gap: 8px; overflow: auto;">

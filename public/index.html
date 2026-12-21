@@ -60,7 +60,7 @@
           <span id="windowTitle">Formulář a studio</span>
         </div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeApp()" title="Zavřít okno">×</button>
+          <button type="button" class="win-btn-control" onclick="closeApp()" title="Zavřít okno" aria-label="Zavřít">×</button>
         </div>
       </div>
 
@@ -246,7 +246,7 @@
           <span>Nová otázka</span>
         </div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeAddCustomFieldModal()">×</button>
+          <button type="button" class="win-btn-control" onclick="closeAddCustomFieldModal()" aria-label="Zavřít">×</button>
         </div>
       </div>
       <form onsubmit="submitAddCustomField(event)" style="padding: 12px; background: var(--w98-gray);">
@@ -329,7 +329,7 @@
           <span>Upravit otázku</span>
         </div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeEditFieldModal()">×</button>
+          <button type="button" class="win-btn-control" onclick="closeEditFieldModal()" aria-label="Zavřít">×</button>
         </div>
       </div>
       <form onsubmit="submitEditFieldModal(event)" style="padding: 12px; background: var(--w98-gray);">
@@ -445,7 +445,7 @@
           <span id="pfModalTitle">Pole lektorského portálu</span>
         </div>
         <div class="win-titlebar-controls">
-          <button type="button" class="win-btn-control" id="pfCloseBtn">×</button>
+          <button type="button" class="win-btn-control" id="pfCloseBtn" aria-label="Zavřít">×</button>
         </div>
       </div>
       <form id="pfForm" class="portal-field-form">
@@ -527,7 +527,7 @@
           <span id="modalTitle">Informace systému</span>
         </div>
         <div class="win-titlebar-controls">
-          <button class="win-btn-control" onclick="closeModal()">×</button>
+          <button type="button" class="win-btn-control" onclick="closeModal()" aria-label="Zavřít">×</button>
         </div>
       </div>
       <div style="padding: 18px 16px; display: flex; gap: 14px; align-items: flex-start; background: var(--w98-gray);">
