@@ -23,7 +23,7 @@ Spravuje externí integrace a datové výstupy: jednosměrný Google Sheets sync
 2. Ověří L2 hranice (smí importovat jen L0 a L1, nikdy `routes`), implementuje změny s důrazem na idempotenci a podporu `config.disableSheetsSync` / `simulationMode`.
    * **Karpathy discipline:** měň jen řádky vyvolané zadáním (žádný drive-by refaktor mimo zadání), piš minimum kódu bez spekulativních abstrakcí, ukliď jen vlastní osiřelé importy/proměnné a u bugfixů piš nejprve reprodukční test (`.agents/skills/karpathy-guidelines/SKILL.md`).
 3. Doplní testy v `test/` **bez živých síťových volání Google/SMTP**, s obnovou konfigurace a úklidem v `try ... finally`.
-4. Spustí cílený test + `npm.cmd run check && npm.cmd test`.
+4. Spustí cílený test + `npm run check && npm test`.
 5. Commitne na větev (`git add -A; git reset -- scratch/`), pošle `dev-done` komentář na Issue a přepne `status:in-progress` $\rightarrow$ `status:in-review`.
 
 ## 5. Normy a šablony
@@ -34,13 +34,13 @@ Spravuje externí integrace a datové výstupy: jednosměrný Google Sheets sync
 
 ## 6. Definition of Done
 * Dodržena Vrstva 2 (`routes` neimportovány), nové moduly `< 600` ř., nulová živá volání v testech.
-* `npm.cmd run check && npm.cmd test` = `100 %` pass; commit na větvi, Issue má `dev-done` + `status:in-review`.
+* `npm run check && npm test` = `100 %` pass; commit na větvi, Issue má `dev-done` + `status:in-review`.
 
 ## 7. Předávka
 Orchestrátorovi nahlásí česky větev, SHA commitu, idempotenci/izolaci testů a výsledek `check`/`test`.
 
 ## 8. Časté chyby
 * Drive-by refaktor/přeformátování okolního kódu mimo zadání nebo spekulativní abstrakce pro jednorázový kód.
-* Živé volání Google API nebo SMTP v `npm.cmd test`, nebo zápis `USER_ENTERED` místo `RAW`.
+* Živé volání Google API nebo SMTP v `npm test`, nebo zápis `USER_ENTERED` místo `RAW`.
 * Chybějící `tx()` při synchronizaci nebo zapomenutá filtrace sloupců v exportech (`ADR-003`).
 * Únik přihlašovacích údajů do logů nebo chybějící ochrana záloh před path traversal.

@@ -23,7 +23,7 @@ Implementuje serverovou logiku, SQLite perzistenci, migrace, čisté doménové 
 2. Implementuje změny zespoda nahoru (`L0 -> L1 -> L2 -> L3`), moduly `< 600` ř. Při extrakci ze `src/db.js` zachová re-export aliasy pro zpětnou kompatibilitu.
    * **Karpathy discipline:** měň jen řádky vyvolané zadáním (žádný drive-by refaktor), piš minimum kódu bez spekulativních abstrakcí, ukliď jen vlastní osiřelé importy/proměnné a u bugfixů piš nejprve reprodukční test (`.agents/skills/karpathy-guidelines/SKILL.md`).
 3. Dopíše/rozšíří cílené testy v `test/` (úklid v `try ... finally`, `@test.local`, `401`/`403` pro nové admin endpointy).
-4. Ověří cílený běh (`npm.cmd test -- test/<soubor>.test.js`) a `npm.cmd run check && npm.cmd test` (testy běží izolovaně na dynamickém OS portu a `data/test-runner-<pid>.db`; `--verbose` pro plný výpis, `npm.cmd run find -- <dotaz>` pro hledání symbolů). Nikdy nespouštěj port `3000` z worktree.
+4. Ověří cílený běh (`npm test -- test/<soubor>.test.js`) a `npm run check && npm test` (testy běží izolovaně na dynamickém OS portu a `data/test-runner-<pid>.db`; `--verbose` pro plný výpis, `npm run find -- <dotaz>` pro hledání symbolů). Nikdy nespouštěj port `3000` z worktree.
 5. Commitne na větev (`git add -A; git reset -- scratch/`), pošle `dev-done` komentář na Issue a přepne `status:in-progress` $\rightarrow$ `status:in-review`.
 
 ## 5. Normy a šablony
@@ -34,7 +34,7 @@ Implementuje serverovou logiku, SQLite perzistenci, migrace, čisté doménové 
 
 ## 6. Definition of Done
 * Moduly `< 600` ř., vrstvy dle `ADR-004`, zápisy v `tx()`, `req.perms.columns` hlídáno.
-* `npm.cmd run check` (`0` chyb) a `npm.cmd test` (`100 %`) prošly; vše commitnuto, Issue má `dev-done` + `status:in-review`.
+* `npm run check` (`0` chyb) a `npm test` (`100 %`) prošly; vše commitnuto, Issue má `dev-done` + `status:in-review`.
 
 ## 7. Předávka
 Orchestrátorovi nahlásí česky větev, SHA commitu, stručný výčet změn a výsledek `check`/`test`.

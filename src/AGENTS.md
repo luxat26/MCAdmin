@@ -2,7 +2,7 @@
 
 > Kód 100% anglicky (`camelCase`), 3+ parametry jako Options Object `= {}`, JSDoc u exportů, normy viz `.agents/DECISIONS.md` & `.agents/CODING_STANDARDS.md`.
 
-## 1. 4-vrstvá architektura (`ADR-004`, kontroluje `npm.cmd run check`)
+## 1. 4-vrstvá architektura (`ADR-004`, kontroluje `npm run check`)
 * **L0 (Pure Domain):** `src/config.js`, `src/fields.js`, `src/validate.js`, `src/stats.js`, `src/domain/**` — bez importů z `db`, `services`, `routes`.
 * **L1 (Data):** `src/db.js`, `src/db/migrations.js`, `src/db/repos/*.repo.js` — importuje jen L0. Všechny zápisy v `tx(() => ...)` (`BEGIN IMMEDIATE`, `ADR-001`), parametrizované SQL, audit + `deleted_registrations` (`ADR-002`).
 * **L2 (Services):** `src/auth.js`, `src/sheets.js`, `src/email.js`, `src/backup.js`, `src/exporters.js`, `src/services/**` — importuje L0–L1 (nikdy `routes`). Sheets zápisy jen `RAW`, testy respektují `disableSheetsSync` / `simulationMode`.

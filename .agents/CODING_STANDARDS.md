@@ -89,7 +89,7 @@ Aby v projektu nevznikalo 5 různých názvů pro tutéž operaci (`get*`, `fetc
 ## 5. Standard pro HTML DOM `id` a CSS (`public/*.html`, `public/css/*.css`)
 
 1. **100% unikátnost `id="..."` v každém HTML souboru**:
-   * Žádné dva elementy v `public/admin.html`, `public/index.html` ani `public/participant.html` nesmí mít stejné `id` (kontrolováno automaticky skriptem `npm.cmd run check`).
+   * Žádné dva elementy v `public/admin.html`, `public/index.html` ani `public/participant.html` nesmí mít stejné `id` (kontrolováno automaticky skriptem `npm run check`).
 2. **Povinné doménové prefixy pro nová `id` v `public/admin.html`**:
    * `reg*` – Správa registrací a tabulka účastníků (`regTableBody`, `regSearchInput`)
    * `acc*` – Ubytování a pokoje (`accHouseSelect`, `accRoomsCanvas`)
@@ -150,16 +150,17 @@ Projekt používá disciplínu **„Merge → Nový chat“** (`ADR-009`), aby k
    * Přečti **`.agents/CONTEXT_MAP.md`** $\rightarrow$ strojově generovaná mapa exportů a `L<řádek>` kotev pro přímé `read_file`.
    * *`DECISIONS.md`, `CODING_STANDARDS.md`, `src/AGENTS.md` a `public/AGENTS.md` čti Just-in-Time až u konkrétní úpravy. `CHANGELOG.md` při běžném startu nečti.*
 2. **Spuštění kontrol, vyhledávání a izolovaných testů (dynamický OS port / `TEST_PORT`, `data/test-runner-<pid>.db`):**
-   ```powershell
-   npm.cmd run map                                # Přegeneruje .agents/CONTEXT_MAP.md po změně modulů/řádků
-   npm.cmd run find -- <dotaz>                    # Rychlé vyhledání definic [DEF] a referencí [REF] (--dir, --exports)
-   npm.cmd run check                              # Paralelní syntaxe, UTF-8, vrstvy, čerstvost mapy, limity řádků
-   npm.cmd test -- test/<soubor>.test.js         # Cílený rychlý běh při vývoji (--verbose pro plný výpis)
-   npm.cmd test                                   # Plná sada před mergem (kompaktní výstup, PID-izolovaná DB)
+   ```sh
+   # Windows PowerShell: npm.cmd místo npm
+   npm run map                                # Přegeneruje .agents/CONTEXT_MAP.md po změně modulů/řádků
+   npm run find -- <dotaz>                    # Rychlé vyhledání definic [DEF] a referencí [REF] (--dir, --exports)
+   npm run check                              # Paralelní syntaxe, UTF-8, vrstvy, čerstvost mapy, limity řádků
+   npm test -- test/<soubor>.test.js         # Cílený rychlý běh při vývoji (--verbose pro plný výpis)
+   npm test                                   # Plná sada před mergem (kompaktní výstup, PID-izolovaná DB)
    ```
    * **Worktree pravidlo:** Port `3000` vlastní výhradně primární `MC` workspace na `main` (worktrees/subagenti jej nesmí spouštět ani restartovat).
 3. **Směrování úkolu (Lean Autopilot v3):**
    * **Tier 1 (Fast Track):** 1–3 soubory, UI/CSS tweak, texty nebo jasný bugfix bez DB/Auth rizika $\rightarrow$ hlavní chat na větvi (bez GitHub Issue) $\rightarrow$ PR $\rightarrow$ 1 čerstvý `verify-agent` (`Model: "flash"`).
    * **Tier 2 (Full Pipeline):** nové funkce, DB migrace, Auth/RBAC, multi-file změny $\rightarrow$ GitHub Issue (`spec-architect` jen u více-issue epiků) $\rightarrow$ Dev subagent (`flash` / `inherit`) $\rightarrow$ 1 čerstvý `verify-agent` (`inherit`/`pro` u DB/Auth, jinak `flash`).
 4. **Povinný Handover Gate před zavřením chatu:**
-   * PR mergnutý, `git checkout main && git pull` (`git status` čistý), `TODOLIST.md` a `.agents/CONTEXT_MAP.md` aktuální, `npm.cmd run check` čistý, při změně aplikačního kódu 1× restartován lokální server na portu `3000` (tunnel `task-1463` nedotčen) a ukončeno potvrzením pro otevření nového chatu.
+   * PR mergnutý, `git checkout main && git pull` (`git status` čistý), `TODOLIST.md` a `.agents/CONTEXT_MAP.md` aktuální, `npm run check` čistý, při změně aplikačního kódu 1× restartován lokální server na portu `3000` (tunnel `task-1463` nedotčen) a ukončeno potvrzením pro otevření nového chatu.

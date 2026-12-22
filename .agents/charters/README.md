@@ -47,8 +47,8 @@ Follow Karpathy coding discipline (surface assumptions, minimum code, surgical d
   Bez GitHub Issue → hlavní chat vytvoří větev + implementaci → otevře PR s checklistem → `verify-agent` (`flash`) ověří a mergne.
 * **Tier 2 (Full Pipeline — nové funkce, DB, Auth/RBAC, multi-file epiky):**
   `status:ready` (vytvoření Issue) → `status:in-progress` (Dev přebírá) → `status:in-review` (Dev hotovo `dev-done` → `verify-agent`) → merge PR + odebrání labelu *(nebo `verify-reject` zpět na `status:in-progress`, při `R = 4` → `status:blocked`)*.
-```powershell
-& "$env:LOCALAPPDATA\Programs\gh\gh.exe" issue edit <ID> --remove-label "status:<old>" --add-label "status:<new>"
+```sh
+gh issue edit <ID> --remove-label "status:<old>" --add-label "status:<new>"
 ```
 
 ---
@@ -57,10 +57,8 @@ Follow Karpathy coding discipline (surface assumptions, minimum code, surgical d
 První řádek komentáře na PR/Issue: `<!-- mcadmin:role=<role> verdict=<verdict> round=<N> -->`
 * Verdikty: `dev-done`, `verify-approve`, `verify-reject` *(počítá se do `R`)*, `verify-env-failure` *(výpadek prostředí, nepočítá se)*, `scope-change`, `escalation`.
 * **Výpočet `R` z Issue:**
-```powershell
-$gh = "$env:LOCALAPPDATA\Programs\gh\gh.exe"
-((& $gh issue view <ID> --json comments | ConvertFrom-Json).comments |
-  Where-Object { $_.body -match 'verdict=verify-reject' } | Measure-Object).Count
+```sh
+gh issue view <ID> --json comments --jq '[.comments[].body | select(contains("verdict=verify-reject"))] | length'
 ```
 * `R = 1, 2, 3` → čerstvý Dev dostane `round = R + 1`. `R = 4` → `status:blocked`, `verdict=escalation` (`LOOP_LIMIT`), eskalace uživateli.
 * Okamžitá eskalace bez čerpání kol: `SPEC_CONFLICT`, `PRODUCT_DECISION`, `SECURITY`, `LOOP_LIMIT`, `NORM_GAP`.
@@ -68,13 +66,13 @@ $gh = "$env:LOCALAPPDATA\Programs\gh\gh.exe"
 ---
 
 ## 6. Izolované testy, Worktrees & Handover Gate
-* **Izolované testy (`scripts/run-tests.js`):** `npm.cmd test` spouští vlastní Express na dynamickém volném OS portu (`listen(0)`, přepis přes `TEST_PORT`) s PID-izolovanou DB `data/test-runner-<pid>.db` a `DISABLE_SHEETS_SYNC=1` (živou DB ani paralelní běhy neovlivňuje). Výchozí výstup je kompaktní (`--verbose` pro plný spec výpis). Při vývoji používej cílené `npm.cmd test -- test/<soubor>.test.js` a pro rychlé hledání symbolů `npm.cmd run find -- <dotaz>`.
-* **Worktrees & Port `3000`:** Port `3000` (živý náhled + Cloudflare Tunnel `task-1463`) vlastní **výhradně primární `MC` workspace na `main`**. Paralelní subagenti ani izolované worktrees (`branch`/`share`) nesmí port `3000` spouštět ani restartovat (ověřují jen přes `npm.cmd test`). Dočasné worktrees a sloučené lokální větve se po mergi/`kill` ihned odstraňují.
+* **Izolované testy (`scripts/run-tests.js`):** `npm test` spouští vlastní Express na dynamickém volném OS portu (`listen(0)`, přepis přes `TEST_PORT`) s PID-izolovanou DB `data/test-runner-<pid>.db` a `DISABLE_SHEETS_SYNC=1` (živou DB ani paralelní běhy neovlivňuje). Výchozí výstup je kompaktní (`--verbose` pro plný spec výpis). Při vývoji používej cílené `npm test -- test/<soubor>.test.js` a pro rychlé hledání symbolů `npm run find -- <dotaz>`. *(Shell podle OS: v `bash`/`zsh` použij `npm` a `gh`; ve Windows PowerShellu 5.1 použij `npm.cmd`, `;` místo `&&` a případně `& "$env:LOCALAPPDATA\Programs\gh\gh.exe"`.)*
+* **Worktrees & Port `3000`:** Port `3000` (živý náhled + Cloudflare Tunnel `task-1463`) vlastní **výhradně primární `MC` workspace na `main`**. Paralelní subagenti ani izolované worktrees (`branch`/`share`) nesmí port `3000` spouštět ani restartovat (ověřují jen přes `npm test`). Dočasné worktrees a sloučené lokální větve se po mergi/`kill` ihned odstraňují.
 * **Větve & commity:** `feat|fix|refactor/issue-<ID>-<slug>` (Tier 1: `fix/<slug>` / `ui/<slug>` / `docs/<slug>`). `git add -A` vždy následuje `git reset -- scratch/`. Tagy jsou neměnné (`git tag -f` zakázáno).
 * **Handover Gate po mergi (`ADR-009`):** `git checkout main && git pull` (čistý `git status` i `git worktree list`), `TODOLIST.md` (`<= 80` ř.) + `CONTEXT_MAP.md` aktuální, 1× restart portu `3000` jen při změně `src/`/`public/` z primárního `MC` (tunnel `task-1463` nedotýkat).
 
 ---
 
-## 7. Povinná struktura charty (hlídá `npm.cmd run check`)
+## 7. Povinná struktura charty (hlídá `npm run check`)
 Každá charta (`<= 110` ř.): frontmatter (`name`, `description`, `model`) a nadpisy v pořadí:
 `## 1. Poslání` · `## 2. Rozsah oprávnění` · `## 3. Povinné čtení` · `## 4. Pracovní postup` · `## 5. Normy a šablony` · `## 6. Definition of Done` · `## 7. Předávka` · `## 8. Časté chyby`
