@@ -192,8 +192,11 @@ test('HTTP /api/admin/users: admin s canService smí spravovat běžné adminy, 
     assert.equal(updatedReg.canManageDatabases, true);
     assert.equal(updatedReg.canEditKiosk, true);
 
+    const approveBody = { role: 'admin', accessStudio: false, canManageDatabases: true, columns: ['first_name'], canExport: false, canEdit: false, canCreate: false };
+    // #347: výchozí accessAdmin schvalující servisák sám nemá
+    assert.equal((await apiReq(`/api/admin/users/${pendId}/approve`, { method: 'POST', cookie, body: approveBody })).status, 403);
     const approvePend = await apiReq(`/api/admin/users/${pendId}/approve`, {
-      method: 'POST', cookie, body: { role: 'admin', accessStudio: false, canManageDatabases: true, columns: ['first_name'], canExport: false, canEdit: false, canCreate: false }
+      method: 'POST', cookie, body: { ...approveBody, accessAdmin: false }
     });
     assert.equal(approvePend.status, 200);
     const approved = await approvePend.json();

@@ -50,7 +50,7 @@
 * **🧩 Výběry místo volného textu – 2. kolo (navazuje na PR #282):** karta účastníka v adminu (Objednaná jídla, Strava – sobotár → mřížka jídel; Termín rezervace → kalendář; Oblast pomoci, Kombinovatelné slevy → zaškrtávání z možností formuláře; Vybraný pokoj / postel → výběr z Pokojů) a katalogy (Ceník „Platí do“ → datum, Pokoje „Barva štítku“ → paleta, Časové bloky „Část dne“ → výběr).
 
 * **🔍 Audit P2 (detail v `docs/AUDIT-2026-12.md`):** Time-Travel (vrácení „create“ bez snapshotu, dvojí vrácení, rollback bez SAVEPOINT); ADR-003 zbytky po PR #261: starší poznámky auditu s *dřívější* hodnotou skrytého sloupce (přejmenované příjmení/e-mail) se nemaskují, revert akce `create` maže bez kontroly `canDelete`; po PR #267: `restoreRegistration` (`INSERT OR REPLACE`) může smazat jiný záznam se stejným `nfc_uid`.
-* **👥 Správa uživatelů po PR #273 (UX):** modal schválení předvyplní všechna práva a sloupce → servisák (ne superadmin) dostane 403 a musí odškrtat; předvyplnit / povolit jen to, co sám má, a v 403 hlášce místo klíčů (`canPayments`, `birth_date`) české názvy. Servisák může znovu aktivovat vypnutý účet s vyššími právy.
+* **👥 Správa uživatelů po PR #273 (UX):** modal schválení předvyplní všechna práva a sloupce → servisák (ne superadmin) dostane 403 a musí odškrtat; předvyplnit / povolit jen to, co sám má, a v 403 hlášce místo klíčů (`canPayments`, `birth_date`) české názvy. Znovu aktivovat vypnutý účet s vyššími právy servisák od #347 nemůže.
 
 ### P3 – Poznámky na později
 * **🎫 Ticket #38 – admin jako aplikace (PWA, Tier 1):** manifest + ikony + meta v `admin.html` / `index.html`, bez offline cache; ohlásit uživatelům až po přepnutí na `mcadmin.missioncamp.cz` (instalace je vázaná na doménu). [Zadání §6](docs/TICKETS-2026-12.md)
