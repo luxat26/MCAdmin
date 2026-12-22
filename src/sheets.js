@@ -23,7 +23,7 @@ import { findCatalog, listColumns, listRows } from './db/repos/catalogs.repo.js'
 import { listLecturerEmailsByRowIds } from './db/repos/lecturer-portal.repo.js';
 import {
   matchesViewFilters, autoDiscoverExistingSavedViewTabs, inspectExportedViewSheet,
-  writeToExportedViewSheet, removeSyncedViewByViewId, exportViewToSheet,
+  writeToExportedViewSheet, removeSyncedViewByViewId, updateSyncedViewConfig, exportViewToSheet,
 } from './services/sheets-views.js';
 
 let running = false;
@@ -460,5 +460,6 @@ export {
   getExportSheetDefaults,
   matchesViewFilters,
   removeSyncedViewByViewId,
+  updateSyncedViewConfig,
   exportViewToSheet,
 };

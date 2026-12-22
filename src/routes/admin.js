@@ -37,6 +37,8 @@ import { lecturerPortalAdminRouter } from './admin/lecturer-portal.routes.js';
 import { paymentsRouter } from './admin/payments.routes.js';
 import { recomputeRegistrationPayment } from '../services/payments.service.js';
 import { getPaymentSettings } from '../db/repos/payments.repo.js';
+import { getViewOwnerId } from '../db/repos/views.repo.js';
+import { restrictViewFilters } from '../domain/view-permissions.js';
 import { findCapacityWarnings, getCatalogState } from '../services/catalog-options.service.js';
 import { queryRegistrations, projectRegistrations } from '../services/registrations-query.service.js';
 import { broadcastPublicCardUpdate } from '../services/kiosk-events.service.js';
@@ -202,9 +204,11 @@ adminRouter.post('/export/sheets', async (req, res) => {
       columns,
       rows: exportRows,
       viewConfig: {
-        viewId: body.viewId || null,
+        viewId: getViewOwnerId(body.viewId) === req.user.id ? body.viewId : null,
+        ownerUserId: req.user.id,
+        allowedColumns: [...req.perms.columns],
         formId: body.formId || 1,
-        filters: body.filters || {},
+        filters: restrictViewFilters(body.filters, req.perms),
         q: body.q || '',
         sort: body.sort || 'id',
         dir: body.dir || 'asc',
