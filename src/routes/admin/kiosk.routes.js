@@ -233,7 +233,7 @@ kioskRouter.post(
 );
 
 kioskRouter.get('/kiosk/participants/:id/modes', requireKioskAccess, (req, res) => {
-  const modeLogs = getParticipantModeLogs(Number(req.params.id));
+  const modeLogs = getParticipantModeLogs(Number(req.params.id), req.perms?.columns || []);
   res.json({ ok: true, modeLogs });
 });
 

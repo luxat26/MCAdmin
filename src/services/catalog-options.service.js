@@ -266,22 +266,33 @@ export function checkRegistrationLimits(formId, data, fieldsConfig = {}) {
       if (ordered >= variant.stock) errors.tshirt_size = `Tričko ${label} je vyprodané. Vyberte prosím jinou velikost nebo barvu.`;
     }
   }
-
-  const houseField = FIELDS.find((f) => f.key === 'accommodation_house');
-  if (data.accommodation_house && data.accommodation_bed && !errors.accommodation_house && usesCatalog(state, houseField, cfg.accommodation_house)) {
-    const check = checkAccommodationBedChoice(
-      buildCatalogAccommodationConfig(state.houses, state.roomsAccommodation, ACCOMMODATION_CONFIG),
-      data.accommodation_house,
-      data.accommodation_bed,
-    );
-    if (!check.ok) errors.accommodation_bed = check.error;
-  }
-  // Pokoj „Jen ženy“ / „Jen muži“ (issue #121) – jen veřejný formulář, admin smí výjimku.
-  if (data.accommodation_house && data.accommodation_bed && !errors.accommodation_bed) {
-    const audience = checkRoomAudience(getAccommodationConfigs(formId, cfg, state), data.accommodation_house, data.accommodation_bed, data.gender);
-    if (!audience.ok) errors.accommodation_bed = audience.error;
-  }
   return errors;
+}
+
+/**
+ * Kontrola výběru lůžka ve veřejné registraci: existence, obsazenost a určení pokoje (issue #121; admin smí výjimku).
+ * Volat uvnitř tx() před zápisem; `bedLabel` je jednotný popisek, pod kterým se lůžko uloží.
+ * Vypnuté nebo pravidlem skryté pole lůžka se nekontroluje, účastník ho nemá kde vyplnit.
+ * @param {number} formId
+ * @param {Record<string, string>} data validovaná data registrace
+ * @param {Record<string, object>} [fieldsConfig]
+ * @param {{ hiddenKeys?: Set<string>|null }} [opts]
+ * @returns {{ ok: boolean, bedLabel?: string, reason?: 'missing'|'gone'|'taken'|'audience', error?: string }}
+ */
+export function checkAccommodationChoice(formId, data, fieldsConfig = {}, { hiddenKeys = null } = {}) {
+  const { accommodation_house: houseName, accommodation_bed: bed, gender } = data;
+  if (!houseName || hiddenKeys?.has('accommodation_bed') || !isFieldEnabled(fieldsConfig?.accommodation_bed)) return { ok: true, bedLabel: bed };
+  const configs = getAccommodationConfigs(formId, fieldsConfig || {});
+  const choice = checkAccommodationBedChoice(configs, houseName, bed);
+  if (!choice.ok || choice.unlimited) return choice;
+
+  const { houses } = buildLiveAccommodationHouses(configs, listOccupiedBeds(formId));
+  const house = houses.find((h) => h.name.toLowerCase() === houseName.toLowerCase());
+  if (house.rooms.some((r) => r.beds.some((b) => b.isOccupied && b.bedLabel === choice.bedLabel))) {
+    return { ok: false, reason: 'taken', error: `Lůžko „${choice.bedLabel}“ v objektu „${houseName}“ již bylo obsazeno jiným účastníkem. Vyberte si prosím jiné volné lůžko.` };
+  }
+  const audience = checkRoomAudience(configs, houseName, choice.bedLabel, gender);
+  return audience.ok ? choice : { ok: false, reason: 'audience', error: audience.error };
 }
 
 /**
@@ -446,15 +457,6 @@ export function getFormPricing(formId) {
       .map((r) => String(r.data?.name ?? '').trim())
       .filter(Boolean),
   };
-}
-
-/** Zda má ubytovací objekt neomezenou kapacitu (bez kolize lůžek). */
-export function isUnlimitedAccommodationHouse(formId, houseName, fieldsConfig = {}) {
-  const name = String(houseName ?? '').trim().toLowerCase();
-  if (!name) return false;
-  const house = getAccommodationConfigs(normalizeFormId(formId), fieldsConfig).find((h) => h.name.toLowerCase() === name);
-  if (house) return !!house.unlimited;
-  return name === 'vlastní ubytování' || name === 'nepotřebuji ubytování';
 }
 
 /**

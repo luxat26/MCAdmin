@@ -5,7 +5,7 @@
 
 import crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { db, tx, audit } from '../../db.js';
+import { db, tx, audit, kvGet, kvSet } from '../../db.js';
 import { fold, nowLocal } from '../../validate.js';
 import { CatalogError } from '../../domain/catalog-values.js';
 import { listRows, requireCatalog } from './catalogs.repo.js';
@@ -13,6 +13,7 @@ import { createRow, setRowArchived, updateRow } from './catalog-rows.repo.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SENSITIVE_KEYS = new Set(['email', 'token', 'token_hash', 'tokenHash']);
+const ATTACHMENT_CLAIM_KEY = 'catalog_attachment_claim_key';
 const ATTACHMENT_META_COLS = 'id, owner_slug, owner_row_id, filename, mime_type, size_bytes, created_at, shared_with_participants';
 
 const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase();
@@ -49,9 +50,9 @@ function resolveTokenPair(tokenHash) {
 
 function bindAttachment(attachmentId, ownerSlug, ownerRowId) {
   db.prepare(`
-    UPDATE catalog_attachments SET owner_slug = ?, owner_row_id = ?
-    WHERE id = ? AND (owner_row_id IS NULL OR (owner_slug = ? AND owner_row_id = ?))
-  `).run(ownerSlug, ownerRowId, attachmentId, ownerSlug, ownerRowId);
+    UPDATE catalog_attachments SET owner_row_id = ?
+    WHERE id = ? AND owner_slug = ? AND owner_row_id IS NULL
+  `).run(ownerRowId, attachmentId, ownerSlug);
 }
 
 function bindLecturerAttachments(lecturerRowId, photoAttachmentId) {
@@ -436,6 +437,29 @@ export function createCatalogAttachment({ ownerSlug = '', ownerRowId = null, fil
     ).run(cleanOwnerSlug, cleanOwnerRowId, cleanName, cleanMime, sizeBytes, cleanBase64, now).lastInsertRowid);
     return { id, ownerSlug: cleanOwnerSlug, ownerRowId: cleanOwnerRowId, filename: cleanName, mimeType: cleanMime, sizeBytes, createdAt: now, sharedWithParticipants: false };
   });
+}
+
+// Random per-database key, created on first use; it survives restarts, so drafts keep their uploads across a deploy.
+const attachmentClaimKey = () => kvGet(ATTACHMENT_CLAIM_KEY) || tx(() => {
+  const key = crypto.randomBytes(32).toString('hex');
+  kvSet(ATTACHMENT_CLAIM_KEY, key);
+  return key;
+});
+
+/**
+ * Proof that the caller uploaded this staged attachment (HMAC bound to its id, target and upload time, #353).
+ * @param {{ id: number, ownerSlug: string, createdAt: string }} attachment
+ * @returns {string}
+ */
+export function signAttachmentClaim({ id, ownerSlug, createdAt }) {
+  return crypto.createHmac('sha256', attachmentClaimKey()).update(JSON.stringify([id, ownerSlug, createdAt])).digest('base64url');
+}
+
+/** Constant-time check of a claim token. @param {{ id: number, ownerSlug: string, createdAt: string }} attachment @param {unknown} token @returns {boolean} */
+export function verifyAttachmentClaim(attachment, token) {
+  if (typeof token !== 'string') return false;
+  const given = Buffer.from(token), expected = Buffer.from(signAttachmentClaim(attachment));
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected);
 }
 
 /** Načte přílohu včetně `dataBase64` podle jejího ID. @param {number} id @returns {ReturnType<typeof mapAttachment> | null} */

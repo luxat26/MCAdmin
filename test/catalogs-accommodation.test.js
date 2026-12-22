@@ -91,9 +91,9 @@ test('PR5 domain: sestavení nabídky ubytování, obsazenost, kontrola lůžek 
   });
 
   await t.test('checkAccommodationBedChoice ověří objekt, neomezenost i index lůžka', () => {
-    assert.deepEqual(checkAccommodationBedChoice(configs, 'Hotel Rada', 'Pokoj 01 / Lůžko 3'), { ok: true, unlimited: false });
-    assert.deepEqual(checkAccommodationBedChoice(configs, 'Hotel Rada', 'Pokoj - 01 / Lůžko 1'), { ok: true, unlimited: false });
-    assert.deepEqual(checkAccommodationBedChoice(configs, 'Vlastní stan', 'Kdekoliv'), { ok: true, unlimited: true });
+    assert.deepEqual(checkAccommodationBedChoice(configs, 'Hotel Rada', 'Pokoj 01 / Lůžko 3'), { ok: true, unlimited: false, bedLabel: 'Pokoj 01 / Lůžko 3' });
+    assert.deepEqual(checkAccommodationBedChoice(configs, 'Hotel Rada', 'Pokoj - 01 / Lůžko 1'), { ok: true, unlimited: false, bedLabel: 'Pokoj 01 / Lůžko 1' });
+    assert.deepEqual(checkAccommodationBedChoice(configs, 'Vlastní stan', 'Kdekoliv'), { ok: true, unlimited: true, bedLabel: 'Kdekoliv' });
     assert.equal(checkAccommodationBedChoice(configs, 'Archivní objekt', 'Pokoj 01 / Lůžko 1').ok, false);
     assert.equal(checkAccommodationBedChoice(configs, 'Hotel Rada', 'Pokoj 01 / Lůžko 4').ok, false);
     assert.equal(checkAccommodationBedChoice(configs, 'Hotel Rada', 'Pokoj 03 / Lůžko 1').ok, false);
