@@ -75,6 +75,27 @@ export function resolveStartupSeed(e = process.env) {
 
 const startupSeed = resolveStartupSeed();
 
+/** Delší prodlevu než 2^31-1 ms by setInterval spustil hned a bez pauzy (#371). */
+const MAX_INTERVAL_SECONDS = Math.floor((2 ** 31 - 1) / 1000);
+
+/** Hodina denní zálohy: celé číslo 0–23, jinak 3. */
+function resolveBackupHour(raw) {
+  const hour = Number(raw);
+  return Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : 3;
+}
+
+/** Stáří mazaných záloh ve dnech; 0, záporná nebo nečitelná hodnota = nic nemazat. */
+function resolveRetentionDays(raw) {
+  const days = Number(raw);
+  return days >= 1 ? days : 0;
+}
+
+/** Perioda synchronizace: nečíselná hodnota 60 s, jinak nejméně 10 s. */
+function resolveSyncInterval(raw) {
+  const seconds = Number(raw);
+  return Number.isFinite(seconds) ? Math.min(Math.max(10, seconds), MAX_INTERVAL_SECONDS) : 60;
+}
+
 export const config = {
   port: Number(portStr),
   baseUrl: env('BASE_URL', defaultBaseUrl).replace(/\/$/, ''),
@@ -82,8 +103,8 @@ export const config = {
 
   dataDir: resolvePath(env('DATA_DIR', 'data')),
   backupDir: resolvePath(env('BACKUP_DIR', 'backups')),
-  backupHour: Number(env('BACKUP_HOUR', '3')),
-  backupRetentionDays: Number(env('BACKUP_RETENTION_DAYS', '30')),
+  backupHour: resolveBackupHour(env('BACKUP_HOUR', '3')),
+  backupRetentionDays: resolveRetentionDays(env('BACKUP_RETENTION_DAYS', '30')),
   dbPath: env('DB_PATH') ? (env('DB_PATH') === ':memory:' ? ':memory:' : resolvePath(env('DB_PATH'))) : resolvePath(path.join(env('DATA_DIR', 'data'), 'app.db')),
   disableSheetsSync: resolveDisableSheetsSync(process.env.DISABLE_SHEETS_SYNC, railwayDomain),
   seedDemoIfEmpty: startupSeed.seedDemoIfEmpty,
@@ -103,7 +124,7 @@ export const config = {
   serviceAccountJson: env('GOOGLE_SERVICE_ACCOUNT_JSON'),
   sheetId: env('GOOGLE_SHEET_ID'),
   sheetTab: env('GOOGLE_SHEET_TAB', 'Registrace'),
-  syncIntervalSeconds: Math.max(10, Number(env('SYNC_INTERVAL_SECONDS', '60'))),
+  syncIntervalSeconds: resolveSyncInterval(env('SYNC_INTERVAL_SECONDS', '60')),
   ticketsApiToken: env('TICKETS_API_TOKEN'),
 };
 
