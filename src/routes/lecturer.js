@@ -15,6 +15,7 @@ import {
   findLecturerAccountByEmail, findLecturerSessionByToken, issueLecturerLookupToken, deleteLecturerLookupToken,
   promoteLecturerLookupToken, createLecturerSubmission, updateLecturerSubmission, createCatalogAttachment,
   findCatalogAttachmentById, listCatalogAttachmentsByOwner, deleteCatalogAttachment, setWorkshopAttachmentsShared,
+  signAttachmentClaim, verifyAttachmentClaim,
 } from '../db/repos/lecturer-portal.repo.js';
 import {
   buildLecturerEditUrl, sendLecturerConfirmationEmail, sendLecturerMagicLinkEmail,
@@ -25,7 +26,7 @@ import { eventDays } from '../domain/edition-days.js';
 import { normalizeMealsForPlan } from '../domain/pricing.js';
 import { availableLecturerMeals, dropSlotsOutsideStay, parseStayText, slotsWithinStay } from '../domain/lecturer-stay.js';
 import { broadcastAllPublicCardsUpdate } from '../services/kiosk-events.service.js';
-import { attachmentContentDisposition, isPublicAttachmentMime } from '../domain/attachment-files.js';
+import { attachmentContentDisposition, isPublicAttachmentMime, matchesAttachmentMime } from '../domain/attachment-files.js';
 import { requestSync } from '../sheets.js';
 
 export const lecturerRouter = express.Router();
@@ -63,8 +64,8 @@ const isAttachmentLimited = createRateLimiter(40);
 
 /** Chyba validace podle schématu portálu; `errors` mapuje `lecturer.<key>` / `workshops.<i>.<key>` na zprávu. */
 class PortalValidationError extends CatalogError {
-  constructor(message, errors) {
-    super(message, 400);
+  constructor(message, errors, status = 400) {
+    super(message, status);
     this.errors = errors;
   }
 }
@@ -146,6 +147,15 @@ const parseIdSet = (raw) => new Set(
 // Sdílení příloh s účastníky v Kiosku (#322): ID sdílených příloh; bez pole (např. archivace) se sdílení nemění.
 const readSharedAttachmentIds = (body) => (Array.isArray(body?.sharedAttachmentIds) ? body.sharedAttachmentIds : null);
 
+// Staged uploads carry a claim token from their upload response (#353). The server picks the language: pages opened before a deploy send no token.
+const CLAIM_ERROR = {
+  cs: 'Nahraný soubor se nepodařilo ověřit. Obnovte prosím stránku, soubor odeberte a nahrajte ho znovu.',
+  en: 'We could not verify the uploaded file. Please reload the page, remove the file and upload it again.',
+};
+const readClaimContext = (body) => ({
+  claimedStagedIds: new Set(), claimTokens: isPlainObject(body.claimTokens) ? body.claimTokens : {}, lang: body.lang === 'en' ? 'en' : 'cs',
+});
+
 const sessionPayload = (session) => ({
   email: session.account.email,
   lecturer: session.lecturer,
@@ -159,19 +169,23 @@ function syncCatalogState(formId = null) {
   requestSync();
 }
 
-function claimAttachment(id, { allowedMimes, ownerSlug, ownRowId, claimedStagedIds, mimeError }) {
+function claimAttachment(id, { allowedMimes, ownerSlug, ownRowId, claims, mimeError, errorKey, errorPrefix = '' }) {
   const att = findCatalogAttachmentById(id);
   if (!att) throw new CatalogError(`Příloha #${id} nebyla nalezena.`, 400);
   if (!allowedMimes.has(att.mimeType)) throw new CatalogError(mimeError, 400);
-  const owned = att.ownerRowId === null || (att.ownerSlug === ownerSlug && ownRowId != null && att.ownerRowId === ownRowId);
+  const owned = att.ownerSlug === ownerSlug && (att.ownerRowId === null || (ownRowId != null && att.ownerRowId === ownRowId));
   if (!owned) throw new CatalogError('Nemáte oprávnění použít tuto přílohu.', 403);
   if (att.ownerRowId === null) {
-    if (claimedStagedIds.has(id)) throw new CatalogError('Stejnou přílohu nelze přiřadit více záznamům najednou.', 400);
-    claimedStagedIds.add(id);
+    if (!verifyAttachmentClaim(att, claims.claimTokens[id])) {
+      const message = `${errorPrefix}${CLAIM_ERROR[claims.lang]}`;
+      throw new PortalValidationError(message, { [errorKey]: message }, 403);
+    }
+    if (claims.claimedStagedIds.has(id)) throw new CatalogError('Stejnou přílohu nelze přiřadit více záznamům najednou.', 400);
+    claims.claimedStagedIds.add(id);
   }
 }
 
-function validateLecturerPayload(lecturer, ownLecturerRowId, claimedStagedIds) {
+function validateLecturerPayload(lecturer, ownLecturerRowId, claims) {
   if (!lecturer || typeof lecturer !== 'object' || Array.isArray(lecturer)) {
     throw new CatalogError('Chybí údaje lektora.', 400);
   }
@@ -193,13 +207,13 @@ function validateLecturerPayload(lecturer, ownLecturerRowId, claimedStagedIds) {
   if (!Number.isInteger(id) || id <= 0) throw new CatalogError('Neplatné ID fotky lektora.', 400);
   claimAttachment(id, {
     allowedMimes: LECTURER_PHOTO_MIMES, ownerSlug: 'lecturers', ownRowId: ownLecturerRowId,
-    claimedStagedIds, mimeError: 'Fotka lektora musí být obrázek (WEBP, JPEG nebo PNG).',
+    claims, mimeError: 'Fotka lektora musí být obrázek (WEBP, JPEG nebo PNG).', errorKey: 'lecturer.photo_attachment_id',
   });
   copy.photo_attachment_id = id;
   return copy;
 }
 
-function validateWorkshopItem(item, ownWorkshopRowId, claimedStagedIds) {
+function validateWorkshopItem(item, ownWorkshopRowId, claims, index) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) {
     throw new CatalogError('Neplatný formát workshopu.', 400);
   }
@@ -219,7 +233,7 @@ function validateWorkshopItem(item, ownWorkshopRowId, claimedStagedIds) {
   for (const id of ids) {
     claimAttachment(id, {
       allowedMimes: ALLOWED_ATTACHMENT_MIMES, ownerSlug: 'workshops', ownRowId: ownWorkshopRowId,
-      claimedStagedIds, mimeError: 'Nepovolený typ přílohy workshopu.',
+      claims, mimeError: 'Nepovolený typ přílohy workshopu.', errorKey: `workshops.${index}.attachment_ids`, errorPrefix: `Workshop ${index + 1}: `,
     });
   }
   copy.attachment_ids = ids.join(',');
@@ -311,10 +325,10 @@ lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb'
 
     const editionFormId = getCurrentEditionFormId();
     const schemaClean = applyPortalSchema({ lecturer: body.lecturer, workshops: body.workshops, formId: editionFormId, lang: body.lang });
-    const claimed = new Set();
-    const validLecturer = validateLecturerPayload(schemaClean.lecturer, null, claimed);
+    const claims = readClaimContext(body);
+    const validLecturer = validateLecturerPayload(schemaClean.lecturer, null, claims);
     if (!validLecturer.lang && (body.lang === 'cs' || body.lang === 'en')) validLecturer.lang = body.lang;
-    const validWorkshops = schemaClean.workshops.map((ws) => validateWorkshopItem(ws, null, claimed));
+    const validWorkshops = schemaClean.workshops.map((ws, i) => validateWorkshopItem(ws, null, claims, i));
 
     const sharedIds = readSharedAttachmentIds(body);
     const created = tx(() => {
@@ -357,14 +371,14 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
       lang: body.lang,
       existingLecturer: session.lecturer?.data,
     });
-    const claimed = new Set();
+    const claims = readClaimContext(body);
     const validLecturer = hasLecturer
-      ? validateLecturerPayload(schemaClean.lecturer, session.account.lecturerRowId, claimed)
+      ? validateLecturerPayload(schemaClean.lecturer, session.account.lecturerRowId, claims)
       : null;
     const ownWorkshopIds = new Set(session.workshops.map((w) => w.id));
-    const validWorkshops = schemaClean.workshops.map((item) => {
+    const validWorkshops = schemaClean.workshops.map((item, i) => {
       const wsId = item && typeof item === 'object' && item.id ? Number(item.id) : null;
-      return validateWorkshopItem(item, wsId && ownWorkshopIds.has(wsId) ? wsId : null, claimed);
+      return validateWorkshopItem(item, wsId && ownWorkshopIds.has(wsId) ? wsId : null, claims, i);
     });
 
     tx(() => {
@@ -469,7 +483,7 @@ lecturerRouter.post('/api/lecturer-portal/attachments', express.json({ limit: '4
     }
     ownerRowId = numRowId;
   }
-  if (mimeType === 'application/pdf' && decoded.subarray(0, 5).toString('latin1') !== '%PDF-') return res.status(400).json({ error: mimeError });
+  if (!matchesAttachmentMime(decoded, mimeType)) return res.status(400).json({ error: mimeError });
 
   try {
     const attachment = tx(() => {
@@ -479,16 +493,16 @@ lecturerRouter.post('/api/lecturer-portal/attachments', express.json({ limit: '4
       }
       return created;
     });
-    return res.json({ ok: true, attachment });
+    return res.json({ ok: true, attachment, ...(ownerRowId === null ? { claimToken: signAttachmentClaim(attachment) } : {}) });
   } catch (err) {
     return handleError(res, err);
   }
 });
 
-// Veřejně jen fotky (veřejný program, kiosk); PDF lektorů jsou interní → stejná 404 jako neexistující.
+// Veřejně jen uložené fotky (veřejný program, kiosk); PDF lektorů a nepřipojené fotky jsou interní → stejná 404 jako neexistující.
 lecturerRouter.get('/api/public/catalog-attachments/:id', (req, res) => {
   const att = findCatalogAttachmentById(req.params.id);
-  if (!att || !isPublicAttachmentMime(att.mimeType)) return res.status(404).json({ error: 'Příloha nebyla nalezena.' });
+  if (!att || att.ownerRowId === null || !isPublicAttachmentMime(att.mimeType)) return res.status(404).json({ error: 'Příloha nebyla nalezena.' });
 
   const buf = Buffer.from(att.dataBase64, 'base64');
   res.setHeader('Content-Type', att.mimeType || 'application/octet-stream');

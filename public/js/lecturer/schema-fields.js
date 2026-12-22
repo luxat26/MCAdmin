@@ -217,7 +217,7 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
     }
     case 'photo': {
       const photo = attachments[0];
-      const preview = photo ? `<div class="lec-photo-preview"><img src="${escapeHtml(photo.src)}" alt="${escapeHtml(photo.filename)}"><span>${escapeHtml(photo.filename)}</span><button type="button" class="lec-btn-mini" data-action="remove-photo">${escapeHtml(t(lang, 'profPhotoRemoveBtn'))}</button></div>` : '';
+      const preview = photo ? `<div class="lec-photo-preview">${photo.src ? `<img src="${escapeHtml(photo.src)}" alt="${escapeHtml(photo.filename)}">` : ''}<span>${escapeHtml(photo.filename)}</span><button type="button" class="lec-btn-mini" data-action="remove-photo">${escapeHtml(t(lang, 'profPhotoRemoveBtn'))}</button></div>` : '';
       return `<div class="lec-upload-box"><div class="lec-upload-controls"><label class="lec-upload-btn" for="${id}-file">📷 ${escapeHtml(t(lang, isUploading ? 'profPhotoUploading' : 'profPhotoUploadBtn'))}</label><input class="lec-upload-input" id="${id}-file" data-upload="lecturers" type="file" accept="image/webp,image/jpeg,image/png"></div>${preview}</div>`;
     }
     case 'attachments': {

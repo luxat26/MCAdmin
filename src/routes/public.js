@@ -65,6 +65,8 @@ publicRouter.get('/api/kiosk/materials/:id', (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Length', String(buf.byteLength));
   res.setHeader('Content-Disposition', attachmentContentDisposition(att.filename, 'inline'));
+  // PDF viewers built into browsers may need <embed> and inline styles; `sandbox` is known to stop them in Chrome.
+  res.setHeader('Content-Security-Policy', "default-src 'none'; object-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
   return res.send(buf);
 });
 

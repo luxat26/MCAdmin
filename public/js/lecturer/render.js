@@ -7,7 +7,8 @@ import { escapeHtml, loc, formatFieldForSummary, renderPortalField, FILE_TYPES, 
 import { stayAllowedSlots, stayFieldCtx } from './stay-plan.js';
 import { portalState, fieldsOf, shownLecturerFields, fieldDomId, fieldErrKey, byId, setElText, persistDraft } from './state.js';
 
-const attPreviewSrc = (att) => att?.previewDataUrl || (att?.id ? `/api/public/catalog-attachments/${att.id}` : '');
+// The server only serves saved photos, so a staged one restored from a draft has no preview.
+const attPreviewSrc = (att) => att?.previewDataUrl || (att?.id && att.ownerRowId !== null ? `/api/public/catalog-attachments/${att.id}` : '');
 const attView = (id) => { const a = portalState.attachmentsById.get(id); return a ? { ...a, src: attPreviewSrc(a) } : null; };
 
 function renderEntityFields(fields, values, wsIndex) {
