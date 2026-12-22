@@ -75,8 +75,8 @@ function readChanges(input) {
 
 /**
  * Uloží koncept rozvrhu v jedné transakci. Odebrání + přidání téhož workshopu = přesun termínu
- * (kapacita zůstane, místnost jen když je v novém bloku volná). Archivovaný termín
- * téhož workshopu a bloku se obnoví, místnost si také ponechá, jen když je volná.
+ * (kapacita zůstane, místnost jen když je v novém bloku volná) a nahradí archivovaný termín téhož workshopu
+ * v cílovém bloku. Bez přesunu se archivovaný termín obnoví, místnost si také ponechá, jen když je volná.
  * Termín s přihláškami nejde měnit (409).
  * @param {number} formId
  * @param {{ add?: Array<{ workshopId: number, blockId: number }>, remove?: number[] }} input
@@ -103,20 +103,23 @@ export function saveWorkshopPlan(formId, input, actor) {
     // Termíny, které tento koncept ruší (zbývají ve `freed`), místnost v cílovém bloku nedrží.
     const roomTaken = (row, blockId) => Boolean(row.data.room) && listRows(terms.id).some((r) => !r.archived && r.id !== row.id
       && !freed.some((f) => f.id === r.id) && Number(r.data.block) === blockId && Number(r.data.room) === Number(row.data.room));
+    const archivedTerm = ({ workshopId, blockId }) => termRows.find((r) => r.archived && Number(r.data.workshop) === workshopId && Number(r.data.block) === blockId);
     const result = { formId, added: 0, moved: 0, removed: 0 };
-    for (const { workshopId, blockId } of changes.add) {
+    // Bloky s archivovaným termínem až nakonec: rušený termín se přednostně přesune tam, kde žádný není.
+    const additions = changes.add.map((a) => ({ ...a, archived: archivedTerm(a) })).sort((a, b) => Boolean(a.archived) - Boolean(b.archived));
+    for (const { workshopId, blockId, archived } of additions) {
       if (!workshops.has(workshopId)) throw new CatalogError(`Workshop #${workshopId} nebyl nalezen.`, 404);
       if (!blocks.has(blockId)) throw new CatalogError(`Časový blok #${blockId} nebyl nalezen.`, 404);
       const reuse = freed.findIndex((r) => Number(r.data.workshop) === workshopId);
-      const archived = termRows.find((r) => r.archived && Number(r.data.workshop) === workshopId && Number(r.data.block) === blockId);
-      if (archived) {
+      if (reuse >= 0) {
+        const [row] = freed.splice(reuse, 1);
+        if (archived) deleteRow(terms.id, archived.id, actor); // workshop smí mít v bloku jen jeden řádek
+        updateRow(terms.id, row.id, { block: blockId, ...(roomTaken(row, blockId) ? { room: null } : {}) }, actor);
+        result.moved++;
+      } else if (archived) {
         if (roomTaken(archived, blockId)) updateRow(terms.id, archived.id, { room: null }, actor);
         setRowArchived(terms.id, archived.id, false, actor);
         result.added++;
-      } else if (reuse >= 0) {
-        const [row] = freed.splice(reuse, 1);
-        updateRow(terms.id, row.id, { block: blockId, ...(roomTaken(row, blockId) ? { room: null } : {}) }, actor);
-        result.moved++;
       } else {
         createRow(terms.id, { block: blockId, workshop: workshopId, room: null, capacity: null }, actor);
         result.added++;
