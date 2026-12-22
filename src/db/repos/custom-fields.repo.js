@@ -2,12 +2,14 @@
 //  Layer 1 Data Repository: Custom Registration Fields (vlastní pole formuláře)
 // =============================================================================
 
-import { db, tx, bumpSheetsSyncRevision } from '../../db.js';
-import { COLUMN_KEYS } from '../../fields.js';
+import { db, tx, audit, kvGet, kvSet, bumpSheetsSyncRevision } from '../../db.js';
+import { COLUMN_KEYS, RESERVED_FIELD_KEYS } from '../../fields.js';
+import { removeFieldFromRules, removeFieldFromView } from '../../domain/field-references.js';
 import { nowLocal } from '../../validate.js';
 import { syncRegistrationColumns } from '../migrations.js';
 import { findCatalog, listColumns } from './catalogs.repo.js';
 import { getCurrentEditionFormId } from './forms.repo.js';
+import { getFormRules, saveFormRules } from './form-rules.repo.js';
 
 const VALID_CUSTOM_TYPES = ['text', 'textarea', 'select', 'bool', 'number', 'date', 'email', 'tel'];
 const VALID_CUSTOM_GROUPS = ['personal', 'address', 'event', 'logistics', 'emergency', 'other'];
@@ -91,6 +93,54 @@ function readGrantedColumnKeys() {
   return keys;
 }
 
+const notFound = (message) => Object.assign(new Error(message), { status: 404 });
+
+const parseJson = (raw) => { try { return JSON.parse(raw); } catch { return null; } };
+
+/**
+ * Odstraní smazanou otázku z práv, pravidel všech ročníků, uložených pohledů a listů Sheets (#357).
+ * Nečitelný JSON nechá být. Volat uvnitř tx(); audit nese jen ID a pravidla, ne filtry pohledů (ADR-003).
+ * @param {string} key
+ * @param {string} actor
+ */
+function removeCustomFieldReferences(key, actor) {
+  const removed = { users: [], rules: [], views: [], sheets: [] };
+  for (const u of db.prepare('SELECT id, columns FROM users ORDER BY id').all()) {
+    const cols = parseJson(u.columns);
+    if (!Array.isArray(cols) || !cols.includes(key)) continue;
+    db.prepare('UPDATE users SET columns = ? WHERE id = ?').run(JSON.stringify(cols.filter((k) => k !== key)), u.id);
+    removed.users.push(u.id);
+  }
+  for (const { id } of db.prepare('SELECT id FROM forms ORDER BY id').all()) {
+    const rules = getFormRules(id);
+    const next = removeFieldFromRules(rules, key);
+    if (next === rules) continue;
+    saveFormRules(id, next);
+    removed.rules.push({ formId: Number(id), rules });
+  }
+  for (const v of db.prepare('SELECT id, config FROM saved_views ORDER BY id').all()) {
+    const cfg = parseJson(v.config);
+    const next = removeFieldFromView(cfg, key, { sortKey: 'sortBy', dirKey: 'sortDir' });
+    if (next === cfg) continue;
+    db.prepare('UPDATE saved_views SET config = ? WHERE id = ?').run(JSON.stringify(next), v.id);
+    removed.views.push(v.id);
+  }
+  const synced = kvGet('synced_view_sheets', []);
+  if (Array.isArray(synced)) {
+    const next = synced.map((sv) => removeFieldFromView(sv, key, { sortKey: 'sort', dirKey: 'dir' }));
+    removed.sheets = synced.filter((sv, i) => sv !== next[i]).map((sv) => String(sv.tabName || ''));
+    if (removed.sheets.length) kvSet('synced_view_sheets', next);
+  }
+  if (!Object.values(removed).some((list) => list.length)) return;
+  audit({
+    actor,
+    action: 'custom_field_cleanup',
+    field: key,
+    oldValue: JSON.stringify(removed),
+    note: `Úklid po smazané otázce ${key}: práva uživatelů ${removed.users.length}, pravidla ročníků ${removed.rules.length}, uložené pohledy ${removed.views.length}, listy Google Sheets ${removed.sheets.length}`,
+  });
+}
+
 const resolveFormId = (formId) => (Number(formId) > 0 ? Number(formId) : getCurrentEditionFormId());
 
 /**
@@ -143,7 +193,7 @@ export function createCustomField({
       .slice(0, 40);
 
     if (!baseKey || !/^[a-z]/.test(baseKey)) baseKey = 'custom_' + (baseKey || 'pole');
-    if (!baseKey.startsWith('custom_') && COLUMN_KEYS.includes(baseKey)) {
+    if (!baseKey.startsWith('custom_') && (COLUMN_KEYS.includes(baseKey) || RESERVED_FIELD_KEYS.has(baseKey))) {
       baseKey = 'custom_' + baseKey;
     }
     // Fyzicky ponechaný sloupec smazané otázky (s daty minulého ročníku) se nesmí znovu použít.
@@ -212,18 +262,18 @@ export function createCustomField({
 }
 
 /**
- * Upraví typ, ruční možnosti nebo napojení na číselník existujícího vlastního pole.
+ * Upraví typ, ruční možnosti nebo napojení na číselník vlastního pole, které ročník `formId` používá.
  * @param {string} key
- * @param {{ type?: string, options?: string[]|string, catalogSource?: { catalog: string, column?: string }|null }} [updates={}]
+ * @param {{ type?: string, options?: string[]|string, catalogSource?: { catalog: string, column?: string }|null, formId?: number|null }} [updates={}]
  * @returns {object} Aktualizované hydratované vlastní pole
  */
 export function updateCustomField(key, { type, options, catalogSource, formId = null } = {}) {
   return tx(() => {
     const existing = db.prepare('SELECT * FROM custom_fields WHERE key = ?').get(key);
-    if (!existing) {
-      const err = new Error('Toto vlastní pole neexistuje.');
-      err.status = 404;
-      throw err;
+    if (!existing) throw notFound('Toto vlastní pole neexistuje.');
+    const targetFormId = resolveFormId(formId);
+    if (readFormConfigs().find((f) => f.id === targetFormId)?.cfg[key]?.deleted) {
+      throw notFound('Tuto otázku vybraný ročník nepoužívá.');
     }
 
     const nextType = VALID_CUSTOM_TYPES.includes(type) ? type : existing.type;
@@ -251,16 +301,15 @@ export function updateCustomField(key, { type, options, catalogSource, formId = 
 /**
  * Odebere vlastní otázku z jednoho formuláře (ročníku). Definici smaže, až ji nepoužívá žádný
  * formulář; sloupec v `registrations` fyzicky odstraní jen tehdy, když je ve všech registracích prázdný (#196).
+ * S definicí zmizí i odkazy na otázku v právech, pravidlech, pohledech a listech Sheets (#357).
  * @param {string} key
- * @param {{ formId?: number|null }} [opts={}]
+ * @param {{ formId?: number|null, actor?: string }} [opts={}]
  * @returns {{ removed: boolean, columnDropped: boolean }}
  */
-export function deleteCustomField(key, { formId = null } = {}) {
+export function deleteCustomField(key, { formId = null, actor = 'Systém' } = {}) {
   return tx(() => {
     const existing = db.prepare('SELECT * FROM custom_fields WHERE key = ?').get(key);
-    if (!existing) {
-      throw new Error('Toto vlastní pole neexistuje (standardní pole nelze smazat, pouze vypnout ve formuláři).');
-    }
+    if (!existing) throw notFound('Toto vlastní pole neexistuje (standardní pole nelze smazat, pouze vypnout ve formuláři).');
     const targetFormId = resolveFormId(formId);
     const forms = readFormConfigs();
     const target = forms.find((f) => f.id === targetFormId);
@@ -279,6 +328,7 @@ export function deleteCustomField(key, { formId = null } = {}) {
       const { [key]: _removed, ...rest } = f.cfg;
       writeFormConfig(f.id, rest);
     }
+    removeCustomFieldReferences(key, actor);
     let columnDropped = false;
     if (/^[a-z_][a-z0-9_]*$/.test(key)) {
       const hasData = db.prepare(`SELECT 1 FROM registrations WHERE TRIM("${key}") != '' LIMIT 1`).get();
