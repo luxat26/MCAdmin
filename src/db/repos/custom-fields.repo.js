@@ -82,6 +82,15 @@ function writeFormConfig(formId, cfg) {
   db.prepare('UPDATE forms SET fields_config = ? WHERE id = ?').run(JSON.stringify(cfg), formId);
 }
 
+/** Klíče sloupců uložené v právech všech uživatelů (i sloupců, které už neexistují). */
+function readGrantedColumnKeys() {
+  const keys = new Set();
+  for (const u of db.prepare('SELECT columns FROM users').all()) {
+    try { for (const k of JSON.parse(u.columns || '[]')) keys.add(k); } catch {}
+  }
+  return keys;
+}
+
 const resolveFormId = (formId) => (Number(formId) > 0 ? Number(formId) : getCurrentEditionFormId());
 
 /**
@@ -93,7 +102,8 @@ export function listCustomFields() {
 }
 
 /**
- * Vytvoří nové vlastní pole, přidá sloupec do registrations a aktualizuje práva aktivních adminů.
+ * Vytvoří nové vlastní pole a přidá sloupec do registrations. Běžné pole hned přidělí adminům s právem
+ * tvorby/úprav; citlivé vidí jen superadmin, dokud sloupec někomu nepřidělí ručně (ADR-003, #458).
  * @param {object} [opts={}]
  * @param {string} opts.label
  * @param {string} [opts.key]
@@ -138,9 +148,11 @@ export function createCustomField({
     }
     // Fyzicky ponechaný sloupec smazané otázky (s daty minulého ročníku) se nesmí znovu použít.
     const physicalCols = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((c) => c.name));
+    // Citlivá otázka nesmí převzít ani klíč, který někomu zůstal v právech po smazané otázce (#458).
+    const grantedKeys = sensitive ? readGrantedColumnKeys() : new Set();
     let finalKey = baseKey;
     let suffix = 2;
-    while (COLUMN_KEYS.includes(finalKey) || physicalCols.has(finalKey)) {
+    while (COLUMN_KEYS.includes(finalKey) || physicalCols.has(finalKey) || grantedKeys.has(finalKey)) {
       finalKey = `${baseKey}_${suffix++}`;
     }
 
@@ -181,9 +193,9 @@ export function createCustomField({
 
     syncRegistrationColumns(db);
 
-    // Automaticky přidáme nový sloupec i aktivním adminům, kteří mají povolené úpravy/tvorbu
+    // Automaticky přidáme nový sloupec i aktivním adminům, kteří mají povolené úpravy/tvorbu (citlivý nikomu)
     try {
-      const users = db.prepare("SELECT id, columns FROM users WHERE role = 'admin' AND (can_create = 1 OR can_edit = 1)").all();
+      const users = sensitive ? [] : db.prepare("SELECT id, columns FROM users WHERE role = 'admin' AND (can_create = 1 OR can_edit = 1)").all();
       for (const u of users) {
         let cols = [];
         try { cols = JSON.parse(u.columns || '[]'); } catch {}

@@ -5,6 +5,7 @@ import { db, tx, createForm, deleteForm, getForm, getRegistration } from '../src
 import { FIELDS } from '../src/fields.js';
 import { createRow } from '../src/db/repos/catalog-rows.repo.js';
 import { saveFormRules } from '../src/db/repos/form-rules.repo.js';
+import { updateConditionalFields } from '../public/js/participant/form-rules-ui.js';
 import { participantAccState, selectBed } from '../public/js/participant/accommodation-picker.js';
 import {
   initParticipantForm, onSubmitParticipantForm, isStepComplete, changeWizardStep, getWizardState,
@@ -311,12 +312,19 @@ test('#457 server: povinná pole ubytování se nevyžadují jen v ročníku bez
 
 test('#457 vypnutá nebo pravidlem skrytá pole ubytování v ročníku bez objektů neblokují', async (t) => {
   const off = Object.fromEntries(PICKER_FIELDS.map((k) => [k, { enabled: false }]));
-  const hideRule = [{ id: 'hide-acc', name: 'Skrýt ubytování', enabled: true, when: { field: 'first_name', op: 'filled' }, then: [{ action: 'hide', fields: PICKER_FIELDS }] }];
+  const hideRule = [{ id: 'hide-acc', name: 'Skrýt ubytování', enabled: true, when: { field: 'first_name', op: 'not_empty' }, then: [{ action: 'hide', fields: PICKER_FIELDS }] }];
   for (const [label, edition] of [['vypnutá', { fieldsConfig: off }], ['skrytá pravidlem', { fieldsConfig: REQUIRED_PICKER, rules: hideRule }]]) {
     await t.test(label, async () => {
       await withEdition(edition, async ({ slug, stamp, rows }) => {
         await withPage(slug, async (page) => {
+          // The picker's wrapper and an empty field list are all the rules need to hide the section.
+          const section = makeElement('accommodationSection');
+          page.el('accommodationPickerRoot').closest = (sel) => (sel === '.field-item' || section.classList.contains(sel.split('.').pop()) ? section : null);
+          page.form.querySelectorAll = () => [];
+          page.form.querySelector = () => null;
           page.fill(`acc457.${stamp}@test.local`);
+          updateConditionalFields(getWizardState().formMeta);
+          assert.equal(section.classList.contains('lg-rule-hidden'), Boolean(edition.rules), 'the rule hides the accommodation section');
           await page.submit();
           assert.equal(page.responses[0]?.status, 200, JSON.stringify(page.responses));
           assertStoredWithoutAccommodation(rows()[0]);
