@@ -3,10 +3,14 @@
 // =============================================================================
 import fs from 'node:fs';
 import { config } from '../config.js';
-import { db, audit, allRegistrations, kvGet, kvSet, bumpSheetsSyncRevision } from '../db.js';
+import { db, tx, audit, allRegistrations, kvGet, kvSet, bumpSheetsSyncRevision } from '../db.js';
+import { getUserById } from '../db/repos/users.repo.js';
+import { getViewOwnerId } from '../db/repos/views.repo.js';
 import { COLUMNS, COLUMN_BY_KEY } from '../fields.js';
 import { fold } from '../validate.js';
 import { matchesColumnFilter } from '../domain/column-filters.js';
+import { permissions } from '../domain/auth-policy.js';
+import { canSyncViews } from '../domain/view-permissions.js';
 import { ACTOR, API, q as quoteSheetTab, enc, serviceAccountEmail, requestSheetsApi } from './sheets-client.js';
 
 /**
@@ -14,12 +18,14 @@ import { ACTOR, API, q as quoteSheetTab, enc, serviceAccountEmail, requestSheets
  * @param {Record<string, any>} r
  * @param {Record<string, any>} [filters={}]
  * @param {string} [searchQuery='']
+ * @param {string[] | null} [allowedColumns=null] Filters and search ignore all other columns (null = no restriction)
  * @returns {boolean}
  */
-export function matchesViewFilters(r, filters = {}, searchQuery = '') {
-  for (const [key, f] of Object.entries(filters)) {
+export function matchesViewFilters(r, filters = {}, searchQuery = '', allowedColumns = null) {
+  for (const [key, f] of Object.entries(filters || {})) {
     if (!f) continue;
     if (key.startsWith('_')) continue;
+    if (allowedColumns && !allowedColumns.includes(key)) continue;
     if (!matchesColumnFilter(r, key, f)) return false;
   }
 
@@ -28,24 +34,61 @@ export function matchesViewFilters(r, filters = {}, searchQuery = '') {
     const needle = fold(qtext);
     const matchesQ =
       String(r.seq_id || r.id) === qtext ||
-      COLUMNS.some((c) => fold(r[c.key] || '').includes(needle));
+      COLUMNS.some((c) => (!allowedColumns || allowedColumns.includes(c.key)) && fold(r[c.key] || '').includes(needle));
     if (!matchesQ) return false;
   }
   return true;
 }
 
-/** Vyhodnotí aktuální sloupce a vyfiltrované/seřazené řádky pro synchronizovaný pohled. */
-function evaluateViewRows(sv) {
+/**
+ * Resolves the columns a synced view may use (ADR-003), or null when it must not be written.
+ * The owner's current permissions win over the `allowedColumns` stored at export time.
+ * @param {Record<string, any>} sv
+ * @returns {string[] | null}
+ */
+function resolveAllowedColumns(sv) {
+  const ownerId = sv.ownerUserId || getViewOwnerId(sv.viewId);
+  if (ownerId) {
+    const perms = permissions(getUserById(ownerId));
+    return canSyncViews(perms) ? perms.columns : null;
+  }
+  if (sv.viewId) return null;
+
+  // Records from before #345 exported without a saved view have no known owner. Their columns were
+  // already restricted at export time, so keep syncing as long as the rows depend on nothing else.
+  const exported = sv.allowedColumns || sv.columns || [];
+  const dependsOnHiddenColumn = allRegistrations(Number(sv.formId) || 1).some((r) =>
+    matchesViewFilters(r, sv.filters, sv.q) !== matchesViewFilters(r, sv.filters, sv.q, exported)
+  );
+  return dependsOnHiddenColumn ? null : exported;
+}
+
+/** Zastaví zápis do listu pohledu bez oprávněného vlastníka; propojení zůstává, audit se zapíše jen jednou. */
+function pauseSyncedView(sv) {
+  if (sv.paused) return;
+  sv.paused = true;
+  tx(() => {
+    const list = kvGet('synced_view_sheets', []);
+    kvSet('synced_view_sheets', list.map((item) => (item.id === sv.id ? { ...item, paused: true } : item)));
+    audit({
+      actor: ACTOR,
+      action: 'view_sync_paused',
+      note: `Synchronizace pohledu „${sv.tabName}“ je pozastavena – jeho vlastník nemá právo exportu nebo ho nelze určit. Obnoví ji vrácení práva nebo nový export pohledu.`,
+    });
+  });
+}
+
+/** Vyhodnotí povolené sloupce a vyfiltrované/seřazené řádky pro synchronizovaný pohled. */
+function evaluateViewRows(sv, allowedColumns) {
   const formId = Number(sv.formId) || 1;
   let rows = allRegistrations(formId).filter((r) =>
-    matchesViewFilters(r, sv.filters, sv.q)
+    matchesViewFilters(r, sv.filters, sv.q, allowedColumns)
   );
 
-  const colKeys = Array.isArray(sv.columns) && sv.columns.length
-    ? sv.columns.filter((k) => COLUMN_BY_KEY[k])
-    : COLUMNS.map((c) => c.key);
+  const colKeys = (Array.isArray(sv.columns) && sv.columns.length ? sv.columns : COLUMNS.map((c) => c.key))
+    .filter((k) => COLUMN_BY_KEY[k] && allowedColumns.includes(k));
 
-  const sort = sv.sort && (sv.sort === 'id' || COLUMN_BY_KEY[sv.sort]) ? sv.sort : 'id';
+  const sort = COLUMN_BY_KEY[sv.sort] && allowedColumns.includes(sv.sort) ? sv.sort : 'id';
   const dir = sv.dir === 'desc' ? -1 : 1;
   const colMeta = COLUMN_BY_KEY[sort];
   const coll = new Intl.Collator('cs', { numeric: true, sensitivity: 'base' });
@@ -95,7 +138,7 @@ export async function autoDiscoverExistingSavedViewTabs(forms) {
 
     const syncedViews = kvGet('synced_view_sheets', []);
     const unlinkedIds = new Set(kvGet('unlinked_view_sheet_ids', []));
-    const savedViews = db.prepare('SELECT id, name, config FROM saved_views').all();
+    const savedViews = db.prepare('SELECT id, user_id, name, config FROM saved_views').all();
     let changed = false;
 
     for (const v of savedViews) {
@@ -110,8 +153,12 @@ export async function autoDiscoverExistingSavedViewTabs(forms) {
 
       let cfg = {};
       try {
-        cfg = JSON.parse(v.config || '{}');
+        cfg = JSON.parse(v.config || '{}') || {};
       } catch {}
+
+      const perms = permissions(getUserById(v.user_id));
+      const viewColumns = Array.isArray(cfg.columns) ? cfg.columns.filter((k) => COLUMN_BY_KEY[k]) : [];
+      if (!canSyncViews(perms) || viewColumns.some((k) => !perms.columns.includes(k))) continue;
 
       syncedViews.push({
         id: syncId,
@@ -119,8 +166,10 @@ export async function autoDiscoverExistingSavedViewTabs(forms) {
         tabName: props.title,
         sheetId: props.sheetId,
         viewId: v.id,
+        ownerUserId: v.user_id,
+        allowedColumns: [...perms.columns],
         formId: Number(cfg.formId) || 1,
-        columns: Array.isArray(cfg.columns) && cfg.columns.length ? cfg.columns : COLUMNS.map((c) => c.key),
+        columns: Array.isArray(cfg.columns) && cfg.columns.length ? cfg.columns : [...perms.columns],
         filters: cfg.filters || {},
         q: cfg.q || '',
         sort: cfg.sortBy || 'id',
@@ -192,7 +241,14 @@ function normalizeSheetMatrix(rows, width) {
  * @returns {Promise<void>}
  */
 export async function writeToExportedViewSheet({ sv, actualTabName, currentSheetRows = [], stats } = {}) {
-  const { colKeys, colDefs, rows } = evaluateViewRows(sv);
+  const allowedColumns = resolveAllowedColumns(sv);
+  if (!allowedColumns) {
+    pauseSyncedView(sv);
+    return;
+  }
+  delete sv.paused;
+
+  const { colKeys, colDefs, rows } = evaluateViewRows(sv, allowedColumns);
   const headerRow = colDefs.map((c) => c.label);
   const dataRows = rows.map((r) =>
     colDefs.map((c) => (c.key === 'id' ? String(r.seq_id || r.id) : String(r[c.key] ?? '')))
@@ -202,7 +258,13 @@ export async function writeToExportedViewSheet({ sv, actualTabName, currentSheet
   const curNorm = normalizeSheetMatrix(currentSheetRows, headerRow.length);
   const expNorm = normalizeSheetMatrix(expectedValues, headerRow.length);
 
-  if (JSON.stringify(curNorm) !== JSON.stringify(expNorm)) {
+  // Sloupec odebraný z konce pohledu by po oříznutí na novou šířku v listu zůstal
+  const columnLabels = new Set(COLUMNS.map((c) => c.label));
+  const hasRemovedColumn = (currentSheetRows[0] || [])
+    .slice(headerRow.length)
+    .some((cell) => columnLabels.has(String(cell ?? '').trim()));
+
+  if (hasRemovedColumn || JSON.stringify(curNorm) !== JSON.stringify(expNorm)) {
     await requestSheetsApi({
       method: 'POST',
       url: `${API}/${sv.spreadsheetId}/values/${enc(quoteSheetTab(actualTabName))}:clear`,
@@ -247,6 +309,31 @@ export function removeSyncedViewByViewId(viewId) {
   kvSet('synced_view_sheets', kept);
   kvSet('unlinked_view_sheet_ids', Array.from(unlinked));
   if (removed > 0) bumpSheetsSyncRevision();
+}
+
+/**
+ * Propagates a re-saved view to the Google Sheet tabs linked to it and owned by the same user.
+ * @param {{ viewId: number, userId: number, cfg: Record<string, any>, allowedColumns: string[] }} options
+ * @returns {boolean} true when a linked tab was updated
+ */
+export function updateSyncedViewConfig({ viewId, userId, cfg, allowedColumns }) {
+  const syncedViews = kvGet('synced_view_sheets', []);
+  let updated = false;
+  for (const sv of syncedViews) {
+    // Records from before #345 have no ownerUserId; they belong to the owner of the view.
+    if (Number(sv.viewId) !== viewId || (sv.ownerUserId ?? userId) !== userId) continue;
+    sv.ownerUserId = userId;
+    sv.allowedColumns = [...allowedColumns];
+    if (cfg.formId) sv.formId = Number(cfg.formId);
+    if (Array.isArray(cfg.columns) && cfg.columns.length) sv.columns = cfg.columns;
+    if (cfg.filters !== undefined) sv.filters = cfg.filters;
+    if (cfg.q !== undefined) sv.q = cfg.q;
+    if (cfg.sortBy) sv.sort = cfg.sortBy;
+    if (cfg.sortDir) sv.dir = cfg.sortDir;
+    updated = true;
+  }
+  if (updated) kvSet('synced_view_sheets', syncedViews);
+  return updated;
 }
 
 /**
@@ -354,6 +441,8 @@ export async function exportViewToSheet({ sheetUrl, tabName, columns, rows, view
     tabName: actualTabName,
     sheetId: targetSheetId,
     viewId: viewConfig.viewId ? Number(viewConfig.viewId) : null,
+    ownerUserId: viewConfig.ownerUserId ?? null,
+    allowedColumns: viewConfig.allowedColumns ?? colKeys,
     formId: Number(viewConfig.formId) || 1,
     columns: colKeys,
     filters: viewConfig.filters || {},

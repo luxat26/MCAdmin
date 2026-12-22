@@ -12,7 +12,22 @@ import { nowLocal } from '../../validate.js';
  */
 export function listViews(userId) {
   const views = db.prepare('SELECT id, name, config FROM saved_views WHERE user_id = ? ORDER BY name').all(userId);
-  return views.map((v) => ({ ...v, config: JSON.parse(v.config) }));
+  return views.map((v) => {
+    let config = {};
+    try {
+      config = JSON.parse(v.config) || {};
+    } catch {}
+    return { ...v, config };
+  });
+}
+
+/**
+ * Vrátí ID vlastníka pohledu, nebo null, pokud pohled neexistuje.
+ * @param {number} viewId
+ * @returns {number | null}
+ */
+export function getViewOwnerId(viewId) {
+  return db.prepare('SELECT user_id FROM saved_views WHERE id = ?').get(Number(viewId) || 0)?.user_id ?? null;
 }
 
 /**
@@ -38,9 +53,8 @@ export function saveView(userId, name, cfg) {
  * Smaže pohled daného uživatele.
  * @param {number} id
  * @param {number} userId
+ * @returns {boolean} true, pokud pohled patřil uživateli a byl smazán
  */
 export function deleteView(id, userId) {
-  tx(() => {
-    db.prepare('DELETE FROM saved_views WHERE id = ? AND user_id = ?').run(id, userId);
-  });
+  return tx(() => db.prepare('DELETE FROM saved_views WHERE id = ? AND user_id = ?').run(id, userId).changes > 0);
 }
