@@ -220,53 +220,9 @@ function usesCatalog(state, field, override = null) {
   return !!activeSource && !!state.optionSets?.[field.key];
 }
 
-function isFieldEnabled(override) {
-  if (!override) return true;
-  if (override.deleted) return false;
-  return override.enabled !== undefined ? !!override.enabled : true;
-}
-
 /** Položka, kterou znamená hodnota vybraná ve formuláři: aktivní má přednost před archivovanou. */
 function findOfferedItem(items, value) {
   return findOptionItem(items.filter((i) => !i.archived), value) || findOptionItem(items, value);
-}
-
-/**
- * KAPACITA termínů pro nabídku, kontrolu registrace i varování v adminu. Od „Obsazeno“ (`getCatalogOccupancy`)
- * se může lišit: počítá jen přesné hodnoty z polí, která ročník nabízí, takže termín nezavře stará volba.
- * Účastník se u termínu počítá jednou. Volba, která neurčuje jediný termín (otázka bez bloku), a volba
- * ve vypnutém poli se počítá jen ve svém poli. Registrace se načtou jednou, při prvním dotazu.
- * @param {number} formId
- * @param {Record<string, object>|null} fieldsConfig
- * @param {object} state stav číselníků pro `fieldsConfig`
- * @returns {(field: { key: string }, item: object, exceptId?: number|null) => number}
- */
-export function createTermCounter(formId, fieldsConfig, state) {
-  const cfg = fieldsConfig || {};
-  const placeKey = (field, item) => {
-    const sameValue = state.optionSets[field.key].filter((i) => !i.archived && i.value.toLowerCase() === item.value.toLowerCase());
-    return isFieldEnabled(cfg[field.key]) && sameValue.length <= 1 ? item.rowId : `${field.key}:${item.rowId}`;
-  };
-  const loadPeople = () => {
-    const people = new Map();
-    for (const field of FIELDS) {
-      if (!usesCatalog(state, field, cfg[field.key]) || !state.optionSets[field.key][0]?.workshopRowId) continue;
-      for (const { value, ids } of listFieldValueRegistrations(formId, field.key)) {
-        const item = findOfferedItem(state.optionSets[field.key], value);
-        if (!item) continue;
-        const key = placeKey(field, item);
-        if (!people.has(key)) people.set(key, new Set());
-        ids.forEach((id) => people.get(key).add(id));
-      }
-    }
-    return people;
-  };
-  let people = null;
-  return (field, item, exceptId = null) => {
-    people ||= loadPeople();
-    const ids = people.get(placeKey(field, item));
-    return ids ? ids.size - (ids.has(exceptId) ? 1 : 0) : 0;
-  };
 }
 
 /**
@@ -275,27 +231,18 @@ export function createTermCounter(formId, fieldsConfig, state) {
  * @param {object} field
  * @param {object|null} [override=null] položka fieldsConfig formuláře
  * @param {object|null} [catalogState=null]
- * @param {ReturnType<typeof createTermCounter>|null} [termCounter=null] společný pro všechna pole nabídky
  * @returns {Array<{ value: string, label: string, capacity: number|null, taken: number, left: number|null, full: boolean }> | null}
  */
-export function getFieldOptionsMeta(formId, field, override = null, catalogState = null, termCounter = null) {
+export function getFieldOptionsMeta(formId, field, override = null, catalogState = null) {
   const state = catalogState || getCatalogState(formId, override ? { [field.key]: override } : null);
   if (!usesCatalog(state, field, override)) return null;
   // Stejně nazvané termíny jsou ve výběru jedna volba, platí pro ně kapacita prvního jako při kontrole registrace.
   const active = state.optionSets[field.key].filter((i) => !i.archived)
     .map((item, _, items) => ({ ...item, capacity: findOptionItem(items, item.value).capacity }));
   const hasCapacity = active.some((i) => i.capacity !== null);
+  const counts = hasCapacity ? countFieldValues(formId, field.key) : new Map();
   const activeSource = override?.catalogSource !== undefined ? override.catalogSource : field.catalogSource;
   const isWorkshopTerms = activeSource?.catalog === 'workshop_terms';
-  let counts = new Map();
-  if (hasCapacity && isWorkshopTerms) {
-    let countTaken = termCounter;
-    if (!countTaken) {
-      const cfg = { ...findFormById(formId)?.fieldsConfig, ...(override ? { [field.key]: override } : {}) };
-      countTaken = createTermCounter(formId, cfg, getCatalogState(formId, cfg));
-    }
-    for (const i of active) if (!counts.has(i.value.toLowerCase())) counts.set(i.value.toLowerCase(), countTaken(field, i));
-  } else if (hasCapacity) counts = countFieldValues(formId, field.key);
   return withOccupancy(active, counts).map((item) => {
     const base = { value: item.value, label: item.label, capacity: item.capacity, taken: item.taken, left: item.left, full: item.full };
     if (!isWorkshopTerms) return base;
@@ -312,6 +259,12 @@ export function getFieldOptionsMeta(formId, field, override = null, catalogState
   });
 }
 
+function isFieldEnabled(override) {
+  if (!override) return true;
+  if (override.deleted) return false;
+  return override.enabled !== undefined ? !!override.enabled : true;
+}
+
 /**
  * Kontrola veřejné registrace: archivovaná položka, plný termín, vyprodané tričko.
  * Volat uvnitř tx() těsně před zápisem registrace.
@@ -324,7 +277,6 @@ export function checkRegistrationLimits(formId, data, fieldsConfig = {}) {
   const errors = {};
   const cfg = fieldsConfig || {};
   const state = getCatalogState(formId, cfg);
-  const countTaken = createTermCounter(formId, cfg, state);
   for (const f of FIELDS) {
     const override = cfg[f.key] || null;
     if (!data[f.key] || !isFieldEnabled(override) || !usesCatalog(state, f, override)) continue;
@@ -335,7 +287,7 @@ export function checkRegistrationLimits(formId, data, fieldsConfig = {}) {
       continue;
     }
     if (item.capacity === null) continue;
-    const taken = countTaken(f, item);
+    const taken = countFieldValues(formId, f.key).get(item.value.toLowerCase()) || 0;
     if (taken >= item.capacity) errors[f.key] = `Termín „${item.label}“ je už plně obsazený. Vyberte si prosím jiný.`;
   }
 
@@ -393,14 +345,13 @@ export function checkAccommodationChoice(formId, data, fieldsConfig = {}, { hidd
 export function findCapacityWarnings(formId, changes, previous = null, fieldsConfig = {}) {
   const warnings = [];
   const state = getCatalogState(formId, fieldsConfig);
-  const countTaken = createTermCounter(formId, fieldsConfig, state);
   for (const [key, value] of Object.entries(changes || {})) {
     const field = FIELDS.find((f) => f.key === key);
     if (!value || !usesCatalog(state, field, fieldsConfig?.[key] || null)) continue;
     if (previous && String(previous[key] ?? '').toLowerCase() === String(value).toLowerCase()) continue;
     const item = findOfferedItem(state.optionSets[key], value);
     if (!item || item.capacity === null) continue;
-    const taken = countTaken(field, item, previous?.id);
+    const taken = countFieldValues(formId, key).get(item.value.toLowerCase()) || 0;
     if (taken >= item.capacity) {
       warnings.push(`Termín „${item.label}“ je plný (${taken}/${item.capacity}). Účastník byl přiřazen nad kapacitu.`);
     }
@@ -411,7 +362,8 @@ export function findCapacityWarnings(formId, changes, previous = null, fieldsCon
 /**
  * Obsazenost řádků číselníku za formulář pro sloupec „Obsazeno“ / „Objednáno“.
  * Termíny workshopů: kdo by o termín přišel, kdyby se zrušil. Počítá lidi ze všech polí včetně skrytých
- * a vypnutých a volbu bez bloku u každého termínu workshopu; místa v nabídce počítá `createTermCounter`.
+ * a vypnutých a volbu bez bloku u každého termínu workshopu. Kapacita v nabídce a při registraci se počítá
+ * v každém poli zvlášť (`countFieldValues`), proto se od tohoto čísla může lišit.
  * @param {string} slug
  * @param {number} formId
  * @returns {Record<number, number>} počty podle ID řádku (jen Termíny workshopů, Trička a Pokoje)

@@ -12,7 +12,7 @@ import { computePrice, normalizeMealsForPlan } from '../domain/pricing.js';
 import { withSiblingRule, checkSiblingReference, SIBLING_NAME_FIELDS } from '../domain/sibling-discount.js';
 import { getFormRules } from '../db/repos/form-rules.repo.js';
 import {
-  getCatalogState, getFieldOptionsMeta, createTermCounter, checkRegistrationLimits, checkAccommodationChoice, getAccommodationHouses, getAccommodationPricingHouses,
+  getCatalogState, getFieldOptionsMeta, checkRegistrationLimits, checkAccommodationChoice, getAccommodationHouses, getAccommodationPricingHouses,
   getFormPricing,
 } from '../services/catalog-options.service.js';
 import { requestSync } from '../sheets.js';
@@ -131,7 +131,6 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
   const cfg = f.fieldsConfig || {};
   const isOrganizer = req.user?.status === 'active';
   const catalogState = getCatalogState(f.id, cfg);
-  const termCounter = createTermCounter(f.id, cfg, catalogState);
   const resolvedFields = FIELDS.map((field) => {
     const ov = cfg[field.key] || {};
     const deleted = !!ov.deleted;
@@ -146,7 +145,7 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
     const group = ov.group && String(ov.group).trim() ? String(ov.group).trim() : field.group;
     const type = eff.type;
     const options = eff.options;
-    const optionsMeta = type === 'select' ? getFieldOptionsMeta(f.id, eff, ov, catalogState, termCounter) : null;
+    const optionsMeta = type === 'select' ? getFieldOptionsMeta(f.id, eff, ov, catalogState) : null;
     return {
       key: field.key,
       label,

@@ -9,7 +9,7 @@ import { tx } from '../db.js';
 import { CatalogError } from '../domain/catalog-values.js';
 import { eventDays } from '../domain/edition-days.js';
 import { findCatalog, requireCatalog, listRows } from '../db/repos/catalogs.repo.js';
-import { createRow, updateRow, setRowArchived, deleteRow } from '../db/repos/catalog-rows.repo.js';
+import { createRow, updateRow, setRowArchived, deleteRow, getRowUsage } from '../db/repos/catalog-rows.repo.js';
 import { findFormById } from '../db/repos/forms.repo.js';
 import { findLecturerPortalSchema } from '../db/repos/lecturer-portal-schema.repo.js';
 import { getCatalogOccupancy, invalidateCatalogState } from './catalog-options.service.js';
@@ -76,7 +76,8 @@ function readChanges(input) {
 /**
  * Uloží koncept rozvrhu v jedné transakci. Odebrání + přidání téhož workshopu = přesun termínu
  * (kapacita zůstane, místnost jen když je v novém bloku volná) a nahradí archivovaný termín téhož workshopu
- * v cílovém bloku. Bez přesunu se archivovaný termín obnoví, místnost si také ponechá, jen když je volná.
+ * v cílovém bloku. Bez přesunu, nebo když na archivovaný termín odkazuje jiná tabulka (smazat nejde), se archivovaný
+ * termín obnoví se svou kapacitou; místnost si ponechá, jen když je volná.
  * Termín s přihláškami nejde měnit (409).
  * @param {number} formId
  * @param {{ add?: Array<{ workshopId: number, blockId: number }>, remove?: number[] }} input
@@ -110,7 +111,8 @@ export function saveWorkshopPlan(formId, input, actor) {
     for (const { workshopId, blockId, archived } of additions) {
       if (!workshops.has(workshopId)) throw new CatalogError(`Workshop #${workshopId} nebyl nalezen.`, 404);
       if (!blocks.has(blockId)) throw new CatalogError(`Časový blok #${blockId} nebyl nalezen.`, 404);
-      const reuse = freed.findIndex((r) => Number(r.data.workshop) === workshopId);
+      const isLinked = archived && getRowUsage(terms.id, archived.id).length > 0;
+      const reuse = isLinked ? -1 : freed.findIndex((r) => Number(r.data.workshop) === workshopId);
       if (reuse >= 0) {
         const [row] = freed.splice(reuse, 1);
         if (archived) deleteRow(terms.id, archived.id, actor); // workshop smí mít v bloku jen jeden řádek
