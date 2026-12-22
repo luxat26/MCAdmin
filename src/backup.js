@@ -55,6 +55,7 @@ export function createBackup(reason = 'manual') {
 }
 
 /** Zapíše obsah zálohy do složky a vrátí počet registrací. */
+function writeBackupFiles(dir, d) {
   // 1) Kompletní konzistentní kopie databáze (lze z ní vše obnovit).
   const dbFile = path.join(dir, 'database.sqlite');
   db.exec(`VACUUM INTO '${dbFile.replace(/'/g, "''")}'`);
