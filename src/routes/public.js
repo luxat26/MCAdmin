@@ -233,6 +233,11 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
   const input = normalizeFormInput(body, form.fieldsConfig, { catalogState, excludeKeys: INTERNAL_FIELD_KEYS });
   const ruled = resolveRules(formRules, input, fieldGroups);
   const hiddenKeys = new Set([...ruled.hiddenFields, ...INTERNAL_FIELD_KEYS]);
+  // Ročník bez ubytovacích objektů (#457): není z čeho vybrat, prázdná pole ubytování proto nejsou povinná.
+  // Vyplněný objekt (stránka otevřená před archivací) dál odmítne checkAccommodationChoice().
+  if (!ruled.values.accommodation_house && !ruled.values.accommodation_bed && !getAccommodationPricingHouses(form.id, form.fieldsConfig).length) {
+    for (const key of ['accommodation', 'accommodation_house', 'accommodation_bed']) hiddenKeys.add(key);
+  }
   const v = validateRegistration(ruled.values, form.fieldsConfig, { hiddenKeys, catalogState, enforceRequiredBools: true });
   const errors = { ...v.errors };
   // „Mám zájem o ubytování“ se zaškrtává výběrem lůžka; skryje-li ho pravidlo, nejde ho splnit.
