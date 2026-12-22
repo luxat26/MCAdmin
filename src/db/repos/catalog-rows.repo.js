@@ -24,14 +24,22 @@ function requireRow(catalogId, rowId) {
   return mapRow(r);
 }
 
-/** Ověří, že odkazy míří na existující řádky správné cílové tabulky. */
-function assertLinksExist(columns, data) {
+/**
+ * Ověří, že odkazy míří na existující řádky správné cílové tabulky a že nově přidaný odkaz
+ * nevede na archivovaný řádek. Dosavadní odkaz (cíl archivovaný později) zůstává platný.
+ * `allowedArchivedIds` = archivované řádky, na které se odkázat smí (lektor v portálu sám na sebe).
+ */
+function assertLinksExist(columns, data, previous, allowedArchivedIds) {
   for (const c of columns.filter((x) => x.type === 'link' && x.linkCatalogId)) {
     const ids = c.multi ? (data[c.key] || []) : (data[c.key] ? [data[c.key]] : []);
     if (!ids.length) continue;
     const placeholders = ids.map(() => '?').join(',');
-    const found = db.prepare(`SELECT COUNT(*) AS n FROM catalog_rows WHERE catalog_id = ? AND id IN (${placeholders})`).get(c.linkCatalogId, ...ids).n;
-    if (found !== ids.length) throw new CatalogError(`„${c.label}“ odkazuje na záznam, který neexistuje.`);
+    const found = db.prepare(`SELECT id, archived_at FROM catalog_rows WHERE catalog_id = ? AND id IN (${placeholders})`).all(c.linkCatalogId, ...ids);
+    if (found.length !== ids.length) throw new CatalogError(`„${c.label}“ odkazuje na záznam, který neexistuje.`);
+    const kept = new Set([previous?.[c.key] ?? []].flat().concat(allowedArchivedIds));
+    if (found.some((r) => r.archived_at && !kept.has(r.id))) {
+      throw new CatalogError(`„${c.label}“ odkazuje na archivovaný záznam. Vyberte jiný, nebo ho nejdřív obnovte.`);
+    }
   }
 }
 
@@ -44,10 +52,10 @@ function assertUnique(catalog, columns, data, exceptRowId = 0) {
   }
 }
 
-function prepareData(catalog, columns, input, previous, exceptRowId) {
+function prepareData(catalog, columns, input, previous, exceptRowId, allowedArchivedIds = []) {
   const { data, errors } = buildRowData(columns, input || {}, previous);
   if (errors.length) throw new CatalogError(errors.join(' '));
-  assertLinksExist(columns, data);
+  assertLinksExist(columns, data, previous, allowedArchivedIds);
   assertUnique(catalog, columns, data, exceptRowId);
   return data;
 }
@@ -57,13 +65,13 @@ function prepareData(catalog, columns, input, previous, exceptRowId) {
  * @param {number|string} catalogId
  * @param {Record<string, unknown>} input
  * @param {string} actor
- * @param {{ formId?: number }} [options={}]
+ * @param {{ formId?: number, allowedArchivedIds?: number[] }} [options={}]
  */
-export function createRow(catalogId, input, actor, { formId } = {}) {
+export function createRow(catalogId, input, actor, { formId, allowedArchivedIds = [] } = {}) {
   return tx(() => {
     const catalog = requireCatalog(catalogId, { formId });
     const columns = listColumns(catalog.id);
-    const data = prepareData(catalog, columns, input, null, 0);
+    const data = prepareData(catalog, columns, input, null, 0, allowedArchivedIds);
     const now = nowLocal();
     const order = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM catalog_rows WHERE catalog_id = ?').get(catalog.id).m + 10;
     const id = Number(db.prepare('INSERT INTO catalog_rows (catalog_id, data, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')

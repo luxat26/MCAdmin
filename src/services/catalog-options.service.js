@@ -11,7 +11,7 @@ import { FIELDS, ACCOMMODATION_CONFIG } from '../fields.js';
 import { findCatalog, listColumns, listRows } from '../db/repos/catalogs.repo.js';
 import { getCurrentEditionFormId, findFormById } from '../db/repos/forms.repo.js';
 import {
-  countFieldValues, countShirtOrders, listOccupiedBeds, listFieldValueCounts, loadProgramCatalogs, listParticipantNamesByFieldValue,
+  countFieldValues, countShirtOrders, listOccupiedBeds, listFieldValueRegistrations, loadProgramCatalogs, listParticipantNamesByFieldValue,
 } from '../db/repos/catalog-usage.repo.js';
 import { buildProgramSchedule } from '../domain/workshop-logistics.js';
 import {
@@ -181,6 +181,59 @@ export function setCatalogsLive(enabled, actor) {
   return { live: isCatalogsLive() };
 }
 
+/**
+ * Pole ročníku, ze kterých se účastníci hlásí na termíny workshopů, s položkami termínů.
+ * Vynechat vypnuté pole nebo pole přepnuté na ruční seznam by ztratilo dřívější volby účastníků
+ * a obsazený termín by šel smazat; proto u něj platí jeho původní napojení na termíny.
+ * @param {number} formId
+ * @returns {Array<{ field: object, items: Array<object> }>}
+ */
+function listTermFields(formId) {
+  const { catalogs, optionSets } = getCatalogState(formId);
+  const fieldsConfig = findFormById(formId)?.fieldsConfig || {};
+  const result = [];
+  for (const field of FIELDS) {
+    const source = [fieldsConfig[field.key]?.catalogSource, field.catalogSource].find((s) => s?.catalog === 'workshop_terms');
+    if (!source) continue;
+    const items = sameCatalogSource(source, field.catalogSource)
+      ? optionSets[field.key]
+      : buildFieldOptionSets([{ ...field, catalogSource: source }], catalogs)[field.key];
+    if (items?.length) result.push({ field, items });
+  }
+  return result;
+}
+
+/** Termíny, na které ukazuje uložená hodnota (název, alias i starý popisek „Název - Lektor“). */
+function findTermsByValue(items, value) {
+  const hit = findWorkshopItem(items, value);
+  return hit ? items.filter((i) => i.workshopRowId === hit.workshopRowId) : [];
+}
+
+/**
+ * Kdo je přihlášený na termíny: ID řádku termínu → množina ID registrací. Účastník se u termínu
+ * počítá jednou, i když na něj ukazuje víc polí. Jediný zdroj pro obsazenost i kontrolu kapacity.
+ * @param {number} formId
+ * @param {number|null} [termId=null] jen tento termín (null = všechny)
+ * @returns {Map<number, Set<number>>}
+ */
+function collectTermPeople(formId, termId = null) {
+  const people = new Map();
+  for (const { field, items } of listTermFields(formId)) {
+    if (termId !== null && !items.some((i) => i.rowId === termId)) continue;
+    for (const item of items) if (!people.has(item.rowId)) people.set(item.rowId, new Set());
+    for (const { value, ids } of listFieldValueRegistrations(formId, field.key)) {
+      for (const term of findTermsByValue(items, value)) ids.forEach((id) => people.get(term.rowId).add(id));
+    }
+  }
+  return people;
+}
+
+/** Počet přihlášených na položku pole: u termínů workshopů lidé ze všech polí (bez registrace `exceptId`), jinak hodnoty tohoto pole. */
+function countTaken(formId, fieldKey, item, exceptId = null) {
+  if (item.workshopRowId) return [...(collectTermPeople(formId, item.rowId).get(item.rowId) || [])].filter((id) => id !== exceptId).length;
+  return countFieldValues(formId, fieldKey).get(item.value.toLowerCase()) || 0;
+}
+
 /** Používá pole pro tento formulář číselník (a ne ruční seznam)? */
 function usesCatalog(state, field, override = null) {
   if (!state?.live || !field) return false;
@@ -202,9 +255,12 @@ export function getFieldOptionsMeta(formId, field, override = null, catalogState
   if (!usesCatalog(state, field, override)) return null;
   const active = state.optionSets[field.key].filter((i) => !i.archived);
   const hasCapacity = active.some((i) => i.capacity !== null);
-  const counts = hasCapacity ? countFieldValues(formId, field.key) : new Map();
   const activeSource = override?.catalogSource !== undefined ? override.catalogSource : field.catalogSource;
   const isWorkshopTerms = activeSource?.catalog === 'workshop_terms';
+  const people = hasCapacity && isWorkshopTerms ? collectTermPeople(formId) : null;
+  const counts = people
+    ? new Map(active.map((i) => [i.value.toLowerCase(), people.get(i.rowId)?.size || 0]))
+    : (hasCapacity ? countFieldValues(formId, field.key) : new Map());
   return withOccupancy(active, counts).map((item) => {
     const base = { value: item.value, label: item.label, capacity: item.capacity, taken: item.taken, left: item.left, full: item.full };
     if (!isWorkshopTerms) return base;
@@ -249,7 +305,7 @@ export function checkRegistrationLimits(formId, data, fieldsConfig = {}) {
       continue;
     }
     if (item.capacity === null) continue;
-    const taken = countFieldValues(formId, f.key).get(item.value.toLowerCase()) || 0;
+    const taken = countTaken(formId, f.key, item);
     if (taken >= item.capacity) errors[f.key] = `Termín „${item.label}“ je už plně obsazený. Vyberte si prosím jiný.`;
   }
 
@@ -313,7 +369,7 @@ export function findCapacityWarnings(formId, changes, previous = null, fieldsCon
     if (previous && String(previous[key] ?? '').toLowerCase() === String(value).toLowerCase()) continue;
     const item = findOptionItem(state.optionSets[key], value);
     if (!item || item.capacity === null) continue;
-    const taken = countFieldValues(formId, key).get(item.value.toLowerCase()) || 0;
+    const taken = countTaken(formId, key, item, previous?.id);
     if (taken >= item.capacity) {
       warnings.push(`Termín „${item.label}“ je plný (${taken}/${item.capacity}). Účastník byl přiřazen nad kapacitu.`);
     }
@@ -332,11 +388,7 @@ export function getCatalogOccupancy(slug, formId) {
   const state = getCatalogState(targetFormId);
   const counts = {};
   if (slug === 'workshop_terms') {
-    for (const f of FIELDS) {
-      if (f.catalogSource?.catalog !== 'workshop_terms' || !state.optionSets[f.key]) continue;
-      const byValue = countFieldValues(targetFormId, f.key);
-      for (const item of state.optionSets[f.key]) counts[item.rowId] = byValue.get(item.value.toLowerCase()) || 0;
-    }
+    for (const [termId, ids] of collectTermPeople(targetFormId)) counts[termId] = ids.size;
   } else if (slug === 'tshirts') {
     const orders = countShirtOrders(targetFormId);
     for (const row of state.tshirts?.rows || []) counts[row.id] = orders.get(shirtKey(row.data?.size, row.data?.color)) || 0;
@@ -350,6 +402,7 @@ export function getCatalogOccupancy(slug, formId) {
 /**
  * Dopad zrušení workshopu / termínu: počty přihlášek po blocích ws_blockN (issue #145).
  * Vrací jen počty a uložené názvy workshopu (pro filtr v Poště), žádné osobní údaje (ADR-003).
+ * `totalAffected` jsou lidé: účastník ve více blocích se počítá jednou.
  * @param {string} slug `workshops` nebo `workshop_terms` (jinak nulový dopad)
  * @param {number|string} rowId
  * @param {number} formId
@@ -357,23 +410,22 @@ export function getCatalogOccupancy(slug, formId) {
  */
 export function getProgramRowImpact(slug, rowId, formId) {
   const targetFormId = normalizeFormId(formId);
-  const state = getCatalogState(targetFormId);
   const id = Number(rowId);
   const blocks = [];
+  const people = new Set();
   if (slug === 'workshops' || slug === 'workshop_terms') {
-    for (const f of FIELDS) {
-      const items = state.optionSets[f.key];
-      if (f.catalogSource?.catalog !== 'workshop_terms' || !items) continue;
+    for (const { field: f, items } of listTermFields(targetFormId)) {
       const target = items.find((i) => (slug === 'workshops' ? i.workshopRowId : i.rowId) === id);
       if (!target) continue;
-      const matched = listFieldValueCounts(targetFormId, f.key).filter((r) => findWorkshopItem(items, r.value)?.workshopRowId === target.workshopRowId);
-      const count = matched.reduce((sum, r) => sum + r.count, 0);
+      const matched = listFieldValueRegistrations(targetFormId, f.key).filter((r) => findWorkshopItem(items, r.value)?.workshopRowId === target.workshopRowId);
+      const count = matched.reduce((sum, r) => sum + r.ids.length, 0);
+      for (const r of matched) r.ids.forEach((regId) => people.add(regId));
       if (count) {
         blocks.push({ fieldKey: f.key, blockCode: target.blockCode, label: f.label, value: target.value, count, values: matched.map((r) => r.value) });
       }
     }
   }
-  return { formId: targetFormId, totalAffected: blocks.reduce((sum, b) => sum + b.count, 0), blocks };
+  return { formId: targetFormId, totalAffected: people.size, blocks };
 }
 
 /**
@@ -397,16 +449,18 @@ export function getProgramSchedule(formId) {
  */
 export function getProgramRoster(formId, allowedColumns = []) {
   const targetFormId = normalizeFormId(formId);
-  const state = getCatalogState(targetFormId);
   const allowed = new Set(allowedColumns);
   const byTermId = {};
-  for (const f of FIELDS) {
-    const items = state.optionSets[f.key];
-    if (f.catalogSource?.catalog !== 'workshop_terms' || !items || !allowed.has(f.key)) continue;
-    const termIdByValue = new Map(items.filter((i) => !i.archived).map((i) => [i.value.toLowerCase(), i.rowId]));
-    for (const p of listParticipantNamesByFieldValue(targetFormId, f.key)) {
-      const termId = termIdByValue.get(p.value.trim().toLowerCase());
-      if (termId) (byTermId[termId] ||= []).push({ firstName: p.firstName.trim(), lastName: p.lastName.trim() });
+  const seen = new Set();
+  for (const { field, items } of listTermFields(targetFormId)) {
+    if (!allowed.has(field.key)) continue;
+    for (const p of listParticipantNamesByFieldValue(targetFormId, field.key)) {
+      for (const { rowId, archived } of findTermsByValue(items, p.value)) {
+        const key = `${rowId}:${p.id}`;
+        if (archived || seen.has(key)) continue;
+        seen.add(key);
+        (byTermId[rowId] ||= []).push({ firstName: p.firstName.trim(), lastName: p.lastName.trim() });
+      }
     }
   }
   const coll = new Intl.Collator('cs', { sensitivity: 'base' });

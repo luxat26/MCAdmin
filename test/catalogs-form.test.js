@@ -90,7 +90,7 @@ test('PR3: formulář čte číselníky jen se zapnutým catalogs_live', async (
     });
 
     await t.test('plný termín vrátí 409 a ve formuláři je PLNO', async () => {
-      assert.equal((await api(admin, 'PATCH', `/api/admin/catalogs/workshop_terms/rows/${termA.id}`, { data: { capacity: 1 } })).status, 200);
+      assert.equal((await api(admin, 'PATCH', `/api/admin/catalogs/workshop_terms/rows/${termA.id}`, { data: { capacity: 2 } })).status, 200); // 1. místo má přihláška se starým textem „Název - Lektor“ (#355)
       assert.equal((await register(slug, { email: email('a1'), ws_block1: nameOf(termA) })).status, 200);
       const full = await register(slug, { email: email('a2'), ws_block1: nameOf(termA) });
       assert.equal(full.status, 409);
@@ -98,10 +98,10 @@ test('PR3: formulář čte číselníky jen se zapnutým catalogs_live', async (
       assert.match(body.errors.ws_block1, /plně obsazený/);
 
       const meta = (await getFormField(slug, 'ws_block1')).optionsMeta.find((m) => m.value === nameOf(termA));
-      assert.deepEqual({ taken: meta.taken, left: meta.left, full: meta.full }, { taken: 1, left: 0, full: true });
+      assert.deepEqual({ taken: meta.taken, left: meta.left, full: meta.full }, { taken: 2, left: 0, full: true });
 
       const occ = await (await api(admin, 'GET', `/api/admin/catalogs/workshop_terms/occupancy?formId=${formId}`)).json();
-      assert.equal(occ.counts[termA.id], 1);
+      assert.equal(occ.counts[termA.id], 2);
     });
 
     await t.test('souběžné registrace na poslední místo: projde jen jedna', async () => {

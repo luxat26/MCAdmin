@@ -12,7 +12,7 @@ import { findCatalog, requireCatalog, listRows } from '../db/repos/catalogs.repo
 import { createRow, updateRow, setRowArchived, deleteRow } from '../db/repos/catalog-rows.repo.js';
 import { findFormById } from '../db/repos/forms.repo.js';
 import { findLecturerPortalSchema } from '../db/repos/lecturer-portal-schema.repo.js';
-import { getCatalogOccupancy } from './catalog-options.service.js';
+import { getCatalogOccupancy, invalidateCatalogState } from './catalog-options.service.js';
 
 const MAX_CHANGES = 500;
 const text = (v) => String(v ?? '').trim();
@@ -57,13 +57,15 @@ function readChanges(input) {
   const remove = Array.isArray(input?.remove) ? input.remove : [];
   if (!add.length && !remove.length) throw new CatalogError('Rozvrh neobsahuje žádné změny.');
   if (add.length + remove.length > MAX_CHANGES) throw new CatalogError('Příliš mnoho změn najednou.');
+  const added = new Map(); // stejný workshop ve stejném bloku jen jednou
+  for (const a of add) {
+    const workshopId = toId(a?.workshopId);
+    const blockId = toId(a?.blockId);
+    if (!workshopId || !blockId) throw new CatalogError('Neplatný nový termín (workshop / blok).');
+    added.set(`${workshopId}:${blockId}`, { workshopId, blockId });
+  }
   return {
-    add: add.map((a) => {
-      const workshopId = toId(a?.workshopId);
-      const blockId = toId(a?.blockId);
-      if (!workshopId || !blockId) throw new CatalogError('Neplatný nový termín (workshop / blok).');
-      return { workshopId, blockId };
-    }),
+    add: [...added.values()],
     remove: [...new Set(remove.map((id) => {
       if (!toId(id)) throw new CatalogError('Neplatné ID termínu.');
       return toId(id);
@@ -73,7 +75,9 @@ function readChanges(input) {
 
 /**
  * Uloží koncept rozvrhu v jedné transakci. Odebrání + přidání téhož workshopu = přesun termínu
- * (kapacita zůstane, místnost jen když je v novém bloku volná). Termín s přihláškami nejde měnit (409).
+ * (kapacita zůstane, místnost jen když je v novém bloku volná). Archivovaný termín
+ * téhož workshopu a bloku se obnoví, místnost si také ponechá, jen když je volná.
+ * Termín s přihláškami nejde měnit (409).
  * @param {number} formId
  * @param {{ add?: Array<{ workshopId: number, blockId: number }>, remove?: number[] }} input
  * @param {string} actor
@@ -81,7 +85,7 @@ function readChanges(input) {
  */
 export function saveWorkshopPlan(formId, input, actor) {
   const changes = readChanges(input);
-  return tx(() => {
+  const saved = tx(() => {
     const terms = requireCatalog('workshop_terms', { formId });
     const activeIds = (slug) => new Set(active(listRows(requireCatalog(slug, { formId }).id)).map((r) => r.id));
     const workshops = activeIds('workshops');
@@ -96,6 +100,9 @@ export function saveWorkshopPlan(formId, input, actor) {
       if (taken > 0) throw new CatalogError(`Termín #${id} už má přihlášky (${taken}) – nejde ho přesunout ani zrušit.`, 409);
       return row;
     });
+    // Termíny, které tento koncept ruší (zbývají ve `freed`), místnost v cílovém bloku nedrží.
+    const roomTaken = (row, blockId) => Boolean(row.data.room) && listRows(terms.id).some((r) => !r.archived && r.id !== row.id
+      && !freed.some((f) => f.id === r.id) && Number(r.data.block) === blockId && Number(r.data.room) === Number(row.data.room));
     const result = { formId, added: 0, moved: 0, removed: 0 };
     for (const { workshopId, blockId } of changes.add) {
       if (!workshops.has(workshopId)) throw new CatalogError(`Workshop #${workshopId} nebyl nalezen.`, 404);
@@ -103,14 +110,12 @@ export function saveWorkshopPlan(formId, input, actor) {
       const reuse = freed.findIndex((r) => Number(r.data.workshop) === workshopId);
       const archived = termRows.find((r) => r.archived && Number(r.data.workshop) === workshopId && Number(r.data.block) === blockId);
       if (archived) {
+        if (roomTaken(archived, blockId)) updateRow(terms.id, archived.id, { room: null }, actor);
         setRowArchived(terms.id, archived.id, false, actor);
         result.added++;
       } else if (reuse >= 0) {
         const [row] = freed.splice(reuse, 1);
-        // Termíny, které tento koncept ruší (zbývají ve `freed`), místnost v novém bloku nedrží.
-        const roomTaken = row.data.room && listRows(terms.id).some((r) => !r.archived && r.id !== row.id && !freed.some((f) => f.id === r.id)
-          && Number(r.data.block) === blockId && Number(r.data.room) === Number(row.data.room));
-        updateRow(terms.id, row.id, { block: blockId, ...(roomTaken ? { room: null } : {}) }, actor);
+        updateRow(terms.id, row.id, { block: blockId, ...(roomTaken(row, blockId) ? { room: null } : {}) }, actor);
         result.moved++;
       } else {
         createRow(terms.id, { block: blockId, workshop: workshopId, room: null, capacity: null }, actor);
@@ -123,4 +128,6 @@ export function saveWorkshopPlan(formId, input, actor) {
     }
     return result;
   });
+  invalidateCatalogState(formId);
+  return saved;
 }

@@ -1,0 +1,313 @@
+// Obsazenost termínů workshopů podle polí ročníku a ukládání rozvrhu bez kolizí místností (issue #355).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { db, insertRegistration, deleteRegistration } from '../src/db.js';
+import { FIELDS } from '../src/fields.js';
+import { createForm, updateForm, findFormById, deleteForm } from '../src/db/repos/forms.repo.js';
+import { createCustomField, deleteCustomField } from '../src/db/repos/custom-fields.repo.js';
+import { requireCatalog, listRows, createColumn } from '../src/db/repos/catalogs.repo.js';
+import { createRow, updateRow, setRowArchived } from '../src/db/repos/catalog-rows.repo.js';
+import { createLecturerSubmission, updateLecturerSubmission } from '../src/db/repos/lecturer-portal.repo.js';
+import {
+  invalidateCatalogState, getCatalogOccupancy, getProgramRowImpact, getProgramRoster, getFieldOptionsMeta,
+  checkRegistrationLimits, findCapacityWarnings, setCatalogsLive, isCatalogsLive,
+} from '../src/services/catalog-options.service.js';
+import { updateRowWithCascade } from '../src/services/catalog-migration.service.js';
+import { getWorkshopPlanData, saveWorkshopPlan } from '../src/services/workshop-plan.service.js';
+import { saveWorkshopDetail } from '../src/services/workshop-detail.service.js';
+
+const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
+const ACTOR = 'Test (workshop-occupancy)';
+const WS_FIELDS = Array.from({ length: 9 }, (_, i) => `ws_block${i + 1}`);
+let counter = 0;
+
+/** Samostatný dočasný ročník s dvěma workshopy; úklid smaže vlastní otázky, přihlášky i celý ročník. */
+function withEdition(fn) {
+  const stamp = `${Date.now()}-${++counter}`;
+  const forms = [];
+  const customKeys = [];
+  const wasLive = isCatalogsLive();
+  const newForm = (name) => {
+    const id = createForm({ slug: `occ-${name}-${stamp}`, title: `Obsazenost ${name} ${stamp}`, cloneCatalogsFrom: 1, actor: ACTOR });
+    forms.push(id);
+    return id;
+  };
+  const cleanup = () => {
+    for (const { key, formId } of customKeys) { try { deleteCustomField(key, { formId }); } catch {} }
+    for (const id of forms.reverse()) { try { deleteForm(id, { actor: ACTOR }); } catch {} }
+    if (isCatalogsLive() !== wasLive) setCatalogsLive(wasLive, ACTOR);
+    invalidateCatalogState();
+  };
+  const run = () => {
+    const formId = newForm('a');
+    const add = (slug, data) => { const row = createRow(slug, data, ACTOR, { formId }); invalidateCatalogState(formId); return row; };
+    const lecturer = add('lecturers', { name: `Lektor ${stamp}` });
+    const [ws1, ws2] = [1, 2].map((i) => add('workshops', { name: `WS${i} ${stamp}`, lecturers: [lecturer.id] }));
+    const blocks = Object.fromEntries(listRows(requireCatalog('blocks', { formId }).id).map((r) => [r.data.code, r.id]));
+    const terms = () => listRows(requireCatalog('workshop_terms', { formId }).id);
+    const archive = (slug, id, archived = true) => { setRowArchived(slug, id, archived, ACTOR, { formId }); invalidateCatalogState(formId); };
+    let regNo = 0;
+    const register = (data, target = formId) => insertRegistration({
+      first_name: `Jméno${++regNo}`, last_name: `Příjmení${regNo}`, email: `occ.${regNo}.${stamp}@test.local`, ...data,
+    }, { formId: target });
+    /** Vlastní otázka napojená na termíny workshopů, založená v ročníku `owner`. */
+    const customTermField = (owner) => {
+      const column = createColumn('workshop_terms', { label: 'Popisek', type: 'text' }, ACTOR, { formId: owner });
+      assert.ok(column);
+      const key = createCustomField({ label: `Náhradní workshop ${stamp}`, type: 'select', catalogSource: { catalog: 'workshop_terms' }, formId: owner });
+      customKeys.push({ key, formId: owner });
+      invalidateCatalogState();
+      assert.ok(FIELDS.findIndex((f) => f.key === key) > FIELDS.findIndex((f) => f.key === 'ws_block9'), 'vlastní otázka se počítá až po blocích');
+      return key;
+    };
+    const roster = (columns) => getProgramRoster(formId, columns).byTermId;
+    return fn({ formId, stamp, newForm, add, lecturer, ws1, ws2, blocks, terms, archive, register, customTermField, roster, customKeys });
+  };
+  let result;
+  try { result = run(); } catch (err) { cleanup(); throw err; }
+  if (result?.then) return result.finally(cleanup);
+  cleanup();
+  return result;
+}
+
+const isConflict = (err) => err.status === 409 && /přihlášky/.test(err.message);
+
+test('#355: vlastní otázka jiného ročníku nevynuluje obsazenost a obsazený termín nejde smazat ani přesunout', () => withEdition((p) => {
+  const term = p.add('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws1.id });
+  const free = p.add('workshop_terms', { block: p.blocks.BLOK2, workshop: p.ws2.id });
+  p.register({ ws_block1: p.ws1.data.name });
+  p.register({ ws_block1: p.ws1.data.name });
+  const key = p.customTermField(p.newForm('b'));
+  assert.equal(findFormById(p.formId).fieldsConfig[key].deleted, true);
+
+  assert.equal(getCatalogOccupancy('workshop_terms', p.formId)[term.id], 2);
+  assert.equal(getCatalogOccupancy('workshop_terms', p.formId)[free.id], 0);
+  assert.equal(getWorkshopPlanData(p.formId).terms.find((x) => x.id === term.id).taken, 2);
+  assert.throws(() => saveWorkshopPlan(p.formId, { remove: [term.id] }, ACTOR), isConflict);
+  assert.throws(() => saveWorkshopPlan(p.formId, { add: [{ workshopId: p.ws1.id, blockId: p.blocks.BLOK3 }], remove: [term.id] }, ACTOR), isConflict);
+  assert.equal(p.terms().find((r) => r.id === term.id).data.block, p.blocks.BLOK1);
+
+  // Volný termín jde dál přesunout.
+  assert.deepEqual(saveWorkshopPlan(p.formId, { add: [{ workshopId: p.ws2.id, blockId: p.blocks.BLOK4 }], remove: [free.id] }, ACTOR),
+    { formId: p.formId, added: 0, moved: 1, removed: 0 });
+}));
+
+test('#355: API – POST /workshop-plan na obsazený termín vrátí 409, i když jiný ročník má vlastní otázku na termíny', () => withEdition(async (p) => {
+  const login = await fetch(`${BASE}/auth/dev/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify({ email: 'superadmin@test.local' }) });
+  assert.equal(login.status, 200);
+  const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+  const api = async (method, url, body) => {
+    const res = await fetch(`${BASE}${url}`, { method, headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, body: await res.json() };
+  };
+  const formB = p.newForm('b');
+  const term = p.add('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws1.id });
+  p.register({ ws_block1: p.ws1.data.name });
+  createColumn('workshop_terms', { label: 'Popisek', type: 'text' }, ACTOR, { formId: formB });
+  // Založit přes API, aby otázku znal i proces serveru.
+  const created = await api('POST', '/api/admin/custom-fields', { label: `API otázka ${p.stamp}`, type: 'select', catalogSource: { catalog: 'workshop_terms' }, formId: formB });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  try {
+    const occ = await api('GET', `/api/admin/catalogs/workshop_terms/occupancy?formId=${p.formId}`);
+    assert.equal(occ.body.counts[term.id], 1);
+    const res = await api('POST', `/api/admin/catalogs/workshop-plan?formId=${p.formId}`, { remove: [term.id] });
+    assert.equal(res.status, 409);
+    assert.match(res.body.error, /přihlášky \(1\)/);
+    assert.ok(p.terms().some((r) => r.id === term.id));
+  } finally {
+    await api('DELETE', `/api/admin/custom-fields/${created.body.key}?formId=${formB}`);
+  }
+}));
+
+test('#355: účastník se u termínu počítá jednou, i když na něj ukazují dvě pole; obsazenost, rozpis, dopad i kapacita sedí', () => withEdition((p) => {
+  setCatalogsLive(true, ACTOR);
+  const term = p.add('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws1.id, capacity: 3 });
+  const key = p.customTermField(p.formId);
+  const name = p.ws1.data.name;
+  const both = p.register({ ws_block1: name, [key]: name });
+  p.register({ [key]: name });
+
+  const numbers = () => ({
+    occupancy: getCatalogOccupancy('workshop_terms', p.formId)[term.id],
+    roster: (p.roster([...WS_FIELDS, key])[term.id] || []).length,
+    impact: getProgramRowImpact('workshop_terms', term.id, p.formId).totalAffected,
+    offer: getFieldOptionsMeta(p.formId, FIELDS.find((f) => f.key === 'ws_block1')).find((o) => o.value === name).taken,
+  });
+  assert.deepEqual(numbers(), { occupancy: 2, roster: 2, impact: 2, offer: 2 });
+  assert.deepEqual(checkRegistrationLimits(p.formId, { ws_block1: name }), {}, 'třetí místo je volné');
+  p.register({ ws_block1: name });
+  assert.deepEqual(numbers(), { occupancy: 3, roster: 3, impact: 3, offer: 3 });
+  assert.match(checkRegistrationLimits(p.formId, { ws_block1: name }).ws_block1, /plně obsazený/);
+  assert.match(checkRegistrationLimits(p.formId, { [key]: name })[key], /plně obsazený/);
+  assert.equal(findCapacityWarnings(p.formId, { ws_block1: name }).length, 1);
+  assert.deepEqual(findCapacityWarnings(p.formId, { ws_block1: name }, { id: both, ws_block1: '' }), [], 'kdo už na termínu je, kapacitu nepřekročí');
+
+  // Bez práva na sloupec vlastní otázky se jeho jméno nevydá (ADR-003).
+  assert.equal(p.roster(WS_FIELDS)[term.id].length, 2);
+  deleteRegistration(both, ACTOR);
+  assert.equal(numbers().occupancy, 2);
+}));
+
+test('#355: dopad workshopu počítá lidi, ne volby – účastník ve dvou blocích je jeden', () => withEdition((p) => {
+  p.add('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws1.id });
+  p.add('workshop_terms', { block: p.blocks.BLOK2, workshop: p.ws1.id });
+  p.register({ ws_block1: p.ws1.data.name, ws_block2: p.ws1.data.name });
+  p.register({ ws_block2: p.ws1.data.name });
+  const impact = getProgramRowImpact('workshops', p.ws1.id, p.formId);
+  assert.deepEqual(impact.blocks.map((b) => [b.fieldKey, b.count]), [['ws_block1', 1], ['ws_block2', 2]]);
+  assert.equal(impact.totalAffected, 2);
+}));
+
+test('#355: starý název workshopu i popisek „Název - Lektor“ se počítají a jména v rozpisu sedí s počtem', () => withEdition((p) => {
+  setCatalogsLive(false, ACTOR); // bez kaskády zůstane v přihlášce starý název
+  const term = p.add('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws1.id });
+  p.register({ ws_block1: p.ws1.data.name });
+  updateRowWithCascade(requireCatalog('workshops', { formId: p.formId }).id, p.ws1.id, { name: `Přejmenovaný ${p.stamp}` }, ACTOR);
+  p.register({ ws_block1: `Přejmenovaný ${p.stamp}` });
+  p.register({ ws_block1: `Přejmenovaný ${p.stamp} - Někdo Jiný` });
+  p.register({ ws_block1: 'Úplně jiný workshop' });
+  assert.equal(getCatalogOccupancy('workshop_terms', p.formId)[term.id], 3);
+  assert.deepEqual(p.roster(['ws_block1'])[term.id].map((x) => x.lastName), ['Příjmení1', 'Příjmení2', 'Příjmení3']);
+  assert.equal(getProgramRowImpact('workshop_terms', term.id, p.formId).totalAffected, 3);
+}));
+
+test('#355: volby z pole, které se později vypnulo, odpojilo nebo přepnulo na ruční seznam, termín dál chrání', () => withEdition((p) => {
+  const term = p.add('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws1.id });
+  p.register({ ws_block1: p.ws1.data.name });
+  for (const override of [{ enabled: false }, { deleted: true, enabled: false }, { optionsSource: 'manual', options: ['Jiné'] }, { catalogSource: null }, { catalogSource: { catalog: 'diets', column: 'name' } }]) {
+    updateForm(p.formId, { fieldsConfig: { ws_block1: override } });
+    assert.equal(getCatalogOccupancy('workshop_terms', p.formId)[term.id], 1, JSON.stringify(override));
+    assert.equal(p.roster(['ws_block1'])[term.id].length, 1, JSON.stringify(override));
+    assert.throws(() => saveWorkshopPlan(p.formId, { remove: [term.id] }, ACTOR), isConflict, JSON.stringify(override));
+  }
+}));
+
+test('#355: vlastní otázka odebraná z ročníku až po vyplnění termín dál chrání', () => withEdition((p) => {
+  const term = p.add('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws1.id });
+  const key = p.customTermField(p.formId);
+  const other = p.newForm('b');
+  updateForm(other, { fieldsConfig: { [key]: { enabled: true } } }); // otázku používá i druhý ročník
+  p.customKeys.push({ key, formId: other });
+  p.register({ [key]: p.ws1.data.name });
+  assert.equal(deleteCustomField(key, { formId: p.formId }).removed, false);
+  assert.equal(getCatalogOccupancy('workshop_terms', p.formId)[term.id], 1);
+  assert.throws(() => saveWorkshopPlan(p.formId, { remove: [term.id] }, ACTOR), isConflict);
+}));
+
+test('#355: pole napojené na termíny jen v nastavení ročníku se počítá taky', () => withEdition((p) => {
+  const term = p.add('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws1.id });
+  const field = FIELDS.find((f) => f.key === 'referral');
+  assert.ok(field && !field.catalogSource);
+  updateForm(p.formId, { fieldsConfig: { referral: { catalogSource: { catalog: 'workshop_terms', filter: { block: 'BLOK1' } } } } });
+  p.register({ referral: p.ws1.data.name });
+  assert.equal(getCatalogOccupancy('workshop_terms', p.formId)[term.id], 1);
+  assert.equal(getProgramRowImpact('workshop_terms', term.id, p.formId).totalAffected, 1);
+}));
+
+test('#355: duplicitní nový termín v rozvrhu vznikne jednou', () => withEdition((p) => {
+  const item = { workshopId: p.ws1.id, blockId: p.blocks.BLOK1 };
+  assert.deepEqual(saveWorkshopPlan(p.formId, { add: [item, { workshopId: String(p.ws1.id), blockId: p.blocks.BLOK1 }] }, ACTOR),
+    { formId: p.formId, added: 1, moved: 0, removed: 0 });
+  assert.equal(p.terms().length, 1);
+
+  p.archive('workshop_terms', p.terms()[0].id);
+  assert.equal(saveWorkshopPlan(p.formId, { add: [item, item] }, ACTOR).added, 1, 'i obnova archivovaného');
+  assert.deepEqual(p.terms().map((r) => r.archived), [false]);
+}));
+
+test('#355: obnovený archivovaný termín nevrátí workshop do obsazené místnosti, volnou si ponechá', () => withEdition((p) => {
+  const room = p.add('rooms', { code: 'OCC1', name: 'Obsazenost sál' });
+  const archived = p.add('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws1.id, room: room.id, capacity: 9 });
+  p.archive('workshop_terms', archived.id);
+  const revive = { add: [{ workshopId: p.ws1.id, blockId: p.blocks.BLOK1 }] };
+  const state = (id) => { const r = p.terms().find((x) => x.id === id); return r && [r.archived, r.data.block, r.data.room ?? null, r.data.capacity]; };
+
+  // Volná místnost: zůstane.
+  assert.equal(saveWorkshopPlan(p.formId, revive, ACTOR).added, 1);
+  assert.deepEqual(state(archived.id), [false, p.blocks.BLOK1, room.id, 9]);
+
+  // Místnost mezitím dostal jiný workshop ve stejném bloku: obnovený termín je bez místnosti.
+  p.archive('workshop_terms', archived.id);
+  const holder = p.add('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws2.id, room: room.id });
+  assert.equal(saveWorkshopPlan(p.formId, revive, ACTOR).added, 1);
+  assert.deepEqual(state(archived.id), [false, p.blocks.BLOK1, null, 9]);
+  assert.equal(state(holder.id)[2], room.id);
+
+  // Místnost drží termín, který stejný koncept ruší: obnovený si ji ponechá.
+  p.archive('workshop_terms', archived.id);
+  updateRow('workshop_terms', archived.id, { room: room.id }, ACTOR, { formId: p.formId });
+  assert.deepEqual(saveWorkshopPlan(p.formId, { ...revive, remove: [holder.id] }, ACTOR), { formId: p.formId, added: 1, moved: 0, removed: 1 });
+  assert.deepEqual(state(archived.id), [false, p.blocks.BLOK1, room.id, 9]);
+  assert.equal(state(holder.id), undefined);
+}));
+
+test('#355: přesun volného termínu a obnova archivovaného do téhož bloku a místnosti neskončí kolizí v žádném pořadí', () => {
+  for (const reverse of [false, true]) {
+    withEdition((p) => {
+      const room = p.add('rooms', { code: 'OCC2', name: 'Obsazenost sál 2' });
+      const archived = p.add('workshop_terms', { block: p.blocks.BLOK2, workshop: p.ws1.id, room: room.id });
+      p.archive('workshop_terms', archived.id);
+      const moved = p.add('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws2.id, room: room.id });
+      const add = [{ workshopId: p.ws1.id, blockId: p.blocks.BLOK2 }, { workshopId: p.ws2.id, blockId: p.blocks.BLOK2 }];
+      const result = saveWorkshopPlan(p.formId, { add: reverse ? add.reverse() : add, remove: [moved.id] }, ACTOR);
+      assert.deepEqual(result, { formId: p.formId, added: 1, moved: 1, removed: 0 });
+      const inRoom = p.terms().filter((r) => !r.archived && r.data.block === p.blocks.BLOK2 && r.data.room === room.id);
+      assert.equal(inRoom.length, 1, 'v místnosti a bloku jen jeden workshop');
+      assert.equal(p.terms().filter((r) => !r.archived).length, 2);
+    });
+  }
+});
+
+test('#355: uložení rozvrhu i detailu workshopu samo zneplatní cache číselníků', () => withEdition((p) => {
+  const name = p.ws1.data.name;
+  p.register({ ws_block1: name });
+  assert.deepEqual(getCatalogOccupancy('workshop_terms', p.formId), {});
+  saveWorkshopPlan(p.formId, { add: [{ workshopId: p.ws1.id, blockId: p.blocks.BLOK1 }] }, ACTOR);
+  const [term] = p.terms();
+  assert.equal(getCatalogOccupancy('workshop_terms', p.formId)[term.id], 1);
+
+  const saved = saveWorkshopDetail(p.formId, { workshop: { id: p.ws2.id, data: {} }, term: { block: p.blocks.BLOK2 } }, ACTOR);
+  assert.equal(getCatalogOccupancy('workshop_terms', p.formId)[saved.termId], 0);
+}));
+
+test('#355: nový odkaz na archivovaného lektora, blok nebo místnost se nepřijme, dosavadní zůstane upravitelný', () => withEdition((p) => {
+  const { formId } = p;
+  const refused = (err) => err.status === 400 && /archivovaný záznam/.test(err.message);
+  const room = p.add('rooms', { code: 'OCC3', name: 'Obsazenost sál 3' });
+  const second = p.add('lecturers', { name: `Druhý ${p.stamp}` });
+  const term = p.add('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws1.id, room: room.id });
+  p.archive('lecturers', p.lecturer.id);
+  p.archive('blocks', p.blocks.BLOK1);
+  p.archive('rooms', room.id);
+
+  assert.throws(() => createRow('workshops', { name: `Nový ${p.stamp}`, lecturers: [p.lecturer.id] }, ACTOR, { formId }), refused);
+  assert.throws(() => createRow('workshop_terms', { block: p.blocks.BLOK1, workshop: p.ws2.id }, ACTOR, { formId }), refused);
+  assert.throws(() => createRow('workshop_terms', { block: p.blocks.BLOK2, workshop: p.ws2.id, room: room.id }, ACTOR, { formId }), refused);
+  const other = p.add('workshop_terms', { block: p.blocks.BLOK2, workshop: p.ws2.id });
+  assert.throws(() => updateRow('workshop_terms', other.id, { room: room.id }, ACTOR, { formId }), refused);
+  assert.throws(() => updateRow('workshop_terms', other.id, { block: p.blocks.BLOK1 }, ACTOR, { formId }), refused);
+  assert.throws(() => saveWorkshopDetail(formId, { workshop: { data: { name: `Detail ${p.stamp}` } }, lecturers: [{ id: p.lecturer.id }] }, ACTOR), refused);
+  assert.throws(() => saveWorkshopDetail(formId, { workshop: { id: p.ws2.id, data: {} }, lecturers: [{ id: p.lecturer.id }], term: { id: other.id, block: p.blocks.BLOK1 } }, ACTOR), refused);
+
+  // Workshop s odkazy archivovanými později: ostatní pole jdou měnit, přidat aktivního lektora také.
+  const saved = saveWorkshopDetail(formId, {
+    workshop: { id: p.ws1.id, data: { brief_description: 'Nový popis' } },
+    lecturers: [{ id: p.lecturer.id }, { id: second.id }], room: { id: room.id }, term: { id: term.id, block: p.blocks.BLOK1, capacity: 7 },
+  }, ACTOR);
+  assert.equal(saved.termId, term.id);
+  assert.deepEqual(p.terms().find((r) => r.id === term.id).data.capacity, 7);
+  const ws = listRows(requireCatalog('workshops', { formId }).id).find((r) => r.id === p.ws1.id);
+  assert.deepEqual([ws.data.brief_description, ws.data.lecturers], ['Nový popis', [p.lecturer.id, second.id]]);
+}));
+
+test('#355: archivovaný lektor si přes portál dál založí i přidá vlastní workshop', () => withEdition((p) => {
+  p.archive('lecturers', p.lecturer.id);
+  const sub = createLecturerSubmission({
+    email: `occ.lektor.${p.stamp}@test.local`, formId: p.formId, lecturer: { name: p.lecturer.data.name }, workshops: [{ name: `Portál 1 ${p.stamp}` }], actor: ACTOR,
+  });
+  assert.equal(sub.lecturer.id, p.lecturer.id);
+  assert.deepEqual(sub.workshops[0].data.lecturers, [p.lecturer.id]);
+  const updated = updateLecturerSubmission({ formId: p.formId, lecturerRowId: p.lecturer.id, workshops: [{ name: `Portál 2 ${p.stamp}` }], actor: ACTOR });
+  assert.deepEqual(updated.workshops[0].data.lecturers, [p.lecturer.id]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM lecturer_accounts WHERE lecturer_row_id = ?').get(p.lecturer.id).n, 1);
+}));
