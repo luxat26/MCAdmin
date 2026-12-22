@@ -39,9 +39,18 @@ function isShown(el) {
   return !el.closest?.('[style*="display: none"],[style*="display:none"],[hidden]');
 }
 
+function getModalZIndex(modal) {
+  const w = getWin();
+  if (w?.getComputedStyle) {
+    const computed = Number(w.getComputedStyle(modal).zIndex);
+    if (Number.isFinite(computed)) return computed;
+  }
+  return Number(modal?.style?.zIndex) || 0;
+}
+
 function getTopVisibleModal() {
   return qAll(document, '.win-modal-backdrop').filter(isShown).reduce((top, modal) => {
-    if (!top || (Number(modal.style?.zIndex) || 0) >= (Number(top.style?.zIndex) || 0)) return modal;
+    if (!top || getModalZIndex(modal) >= getModalZIndex(top)) return modal;
     return top;
   }, null);
 }

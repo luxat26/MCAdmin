@@ -3,6 +3,7 @@
 // ==========================================================================
 
 import { showActionToast } from '../admin/core/toast.js';
+import { openModal, closeModal } from '../admin/core/window-manager.js';
 import { setupNewCustomFieldCatalogUI, getNewCustomFieldCatalogSource } from './catalog-source.js';
 import { hasStudioManagePerm, studio } from './studio-state.js';
 import { loadPublicForms } from './studio-shell.js';
@@ -23,12 +24,12 @@ export function openAddCustomFieldModal() {
   document.querySelectorAll('input[name="cfOptionsSource"]').forEach((r) => { r.checked = r.value === 'manual'; });
   setupNewCustomFieldCatalogUI({ formId: studio.currentForm?.id || null });
   document.getElementById('cfOptionsGroup').style.display = 'none';
-  document.getElementById('addCustomFieldModalBackdrop').style.display = 'flex';
+  openModal('addCustomFieldModalBackdrop');
   document.getElementById('cfLabel').focus();
 }
 
 export function closeAddCustomFieldModal() {
-  document.getElementById('addCustomFieldModalBackdrop').style.display = 'none';
+  closeModal('addCustomFieldModalBackdrop');
 }
 
 export function onCustomFieldTypeChange(type) {

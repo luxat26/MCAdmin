@@ -76,3 +76,19 @@ test('Tab a Shift+Tab cyklí fokus uvnitř nejvyššího modalu', () => withFake
   handleGlobalKeydown(keyEvent('Tab', outside));
   assert.equal(document.activeElement, first);
 }));
+
+test('focus trap vybere modal s vyšším computed z-indexem', () => withFakeDom((root) => {
+  const lower = makeEl('div', ['win-modal-backdrop'], { display: 'flex', zIndex: '1000' });
+  const higher = makeEl('div', ['win-modal-backdrop'], { display: 'flex', zIndex: '10' });
+  const lowerButton = makeEl('button');
+  const higherButton = makeEl('button');
+  lower.append(lowerButton);
+  higher.append(higherButton);
+  root.append(lower, higher);
+  globalThis.window = { getComputedStyle: (modal) => ({ zIndex: modal === higher ? '1200' : modal.style.zIndex }) };
+
+  document.activeElement = higherButton;
+  handleGlobalKeydown(keyEvent('Tab', higherButton));
+  assert.equal(document.activeElement, higherButton);
+  delete globalThis.window;
+}));
