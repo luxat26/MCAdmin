@@ -51,23 +51,31 @@ function buildTemplateVars(registration, { allowedColumns = null, extraVars = {}
 
 /**
  * Replaces `{{variable}}` placeholders (case-insensitive) in a template text using
- * permitted registration fields and extra computed variables.
+ * permitted registration fields and extra computed variables. Single pass: placeholders
+ * inside the inserted values are never expanded; unknown placeholders stay as they are.
  *
  * @param {unknown} text
  * @param {Record<string, unknown>|null|undefined} registration
- * @param {{ allowedColumns?: string[]|null, extraVars?: Record<string, unknown> }} [options={}]
+ * @param {{
+ *   allowedColumns?: string[]|null,
+ *   extraVars?: Record<string, unknown>,
+ *   encode?: (value: string, key: string) => string
+ * }} [options={}] `encode` converts each value (lowercase `key`) for the output format, e.g. HTML
  * @returns {string}
  */
 export function interpolateTemplate(text, registration, options = {}) {
-  let out = text === null || text === undefined ? '' : String(text);
+  const out = text === null || text === undefined ? '' : String(text);
   if (!out || !out.includes('{{')) return out;
 
-  const vars = buildTemplateVars(registration, options);
-  for (const [key, val] of Object.entries(vars)) {
-    if (!key) continue;
-    const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regExp = new RegExp(`\\{\\{\\s*${escapedKey}\\s*\\}\\}`, 'gi');
-    out = out.replace(regExp, () => val);
+  const vars = new Map();
+  for (const [key, val] of Object.entries(buildTemplateVars(registration, options))) {
+    const lowerKey = key.toLowerCase();
+    if (key && !vars.has(lowerKey)) vars.set(lowerKey, val);
   }
-  return out;
+  const { encode } = options;
+  return out.replace(/\{\{([^{}]*)\}\}/g, (match, name) => {
+    const key = name.trim().toLowerCase();
+    if (!vars.has(key)) return match;
+    return encode ? encode(vars.get(key), key) : vars.get(key);
+  });
 }
