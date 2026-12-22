@@ -214,7 +214,7 @@ adminRouter.post('/export/sheets', async (req, res) => {
     audit({
       actor: actorOf(req.user),
       action: 'export_sheets',
-      note: `Export pohledu do Google Sheets (list „${out.tabName}“, ${out.rowsCount} řádků, 2-way sync aktivní, sloupce: ${cols.join(', ')})`,
+      note: `Export pohledu do Google Sheets (list „${out.tabName}“, ${out.rowsCount} řádků, jednosměrná synchronizace MCAdmin → Sheets, sloupce: ${cols.join(', ')})`,
     });
 
     res.json(out);
