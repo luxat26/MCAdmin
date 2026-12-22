@@ -259,7 +259,16 @@ export function openModal(modalId) {
   if (prev && !(typeof modal?.contains === 'function' && modal.contains(prev))) {
     modalReturnFocus.set(modalId, prev);
   }
-  if (modal) modal.style.display = 'flex';
+  if (modal) {
+    modal.style.display = 'flex';
+    const dialog = modal.querySelector?.('.modal-content-window, .win-window') || modal;
+    dialog.setAttribute?.('role', 'dialog');
+    dialog.setAttribute?.('aria-modal', 'true');
+    modal.querySelectorAll?.('.win-btn-control').forEach((button) => {
+      if (!button.getAttribute?.('aria-label')) button.setAttribute?.('aria-label', 'Zavřít');
+      if (!button.getAttribute?.('type')) button.setAttribute?.('type', 'button');
+    });
+  }
   pushNavStep(`modal:${modalId}`, () => closeModal(modalId));
   if (modal && !modal?.classList?.contains?.('fullscreen-modal-backdrop') && typeof modal?.querySelector === 'function') {
     queueMicrotask(() => {

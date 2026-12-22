@@ -5,6 +5,7 @@
 // ==========================================================================
 
 import { applyDesktopUserWindow } from './admin/core/api.js';
+import { openModal, closeModal as closeWinModal } from './admin/core/window-manager.js';
 import { showActionToast } from './admin/core/toast.js';
 import { copyLinkWithLabel, copyLinkToast } from './admin/core/copy-link.js';
 import { onEditFieldSourceChange, onEditFieldCatalogChange, onEditFieldCatalogColumnChange, onCustomFieldSourceChange, onCustomFieldCatalogChange } from './form/catalog-source.js';
@@ -23,13 +24,13 @@ function showModal({ title = 'Informace', text = '', icon = 'ℹ️', bigIcon = 
   document.getElementById('modalIcon').textContent = icon;
   document.getElementById('modalBigIcon').textContent = bigIcon;
   document.getElementById('modalBody').innerHTML = text;
-  document.getElementById('modalBackdrop').style.display = 'flex';
+  openModal('modalBackdrop');
   const okBtn = document.getElementById('modalOkBtn');
   if (okBtn) okBtn.focus();
 }
 
 function closeModal() {
-  document.getElementById('modalBackdrop').style.display = 'none';
+  closeWinModal('modalBackdrop');
 }
 
 // ----------------------------------------- Participant Link & Status Controls ----
