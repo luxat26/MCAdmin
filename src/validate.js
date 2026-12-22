@@ -165,8 +165,10 @@ function isFieldEnabled(field, fc) {
 }
 
 /**
- * Vstup veřejného formuláře pro vyhodnocení pravidel: jen pole zapnutá v ročníku a v uloženém
- * tvaru (`yes` → `Ano`). Neplatná hodnota zůstává beze změny, chybu ohlásí validateRegistration().
+ * Vstup veřejného formuláře pro vyhodnocení pravidel: jen pole zapnutá v ročníku, ve tvaru, v jakém
+ * je vyhodnocuje stránka (readFormValues()). Zaškrtávátka a výběry se převedou na uložený tvar
+ * (`yes` → `Ano`), ostatní zůstávají, jak je člověk napsal; PSČ, telefon apod. přeformátuje
+ * a všechno ověří až validateRegistration().
  * @param {Record<string, unknown>} input
  * @param {Record<string, object>|null} [fieldsConfig=null]
  * @param {{ catalogState?: object|null, excludeKeys?: Set<string>|null }} [opts]
@@ -177,8 +179,9 @@ export function normalizeFormInput(input, fieldsConfig = null, { catalogState = 
   for (const f of FIELDS) {
     const fc = fieldsConfig?.[f.key];
     if (excludeKeys?.has(f.key) || !isFieldEnabled(f, fc)) continue;
-    const r = normalizeValue(buildEffectiveField(f, fc, catalogState), input?.[f.key]);
-    values[f.key] = r.ok ? r.value : input?.[f.key];
+    const col = buildEffectiveField(f, fc, catalogState);
+    const r = col.type === 'bool' || col.type === 'select' ? normalizeValue(col, input?.[f.key]) : null;
+    values[f.key] = r?.ok ? r.value : input?.[f.key];
   }
   return values;
 }

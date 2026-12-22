@@ -227,14 +227,15 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
   const formRules = withSiblingRule(getFormRules(form.id));
   const fieldGroups = buildFieldGroups(FIELDS, form.fieldsConfig);
   const catalogState = getCatalogState(form.id, form.fieldsConfig);
-  // Skrytí, vyplnění i slevy vycházejí z jednoho vyhodnocení nad znormalizovanými hodnotami (#351).
+  // Skrytí, vyplnění i slevy vycházejí z jednoho vyhodnocení nad stejnými hodnotami, jaké vidí stránka (#351).
   const input = normalizeFormInput(body, form.fieldsConfig, { catalogState, excludeKeys: INTERNAL_FIELD_KEYS });
   const ruled = resolveRules(formRules, input, fieldGroups);
   const hiddenKeys = new Set([...ruled.hiddenFields, ...INTERNAL_FIELD_KEYS]);
   const v = validateRegistration(ruled.values, form.fieldsConfig, { hiddenKeys, catalogState, enforceRequiredBools: true });
   const errors = { ...v.errors };
   // „Mám zájem o ubytování“ se zaškrtává výběrem lůžka; skryje-li ho pravidlo, nejde ho splnit.
-  if (hiddenKeys.has('accommodation_house') || hiddenKeys.has('accommodation_bed')) delete errors.accommodation;
+  const bedHidden = hiddenKeys.has('accommodation_house') || hiddenKeys.has('accommodation_bed');
+  if (bedHidden && v.data.accommodation === 'Ne') delete errors.accommodation;
   if (body.gdpr_consent !== true && body.gdpr_consent !== 'Ano') {
     errors.gdpr_consent = 'Bez souhlasu se zpracováním osobních údajů se nelze registrovat.';
   }

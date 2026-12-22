@@ -165,6 +165,9 @@ test('#351 povinné zaškrtávátko', async (t) => {
       const { row } = await registered(register('hidden', { gender: 'Muž', accommodation: 'Ne' }));
       assert.equal(row.accommodation, 'Ne');
       assert.equal((await register('shown', { gender: 'Žena', accommodation: 'Ne' })).status, 400);
+      const invalid = await register('invalid', { gender: 'Muž', accommodation: 'možná' });
+      assert.equal(invalid.status, 400, 'neplatná hodnota se nezahodí');
+      assert.match((await invalid.json()).errors.accommodation, /Očekávám/);
     });
   });
 
@@ -241,6 +244,44 @@ test('#351 pravidla a slevy vycházejí ze stejných hodnot', async (t) => {
     });
   });
 
+  // Stránka vyhodnocuje pravidla nad tím, co člověk napsal; server ukládá až přeformátovanou hodnotu.
+  const typedCases = [
+    { field: 'zip', typed: '71000', stored: '710 00' },
+    { field: 'phone', typed: '777123456', stored: '+420 777 123 456' },
+  ];
+  for (const { field, typed, stored } of typedCases) {
+    const editionFor = (value) => ({
+      fieldsConfig: { [field]: on, promoter_name: { required: true } },
+      rules: [{ when: { field, op: 'eq', value }, then: [{ action: 'hide', fields: ['promoter_name'] }, { action: 'discount', amount: 100 }] }],
+    });
+
+    await t.test(`${field}: pravidlo na zapsaný tvar skryje povinnou otázku a dá slevu`, async () => {
+      await withEdition(editionFor(typed), async ({ register }) => {
+        const base = await registered(register('base', { promoter_name: 'Někdo' }));
+        const hit = await registered(register('hit', { [field]: typed }));
+        assert.equal(hit.row[field], stored);
+        assert.equal(hit.row.promoter_name, '');
+        assert.equal(hit.totalPrice, base.totalPrice - 100);
+        const other = await register('other', { [field]: stored });
+        assert.equal(other.status, 400, 'jinak zapsaná hodnota otázku na stránce neskryje');
+        assert.ok((await other.json()).errors.promoter_name);
+      });
+    });
+
+    await t.test(`${field}: pravidlo na uložený tvar nesmaže odpověď, kterou stránka ukázala`, async () => {
+      await withEdition(editionFor(stored), async ({ register }) => {
+        const base = await registered(register('base', { promoter_name: 'Někdo' }));
+        const shown = await registered(register('shown', { [field]: typed, promoter_name: 'Někdo' }));
+        assert.equal(shown.row[field], stored);
+        assert.equal(shown.row.promoter_name, 'Někdo');
+        assert.equal(shown.totalPrice, base.totalPrice);
+        const hit = await registered(register('hit', { [field]: stored }));
+        assert.equal(hit.row.promoter_name, '');
+        assert.equal(hit.totalPrice, base.totalPrice - 100);
+      });
+    });
+  }
+
   await t.test('hodnota vypnutého pole nespustí skrytí ani slevu', async () => {
     await withEdition({
       fieldsConfig: { first_time: { enabled: false }, diet: { required: true } },
@@ -287,8 +328,8 @@ test('#351 L0: povinné zaškrtávátko se vynucuje jen na vyžádání, vstup s
   assert.deepEqual(Object.keys(strict.errors), ['photo_consent']);
   assert.equal(validateRegistration(base, cfg, { enforceRequiredBools: true, hiddenKeys: new Set(['photo_consent']) }).ok, true);
 
-  const input = normalizeFormInput({ ...base, first_time: 'yes', is_student: 'yes', total_price: '1', phone: 'nesmysl', evil: 1 }, cfg, { excludeKeys: new Set(['total_price']) });
+  const input = normalizeFormInput({ ...base, first_time: 'yes', is_student: 'yes', total_price: '1', phone: ' 777123456', evil: 1 }, cfg, { excludeKeys: new Set(['total_price']) });
   assert.equal(input.first_time, 'Ano');
-  assert.equal(input.phone, 'nesmysl', 'neplatná hodnota zůstává pro validaci');
+  assert.equal(input.phone, ' 777123456', 'ostatní hodnoty zůstávají tak, jak přišly');
   for (const key of ['is_student', 'total_price', 'evil']) assert.equal(key in input, false, key);
 });
