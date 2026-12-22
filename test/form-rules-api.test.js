@@ -121,8 +121,8 @@ test('#121 API: pravidla formuláře – uložení, veřejné čtení a vynucen�
     await t.test('registrace: muž nesmí na lůžko v pokoji „POUZE ŽENY“, žena ano', async () => {
       const base = { participant_group: CELY, diet: 'Bez omezení', accommodation: 'Ano', accommodation_house: 'Sbory - ženy', accommodation_bed: 'Ostrava-Zábřeh / Lůžko 1' };
       const man = await register(slug, { ...base, email: email('man'), gender: 'Muž' });
-      assert.equal(man.status, 409);
-      assert.match((await man.json()).error, /jen pro ženy/);
+      assert.equal(man.status, 400);
+      assert.match((await man.json()).errors.accommodation_bed, /jen pro ženy/);
       const woman = await register(slug, { ...base, email: email('woman'), gender: 'Žena' });
       assert.equal(woman.status, 200);
     });

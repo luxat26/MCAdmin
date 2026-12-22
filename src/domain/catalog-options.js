@@ -6,6 +6,9 @@
 
 import { splitWorkshopLabel } from './catalog-seed.js';
 import { roomAudience } from './room-audience.js';
+import { formatRoomBedLabel, bedKey, bedsCountOf, findRoomBed, houseBedLabel } from './room-beds.js';
+
+export { cleanRoomName, formatRoomBedLabel } from './room-beds.js';
 
 /** Termíny workshopů potřebují k popisku i bloky, workshopy, lektory a místnosti. */
 const TERM_CATALOGS = ['workshop_terms', 'blocks', 'workshops', 'lecturers', 'rooms'];
@@ -203,16 +206,6 @@ export function findShirtVariant(detail, size, color) {
   return row ? { rowId: row.id, stock: toCapacity(row.data?.stock), archived: row.archived } : null;
 }
 
-/** Sestaví normalizovaný název pokoje pro popisek lůžka („Pokoj - 01“ → „Pokoj 01“). */
-export function cleanRoomName(name) {
-  return String(name ?? '').trim().replace(/^Pokoj\s*-\s*/i, 'Pokoj ');
-}
-
-/** Popisek lůžka pro zobrazení i uložení do `accommodation_bed`. */
-export function formatRoomBedLabel(roomName, bedIndex, unlimited = false) {
-  return unlimited ? String(roomName ?? '').trim() : `${cleanRoomName(roomName)} / Lůžko ${bedIndex}`;
-}
-
 function numOr(value, fallback) {
   if (value === null || value === undefined || value === '') return fallback;
   const n = Number(value);
@@ -274,43 +267,35 @@ export function buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, sta
  * @returns {{ houses: Array<object>, roomCounts: Record<number, number> }}
  */
 export function buildLiveAccommodationHouses(houseConfigs, occupiedRows) {
-  const bedLookup = new Map();
-  const pairCounts = new Map();
-  for (const r of occupiedRows || []) {
-    const h = lower(r.accommodation_house);
-    const b = lower(r.accommodation_bed);
-    if (!h || !b) continue;
-    const key = `${h}:::${b}`;
-    pairCounts.set(key, (pairCounts.get(key) || 0) + 1);
-    const lastInitial = r.last_name ? ` ${String(r.last_name).trim().charAt(0)}.` : '';
-    const occupant = `${r.first_name || ''}${lastInitial}`.trim() || 'Účastník';
-    bedLookup.set(key, {
-      occupant,
-      gender: r.gender || null,
-      registrationId: r.id,
-    });
-  }
-
   const roomCounts = {};
   const houses = (houseConfigs || []).map((houseCfg) => {
     const houseNameLower = lower(houseCfg.name);
     const unlimited = !!houseCfg.unlimited;
+    // Pokoj → { count, beds: lůžko → účastník }; klíč null = starší zápis bez lůžka, zabírá celý pokoj.
+    const takenByRoom = new Map();
+    for (const r of occupiedRows || []) {
+      if (lower(r.accommodation_house) !== houseNameLower) continue;
+      const found = findRoomBed(houseCfg, r.accommodation_bed);
+      if (!found) continue;
+      const taken = takenByRoom.get(found.room) || { count: 0, beds: new Map() };
+      const lastInitial = r.last_name ? ` ${String(r.last_name).trim().charAt(0)}.` : '';
+      taken.count += 1;
+      taken.beds.set(found.bedIndex, {
+        occupant: `${r.first_name || ''}${lastInitial}`.trim() || 'Účastník',
+        gender: r.gender || null,
+      });
+      takenByRoom.set(found.room, taken);
+    }
     const rooms = (houseCfg.rooms || []).map((room) => {
       const beds = [];
-      const bedsCount = room.bedsCount || 1;
-      const roomNameTrim = String(room.name ?? '').trim();
-      const roomNameLower = roomNameTrim.toLowerCase();
+      const bedsCount = bedsCountOf(room);
+      const taken = takenByRoom.get(room);
 
       for (let i = 1; i <= bedsCount; i++) {
-        const bedLabel = formatRoomBedLabel(roomNameTrim, i, unlimited);
-        const bedKey1 = `${houseNameLower}:::${bedLabel.toLowerCase()}`;
-        const bedKey2 = `${houseNameLower}:::${roomNameLower} / lůžko ${i}`;
-        const bedKey3 = `${houseNameLower}:::${roomNameLower}`;
-
-        const occ = bedLookup.get(bedKey1) || bedLookup.get(bedKey2) || (!unlimited && bedLookup.get(bedKey3));
+        const occ = taken?.beds.get(i) || taken?.beds.get(null);
         beds.push({
           bedIndex: i,
-          bedLabel,
+          bedLabel: unlimited ? formatRoomBedLabel(room.name, i, true) : houseBedLabel(houseCfg, room, i),
           isOccupied: !unlimited && !!occ,
           occupant: occ?.occupant || null,
           gender: occ?.gender || null,
@@ -319,9 +304,7 @@ export function buildLiveAccommodationHouses(houseConfigs, occupiedRows) {
 
       const occupiedCount = beds.filter((b) => b.isOccupied).length;
       if (room.rowId) {
-        roomCounts[room.rowId] = unlimited
-          ? (pairCounts.get(`${houseNameLower}:::${roomNameLower}`) || 0)
-          : occupiedCount;
+        roomCounts[room.rowId] = unlimited ? (taken?.count || 0) : occupiedCount;
       }
 
       return {
@@ -360,32 +343,33 @@ export function buildLiveAccommodationHouses(houseConfigs, occupiedRows) {
 }
 
 /**
- * Ověří, že vybraný objekt a lůžko existují v aktivní nabídce ubytování.
+ * Ověří, že vybraný objekt a lůžko existují v aktivní nabídce ubytování, a vrátí jednotný popisek lůžka.
+ * `reason`: `missing` = u placeného objektu chybí lůžko, `gone` = objekt nebo lůžko není v nabídce.
  * @param {Array<object>} houseConfigs
  * @param {string} houseName
  * @param {string} bedLabel
- * @returns {{ ok: boolean, unlimited?: boolean, error?: string }}
+ * @returns {{ ok: boolean, unlimited?: boolean, bedLabel?: string, reason?: 'missing'|'gone', error?: string }}
  */
 export function checkAccommodationBedChoice(houseConfigs, houseName, bedLabel) {
   const house = (houseConfigs || []).find((h) => lower(h.name) === lower(houseName));
-  if (!house) return { ok: false, error: 'Vybraný ubytovací objekt už není v nabídce.' };
-  if (house.unlimited) return { ok: true, unlimited: true };
+  if (!house) return { ok: false, reason: 'gone', error: 'Vybraný ubytovací objekt už není v nabídce.' };
 
-  const target = lower(bedLabel);
-  for (const room of house.rooms || []) {
-    const bedsCount = Math.max(1, Math.floor(Number(room.bedsCount) || 1));
-    const roomName = String(room.name ?? '').trim();
-    for (let i = 1; i <= bedsCount; i++) {
-      if (
-        target === lower(formatRoomBedLabel(roomName, i, false))
-        || target === lower(`${roomName} / Lůžko ${i}`)
-      ) {
-        return { ok: true, unlimited: false };
-      }
-    }
+  const target = bedKey(bedLabel);
+  const withoutBed = target === 'bez ubytování';
+  // Přejmenovaný objekt pozná stránka podle id a posílá u něj také „Bez ubytování“.
+  const isNoLodging = house.id === 'nepotrebuji' || lower(house.name) === 'nepotřebuji ubytování';
+  if (withoutBed || !target ? isNoLodging || (house.unlimited && !target) : house.unlimited) {
+    return { ok: true, unlimited: true, bedLabel };
   }
+  if (withoutBed || !target) {
+    return { ok: false, reason: 'missing', error: 'Vyberte si prosím konkrétní lůžko nebo zvolte možnost Vlastní / Bez ubytování.' };
+  }
+
+  const found = findRoomBed(house, bedLabel);
+  if (found?.bedIndex) return { ok: true, unlimited: false, bedLabel: houseBedLabel(house, found.room, found.bedIndex) };
   return {
     ok: false,
+    reason: 'gone',
     error: `Lůžko „${bedLabel}“ v objektu „${houseName}“ už v nabídce neexistuje. Vyberte si prosím jiné volné lůžko.`,
   };
 }

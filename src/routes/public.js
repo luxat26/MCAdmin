@@ -12,7 +12,7 @@ import { computePrice, normalizeMealsForPlan } from '../domain/pricing.js';
 import { withSiblingRule, checkSiblingReference, SIBLING_NAME_FIELDS } from '../domain/sibling-discount.js';
 import { getFormRules } from '../db/repos/form-rules.repo.js';
 import {
-  getCatalogState, getFieldOptionsMeta, checkRegistrationLimits, getAccommodationHouses, getAccommodationPricingHouses, isUnlimitedAccommodationHouse,
+  getCatalogState, getFieldOptionsMeta, checkRegistrationLimits, checkAccommodationChoice, getAccommodationHouses, getAccommodationPricingHouses,
   getFormPricing,
 } from '../services/catalog-options.service.js';
 import { requestSync } from '../sheets.js';
@@ -248,20 +248,12 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
     if (v.data.email && db.prepare('SELECT 1 FROM registrations WHERE LOWER(TRIM(email)) = LOWER(?) AND form_id = ?').get(v.data.email, form.id)) {
       return { errors: { email: 'Tento e-mail už je zaregistrovaný v tomto formuláři.' } };
     }
-    if (v.data.accommodation_house && v.data.accommodation_bed) {
-      const h = String(v.data.accommodation_house).trim();
-      const b = String(v.data.accommodation_bed).trim();
-      if (!isUnlimitedAccommodationHouse(form.id, h, form.fieldsConfig) && b !== 'Bez ubytování' && b !== 'Vlastní ubytování') {
-        const conflict = db.prepare(`
-          SELECT id, first_name, last_name FROM registrations
-          WHERE form_id = ? AND LOWER(accommodation_house) = LOWER(?) AND LOWER(accommodation_bed) = LOWER(?)
-        `).get(form.id, h, b);
-        if (conflict) {
-          return { conflict: { error: `Lůžko „${b}“ v objektu „${h}“ již bylo obsazeno jiným účastníkem. Vyberte si prosím jiné volné lůžko.` } };
-        }
-      }
-    }
+    const bed = checkAccommodationChoice(form.id, v.data, form.fieldsConfig, { hiddenKeys });
+    if (bed.reason === 'missing' || bed.reason === 'audience') return { errors: { accommodation_bed: bed.error } };
+    if (bed.reason === 'taken') return { conflict: { error: bed.error } };
+    if (bed.ok) v.data.accommodation_bed = bed.bedLabel;
     const limitErrors = checkRegistrationLimits(form.id, v.data, form.fieldsConfig);
+    if (!bed.ok && !limitErrors.accommodation_house) limitErrors.accommodation_bed = bed.error;
     if (Object.keys(limitErrors).length) {
       return { conflict: { error: Object.values(limitErrors)[0], errors: limitErrors } };
     }
