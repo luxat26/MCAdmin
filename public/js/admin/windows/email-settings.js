@@ -2,7 +2,7 @@
 //  Win98 Admin Module: Nastavení pošty (SMTP, banka, ceny, režim simulace)
 // =============================================================================
 
-import { apiFetch, escapeHtml, showActionToast } from '../core/index.js';
+import { apiFetch, escapeHtml, showActionToast, adminState } from '../core/index.js';
 import { loadSendMethodForm, collectSendMethodSettings } from './mail-channels.js';
 
 /** Sdílená konfigurace pošty načtená z `/api/admin/email/config` (plní `email.js`). */
@@ -61,6 +61,10 @@ export function loadEmailSettingsForm() {
 
   const simMode = document.getElementById('cfgSimulationMode');
   if (simMode) simMode.checked = !!emailSettingsState.config.simulationMode;
+
+  // Spojení smí ověřit jen superadmin (server ostatním vrací 403).
+  const testBtn = document.getElementById('btnTestSmtp');
+  if (testBtn) testBtn.style.display = adminState.currentUser?.permissions?.superadmin ? '' : 'none';
 
   loadSendMethodForm(emailSettingsState.config);
 }
