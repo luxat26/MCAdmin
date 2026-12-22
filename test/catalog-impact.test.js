@@ -99,9 +99,9 @@ test('Issue #145: GET /impact – dopad zrušení workshopu po blocích bez PII 
       assert.deepEqual(body.blocks.map((b) => b.fieldKey), ['ws_block4']);
     });
 
-    await t.test('jiný formulář a jiný číselník: nulový dopad', async () => {
-      const other = await (await api(admin, 'GET', `/api/admin/catalogs/workshops/rows/${created.workshop}/impact?formId=999999`)).json();
-      assert.equal(other.totalAffected, 0);
+    await t.test('neexistující formulář 404, jiný číselník: plán smazání', async () => {
+      const other = await api(admin, 'GET', `/api/admin/catalogs/workshops/rows/${created.workshop}/impact?formId=999999`);
+      assert.equal(other.status, 404);
       const lecturers = await (await api(admin, 'GET', '/api/admin/catalogs/lecturers')).json();
       // Lektoři vrací plán smazání (#327), viz test/catalog-locks-lecturer-delete.test.js.
       const lec = await (await api(admin, 'GET', `/api/admin/catalogs/lecturers/rows/${lecturers.rows[0].id}/impact?formId=${formId}`)).json();
