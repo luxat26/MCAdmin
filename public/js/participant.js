@@ -3,7 +3,7 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally, revalidateSelectedBedForGender, participantAccState } from './participant/accommodation-picker.js';
+import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
 import { enhanceMealPicker } from './participant/meal-picker.js';
 import { updateConditionalFields, isFieldInDiscountRule } from './participant/form-rules-ui.js';
 import { enhanceLiquidControls, syncLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
@@ -31,6 +31,7 @@ let formMeta = null;
 let wizardSteps = [];
 let currentStepIndex = 0;
 const INTERNAL_HIDDEN_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol', 'referral']);
+const BED_PICKER_KEYS = new Set(['accommodation', 'accommodation_house', 'accommodation_bed']);
 
 const SECTION_DEFS = [
   { id: 'sec-personal', title: 'Osobní údaje', groups: ['personal', 'address', 'casd', 'event'] },
@@ -91,6 +92,7 @@ export async function initParticipantForm() {
     activeView.style.display = 'block';
 
     await loadAccommodationData(slug, escapeHtml);
+    if (isAccommodationEmpty()) clearSingleFieldError('accommodation_bed');
     updateLivePriceTally();
   } catch {
     loadingCard.style.display = 'none';
@@ -195,6 +197,16 @@ function setupLayoutMode(mode) {
   });
 }
 
+/** Must the visitor pick a bed? Not when the picker is hidden by a rule or the edition has no house (#457). */
+function isBedChoiceRequired() {
+  return !isAccommodationEmpty() && !document.getElementById('accommodationPickerRoot')?.closest?.('.lg-rule-hidden');
+}
+
+/** Fields the visitor cannot fill in: missing, hidden, or set by the bed picker that has nothing to offer. */
+function isFieldSkipped(key, el) {
+  return !el || !!el.closest?.('.lg-field-hidden, .lg-rule-hidden') || (BED_PICKER_KEYS.has(key) && isAccommodationEmpty());
+}
+
 /**
  * Checks without mutating error DOM whether a wizard step's required fields (or bed selection) are filled.
  * @param {number} stepIndex
@@ -205,14 +217,13 @@ export function isStepComplete(stepIndex) {
   if (!step || typeof document === 'undefined') return false;
   const form = document.getElementById('participantForm');
   if (!form) return false;
-  const accSkipped = !!document.getElementById('accommodationPickerRoot')?.closest?.('.lg-rule-hidden');
-  if (step.isAccommodation && !accSkipped && !document.getElementById('f_accommodation_bed')?.value) return false;
+  if (step.isAccommodation && isBedChoiceRequired() && !document.getElementById('f_accommodation_bed')?.value) return false;
 
   let hasReq = !!step.isAccommodation;
   let hasAny = false;
   for (const f of step.fields || []) {
     const el = form.elements?.[f.key];
-    if (!el || el.closest?.('.lg-field-hidden, .lg-rule-hidden')) continue;
+    if (isFieldSkipped(f.key, el)) continue;
     const filled = f.type === 'bool' ? !!el.checked : !!String(el.value || '').trim();
     if (filled) hasAny = true;
     if (f.required) {
@@ -233,7 +244,7 @@ function validateStepFields(stepIndex) {
   let valid = true;
   const form = document.getElementById('participantForm');
 
-  if (step.isAccommodation && !document.getElementById('accommodationPickerRoot')?.closest?.('.lg-rule-hidden')) {
+  if (step.isAccommodation && isBedChoiceRequired()) {
     const bedVal = document.getElementById('f_accommodation_bed')?.value;
     if (!bedVal) {
       setFieldError('accommodation_bed', 'Vyberte si prosím konkrétní lůžko nebo zvolte možnost Vlastní / Bez ubytování.');
@@ -244,7 +255,7 @@ function validateStepFields(stepIndex) {
   for (const f of step.fields) {
     if (!f.required) continue;
     const el = form.elements[f.key];
-    if (!el || el.closest?.('.lg-field-hidden, .lg-rule-hidden')) continue;
+    if (isFieldSkipped(f.key, el)) continue;
     if (f.type === 'bool') {
       if (!el.checked) {
         setFieldError(f.key, 'Toto potvrzení je povinné.');
