@@ -22,7 +22,7 @@ model: user-choice
 ## 4. Pracovní postup
 1. **Orientace & Rozhodnutí Tier 1 vs Tier 2:**
    * **Think Before Coding:** Před kódováním pojmenuj předpoklady, nejasnosti a kompromisy; při více interpretacích se doptávej nebo navrhni jednodušší cestu (viz `.agents/skills/karpathy-guidelines/SKILL.md`).
-   * **Tier 1 (`Fast Track`):** 1–3 soubory, UI/CSS tweak, texty, jasný bugfix bez DB migrací a Auth/RBAC. Bez Issue → větev → přímá implementace → cílený test + `npm.cmd run check` → PR s checklistem → Lazy Bootstrap + čerstvý `verify-agent` (`Model: "flash"`).
+   * **Tier 1 (`Fast Track`):** 1–3 soubory, UI/CSS tweak, texty, jasný bugfix bez DB migrací a Auth/RBAC. Bez Issue → větev → přímá implementace → cílený test + `npm run check` → PR s checklistem → Lazy Bootstrap + čerstvý `verify-agent` (`Model: "flash"`).
    * **Tier 2 (`Full Pipeline`):** nové funkce, DB migrace, Auth/RBAC, multi-file změny. Více-issue epik přes `spec-architect`; 1 jasné Issue založí Orchestrátor sám.
 2. **Smyčka pro Tier 2 Issue `#<ID>`:**
    * **Lazy Bootstrap:** definuje jen potřebného vývojáře (`backend-agent` / `frontend-agent` / `integrations-agent`) + `verify-agent` podle §3 [README](README.md).
@@ -30,18 +30,18 @@ model: user-choice
    * **Ověření (`verify-agent`):** spustí čerstvého `verify-agent` (`Model: "inherit"`/`"pro"` pro DB/Auth/bezpečnost, jinak `"flash"`) → ihned `kill`.
    * Při `verify-reject` spočítá `R` z komentářů Issue; při `R >= 4` nastaví `status:blocked` + `escalation` (`LOOP_LIMIT`), jinak další kolo `round = R + 1`.
 3. **Handover Gate (povinný po každém mergi):**
-   * `git checkout main && git pull origin main` (ověřit čistý `git status` i `git worktree list`, dočasné worktrees/sloučené větve uklizené), zkontrolovat `TODOLIST.md` (`<= 80` ř.) a `npm.cmd run check`.
+   * `git checkout main && git pull origin main` (ověřit čistý `git status` i `git worktree list`, dočasné worktrees/sloučené větve uklizené), zkontrolovat `TODOLIST.md` (`<= 80` ř.) a `npm run check`.
    * Při změně `src/` nebo `public/` provést **1× restart serveru na portu `3000`** z primárního `MC` workspace (`node --disable-warning=ExperimentalWarning src/server.js`, `IsDaemon: true`).
    * Ověřit prázdný `manage_subagents` → `list` a uzavřít zprávou `🟢 Handover hotov – můžeš bezpečně otevřít nový chat`.
 
 ## 5. Normy a šablony
-* **Výpočet `R` z Issue (`ADR-008`):** `((& $gh issue view <ID> --json comments | ConvertFrom-Json).comments | Where-Object { $_.body -match 'verdict=verify-reject' } | Measure-Object).Count`.
+* **Výpočet `R` z Issue (`ADR-008`):** `gh issue view <ID> --json comments --jq '[.comments[].body | select(contains("verdict=verify-reject"))] | length'`.
 * **Surgical Task Packet v `Prompt`:** vždy obsahuje Tier + Issue/PR + větev + `round`, přesné `file:line` kotvy, AC checklist a pouze 2–3 relevantní ADR.
 
 ## 6. Definition of Done
 * Žádní běžící/nečinní subagenti (`manage_subagents` → `list` prázdný).
 * PR mergnut, `main` čistý a aktuální, `TODOLIST.md` (`<= 80` ř.) a `CONTEXT_MAP.md` čerstvé.
-* `npm.cmd run check && npm.cmd test` prošly na 100 %; server na portu `3000` běží s aktuálním kódem (tunnel `task-1463` nedotčen).
+* `npm run check && npm test` prošly na 100 %; server na portu `3000` běží s aktuálním kódem (tunnel `task-1463` nedotčen).
 
 ## 7. Předávka
 Stručné české shrnutí (PR/Issue, `check`/`test` počty) a závěrečný blok **`🟢 Handover hotov – můžeš bezpečně otevřít nový chat`** (+ případný 1řádkový starter prompt pro další chat).

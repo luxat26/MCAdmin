@@ -9,6 +9,7 @@ import { CatalogError, buildRowData } from '../domain/catalog-values.js';
 import { requireCatalog, listColumns, listRows } from '../db/repos/catalogs.repo.js';
 import { createRow } from '../db/repos/catalog-rows.repo.js';
 import { updateRowWithCascade } from './catalog-migration.service.js';
+import { invalidateCatalogState } from './catalog-options.service.js';
 import { setWorkshopAttachmentsShared } from '../db/repos/lecturer-portal.repo.js';
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -57,7 +58,7 @@ export function saveWorkshopDetail(formId, input, actor) {
   if (!isPlainObject(input) || !isPlainObject(input.workshop) || !isPlainObject(input.workshop.data)) {
     throw new CatalogError('Chybí údaje workshopu.');
   }
-  return tx(() => {
+  const saved = tx(() => {
     const catalogs = Object.fromEntries(['workshops', 'workshop_terms', 'lecturers', 'rooms']
       .map((slug) => [slug, requireCatalog(slug, { formId })]));
     const cascade = [];
@@ -87,4 +88,6 @@ export function saveWorkshopDetail(formId, input, actor) {
       { block: blockId, workshop: workshopId, room: roomId, capacity: term.capacity ?? null }, actor));
     return { formId, workshopId, termId: savedTermId, cascade };
   });
+  invalidateCatalogState(formId);
+  return saved;
 }

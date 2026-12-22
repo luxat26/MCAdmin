@@ -221,7 +221,7 @@ export function runFastGuardrailChecks(rootDir = process.cwd()) {
       const actualMap = fs.readFileSync(mapAbs, 'utf8').replace(/\r\n/g, '\n').trim();
       const expectedMap = generateContextMap(rootDir).replace(/\r\n/g, '\n').trim();
       if (actualMap !== expectedMap) {
-        fail('CONTEXT_MAP.md is out of date. Run "npm.cmd run map" to regenerate.');
+        fail('CONTEXT_MAP.md is out of date. Run "npm run map" to regenerate.');
       }
     }
   }

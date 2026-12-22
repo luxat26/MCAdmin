@@ -151,7 +151,7 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
     const generated = generateContextMap(ROOT).replace(/\r\n/g, '\n').trim();
     assert.ok(Buffer.byteLength(generated, 'utf8') <= 11000, 'CONTEXT_MAP.md must stay <= 11000 bytes');
     assert.ok(!generated.includes('| Řádky |'), 'CONTEXT_MAP.md must not include volatile line-count table columns');
-    assert.ok(generated.includes('npm.cmd run find'), 'CONTEXT_MAP.md must document npm.cmd run find');
+    assert.ok(generated.includes('npm run find'), 'CONTEXT_MAP.md must document npm run find');
     assert.match(generated, /`src\/db\/repos\/\{[^`]*\bkiosk-modes\.repo\.js\b/, 'CONTEXT_MAP must include kiosk-modes.repo.js (grouped by folder)');
     assert.match(generated, /`public\/js\/admin\/windows\/\{[^`]*\bnfc-scanner\.js\b/, 'CONTEXT_MAP must include nfc-scanner.js (grouped by folder)');
     assert.match(generated, /L\d+.*kioskAdminWindow/, 'CONTEXT_MAP must include L<line> landmark for kioskAdminWindow');
@@ -189,6 +189,26 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
     for (const rel of ghFiles) {
       assert.ok(fs.existsSync(path.join(ROOT, rel)), `Missing GitHub workflow/template file: ${rel}`);
     }
+  });
+
+  it('verifies cross-platform macOS/Linux and Windows PowerShell workflow support', () => {
+    const verifyCharter = fs.readFileSync(path.join(ROOT, '.agents/charters/verify-agent.md'), 'utf8');
+    assert.ok(verifyCharter.includes('npm run check && npm test'), 'verify-agent.md must use cross-platform npm run check && npm test');
+    assert.ok(verifyCharter.includes('gh pr merge'), 'verify-agent.md must use cross-platform gh pr merge');
+    assert.ok(!verifyCharter.includes('& $gh'), 'verify-agent.md must not hardcode PowerShell & $gh');
+
+    const contributing = fs.readFileSync(path.join(ROOT, 'CONTRIBUTING.md'), 'utf8');
+    assert.ok(contributing.includes('npm install'), 'CONTRIBUTING.md must document npm install');
+    assert.ok(contributing.includes('cp .env.example .env'), 'CONTRIBUTING.md must document cp .env.example .env');
+    assert.ok(contributing.includes('npm test'), 'CONTRIBUTING.md must document npm test');
+
+    const geminiDoc = fs.readFileSync(path.join(ROOT, 'GEMINI.md'), 'utf8');
+    assert.ok(geminiDoc.includes('`npm`') && geminiDoc.includes('`npm.cmd`'), 'GEMINI.md must document both npm and npm.cmd');
+
+    const claudeSettings = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude/settings.json'), 'utf8'));
+    const allowed = claudeSettings.permissions?.allow || [];
+    assert.ok(allowed.includes('Bash(npm test*)'), '.claude/settings.json must allow Bash(npm test*)');
+    assert.ok(allowed.includes('Bash(npm.cmd test*)'), '.claude/settings.json must allow Bash(npm.cmd test*)');
   });
 
   it('runs scripts/check-codebase.js fitness functions (including symbol-drift & layer classification) without errors', () => {

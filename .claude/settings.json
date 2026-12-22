@@ -1,6 +1,9 @@
 {
   "permissions": {
     "allow": [
+      "Bash(npm run map)",
+      "Bash(npm run check)",
+      "Bash(npm test*)",
       "Bash(npm.cmd run map)",
       "Bash(npm.cmd run check)",
       "Bash(npm.cmd test*)",

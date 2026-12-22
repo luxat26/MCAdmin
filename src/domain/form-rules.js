@@ -149,7 +149,7 @@ export function evaluateCondition(cond, values) {
   switch (cond?.op) {
     case 'eq': return actual === low(cond.value);
     case 'neq': return actual !== low(cond.value);
-    case 'in': return (cond.value || []).some((v) => low(v) === actual);
+    case 'in': return (Array.isArray(cond.value) ? cond.value : []).some((v) => low(v) === actual);
     case 'contains': return actual.includes(low(cond.value));
     case 'empty': return actual === '';
     case 'not_empty': return actual !== '';

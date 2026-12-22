@@ -9,7 +9,7 @@ import { actorOf } from '../../auth.js';
 import { requirePermission, requireSuperadmin } from './middleware.js';
 import { CatalogError } from '../../domain/catalog-values.js';
 import {
-  listCatalogs, findCatalog, getCatalogDetail, createCatalog, updateCatalog, deleteCatalog,
+  listCatalogs, isCatalogId, requireCatalog, getCatalogDetail, createCatalog, updateCatalog, deleteCatalog,
   createColumn, updateColumn, deleteColumn,
 } from '../../db/repos/catalogs.repo.js';
 import { findFormById as getForm, getCurrentEditionFormId } from '../../db/repos/forms.repo.js';
@@ -57,23 +57,38 @@ function respondWrite(res, action) {
   });
 }
 
-function requireValidForm(rawFormId, res) {
-  const formId = Number(rawFormId);
-  if (rawFormId === undefined || rawFormId === null || rawFormId === '' || !Number.isInteger(formId) || formId <= 0) {
-    res.status(400).json({ error: 'Chybí platné formId.' });
-    return null;
-  }
-  if (!getForm(formId)) {
-    res.status(404).json({ error: 'Formulář nenalezen.' });
-    return null;
-  }
-  return formId;
+/**
+ * Ročník uvedený v adrese nebo v těle požadavku; null = neuvedený (chybí nebo je prázdný).
+ * Neplatný nebo rozporný formId se odmítne, nikdy se nenahradí aktuálním ročníkem.
+ */
+function explicitFormId(req) {
+  const given = [req.query.formId, req.body?.formId].filter((v) => v !== undefined && v !== null && v !== '');
+  const ids = given.map((v) => (typeof v === 'string' || typeof v === 'number' ? Number(v) : NaN));
+  if (ids.some((id) => !Number.isInteger(id) || id <= 0)) throw new CatalogError('Chybí platné formId.', 400);
+  if (new Set(ids).size > 1) throw new CatalogError('Požadavek uvádí dva různé ročníky (formId).', 400);
+  if (ids.length && !getForm(ids[0])) throw new CatalogError('Formulář nenalezen.', 404);
+  return ids[0] ?? null;
 }
 
-const queryOrEditionFormId = (req) => Number(req.query.formId ?? req.body?.formId) || getCurrentEditionFormId();
+function requireValidForm(req, res) {
+  try {
+    const formId = explicitFormId(req);
+    if (!formId) throw new CatalogError('Chybí platné formId.', 400);
+    return formId;
+  } catch (err) {
+    if (!(err instanceof CatalogError)) throw err;
+    res.status(err.status).json({ error: err.message });
+    return null;
+  }
+}
+
+const formIdOrEdition = (req) => explicitFormId(req) ?? getCurrentEditionFormId();
+
+/** Ročník, ve kterém se hledá `:catalogId`. Bez formId platí ID napříč ročníky a slug v aktuálním. */
+const catalogFormId = (req) => explicitFormId(req) ?? (isCatalogId(req.params.catalogId) ? undefined : getCurrentEditionFormId());
 
 catalogsRouter.get('/', (req, res) => {
-  const formId = requireValidForm(req.query.formId, res);
+  const formId = requireValidForm(req, res);
   if (!formId) return;
   return respond(res, () => listCatalogs(formId));
 });
@@ -91,18 +106,18 @@ const canPrint = requirePermission('canPrint', 'Nemáte oprávnění k Tiskárn�
 
 // Rozpis místností & přípravy (issue #146): jen programová data a počty bez kontaktů
 // a účastníků (ADR-003).
-catalogsRouter.get('/program-schedule', canPrint, (req, res) => respond(res, () => getProgramSchedule(Number(req.query.formId) || getCurrentEditionFormId())));
+catalogsRouter.get('/program-schedule', canPrint, (req, res) => respond(res, () => getProgramSchedule(formIdOrEdition(req))));
 
 // Rozvrh workshopů (issue #317): mapa „kdy kdo může“ smí každý aktivní admin (jen programová data
 // a počty přihlášek, ADR-003), koncept uloží jen canCatalogs v jedné tx(). Musí být před /:catalogId.
 catalogsRouter.get('/workshop-plan', (req, res) => {
-  const formId = requireValidForm(req.query.formId, res);
+  const formId = requireValidForm(req, res);
   if (!formId) return;
   return respond(res, () => getWorkshopPlanData(formId));
 });
 
 catalogsRouter.post('/workshop-plan', canWrite, (req, res) => {
-  const formId = requireValidForm(req.query.formId ?? req.body?.formId, res);
+  const formId = requireValidForm(req, res);
   if (!formId) return;
   return respondWrite(res, () => saveWorkshopPlan(formId, req.body, actorOf(req.user)));
 });
@@ -115,35 +130,35 @@ catalogsRouter.get('/program-roster', canPrint, canSeeParticipants, (req, res) =
   if (!cols.includes('first_name') || !cols.includes('last_name')) {
     return res.status(403).json({ error: 'Jmenný rozpis vyžaduje právo vidět jméno a příjmení účastníků.' });
   }
-  return respond(res, () => getProgramRoster(Number(req.query.formId) || getCurrentEditionFormId(), cols));
+  return respond(res, () => getProgramRoster(formIdOrEdition(req), cols));
 });
 
 // Možnosti výběrů v editoru lektorů a workshopů (dny akce, preferované časy z portálu).
 // Jen programová data bez osobních údajů. Musí být před /:catalogId.
-catalogsRouter.get('/picker-options', (req, res) => {
-  const formId = queryOrEditionFormId(req);
+catalogsRouter.get('/picker-options', (req, res) => respond(res, () => {
+  const formId = formIdOrEdition(req);
   const form = getForm(formId);
-  if (!form) return res.status(404).json({ error: 'Formulář nenalezen.' });
+  if (!form) throw new CatalogError('Formulář nenalezen.', 404);
   const slots = findLecturerPortalSchema(formId).fields.find((f) => f.entity === 'workshop' && f.key === 'preferred_slots');
-  return res.json({
+  return {
     minDate: form.event_start || '',
     maxDate: form.event_end || form.event_start || '',
     days: eventDays(form.event_start, form.event_end),
     slotOptions: (slots?.options || []).map((o) => ({ value: o.value, label: o.label?.cs || o.value, labelEn: o.label?.en || '' })),
-  });
-});
+  };
+}));
 
 // Upomínka k registraci pro lektory „Celý MC“ (issue #280): e-maily lektorů vidí jen canCatalogs,
 // odeslání vyžaduje i canEmail (ADR-003). Musí být před /:catalogId.
 const canEmail = requirePermission('canEmail', 'Nemáte oprávnění k odesílání e-mailů.');
 catalogsRouter.get('/lecturer-reminder', canWrite, canEmail, (req, res) => {
-  const formId = requireValidForm(req.query.formId, res);
+  const formId = requireValidForm(req, res);
   if (!formId) return;
   return respond(res, () => getLecturerReminderPreview(formId));
 });
 
 catalogsRouter.post('/lecturer-reminder', canWrite, canEmail, async (req, res) => {
-  const formId = requireValidForm(req.body?.formId ?? req.query.formId, res);
+  const formId = requireValidForm(req, res);
   if (!formId) return;
   try {
     res.json(await sendLecturerReminders(formId, { actor: actorOf(req.user) }));
@@ -179,23 +194,23 @@ function enrichCatalogDetail(detail, perms) {
   };
 }
 
-catalogsRouter.get('/:catalogId', (req, res) => respond(res, () => enrichCatalogDetail(getCatalogDetail(req.params.catalogId, { formId: queryOrEditionFormId(req) }), req.perms)));
+catalogsRouter.get('/:catalogId', (req, res) => respond(res, () => enrichCatalogDetail(getCatalogDetail(req.params.catalogId, { formId: catalogFormId(req) }), req.perms)));
 
 catalogsRouter.get('/:catalogId/occupancy', (req, res) => respond(res, () => {
-  const formId = Number(req.query.formId) || getCurrentEditionFormId();
-  const catalog = findCatalog(req.params.catalogId, { formId }) || getCatalogDetail(req.params.catalogId, { formId: getCurrentEditionFormId() });
+  const formId = formIdOrEdition(req);
+  const catalog = requireCatalog(req.params.catalogId, { formId: catalogFormId(req) });
   return { formId, counts: getCatalogOccupancy(catalog.slug, formId) };
 }));
 
 catalogsRouter.post('/', canWrite, (req, res) => {
-  const formId = requireValidForm(req.body?.formId ?? req.query.formId, res);
+  const formId = requireValidForm(req, res);
   if (!formId) return;
   return respondWrite(res, () => createCatalog(req.body, actorOf(req.user), { formId }));
 });
 
 // Detail workshopu (ticket #21): workshop, lektoři, místnost a termín v jedné tx().
 catalogsRouter.post('/workshop-detail', canWrite, (req, res) => {
-  const formId = requireValidForm(req.query.formId ?? req.body?.formId, res);
+  const formId = requireValidForm(req, res);
   if (!formId) return;
   return respondWrite(res, () => {
     const result = saveWorkshopDetail(formId, req.body, actorOf(req.user));
@@ -204,43 +219,44 @@ catalogsRouter.post('/workshop-detail', canWrite, (req, res) => {
   });
 });
 
-catalogsRouter.patch('/:catalogId', canWrite, (req, res) => respondWrite(res, () => updateCatalog(req.params.catalogId, req.body, actorOf(req.user), { formId: queryOrEditionFormId(req) })));
+catalogsRouter.patch('/:catalogId', canWrite, (req, res) => respondWrite(res, () => updateCatalog(req.params.catalogId, req.body, actorOf(req.user), { formId: catalogFormId(req) })));
 
-catalogsRouter.delete('/:catalogId', canWrite, (req, res) => respondWrite(res, () => deleteCatalog(req.params.catalogId, actorOf(req.user), { formId: queryOrEditionFormId(req) })));
+catalogsRouter.delete('/:catalogId', canWrite, (req, res) => respondWrite(res, () => deleteCatalog(req.params.catalogId, actorOf(req.user), { formId: catalogFormId(req) })));
 
-catalogsRouter.post('/:catalogId/columns', canWrite, (req, res) => respondWrite(res, () => createColumn(req.params.catalogId, req.body, actorOf(req.user), { formId: queryOrEditionFormId(req) })));
+catalogsRouter.post('/:catalogId/columns', canWrite, (req, res) => respondWrite(res, () => createColumn(req.params.catalogId, req.body, actorOf(req.user), { formId: catalogFormId(req) })));
 
 catalogsRouter.patch('/:catalogId/columns/:columnId', canWrite, (req, res) => respondWrite(res, () => (
-  updateColumn(req.params.catalogId, req.params.columnId, req.body, actorOf(req.user), { formId: queryOrEditionFormId(req) })
+  updateColumn(req.params.catalogId, req.params.columnId, req.body, actorOf(req.user), { formId: catalogFormId(req) })
 )));
 
 catalogsRouter.delete('/:catalogId/columns/:columnId', canWrite, (req, res) => respondWrite(res, () => (
-  deleteColumn(req.params.catalogId, req.params.columnId, actorOf(req.user), { formId: queryOrEditionFormId(req) })
+  deleteColumn(req.params.catalogId, req.params.columnId, actorOf(req.user), { formId: catalogFormId(req) })
 )));
 
-catalogsRouter.post('/:catalogId/rows', canWrite, (req, res) => respondWrite(res, () => createRow(req.params.catalogId, req.body?.data ?? req.body, actorOf(req.user), { formId: queryOrEditionFormId(req) })));
+catalogsRouter.post('/:catalogId/rows', canWrite, (req, res) => respondWrite(res, () => createRow(req.params.catalogId, req.body?.data ?? req.body, actorOf(req.user), { formId: catalogFormId(req) })));
 
 catalogsRouter.patch('/:catalogId/rows/:rowId', canWrite, (req, res) => respondWrite(res, () => {
-  const row = updateRowWithCascade(req.params.catalogId, req.params.rowId, req.body?.data ?? req.body, actorOf(req.user), { formId: queryOrEditionFormId(req) });
+  const row = updateRowWithCascade(req.params.catalogId, req.params.rowId, req.body?.data ?? req.body, actorOf(req.user), { formId: catalogFormId(req) });
   if (row.cascade) requestSync();
   return row;
 }));
 
 catalogsRouter.post('/:catalogId/rows/:rowId/archive', canWrite, (req, res) => respondWrite(res, () => (
-  setRowArchived(req.params.catalogId, req.params.rowId, req.body?.archived !== false, actorOf(req.user), { formId: queryOrEditionFormId(req) })
+  setRowArchived(req.params.catalogId, req.params.rowId, req.body?.archived !== false, actorOf(req.user), { formId: catalogFormId(req) })
 )));
 
 catalogsRouter.delete('/:catalogId/rows/:rowId', canWrite, (req, res) => respondWrite(res, () => (
-  deleteCatalogRowWithLecturerWorkshops(req.params.catalogId, req.params.rowId, actorOf(req.user), { formId: queryOrEditionFormId(req) })
+  deleteCatalogRowWithLecturerWorkshops(req.params.catalogId, req.params.rowId, actorOf(req.user), { formId: catalogFormId(req) })
 )));
 
 // Hlídač dopadu zrušení workshopu (issue #145): jen počty po blocích, bez PII (ADR-003).
 catalogsRouter.get('/:catalogId/rows/:rowId/impact', canWrite, (req, res) => respond(res, () => {
-  const formId = Number(req.query.formId) || getCurrentEditionFormId();
-  const catalog = findCatalog(req.params.catalogId, { formId }) || getCatalogDetail(req.params.catalogId, { formId: getCurrentEditionFormId() });
+  const formId = formIdOrEdition(req);
+  const catalog = getCatalogDetail(req.params.catalogId, { formId: catalogFormId(req) });
+  if (!catalog.rows.some((r) => r.id === Number(req.params.rowId))) throw new CatalogError('Záznam nebyl nalezen.', 404);
   // Lektoři (#327): které workshopy se smažou s lektorem a které blokují přihlášky.
   if (catalog.slug === 'lecturers') return getLecturerDeletePlan(catalog.id, req.params.rowId);
   return getProgramRowImpact(catalog.slug, req.params.rowId, formId);
 }));
 
-catalogsRouter.get('/:catalogId/rows/:rowId/usage', (req, res) => respond(res, () => getRowUsage(req.params.catalogId, req.params.rowId, { formId: queryOrEditionFormId(req) })));
+catalogsRouter.get('/:catalogId/rows/:rowId/usage', (req, res) => respond(res, () => getRowUsage(req.params.catalogId, req.params.rowId, { formId: catalogFormId(req) })));

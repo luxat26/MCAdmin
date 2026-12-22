@@ -151,7 +151,7 @@ async function main() {
 
   if (command === 'get') {
     if (!Number.isInteger(id) || id <= 0) {
-      console.error('❌ Použití: npm.cmd run tickets -- get <id> [--no-images]');
+      console.error('❌ Použití: npm run tickets -- get <id> [--no-images]');
       process.exit(1);
     }
     const data = await apiRequest(baseUrl, token, `/api/admin/feedback/${id}`);
@@ -170,7 +170,7 @@ async function main() {
 
   if (command === 'update') {
     if (!Number.isInteger(id) || id <= 0) {
-      console.error('❌ Použití: npm.cmd run tickets -- update <id> [--status new|in_progress|resolved|rejected] [--note "..."]');
+      console.error('❌ Použití: npm run tickets -- update <id> [--status new|in_progress|resolved|rejected] [--note "..."]');
       process.exit(1);
     }
     const payload = {};
