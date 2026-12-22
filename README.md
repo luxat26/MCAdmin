@@ -51,4 +51,4 @@ Na `localhost` nabízí přihlašovací obrazovka tlačítka pro rychlé přihl�
 
 ## 💾 Zálohy
 
-Automaticky každou noc (`BACKUP_HOUR`, výchozí 3:00) a na vyžádání v *Servis → Zálohy*: snapshot SQLite + CSV + JSON v `backups/`, uchovávají se `BACKUP_RETENTION_DAYS` (výchozí 30) dní. Volitelně nahrání na Google Disk.
+Automaticky každou noc (`BACKUP_HOUR`, výchozí 3:00) a na vyžádání v *Servis → Zálohy*: snapshot SQLite + CSV + JSON v `backups/`, uchovávají se `BACKUP_RETENTION_DAYS` (výchozí 30) dní, při `0` se nemažou. Volitelně nahrání na Google Disk.

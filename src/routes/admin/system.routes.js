@@ -36,6 +36,9 @@ try {
 
 export const systemRouter = express.Router();
 
+/** Kam se kopie databáze nahrává, rozhoduje jen servis (stejně jako /auth/google/drive-connect). */
+const requireDriveManager = requirePermission('canService', 'Google Disk smí spravovat jen uživatel se servisním oprávněním.');
+
 // ========================================================= ZÁLOHY (BACKUPS) ====
 systemRouter.get(
   '/backups',
@@ -68,7 +71,7 @@ systemRouter.get(
 
 systemRouter.post(
   '/backups/drive-config',
-  requirePermission('canBackups', 'Nemáte oprávnění ke správě záloh.'),
+  requireDriveManager,
   (req, res) => {
     try {
       const b = req.body || {};
@@ -83,7 +86,7 @@ systemRouter.post(
 
 systemRouter.post(
   '/backups/drive-disconnect',
-  requirePermission('canBackups', 'Nemáte oprávnění ke správě záloh.'),
+  requireDriveManager,
   (_req, res) => {
     const drive = disconnectDriveBackup();
     res.json({ ok: true, drive });
@@ -92,7 +95,7 @@ systemRouter.post(
 
 systemRouter.post(
   '/backups/:name/upload-drive',
-  requirePermission('canBackups', 'Nemáte oprávnění ke správě záloh.'),
+  requireDriveManager,
   async (req, res) => {
     try {
       const result = await uploadBackupToDrive(req.params.name);
@@ -113,7 +116,7 @@ systemRouter.get(
   (req, res) => {
     const p = backupFilePath(req.params.name, req.params.file);
     if (!p) return res.status(404).json({ error: 'Soubor nenalezen.' });
-    res.download(p, `${req.params.name}_${req.params.file}`);
+    res.download(path.relative(config.backupDir, p), `${req.params.name}_${req.params.file}`, { root: config.backupDir });
   }
 );
 
