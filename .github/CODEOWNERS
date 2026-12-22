@@ -2,6 +2,7 @@
 # Other PRs are approved and merged by an independent verify-agent after green CI (CONTRIBUTING.md §3).
 /CLAUDE.md @luxat26
 /GEMINI.md @luxat26
+/AGENTS.md @luxat26
 /CONTRIBUTING.md @luxat26
 /.agents/ @luxat26
 /.github/ @luxat26
