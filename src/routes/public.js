@@ -6,7 +6,7 @@ import { markLiveMessagesReadByUid } from '../db/repos/live-mail.repo.js';
 import { registerPublicCardSseClient, broadcastLiveMailChange } from '../services/kiosk-events.service.js';
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
 import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, buildEffectiveField } from '../fields.js';
-import { validateRegistration, nowLocal } from '../validate.js';
+import { validateRegistration, normalizeFormInput, nowLocal } from '../validate.js';
 import { resolveRules, buildFieldGroups } from '../domain/form-rules.js';
 import { computePrice, normalizeMealsForPlan } from '../domain/pricing.js';
 import { withSiblingRule, checkSiblingReference, SIBLING_NAME_FIELDS } from '../domain/sibling-discount.js';
@@ -196,18 +196,26 @@ publicRouter.get('/api/forms/:slug/rooms', (req, res) => {
   res.json({ ok: true, formId: f.id, houses: liveHouses });
 });
 
+// Pole, která smí vyplnit jen server nebo organizátor; hodnota z veřejného formuláře se zahodí.
+const INTERNAL_FIELD_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol']);
+
+/**
+ * Cílový ročník veřejné registrace: podle slugu, jinak podle ID (otevřená stránka tak přežije změnu slugu).
+ * Výchozí formulář #1 jen když požadavek ročník vůbec neurčuje; neznámý ročník = null.
+ */
+function resolveTargetForm({ slug, form_id: formIdSnake, formId }) {
+  const id = formIdSnake || formId;
+  if (!slug && !id) return getForm(1);
+  return (slug && getFormBySlug(String(slug))) || (id && getForm(Number(id))) || null;
+}
+
 publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) => {
   const body = req.body ?? {};
   // Honeypot: skryté pole, které člověk nevyplní.
   if (body.website) return res.json({ ok: true, id: 0 });
   if (rateLimited(req.ip)) return res.status(429).json({ error: 'Příliš mnoho registrací z této adresy. Zkuste to později.' });
 
-  let form = null;
-  if (body.slug) form = getFormBySlug(String(body.slug));
-  if (!form) {
-    const formId = Number(body.form_id || body.formId || 1);
-    form = getForm(formId) || getForm(1);
-  }
+  const form = resolveTargetForm(body);
   if (!form) return res.status(404).json({ error: 'Cílový formulář neexistuje.' });
 
   const isOrganizer = req.user && req.user.status === 'active';
@@ -218,22 +226,27 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
   // Podmíněná logika (issue #121): skrytá pole se vyprázdní a nejsou povinná, zamčené „vyplň“ vynutí server.
   const formRules = withSiblingRule(getFormRules(form.id));
   const fieldGroups = buildFieldGroups(FIELDS, form.fieldsConfig);
-  const ruled = resolveRules(formRules, body, fieldGroups);
   const catalogState = getCatalogState(form.id, form.fieldsConfig);
-  const v = validateRegistration(ruled.values, form.fieldsConfig, { hiddenKeys: ruled.hiddenFields, catalogState });
+  // Skrytí, vyplnění i slevy vycházejí z jednoho vyhodnocení nad znormalizovanými hodnotami (#351).
+  const input = normalizeFormInput(body, form.fieldsConfig, { catalogState, excludeKeys: INTERNAL_FIELD_KEYS });
+  const ruled = resolveRules(formRules, input, fieldGroups);
+  const hiddenKeys = new Set([...ruled.hiddenFields, ...INTERNAL_FIELD_KEYS]);
+  const v = validateRegistration(ruled.values, form.fieldsConfig, { hiddenKeys, catalogState, enforceRequiredBools: true });
   const errors = { ...v.errors };
+  // „Mám zájem o ubytování“ se zaškrtává výběrem lůžka; skryje-li ho pravidlo, nejde ho splnit.
+  if (hiddenKeys.has('accommodation_house') || hiddenKeys.has('accommodation_bed')) delete errors.accommodation;
   if (body.gdpr_consent !== true && body.gdpr_consent !== 'Ano') {
     errors.gdpr_consent = 'Bez souhlasu se zpracováním osobních údajů se nelze registrovat.';
-  }
-  if (!errors.email && v.data.email && db.prepare('SELECT 1 FROM registrations WHERE email = ? AND form_id = ?').get(v.data.email, form.id)) {
-    errors.email = 'Tento e-mail už je zaregistrovaný v tomto formuláři.';
   }
 
   if (Object.keys(errors).length) return res.status(400).json({ error: 'Formulář obsahuje chyby.', errors });
 
-  // Kontrola obsazenosti (lůžko, kapacita termínu, sklad triček) a zápis v jedné tx(),
-  // aby dvě souběžné registrace nezabraly poslední místo obě.
+  // Kontrola e-mailu, obsazenosti (lůžko, kapacita termínu, sklad triček) a zápis v jedné tx(),
+  // aby dvě souběžné registrace nezabraly poslední místo obě ani neprošly se stejným e-mailem.
   const outcome = tx(() => {
+    if (v.data.email && db.prepare('SELECT 1 FROM registrations WHERE LOWER(TRIM(email)) = LOWER(?) AND form_id = ?').get(v.data.email, form.id)) {
+      return { errors: { email: 'Tento e-mail už je zaregistrovaný v tomto formuláři.' } };
+    }
     if (v.data.accommodation_house && v.data.accommodation_bed) {
       const h = String(v.data.accommodation_house).trim();
       const b = String(v.data.accommodation_bed).trim();
@@ -262,13 +275,12 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
       return { conflict: { error: Object.values(siblingErrors)[0], errors: siblingErrors } };
     }
 
-    const ruleDiscounts = resolveRules(formRules, v.data, fieldGroups).discounts;
     // Ceník ročníku (#243): jídla mimo nabídku se neuloží, cenovou vlnu určuje datum serveru.
     const { priceList, specialDiets } = getFormPricing(form.id);
     if (priceList && Object.keys(priceList.mealPlan).length && v.data.meals !== undefined) v.data.meals = normalizeMealsForPlan(v.data.meals, priceList.mealPlan);
     const priceResult = computePrice(v.data, {
       accommodationHouses: getAccommodationPricingHouses(form.id, form.fieldsConfig),
-      discounts: ruleDiscounts,
+      discounts: ruled.discounts,
       priceList,
       today: nowLocal().slice(0, 10),
       specialDiets,
@@ -287,6 +299,7 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
     });
     return { internalId: newId, rec: created, seqId: newSeqId, priceTotal: priceResult.total };
   });
+  if (outcome.errors) return res.status(400).json({ error: 'Formulář obsahuje chyby.', errors: outcome.errors });
   if (outcome.conflict) return res.status(409).json(outcome.conflict);
 
   const { internalId, rec, seqId } = outcome;
