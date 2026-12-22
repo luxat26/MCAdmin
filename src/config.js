@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual, parseEnv } from 'node:util';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -108,10 +109,43 @@ export const config = {
 
 export const googleLoginConfigured = () => Boolean(config.googleClientId && config.googleClientSecret);
 
+/** Řídicí znaky a oddělovače řádků – nepatří do .env ani do hlaviček e-mailu (#366). */
+export const hasControlChars = (text) => /[\p{Cc}\u2028\u2029]/u.test(text);
+
+export const ENV_VALUE_REFUSED = 'ENV_VALUE_REFUSED';
+
+/**
+ * Zapíše hodnotu tak, aby ji `process.loadEnvFile()` přečetl beze změny (uvozovky jen když jsou potřeba).
+ * Co zapsat nejde, odmítne; chyba nikdy neobsahuje samotnou hodnotu.
+ */
+function formatEnvValue(key, value) {
+  const refuse = (reason) => Object.assign(new Error(`Hodnotu nelze uložit do .env (${reason}).`), { code: ENV_VALUE_REFUSED });
+  if (!/^[A-Z0-9_]+$/.test(key)) throw refuse('neplatný název proměnné');
+  if (!['string', 'number', 'boolean', 'undefined'].includes(typeof value) && value !== null) throw refuse(`${key}: neplatný typ`);
+  const text = String(value ?? '');
+  if (hasControlChars(text)) throw refuse(`${key}: nepovolené znaky`);
+  const quoted = ['"', "'", '`'].map((q) => `${q}${text}${q}`);
+  const candidates = /^["'`]/.test(text) ? quoted : [text, ...quoted];
+  const written = candidates.find((c) => parseEnv(`${key}=${c}\n`)[key] === text);
+  if (written === undefined) throw refuse(`${key}: nepodporovaná kombinace znaků # a uvozovek`);
+  return written;
+}
+
+/**
+ * Ověří všechny hodnoty a vrátí je ve tvaru pro .env; při jediné chybné vyhodí chybu `ENV_VALUE_REFUSED`.
+ * @param {Record<string, unknown>} updates
+ * @returns {Map<string, string>}
+ */
+export function formatEnvUpdates(updates) {
+  return new Map(Object.entries(updates).map(([key, val]) => [key, formatEnvValue(key, val)]));
+}
+
 /**
  * Trvale zapíše zadané proměnné do souboru .env a aktualizuje process.env v paměti.
+ * Hodnoty ověří předem – při chybě se nezmění soubor ani process.env.
  */
 export function updateEnvFile(updates = {}, customEnvPath = null) {
+  const formatted = formatEnvUpdates(updates);
   const envPath = customEnvPath || path.join(ROOT, '.env');
   let content = '';
   if (fs.existsSync(envPath)) {
@@ -127,10 +161,9 @@ export function updateEnvFile(updates = {}, customEnvPath = null) {
     const eqIdx = line.indexOf('=');
     if (eqIdx === -1) return line;
     const key = line.slice(0, eqIdx).trim();
-    if (remainingKeys.has(key)) {
+    if (formatted.has(key)) {
       remainingKeys.delete(key);
-      const val = updates[key] !== undefined && updates[key] !== null ? String(updates[key]) : '';
-      return `${key}=${val}`;
+      return `${key}=${formatted.get(key)}`;
     }
     return line;
   });
@@ -141,12 +174,18 @@ export function updateEnvFile(updates = {}, customEnvPath = null) {
     }
     updatedLines.push('# SMTP a e-mailové nastavení (uloženo z administrace)');
     for (const key of remainingKeys) {
-      const val = updates[key] !== undefined && updates[key] !== null ? String(updates[key]) : '';
-      updatedLines.push(`${key}=${val}`);
+      updatedLines.push(`${key}=${formatted.get(key)}`);
     }
   }
 
-  fs.writeFileSync(envPath, updatedLines.join('\n') + '\n', 'utf8');
+  // Ostatní proměnné musí zůstat beze změny (např. při víceřádkové hodnotě v uvozovkách).
+  const nextContent = updatedLines.join('\n') + '\n';
+  const expected = { ...parseEnv(content) };
+  for (const [key, val] of Object.entries(updates)) expected[key] = String(val ?? '');
+  if (!isDeepStrictEqual({ ...parseEnv(nextContent) }, expected)) {
+    throw new Error('Soubor .env nelze bezpečně upravit – zápis by změnil jiné proměnné.');
+  }
+  fs.writeFileSync(envPath, nextContent, 'utf8');
 
   for (const [key, val] of Object.entries(updates)) {
     if (val !== undefined && val !== null) {

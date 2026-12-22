@@ -3,7 +3,7 @@
 // =============================================================================
 
 import { db, tx, kvGet, kvSet } from '../../db.js';
-import { updateEnvFile, isRealEmailAllowed } from '../../config.js';
+import { updateEnvFile, formatEnvUpdates, isRealEmailAllowed } from '../../config.js';
 import { nowLocal } from '../../validate.js';
 import { isSendingConfigured } from '../../domain/mail-channels.js';
 
@@ -54,6 +54,7 @@ export function getEmailConfig() {
 
 /**
  * Uloží konfiguraci e-mailu do KV store (a mimo testy i do .env).
+ * Hodnotu, kterou nelze zapsat do .env, odmítne (`ENV_VALUE_REFUSED`) dřív, než se cokoli uloží.
  * @param {object} cfg
  * @returns {object}
  */
@@ -67,18 +68,19 @@ export function saveEmailConfig(cfg) {
       ...(cfg.ticketPricing || {})
     }
   };
+  const envUpdates = {};
+  if (next.smtpHost) envUpdates.SMTP_HOST = next.smtpHost;
+  if (next.smtpPort) envUpdates.SMTP_PORT = next.smtpPort;
+  if (next.smtpUser) envUpdates.SMTP_USER = next.smtpUser;
+  if (next.smtpPass) envUpdates.SMTP_PASS = next.smtpPass;
+  if (next.senderEmail) envUpdates.SMTP_FROM = next.senderEmail;
+  if (next.bankAccount) envUpdates.BANK_ACCOUNT = next.bankAccount;
+  formatEnvUpdates(envUpdates);
   kvSet('email_config', next);
 
   // Uložíme konfiguraci do .env souboru (trvalá paměť), mimo automatické unit testy
   if (!process.env.NODE_TEST_CONTEXT && process.env.NODE_ENV !== 'test') {
     try {
-      const envUpdates = {};
-      if (next.smtpHost) envUpdates.SMTP_HOST = next.smtpHost;
-      if (next.smtpPort) envUpdates.SMTP_PORT = next.smtpPort;
-      if (next.smtpUser) envUpdates.SMTP_USER = next.smtpUser;
-      if (next.smtpPass) envUpdates.SMTP_PASS = next.smtpPass;
-      if (next.senderEmail) envUpdates.SMTP_FROM = next.senderEmail;
-      if (next.bankAccount) envUpdates.BANK_ACCOUNT = next.bankAccount;
       if (Object.keys(envUpdates).length > 0) {
         updateEnvFile(envUpdates);
       }
