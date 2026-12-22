@@ -15,7 +15,7 @@ function getUserMutationDenialReason(actorUser, actorPerms, targetUser, requeste
   }
   const actorIsRoot = isRootOwner(actorUser);
   if (!actorIsRoot && (targetUser.role === 'superadmin' || requestedRole === 'superadmin')) {
-    return 'Pouze hlavní vlastník systému (tomasekluksik@gmail.com) smí přidělovat roli superadmina nebo spravovat účty superadminů.';
+    return 'Pouze hlavní vlastník systému (Root Owner) smí přidělovat roli superadmina nebo spravovat účty superadminů.';
   }
   if (!actorPerms.superadmin && (targetUser.role === 'superadmin' || requestedRole === 'superadmin')) {
     return 'Pouze hlavní vlastník systému smí spravovat účty superadminů.';
@@ -26,10 +26,13 @@ function getUserMutationDenialReason(actorUser, actorPerms, targetUser, requeste
 /** Efektivní oprávnění řádku uživatele (jako aktivní účet), aby šlo porovnat stav před a po úpravě. */
 const effectivePerms = (row) => permissions({ ...row, status: 'active' });
 
-/** Ne-superadmin smí nově přidělit jen oprávnění a sloupce, které sám má (ochrana proti eskalaci práv). */
+/**
+ * Ne-superadmin smí nově přidělit jen oprávnění a sloupce, které sám má (ochrana proti eskalaci práv).
+ * Neaktivní účet nemá žádná práva, takže aktivace je přidělením všech, i těch už uložených (#347).
+ */
 function findUngrantablePermissions(actorPerms, before, next) {
   if (actorPerms.superadmin) return [];
-  const was = effectivePerms(before);
+  const was = next.status === 'active' ? permissions(before) : effectivePerms(before);
   const will = effectivePerms({ ...before, ...next });
   const missing = Object.keys(will).filter((k) => k !== 'columns' && will[k] === true && !was[k] && !actorPerms[k]);
   for (const col of will.columns) {
@@ -44,22 +47,38 @@ function permissionsChanged(before, next) {
   return Object.keys(will).some((k) => String(will[k]) !== String(was[k]));
 }
 
+function parseColumns(json) {
+  try {
+    const columns = JSON.parse(json);
+    return Array.isArray(columns) ? columns : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Čtení, kontrola i zápis běží v jedné transakci; `mutate` vrací `{ status, error }`, nebo řádek uživatele. */
+const mutationHandler = (mutate) => (req, res) => {
+  const { error, status, user } = tx(() => mutate(req));
+  if (error) return res.status(status).json({ error });
+  res.json(publicUser(user));
+};
+
 usersRouter.get('/', (_req, res) => {
   res.json(listUsers().map(publicUser));
 });
 
-usersRouter.patch('/:id', (req, res) => {
+usersRouter.patch('/:id', mutationHandler((req) => {
   const id = Number(req.params.id);
   const u = getUserById(id);
-  if (!u) return res.status(404).json({ error: 'Uživatel nenalezen.' });
+  if (!u) return { status: 404, error: 'Uživatel nenalezen.' };
   const b = req.body ?? {};
   const deniedReason = getUserMutationDenialReason(req.user, req.perms, u, b.role);
-  if (deniedReason) return res.status(403).json({ error: deniedReason });
+  if (deniedReason) return { status: 403, error: deniedReason };
   const self = id === req.user.id;
   const role = ['admin', 'superadmin'].includes(b.role) ? b.role : u.role;
   const status = ['pending', 'active', 'disabled'].includes(b.status) ? b.status : u.status;
-  if (self && (role !== u.role || status !== u.status)) return res.status(400).json({ error: 'Vlastní roli ani stav nelze měnit.' });
-  const columns = Array.isArray(b.columns) ? b.columns.filter((k) => COLUMN_KEYS.includes(k)) : JSON.parse(u.columns);
+  if (self && (role !== u.role || status !== u.status)) return { status: 400, error: 'Vlastní roli ani stav nelze měnit.' };
+  const columns = Array.isArray(b.columns) ? b.columns.filter((k) => COLUMN_KEYS.includes(k)) : parseColumns(u.columns);
   const nextService = b.canService === undefined ? (u.can_service || 0) : (b.canService ? 1 : 0);
   const next = {
     role,
@@ -88,41 +107,41 @@ usersRouter.patch('/:id', (req, res) => {
     can_print: b.canPrint === undefined ? (u.can_print || 0) : (b.canPrint ? 1 : 0),
   };
   if (self && !req.perms.superadmin && permissionsChanged(u, next)) {
-    return res.status(403).json({ error: 'Vlastní oprávnění může měnit jen superadmin.' });
+    return { status: 403, error: 'Vlastní oprávnění může měnit jen superadmin.' };
   }
   const ungrantable = findUngrantablePermissions(req.perms, u, next);
   if (ungrantable.length) {
-    return res.status(403).json({ error: `Nemůžete přidělit oprávnění, která sami nemáte: ${ungrantable.join(', ')}.` });
+    return { status: 403, error: `Nemůžete přidělit oprávnění, která sami nemáte: ${ungrantable.join(', ')}.` };
   }
-  tx(() => {
-    updateUserPermissions(id, next);
-    if (status !== 'active') destroyUserSessions(id);
-    const changes = Object.keys(next).filter((k) => String(next[k]) !== String(u[k]));
-    if (changes.length) {
-      audit({
-        actor: actorOf(req.user),
-        action: 'user_permissions',
-        note: `${u.email}: ` + changes.map((k) => `${k}: ${u[k]} → ${next[k]}`).join('; '),
-      });
-    }
-  });
-  res.json(publicUser(getUserById(id)));
-});
+  updateUserPermissions(id, next);
+  if (status !== 'active') destroyUserSessions(id);
+  const changes = Object.keys(next).filter((k) => String(next[k]) !== String(u[k]));
+  if (changes.length) {
+    audit({
+      actor: actorOf(req.user),
+      action: 'user_permissions',
+      note: `${u.email}: ` + changes.map((k) => `${k}: ${u[k]} → ${next[k]}`).join('; '),
+    });
+  }
+  return { user: getUserById(id) };
+}));
 
-usersRouter.post('/:id/approve', (req, res) => {
+usersRouter.post('/:id/approve', mutationHandler((req) => {
   const id = Number(req.params.id);
   const u = getUserById(id);
-  if (!u) return res.status(404).json({ error: 'Uživatel nenalezen.' });
+  if (!u) return { status: 404, error: 'Uživatel nenalezen.' };
   const b = req.body ?? {};
   const deniedReason = getUserMutationDenialReason(req.user, req.perms, u, b.role);
-  if (deniedReason) return res.status(403).json({ error: deniedReason });
+  if (deniedReason) return { status: 403, error: deniedReason };
+  if (id === req.user.id) return { status: 400, error: 'Vlastní účet nelze schválit.' };
   const role = ['admin', 'superadmin'].includes(b.role) ? b.role : 'admin';
-  const columns = Array.isArray(b.columns) && b.columns.length
+  const columns = Array.isArray(b.columns)
     ? b.columns.filter((k) => COLUMN_KEYS.includes(k))
     : [...COLUMN_KEYS];
   const canService = b.canService ? 1 : 0;
   const grant = {
     role,
+    status: 'active',
     columns: JSON.stringify(columns),
     access_admin: b.accessAdmin !== undefined ? (b.accessAdmin ? 1 : 0) : 1,
     access_databases: b.accessDatabases !== undefined ? (b.accessDatabases ? 1 : 0) : 1,
@@ -148,15 +167,13 @@ usersRouter.post('/:id/approve', (req, res) => {
   };
   const ungrantable = findUngrantablePermissions(req.perms, u, grant);
   if (ungrantable.length) {
-    return res.status(403).json({ error: `Nemůžete přidělit oprávnění, která sami nemáte: ${ungrantable.join(', ')}.` });
+    return { status: 403, error: `Nemůžete přidělit oprávnění, která sami nemáte: ${ungrantable.join(', ')}.` };
   }
-
-  tx(() => {
-    approveUser(id, grant);
-    audit({ actor: actorOf(req.user), action: 'user_approved', note: `Schválen uživatel ${u.email} (${role}, ${columns.length} sloupců)` });
-  });
-  res.json(publicUser(getUserById(id)));
-});
+  if (u.status !== 'pending') return { status: 400, error: 'Schválit lze jen uživatele, který čeká na schválení.' };
+  approveUser(id, grant);
+  audit({ actor: actorOf(req.user), action: 'user_approved', note: `Schválen uživatel ${u.email} (${role}, ${columns.length} sloupců)` });
+  return { user: getUserById(id) };
+}));
 
 usersRouter.delete('/:id', (req, res) => {
   const id = Number(req.params.id);
