@@ -35,7 +35,7 @@ formsRouter.get('/forms', (_req, res) => {
 });
 
 formsRouter.post('/forms', async (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canCreate) {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases) {
     return res.status(403).json({ error: 'Nemáte oprávnění vytvářet nové formuláře.' });
   }
   const title = String(req.body?.title || '').trim().slice(0, 80);
@@ -71,7 +71,7 @@ formsRouter.post('/forms', async (req, res) => {
 });
 
 formsRouter.patch('/forms/:id', async (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canManageStudio) {
     return res.status(403).json({ error: 'Nemáte oprávnění upravovat nastavení formulářů.' });
   }
   const id = Number(req.params.id);
@@ -112,7 +112,7 @@ formsRouter.patch('/forms/:id', async (req, res) => {
 
 // Podmíněná logika formuláře (issue #121). Platí jen pro veřejný formulář; úpravy v adminu ji obcházejí.
 formsRouter.put('/forms/:id/rules', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canManageStudio) {
     return res.status(403).json({ error: 'Nemáte oprávnění upravovat podmínky formulářů.' });
   }
   const id = Number(req.params.id);
@@ -161,7 +161,7 @@ formsRouter.post('/forms/:id/import-from', (req, res) => {
 });
 
 formsRouter.delete('/forms/:id', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canDelete) {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases) {
     return res.status(403).json({ error: 'Nemáte oprávnění mazat databáze a formuláře.' });
   }
   const id = Number(req.params.id);
@@ -188,7 +188,7 @@ formsRouter.get('/custom-fields', (_req, res) => {
 });
 
 formsRouter.post('/custom-fields', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageStudio) {
     return res.status(403).json({ error: 'Nemáte oprávnění přidávat vlastní otázky.' });
   }
   try {
@@ -205,7 +205,7 @@ formsRouter.post('/custom-fields', (req, res) => {
 });
 
 formsRouter.patch('/custom-fields/:key', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageStudio) {
     return res.status(403).json({ error: 'Nemáte oprávnění upravovat vlastní otázky.' });
   }
   try {
@@ -221,7 +221,7 @@ formsRouter.patch('/custom-fields/:key', (req, res) => {
 });
 
 formsRouter.delete('/custom-fields/:key', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageStudio) {
     return res.status(403).json({ error: 'Nemáte oprávnění mazat vlastní otázky.' });
   }
   try {
