@@ -112,6 +112,8 @@ function getVariableSymbol(registration) {
   return `${year}${String(seq).padStart(3, '0')}`;
 }
 
+const QR_TEXT = '[Platební QR kód]';
+
 /**
  * Zkompiluje šablonu e-mailu dosazením všech proměnných pro daného účastníka.
  */
@@ -153,18 +155,18 @@ export async function compileEmail({ template, registration, config = null, allo
     account_number: account,
     bank_account: account,
     event_name: 'MC 2026',
-    qr_code: qrDataUrl ? `<img src="${qrDataUrl}" alt="Platební QR kód" style="max-width: 200px; height: auto; border: 1px solid #ccc; display: block; margin: 12px 0;" />` : '',
+    qr_code: qrDataUrl ? QR_TEXT : '',
     ...(canSeeTicket ? { ticket_type: reg.ticket_type || 'Standard' } : {}),
     ...getWorkshopTemplateVars(reg, allowedColumns),
   };
 
-  const replaceTags = (text) => interpolateTemplate(text, reg, { allowedColumns, extraVars });
+  const replaceTags = (text, encode) => interpolateTemplate(text, reg, { allowedColumns, extraVars, encode });
+  const templateBody = String(template.body ?? '');
 
-  const subject = replaceTags(template.subject);
-  const rawBody = replaceTags(template.body);
-
-  // Čistý text
-  const plainText = rawBody.replace(/<img[^>]*>/gi, '[Platební QR kód]');
+  const subject = replaceTags(template.subject).replace(/[\r\n]+/g, ' ');
+  const plainText = replaceTags(templateBody.replace(/<img[^>]*>/gi, QR_TEXT));
+  const qrImg = `<img src="${qrDataUrl}" alt="Platební QR kód" style="max-width: 200px; height: auto; border: 1px solid #ccc; display: block; margin: 12px 0;" />`;
+  const bodyHtml = renderBodyHtml(templateBody, replaceTags, (val, key) => (key === 'qr_code' && qrDataUrl ? qrImg : escapeHtml(val)));
 
   // Responzivní HTML e-mail s retro nádechem a maximální doručitelností
   const htmlBody = `
@@ -181,7 +183,7 @@ export async function compileEmail({ template, registration, config = null, allo
       <h2 style="margin: 0; font-size: 18px; font-weight: bold; letter-spacing: 0.5px;">MC 2026 – Informační systém</h2>
     </div>
     <div style="padding: 24px 20px;">
-      <div style="font-size: 15px; white-space: pre-wrap; line-height: 1.6;">${escapeHtmlExceptBr(rawBody)}</div>
+      <div style="font-size: 15px; white-space: pre-wrap; line-height: 1.6;">${bodyHtml}</div>
     </div>
     <div style="background-color: #f0f0f0; border-top: 1px solid #e0e0e0; padding: 12px 20px; font-size: 11px; color: #666666; text-align: center;">
       Tento e-mail byl vygenerován systémem MC 2026 pro účastníka ${escapeHtml(reg.email || '')}.<br>
@@ -214,13 +216,17 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function escapeHtmlExceptBr(str) {
-  if (!str) return '';
-  // Převedeme <img ...> na zachování, zbytek escapujeme
-  const parts = str.split(/(<img[^>]*>)/i);
-  return parts.map((part) => {
-    if (/^<img[^>]*>$/i.test(part)) return part;
-    return escapeHtml(part);
+/** Hodnota uvnitř tagu: mezery a `=` jako entity, aby ani bez uvozovek nepřidala další atribut. */
+const escapeHtmlAttr = (str) => escapeHtml(str).replace(/[\s=]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Text šablony → HTML: zůstává jen <img> napsaný v šabloně (bez obsluhy událostí), hodnoty jsou vždy escapované. */
+function renderBodyHtml(templateBody, replaceTags, encodeValue) {
+  return templateBody.split(/(<img[^>]*>)/i).map((part, i) => {
+    if (i % 2) {
+      const img = replaceTags(part, escapeHtmlAttr);
+      if (!/[\s"'/]on\w+\s*=/i.test(img)) return img;
+    }
+    return replaceTags(escapeHtml(part), encodeValue);
   }).join('');
 }
 
