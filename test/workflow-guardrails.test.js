@@ -43,6 +43,8 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
   it('verifies governance docs, ADRs (ADR-001..ADR-010), line budgets, and Role Charters exist within size budget', () => {
     const governanceFiles = [
       'GEMINI.md',
+      'AGENTS.md',
+      '.github/copilot-instructions.md',
       'TODOLIST.md',
       'CHANGELOG.md',
       '.agents/CONTEXT_MAP.md',
@@ -209,6 +211,17 @@ describe('Multi-Agent GitHub Workflow, Engineering Norms & Anti-Drift Guardrails
     const allowed = claudeSettings.permissions?.allow || [];
     assert.ok(allowed.includes('Bash(npm test*)'), '.claude/settings.json must allow Bash(npm test*)');
     assert.ok(allowed.includes('Bash(npm.cmd test*)'), '.claude/settings.json must allow Bash(npm.cmd test*)');
+
+    for (const rel of ['AGENTS.md', '.github/copilot-instructions.md']) {
+      const doc = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      for (const token of ['CLAUDE.md', 'CONTRIBUTING.md', 'gh api user --jq .login', 'luxat26']) {
+        assert.ok(doc.includes(token), `${rel} must reference "${token}"`);
+      }
+    }
+
+    const codeowners = fs.readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8');
+    assert.ok(codeowners.includes('/AGENTS.md @luxat26'), '.github/CODEOWNERS must protect /AGENTS.md');
+    assert.ok(codeowners.includes('/.github/ @luxat26'), '.github/CODEOWNERS must protect /.github/');
   });
 
   it('runs scripts/check-codebase.js fitness functions (including symbol-drift & layer classification) without errors', () => {
