@@ -4,6 +4,7 @@
 
 import { escapeHtml } from '../admin/core/api.js';
 import { showActionToast } from '../admin/core/toast.js';
+import { openModal, closeModal } from '../admin/core/window-manager.js';
 import { setupCatalogSource, onEditFieldSourceChange, getSelectedOptionsSource, getManualOptionsList, getSelectedFullMode, getSelectedCustomCatalogSource, clearCatalogSourceCache } from './catalog-source.js';
 import { renderRulesEditor } from './rules-editor.js';
 import { getEffectiveFieldsForCurrentForm, hasStudioManagePerm, studio } from './studio-state.js';
@@ -322,7 +323,7 @@ export function openEditFieldModal(key) {
   if (reqCb) reqCb.disabled = isCore;
 
   const modal = document.getElementById('editFieldModalBackdrop');
-  if (modal) modal.style.display = 'flex';
+  if (modal) openModal('editFieldModalBackdrop');
   if (labelInput) labelInput.focus();
 }
 
@@ -339,7 +340,7 @@ export function updateOptionsCounter(val = '') {
 
 export function closeEditFieldModal() {
   const modal = document.getElementById('editFieldModalBackdrop');
-  if (modal) modal.style.display = 'none';
+  if (modal) closeModal('editFieldModalBackdrop');
 }
 
 export function onEditFieldTypeChange(type) {

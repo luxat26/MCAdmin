@@ -15,6 +15,7 @@ const SEARCH_TABLE_MAP = {
 
 const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 const INTERACTIVE_SEL = 'button, a, input, select, textarea, label';
+const FOCUSABLE_SEL = 'a[href], button:not(:disabled), input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 const installedDocs = new WeakSet();
 
 const elTag = (el) => String(el?.tagName || '').toUpperCase();
@@ -36,6 +37,44 @@ function isShown(el) {
     try { if (w.getComputedStyle(el).display === 'none') return false; } catch {}
   }
   return !el.closest?.('[style*="display: none"],[style*="display:none"],[hidden]');
+}
+
+function getModalZIndex(modal) {
+  const w = getWin();
+  if (w?.getComputedStyle) {
+    const computed = Number(w.getComputedStyle(modal).zIndex);
+    if (Number.isFinite(computed)) return computed;
+  }
+  return Number(modal?.style?.zIndex) || 0;
+}
+
+function getTopVisibleModal() {
+  return qAll(document, '.win-modal-backdrop').filter(isShown).reduce((top, modal) => {
+    if (!top || getModalZIndex(modal) >= getModalZIndex(top)) return modal;
+    return top;
+  }, null);
+}
+
+function handleModalTab(e) {
+  if (e.key !== 'Tab') return false;
+  const modal = getTopVisibleModal();
+  if (!modal) return false;
+  const focusable = qAll(modal, FOCUSABLE_SEL).filter(isShown);
+  if (!focusable.length) return false;
+  const current = document.activeElement;
+  if (current?.closest?.('.win-modal-backdrop') !== modal) {
+    e.preventDefault?.();
+    focusable[e.shiftKey ? focusable.length - 1 : 0]?.focus?.();
+    return true;
+  }
+  const index = focusable.indexOf(current);
+  if (index === -1) return false;
+  const nextIndex = e.shiftKey
+    ? (index - 1 + focusable.length) % focusable.length
+    : (index + 1) % focusable.length;
+  e.preventDefault?.();
+  focusable[nextIndex]?.focus?.();
+  return true;
 }
 
 function isExportOpen(exp) {
@@ -345,6 +384,7 @@ export function handleGlobalKeydown(e) {
   if (!e || e.isComposing || typeof document === 'undefined') return false;
   const target = e.target;
   if (e.key === 'Escape') return handleEscape(e);
+  if (handleModalTab(e)) return true;
 
   if (isTypingTarget(target)) {
     if (e.key === 'ArrowDown' && target?.id && SEARCH_TABLE_MAP[target.id]) {
