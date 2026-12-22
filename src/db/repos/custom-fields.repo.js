@@ -2,10 +2,11 @@
 //  Layer 1 Data Repository: Custom Registration Fields (vlastní pole formuláře)
 // =============================================================================
 
-import { db, tx, audit, kvGet, kvSet, bumpSheetsSyncRevision } from '../../db.js';
-import { COLUMN_KEYS, RESERVED_FIELD_KEYS } from '../../fields.js';
+import { db, tx, audit, allRegistrations, kvGet, kvSet, bumpSheetsSyncRevision } from '../../db.js';
+import { COLUMN_KEYS, FIELDS, RESERVED_FIELD_KEYS } from '../../fields.js';
 import { removeFieldFromRules, removeFieldFromView } from '../../domain/field-references.js';
-import { nowLocal } from '../../validate.js';
+import { buildFieldGroups } from '../../domain/form-rules.js';
+import { fold, normalizeFormInput, nowLocal } from '../../validate.js';
 import { syncRegistrationColumns } from '../migrations.js';
 import { findCatalog, listColumns } from './catalogs.repo.js';
 import { getCurrentEditionFormId } from './forms.repo.js';
@@ -98,12 +99,28 @@ const notFound = (message) => Object.assign(new Error(message), { status: 404 })
 const parseJson = (raw) => { try { return JSON.parse(raw); } catch { return null; } };
 
 /**
+ * Rozhodovala otázka o tom, které řádky zapíše list bez známého vlastníka (export z doby před #345)?
+ * Filtrem, nebo hledáním, které účastníka našlo jen v ní, i když se do listu neexportuje.
+ */
+function decidesOwnerlessRows(sv, key) {
+  if (!sv || sv.ownerUserId || sv.viewId) return false;
+  if (Object.hasOwn(sv.filters || {}, key)) return true;
+  const exported = sv.allowedColumns || sv.columns || [];
+  const needle = fold(sv.q).trim();
+  if (!needle || exported.includes(key)) return false;
+  return allRegistrations(Number(sv.formId) || 1).some((r) =>
+    fold(r[key]).includes(needle) && !exported.some((k) => fold(r[k]).includes(needle)));
+}
+
+/**
  * Odstraní smazanou otázku z práv, pravidel všech ročníků, uložených pohledů a listů Sheets (#357).
+ * List bez vlastníka, jehož řádky otázka určovala, zůstane pozastavený do nového exportu.
  * Nečitelný JSON nechá být. Volat uvnitř tx(); audit nese jen ID a pravidla, ne filtry pohledů (ADR-003).
  * @param {string} key
  * @param {string} actor
+ * @param {Map<number, object|undefined>} overrides nastavení otázky v ročnících před smazáním
  */
-function removeCustomFieldReferences(key, actor) {
+function removeCustomFieldReferences(key, actor, overrides) {
   const removed = { users: [], rules: [], views: [], sheets: [] };
   for (const u of db.prepare('SELECT id, columns FROM users ORDER BY id').all()) {
     const cols = parseJson(u.columns);
@@ -113,7 +130,11 @@ function removeCustomFieldReferences(key, actor) {
   }
   for (const { id } of db.prepare('SELECT id FROM forms ORDER BY id').all()) {
     const rules = getFormRules(id);
-    const next = removeFieldFromRules(rules, key);
+    const override = { [key]: overrides.get(Number(id)) };
+    const next = removeFieldFromRules(rules, key, {
+      emptyValue: normalizeFormInput({}, override)[key],
+      group: buildFieldGroups(FIELDS, override)[key],
+    });
     if (next === rules) continue;
     saveFormRules(id, next);
     removed.rules.push({ formId: Number(id), rules });
@@ -127,7 +148,10 @@ function removeCustomFieldReferences(key, actor) {
   }
   const synced = kvGet('synced_view_sheets', []);
   if (Array.isArray(synced)) {
-    const next = synced.map((sv) => removeFieldFromView(sv, key, { sortKey: 'sort', dirKey: 'dir' }));
+    const next = synced.map((sv) => {
+      const cleaned = removeFieldFromView(sv, key, { sortKey: 'sort', dirKey: 'dir' });
+      return decidesOwnerlessRows(sv, key) ? { ...cleaned, needsNewExport: true } : cleaned;
+    });
     removed.sheets = synced.filter((sv, i) => sv !== next[i]).map((sv) => String(sv.tabName || ''));
     if (removed.sheets.length) kvSet('synced_view_sheets', next);
   }
@@ -312,6 +336,7 @@ export function deleteCustomField(key, { formId = null, actor = 'Systém' } = {}
     if (!existing) throw notFound('Toto vlastní pole neexistuje (standardní pole nelze smazat, pouze vypnout ve formuláři).');
     const targetFormId = resolveFormId(formId);
     const forms = readFormConfigs();
+    const overrides = new Map(forms.map((f) => [f.id, f.cfg[key]]));
     const target = forms.find((f) => f.id === targetFormId);
     if (target) {
       target.cfg = { ...target.cfg, [key]: { ...(target.cfg[key] || {}), ...HIDDEN_IN_FORM } };
@@ -328,7 +353,7 @@ export function deleteCustomField(key, { formId = null, actor = 'Systém' } = {}
       const { [key]: _removed, ...rest } = f.cfg;
       writeFormConfig(f.id, rest);
     }
-    removeCustomFieldReferences(key, actor);
+    removeCustomFieldReferences(key, actor, overrides);
     let columnDropped = false;
     if (/^[a-z_][a-z0-9_]*$/.test(key)) {
       const hasData = db.prepare(`SELECT 1 FROM registrations WHERE TRIM("${key}") != '' LIMIT 1`).get();

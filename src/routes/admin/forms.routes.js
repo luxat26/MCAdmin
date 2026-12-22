@@ -1,5 +1,6 @@
 import express from 'express';
 import {
+  db,
   tx,
   audit,
   allForms,
@@ -20,6 +21,7 @@ import { config } from '../../config.js';
 import { requireSuperadmin } from './middleware.js';
 import { requestSync, removeSyncedViewByViewId, updateSyncedViewConfig } from '../../sheets.js';
 import { invalidateCatalogState } from '../../services/catalog-options.service.js';
+import { syncRegistrationColumns } from '../../db/migrations.js';
 import { listViews, saveView, deleteView } from '../../db/repos/views.repo.js';
 import { getFormRules, saveFormRules } from '../../db/repos/form-rules.repo.js';
 import { normalizeRules, RuleError } from '../../domain/form-rules.js';
@@ -241,6 +243,7 @@ formsRouter.delete('/custom-fields/:key', (req, res) => {
     requestSync();
     res.json({ ok: true, ...result, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
   } catch (e) {
+    if (!e.status) syncRegistrationColumns(db); // the rollback restored the question, reload the in-memory fields too
     res.status(e.status || 400).json({ error: e.message });
   }
 });
