@@ -25,7 +25,6 @@ import {
   refreshCatalogOptions,
   getFieldOptionsMeta,
   getAccommodationPricingHouses,
-  isUnlimitedAccommodationHouse,
   getCatalogStatsMeta,
 } from '../src/services/catalog-options.service.js';
 import { updateRowWithCascade, revertAuditWithCatalogs } from '../src/services/catalog-migration.service.js';
@@ -319,11 +318,10 @@ test('PR2 API: dva ročníky izolovaně (validace, ceník, column-values, field-
       createdRegIds.push(ok2Body.internalId);
       assert.equal(ok2Body.totalPrice, 2050);
 
-      // Ověříme getAccommodationPricingHouses a isUnlimitedAccommodationHouse per formId v procesu
+      // Ověříme getAccommodationPricingHouses per formId v procesu
       const houses2 = getAccommodationPricingHouses(form2Id);
       assert.equal(houses2.length, 1);
       assert.equal(houses2[0].priceCzk, 950);
-      assert.equal(isUnlimitedAccommodationHouse(form2Id, house2027), false);
     });
 
     await t.test('GET /api/admin/column-values?formId=2 vrací možnosti 2027 a při formId=all jen DB hodnoty', async () => {

@@ -4,7 +4,7 @@
 // =============================================================================
 
 import { BADGE_AUDIENCE } from './catalog-seed.js';
-import { formatRoomBedLabel } from './catalog-options.js';
+import { findRoomBed } from './room-beds.js';
 
 const AUDIENCE_GENDER = { 'Jen ženy': 'Žena', 'Jen muži': 'Muž' };
 const lower = (v) => String(v ?? '').trim().toLowerCase();
@@ -28,12 +28,7 @@ export function audienceAllowsGender(audience, gender) {
 export function checkRoomAudience(houseConfigs, houseName, bedLabel, gender) {
   const house = (houseConfigs || []).find((h) => lower(h.name) === lower(houseName));
   if (!house || house.unlimited) return { ok: true };
-  const target = lower(bedLabel);
-  const room = (house.rooms || []).find((r) => {
-    const count = Math.max(1, Math.floor(Number(r.bedsCount) || 1));
-    for (let i = 1; i <= count; i++) if (lower(formatRoomBedLabel(r.name, i)) === target) return true;
-    return false;
-  });
+  const room = findRoomBed(house, bedLabel)?.room;
   if (!room) return { ok: true };
   const audience = roomAudience(room);
   if (audienceAllowsGender(audience, gender)) return { ok: true };
