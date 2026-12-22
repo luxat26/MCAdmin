@@ -1,5 +1,6 @@
 import express from 'express';
 import {
+  db,
   tx,
   audit,
   allForms,
@@ -20,6 +21,7 @@ import { config } from '../../config.js';
 import { requireSuperadmin } from './middleware.js';
 import { requestSync, removeSyncedViewByViewId, updateSyncedViewConfig } from '../../sheets.js';
 import { invalidateCatalogState } from '../../services/catalog-options.service.js';
+import { syncRegistrationColumns } from '../../db/migrations.js';
 import { listViews, saveView, deleteView } from '../../db/repos/views.repo.js';
 import { getFormRules, saveFormRules } from '../../db/repos/form-rules.repo.js';
 import { normalizeRules, RuleError } from '../../domain/form-rules.js';
@@ -210,6 +212,7 @@ formsRouter.patch('/custom-fields/:key', (req, res) => {
   }
   try {
     const formId = Number(req.query.formId || req.body?.formId || getCurrentEditionFormId());
+    if (!getForm(formId)) return res.status(404).json({ error: 'Formulář nenalezen.' });
     const updated = updateCustomField(req.params.key, { ...(req.body || {}), formId });
     invalidateCatalogState();
     audit({ actor: actorOf(req.user), action: 'custom_field_update', field: req.params.key, note: `Upraveno vlastní pole: ${req.params.key}` });
@@ -227,15 +230,21 @@ formsRouter.delete('/custom-fields/:key', (req, res) => {
   try {
     const formId = Number(req.query.formId || req.body?.formId || getCurrentEditionFormId());
     if (!getForm(formId)) return res.status(404).json({ error: 'Formulář nenalezen.' });
-    const result = deleteCustomField(req.params.key, { formId });
+    const actor = actorOf(req.user);
+    const result = tx(() => {
+      const deleted = deleteCustomField(req.params.key, { formId, actor });
+      const scope = deleted.removed
+        ? `definice odstraněna${deleted.columnDropped ? ', prázdný sloupec smazán' : ', sloupec s daty ponechán'}`
+        : 'jiné databáze ji dál používají';
+      audit({ actor, action: 'custom_field_delete', field: req.params.key, note: `Smazána vlastní otázka: ${req.params.key} z formuláře #${formId} (${scope})` });
+      return deleted;
+    });
     invalidateCatalogState();
-    const scope = result.removed
-      ? `definice odstraněna${result.columnDropped ? ', prázdný sloupec smazán' : ', sloupec s daty ponechán'}`
-      : 'jiné databáze ji dál používají';
-    audit({ actor: actorOf(req.user), action: 'custom_field_delete', field: req.params.key, note: `Smazána vlastní otázka: ${req.params.key} z formuláře #${formId} (${scope})` });
+    requestSync();
     res.json({ ok: true, ...result, customFields: allCustomFields(), fields: FIELDS, columns: COLUMNS });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    if (!e.status) syncRegistrationColumns(db); // the rollback restored the question, reload the in-memory fields too
+    res.status(e.status || 400).json({ error: e.message });
   }
 });
 
