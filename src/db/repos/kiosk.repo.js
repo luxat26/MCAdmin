@@ -104,6 +104,20 @@ export function filterKioskParticipantRow(row, allowedColumns = null) {
   return filtered;
 }
 
+/** Joins only the name parts permitted by req.perms.columns (ADR-003); empty string when none is. */
+const permittedName = (row, allowedSet) =>
+  ['first_name', 'last_name'].filter((key) => allowedSet.has(key)).map((key) => row[key] || '').join(' ').trim();
+
+/**
+ * Participant name for kiosk staff built only from permitted columns, otherwise an anonymous number (ADR-003).
+ * @param {object} row
+ * @param {string[]} allowedColumns
+ * @returns {string}
+ */
+export function kioskDisplayName(row, allowedColumns) {
+  return permittedName(row, new Set(allowedColumns)) || `Účastník #${row.seq_id || row.id}`;
+}
+
 /**
  * Finds a participant's public kiosk card by NFC UID (case-insensitive).
  * Never exposes sensitive personal data (email, phone, birth_date, allergies, address, finance symbols).
@@ -246,12 +260,12 @@ export function listKioskParticipants({
 
   const needle = fold(String(search || '').trim());
   if (needle) {
+    const allowedSet = new Set(allowedColumns);
     filtered = filtered.filter((r) => {
-      const fullName = `${r.first_name || ''} ${r.last_name || ''}`;
       const seqStr = `#${r.seq_id || r.id} ${r.seq_id || ''}`;
       const uidStr = String(r.nfc_uid || '');
       return (
-        fold(fullName).includes(needle) ||
+        fold(permittedName(r, allowedSet)).includes(needle) ||
         fold(seqStr).includes(needle) ||
         fold(uidStr).includes(needle)
       );

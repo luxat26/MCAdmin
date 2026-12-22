@@ -109,12 +109,8 @@ export function permissions(user) {
     accessKiosk: user.access_kiosk === undefined ? true : !!user.access_kiosk,
     canService: !!user.can_service,
     canManageUsers: !!user.can_service,
-    canManageDatabases: user.can_manage_databases !== undefined
-      ? !!user.can_manage_databases
-      : Boolean(user.can_create || user.can_edit || user.can_delete),
-    canManageStudio: user.can_manage_studio !== undefined
-      ? !!user.can_manage_studio
-      : Boolean(user.can_create || user.can_edit),
+    canManageDatabases: !!user.can_manage_databases,
+    canManageStudio: !!user.can_manage_studio,
     canEditKiosk: user.can_edit_kiosk !== undefined ? !!user.can_edit_kiosk : !!user.can_edit,
     canExport: !!user.can_export,
     canEdit: !!user.can_edit,
@@ -166,12 +162,8 @@ export function publicUser(u) {
     accessStudio: u.access_studio === undefined ? true : !!u.access_studio,
     accessKiosk: u.access_kiosk === undefined ? true : !!u.access_kiosk,
     canManageUsers: !!u.can_service,
-    canManageDatabases: u.can_manage_databases !== undefined
-      ? !!u.can_manage_databases
-      : Boolean(u.can_create || u.can_edit || u.can_delete),
-    canManageStudio: u.can_manage_studio !== undefined
-      ? !!u.can_manage_studio
-      : Boolean(u.can_create || u.can_edit),
+    canManageDatabases: !!u.can_manage_databases,
+    canManageStudio: !!u.can_manage_studio,
     canEditKiosk: u.can_edit_kiosk !== undefined ? !!u.can_edit_kiosk : !!u.can_edit,
     canExport: !!u.can_export,
     canEdit: !!u.can_edit,

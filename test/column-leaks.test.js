@@ -113,8 +113,8 @@ test('ADR-003: zbytek úniků přes audit – revert/rollback, poznámky, smazan
   const actor = `leak-left-${run}`;
   const email = `phone-only-${run}@test.local`;
   db.prepare(`
-    INSERT INTO users (email, name, role, status, columns, can_edit, can_audit, access_admin, is_test, created_at)
-    VALUES (?, 'Phone Only', 'admin', 'active', '["phone"]', 1, 1, 1, 1, datetime('now'))
+    INSERT INTO users (email, name, role, status, columns, can_edit, can_create, can_audit, access_admin, is_test, created_at)
+    VALUES (?, 'Phone Only', 'admin', 'active', '["phone"]', 1, 1, 1, 1, 1, datetime('now'))
   `).run(email);
   const limited = await devLogin(email);
   const superCookie = await devLogin('superadmin@test.local');

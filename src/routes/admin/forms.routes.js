@@ -11,8 +11,6 @@ import {
   createCustomField,
   updateCustomField,
   deleteCustomField,
-  kvGet,
-  kvSet,
   getCurrentEditionFormId,
   setCurrentEditionFormId
 } from '../../db.js';
@@ -20,11 +18,12 @@ import { FIELDS, COLUMNS } from '../../fields.js';
 import { actorOf } from '../../auth.js';
 import { config } from '../../config.js';
 import { requireSuperadmin } from './middleware.js';
-import { requestSync, removeSyncedViewByViewId } from '../../sheets.js';
+import { requestSync, removeSyncedViewByViewId, updateSyncedViewConfig } from '../../sheets.js';
 import { invalidateCatalogState } from '../../services/catalog-options.service.js';
 import { listViews, saveView, deleteView } from '../../db/repos/views.repo.js';
 import { getFormRules, saveFormRules } from '../../db/repos/form-rules.repo.js';
 import { normalizeRules, RuleError } from '../../domain/form-rules.js';
+import { canSyncViews, restrictViewConfig } from '../../domain/view-permissions.js';
 import { importFromEdition, EditionImportError } from '../../db/repos/edition-import.repo.js';
 
 export const formsRouter = express.Router();
@@ -36,7 +35,7 @@ formsRouter.get('/forms', (_req, res) => {
 });
 
 formsRouter.post('/forms', async (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canCreate) {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases) {
     return res.status(403).json({ error: 'Nemáte oprávnění vytvářet nové formuláře.' });
   }
   const title = String(req.body?.title || '').trim().slice(0, 80);
@@ -72,7 +71,7 @@ formsRouter.post('/forms', async (req, res) => {
 });
 
 formsRouter.patch('/forms/:id', async (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canManageStudio) {
     return res.status(403).json({ error: 'Nemáte oprávnění upravovat nastavení formulářů.' });
   }
   const id = Number(req.params.id);
@@ -113,7 +112,7 @@ formsRouter.patch('/forms/:id', async (req, res) => {
 
 // Podmíněná logika formuláře (issue #121). Platí jen pro veřejný formulář; úpravy v adminu ji obcházejí.
 formsRouter.put('/forms/:id/rules', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canManageStudio) {
     return res.status(403).json({ error: 'Nemáte oprávnění upravovat podmínky formulářů.' });
   }
   const id = Number(req.params.id);
@@ -162,7 +161,7 @@ formsRouter.post('/forms/:id/import-from', (req, res) => {
 });
 
 formsRouter.delete('/forms/:id', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageDatabases && !req.perms.canDelete) {
+  if (!req.perms.superadmin && !req.perms.canManageDatabases) {
     return res.status(403).json({ error: 'Nemáte oprávnění mazat databáze a formuláře.' });
   }
   const id = Number(req.params.id);
@@ -189,7 +188,7 @@ formsRouter.get('/custom-fields', (_req, res) => {
 });
 
 formsRouter.post('/custom-fields', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageStudio) {
     return res.status(403).json({ error: 'Nemáte oprávnění přidávat vlastní otázky.' });
   }
   try {
@@ -206,7 +205,7 @@ formsRouter.post('/custom-fields', (req, res) => {
 });
 
 formsRouter.patch('/custom-fields/:key', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageStudio) {
     return res.status(403).json({ error: 'Nemáte oprávnění upravovat vlastní otázky.' });
   }
   try {
@@ -222,7 +221,7 @@ formsRouter.patch('/custom-fields/:key', (req, res) => {
 });
 
 formsRouter.delete('/custom-fields/:key', (req, res) => {
-  if (!req.perms.superadmin && !req.perms.canManageStudio && !req.perms.canCreate && !req.perms.canEdit) {
+  if (!req.perms.superadmin && !req.perms.canManageStudio) {
     return res.status(403).json({ error: 'Nemáte oprávnění mazat vlastní otázky.' });
   }
   try {
@@ -248,35 +247,27 @@ formsRouter.get('/views', (req, res) => {
 formsRouter.post('/views', (req, res) => {
   const name = String(req.body?.name ?? '').trim().slice(0, 60);
   if (!name) return res.status(400).json({ error: 'Zadejte název pohledu.' });
-  const cfg = req.body?.config ?? {};
-  const viewId = saveView(req.user.id, name, cfg);
+  const cfg = restrictViewConfig(req.body?.config, req.perms);
 
   // Pokud je s tímto pohledem propojený list v Google Sheets, aktualizujeme jeho pravidla a spustíme sync
-  const syncedViews = kvGet('synced_view_sheets', []);
-  let updatedSync = false;
-  for (const sv of syncedViews) {
-    if (Number(sv.viewId) === Number(viewId) || String(sv.tabName || '').toLowerCase() === name.toLowerCase()) {
-      sv.viewId = viewId;
-      if (cfg.formId) sv.formId = Number(cfg.formId);
-      if (Array.isArray(cfg.columns) && cfg.columns.length) sv.columns = cfg.columns;
-      if (cfg.filters !== undefined) sv.filters = cfg.filters;
-      if (cfg.q !== undefined) sv.q = cfg.q;
-      if (cfg.sortBy) sv.sort = cfg.sortBy;
-      if (cfg.sortDir) sv.dir = cfg.sortDir;
-      updatedSync = true;
-    }
-  }
-  if (updatedSync) {
-    kvSet('synced_view_sheets', syncedViews);
-    requestSync(500);
-  }
+  const { viewId, updatedSync } = tx(() => {
+    const id = saveView(req.user.id, name, cfg);
+    const updated = canSyncViews(req.perms)
+      && updateSyncedViewConfig({ viewId: id, userId: req.user.id, cfg, allowedColumns: req.perms.columns });
+    return { viewId: id, updatedSync: updated };
+  });
+  if (updatedSync) requestSync(500);
 
   res.json({ ok: true, id: viewId });
 });
 
 formsRouter.delete('/views/:id', (req, res) => {
   const id = Number(req.params.id);
-  deleteView(id, req.user.id);
-  removeSyncedViewByViewId(id);
+  const deleted = tx(() => {
+    if (!deleteView(id, req.user.id)) return false;
+    removeSyncedViewByViewId(id);
+    return true;
+  });
+  if (!deleted) return res.status(404).json({ error: 'Pohled nenalezen.' });
   res.json({ ok: true });
 });

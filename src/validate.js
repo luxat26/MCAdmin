@@ -158,19 +158,47 @@ export function normalizeValue(col, raw) {
   }
 }
 
+/** Je pole v daném formuláři zapnuté? (`fc` = položka fieldsConfig) */
+function isFieldEnabled(field, fc) {
+  if (fc?.deleted) return false;
+  return fc && fc.enabled !== undefined ? !!fc.enabled : field.defaultEnabled !== false;
+}
+
+/**
+ * Vstup veřejného formuláře pro vyhodnocení pravidel: jen pole zapnutá v ročníku, ve tvaru, v jakém
+ * je vyhodnocuje stránka (readFormValues()). Zaškrtávátka a výběry se převedou na uložený tvar
+ * (`yes` → `Ano`), ostatní zůstávají, jak je člověk napsal; PSČ, telefon apod. přeformátuje
+ * a všechno ověří až validateRegistration().
+ * @param {Record<string, unknown>} input
+ * @param {Record<string, object>|null} [fieldsConfig=null]
+ * @param {{ catalogState?: object|null, excludeKeys?: Set<string>|null }} [opts]
+ * @returns {Record<string, unknown>}
+ */
+export function normalizeFormInput(input, fieldsConfig = null, { catalogState = null, excludeKeys = null } = {}) {
+  const values = {};
+  for (const f of FIELDS) {
+    const fc = fieldsConfig?.[f.key];
+    if (excludeKeys?.has(f.key) || !isFieldEnabled(f, fc)) continue;
+    const col = buildEffectiveField(f, fc, catalogState);
+    const r = col.type === 'bool' || col.type === 'select' ? normalizeValue(col, input?.[f.key]) : null;
+    values[f.key] = r?.ok ? r.value : input?.[f.key];
+  }
+  return values;
+}
+
 /**
  * Validuje celý záznam (všechna pole formuláře).
  * Pokud je předán fieldsConfig daného formuláře, zohlední vypnutá pole a změněnou povinnost.
  * `hiddenKeys` (pole skrytá podmíněnou logikou, issue #121) se berou jako vypnutá: nejsou povinná a ukládají se prázdná.
+ * `enforceRequiredBools` (veřejný formulář, #351): povinné zaškrtávátko musí být „Ano“. Admin ho nevynucuje,
+ * aby šlo zapsat a upravit i účastníka, který souhlas nedal.
  */
-export function validateRegistration(input, fieldsConfig = null, { hiddenKeys = null, catalogState = null } = {}) {
+export function validateRegistration(input, fieldsConfig = null, { hiddenKeys = null, catalogState = null, enforceRequiredBools = false } = {}) {
   const data = {};
   const errors = {};
   for (const f of FIELDS) {
     const fc = fieldsConfig && typeof fieldsConfig === 'object' ? fieldsConfig[f.key] : null;
-    const isDeleted = fc && !!fc.deleted;
-    const isEnabled = isDeleted ? false : (fc && fc.enabled !== undefined ? !!fc.enabled : f.defaultEnabled !== false);
-    if (!isEnabled || hiddenKeys?.has(f.key)) {
+    if (!isFieldEnabled(f, fc) || hiddenKeys?.has(f.key)) {
       // Vlastní otázka jiného ročníku zůstává prázdná, aby se sloupec dal po smazání uklidit (#196).
       data[f.key] = f.type === 'bool' && !isCustomFieldHiddenInForm(f, fc) ? 'Ne' : '';
       continue;
@@ -179,6 +207,9 @@ export function validateRegistration(input, fieldsConfig = null, { hiddenKeys = 
     const r = normalizeValue(effectiveCol, input?.[f.key]);
     if (r.ok) data[f.key] = r.value;
     else errors[f.key] = r.error;
+    if (enforceRequiredBools && effectiveCol.type === 'bool' && effectiveCol.required && r.ok && r.value !== 'Ano') {
+      errors[f.key] = 'Povinné pole.';
+    }
   }
   return { ok: Object.keys(errors).length === 0, data, errors };
 }
