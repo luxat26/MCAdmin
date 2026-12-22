@@ -103,7 +103,8 @@ export async function rollbackToAuditEntry(targetId, ts) {
     if (!res.ok) throw new Error(data.error || 'Chyba při hromadném návratu v čase');
 
     const count = data.result?.count ?? 0;
-    showActionToast(`Návrat v čase dokončen (vráceno ${count} akcí)`);
+    const skipped = data.result?.skipped ?? 0;
+    showActionToast(`Návrat v čase dokončen (vráceno ${count} akcí${skipped ? `, přeskočeno ${skipped}` : ''})`);
     await loadAuditLog();
     await window.reloadAdminDataIfLoaded?.();
   } catch (err) {

@@ -151,6 +151,19 @@ systemRouter.delete(
 
 const HIDDEN_FIELD_REVERT_ERROR = 'Akce mění sloupec, ke kterému nemáte přístup – vrátit ji může jen superadmin.';
 
+/** Důvod, proč uživatel nesmí dané akce vrátit (sloupcová práva, canDelete, canCreate), jinak null. */
+function revertDenialReason(entries, perms) {
+  if (perms.superadmin) return null;
+  if (entries.some((e) => e.field && e.registration_id != null && !canSeeAuditField(e.field, perms))) return HIDDEN_FIELD_REVERT_ERROR;
+  if (!perms.canDelete && entries.some((e) => e.action === 'create')) {
+    return 'Vrácení vytvoření smaže registraci – nemáte právo mazat registrace.';
+  }
+  if (!perms.canCreate && entries.some((e) => e.action === 'delete')) {
+    return 'Vrácení smazání znovu vytvoří registraci – nemáte oprávnění vytvářet registrace.';
+  }
+  return null;
+}
+
 // Vrácení jedné akce v audit logu (canAudit || superadmin)
 systemRouter.post(
   '/audit/:id/revert',
@@ -158,9 +171,8 @@ systemRouter.post(
   (req, res) => {
     const id = Number(req.params.id);
     const entry = findAuditEntry(id);
-    if (entry?.field && entry.registration_id != null && !canSeeAuditField(entry.field, req.perms)) {
-      return res.status(403).json({ error: HIDDEN_FIELD_REVERT_ERROR });
-    }
+    const denied = revertDenialReason(entry ? [entry] : [], req.perms);
+    if (denied) return res.status(403).json({ error: denied });
     try {
       const result = revertAuditWithCatalogs(id, actorOf(req.user));
       requestSync();
@@ -177,9 +189,8 @@ systemRouter.post(
   requirePermission('canAudit', 'Nemáte oprávnění k hromadnému návratu v čase.'),
   (req, res) => {
     const id = Number(req.params.id);
-    const touchesHidden = listRollbackEntries(id)
-      .some((e) => e.field && e.registration_id != null && !canSeeAuditField(e.field, req.perms));
-    if (touchesHidden) return res.status(403).json({ error: HIDDEN_FIELD_REVERT_ERROR });
+    const denied = revertDenialReason(listRollbackEntries(id), req.perms);
+    if (denied) return res.status(403).json({ error: denied });
     try {
       const result = rollbackAuditWithCatalogs(id, actorOf(req.user));
       requestSync();

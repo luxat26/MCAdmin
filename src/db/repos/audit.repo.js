@@ -8,7 +8,9 @@ import {
   findRegistrationById,
   updateRegistrationField,
   deleteRegistration,
-  restoreRegistration
+  restoreRegistration,
+  isNfcUidTaken,
+  isUpdatableRegistrationColumn
 } from './registrations.repo.js';
 
 /**
@@ -56,6 +58,7 @@ export function findAuditEntry(id) {
 
 /**
  * Nevrácené akce od nejnovější po targetId (včetně), které hromadný návrat v čase vrátí.
+ * Smazání registrace, jejíž vytvoření v rozsahu už bylo vráceno, vynechá: v cílovém bodě neexistovala.
  * @param {number} targetId
  * @returns {object[]}
  */
@@ -63,8 +66,12 @@ export function listRollbackEntries(targetId) {
   return db.prepare(`
     SELECT * FROM audit_log
     WHERE id >= ? AND action IN ('update', 'conflict', 'delete', 'create') AND (reverted_at IS NULL OR reverted_at = '')
+      AND (action != 'delete' OR COALESCE(registration_id, 0) NOT IN (
+        SELECT registration_id FROM audit_log
+        WHERE id >= ? AND action = 'create' AND registration_id IS NOT NULL AND reverted_at != ''
+      ))
     ORDER BY id DESC
-  `).all(Number(targetId));
+  `).all(Number(targetId), Number(targetId));
 }
 
 /**
@@ -146,6 +153,31 @@ export function insertAuditEntry({
   });
 }
 
+/** Přečte snapshot smazané registrace, chybějící nebo poškozený odmítne. */
+function parseDeleteSnapshot(entry) {
+  if (!entry.old_value) throw new Error('Pro smazanou registraci chybí záloha dat v audit logu.');
+  try {
+    return JSON.parse(entry.old_value);
+  } catch {
+    throw new Error('Nepodařilo se přečíst zálohu smazaných dat.');
+  }
+}
+
+const formExists = (formId) => Boolean(db.prepare('SELECT 1 FROM forms WHERE id = ?').get(formId));
+
+/**
+ * Krok hromadného návratu, který už nemá co vrátit: registrace nebo její ročník neexistuje, otázka
+ * byla zrušena, nebo smazaná registrace mezitím žije. Vše ostatní musí projít, jinak návrat selže celý.
+ */
+function isRollbackStepObsolete(entry) {
+  if (entry.action === 'delete') {
+    const rec = parseDeleteSnapshot(entry);
+    return !formExists(Number(rec?.form_id || 1)) || Boolean(findRegistrationById(rec?.id ?? null));
+  }
+  if (!findRegistrationById(entry.registration_id)) return true;
+  return entry.action !== 'create' && !isUpdatableRegistrationColumn(entry.field);
+}
+
 /**
  * Vrátí jednu konkrétní akci v audit logu (obnoví smazaného, vrátí editované pole, smaže vytvořeného).
  * @param {number|string} auditId
@@ -159,30 +191,29 @@ export function revertAuditAction(auditId, actor) {
   return tx(() => {
     const entry = db.prepare('SELECT * FROM audit_log WHERE id = ?').get(numId);
     if (!entry) throw new Error('Auditní záznam nebyl nalezen.');
+    if (entry.reverted_at) throw new Error('Tento záznam již byl vrácen.');
 
     let result = null;
     const now = nowLocal();
 
     if (entry.action === 'delete') {
-      if (!entry.old_value) throw new Error('Pro smazanou registraci chybí záloha dat v audit logu.');
-      let rec;
-      try {
-        rec = JSON.parse(entry.old_value);
-      } catch {
-        throw new Error('Nepodařilo se přečíst zálohu smazaných dat.');
-      }
-      const formId = Number(rec.form_id || 1);
-      if (!db.prepare('SELECT 1 FROM forms WHERE id = ?').get(formId)) {
+      const rec = parseDeleteSnapshot(entry);
+      const formId = Number(rec?.form_id || 1);
+      if (!formExists(formId)) {
         throw new Error(`Databáze/ročník #${formId} této registrace byl smazán – registraci nelze obnovit (data zůstávají v audit logu).`);
       }
-      const restoredSeq = restoreRegistration(rec)?.seq_id || rec.seq_id || rec.id;
+      const restored = restoreRegistration(rec);
+      const restoredSeq = restored.seq_id;
       const renumbered = Number(restoredSeq) !== Number(rec.seq_id || rec.id) ? ` – původní #${rec.seq_id} mezitím patří jinému záznamu, nové číslo #${restoredSeq}` : '';
+      const nfcDropped = rec.nfc_uid && !restored.nfc_uid ? ' – bez NFC visačky, mezitím patří jinému účastníkovi' : '';
+      // Vrácené vytvoření po obnově znovu platí, aby ho šlo vrátit i hromadným návratem.
+      db.prepare("UPDATE audit_log SET reverted_at = NULL, reverted_by = NULL WHERE registration_id = ? AND action = 'create'").run(rec.id);
       result = { type: 'restore', id: rec.id, seqId: restoredSeq, name: `${rec.first_name} ${rec.last_name}` };
       insertAuditEntry({
         actor,
         action: 'revert',
         registrationId: rec.id,
-        note: `Obnoven smazaný účastník #${restoredSeq} (${rec.first_name} ${rec.last_name}) z auditu #${numId}${renumbered}`,
+        note: `Obnoven smazaný účastník #${restoredSeq} (${rec.first_name} ${rec.last_name}) z auditu #${numId}${renumbered}${nfcDropped}`,
       });
     } else if (entry.action === 'update' || entry.action === 'conflict') {
       if (!entry.field) throw new Error('Auditní záznam neobsahuje název pole.');
@@ -191,6 +222,9 @@ export function revertAuditAction(auditId, actor) {
 
       const curVal = String(rec[entry.field] ?? '');
       const restoreVal = entry.old_value ?? '';
+      if (entry.field === 'nfc_uid' && isNfcUidTaken(restoreVal, rec.id)) {
+        throw new Error('Původní NFC visačka mezitím patří jinému účastníkovi.');
+      }
       updateRegistrationField(rec.id, entry.field, restoreVal);
       result = { type: 'update', id: rec.id, field: entry.field, from: curVal, to: restoreVal };
       insertAuditEntry({
@@ -204,16 +238,17 @@ export function revertAuditAction(auditId, actor) {
       });
     } else if (entry.action === 'create') {
       const rec = findRegistrationById(entry.registration_id);
-      if (rec) {
-        deleteRegistration(rec.id);
-        result = { type: 'delete', id: rec.id, note: `Odstraněn vytvořený účastník #${rec.seq_id || rec.id}` };
-        insertAuditEntry({
-          actor,
-          action: 'revert',
-          registrationId: rec.id,
-          note: `Vráceno vytvoření účastníka #${rec.seq_id || rec.id} z auditu #${numId} (smazáno)`,
-        });
-      }
+      if (!rec) throw new Error(`Registrace #${entry.registration_id} už neexistuje, její vytvoření nelze vrátit.`);
+      deleteRegistration(rec.id);
+      result = { type: 'delete', id: rec.id, note: `Odstraněn vytvořený účastník #${rec.seq_id || rec.id}` };
+      // ADR-002: běžný záznam o smazání se snapshotem, aby šel účastník znovu obnovit.
+      insertAuditEntry({
+        actor,
+        action: 'delete',
+        registrationId: rec.id,
+        oldValue: JSON.stringify(rec),
+        note: `Vráceno vytvoření účastníka #${rec.seq_id || rec.id} z auditu #${numId} (smazáno)`,
+      });
     } else {
       throw new Error(`Tento typ akce (${entry.action}) nelze automaticky vrátit.`);
     }
@@ -227,9 +262,10 @@ export function revertAuditAction(auditId, actor) {
 
 /**
  * Hromadný návrat v čase: vrátí všechny akce od nejnovější zpět až k zadanému targetAuditId.
+ * Buď projde celý, nebo nezmění nic (ADR-001); kroky, které už nemají co vrátit, přeskočí a vypíše.
  * @param {number|string} targetAuditId
  * @param {string} actor
- * @returns {{ targetId: number, count: number, results: object[] }}
+ * @returns {{ targetId: number, count: number, skipped: number, results: object[] }}
  */
 export function rollbackAuditTo(targetAuditId, actor) {
   const targetId = Number(targetAuditId);
@@ -244,21 +280,35 @@ export function rollbackAuditTo(targetAuditId, actor) {
     }
 
     const results = [];
+    const skippedIds = [];
     for (const entry of entries) {
       try {
+        if (isRollbackStepObsolete(entry)) {
+          skippedIds.push(entry.id);
+          continue;
+        }
         const r = revertAuditAction(entry.id, actor);
         results.push({ auditId: entry.id, action: entry.action, ...r });
       } catch (err) {
-        console.warn(`[rollback] Chyba při vrácení auditní akce #${entry.id}:`, err.message);
+        throw new Error(
+          `Návrat v čase se neprovedl, nic se nezměnilo. Nelze vrátit auditní záznam #${entry.id} (registrace #${entry.registration_id ?? '?'}): ${err.message}`,
+          { cause: err }
+        );
       }
     }
+    if (!results.length) {
+      throw new Error('Žádnou z akcí už nelze vrátit – registrace, ročník nebo pole neexistuje.');
+    }
+    const skippedNote = skippedIds.length
+      ? ` Přeskočeno ${skippedIds.length} (už není co vrátit): ${skippedIds.slice(0, 20).map((id) => `#${id}`).join(', ')}${skippedIds.length > 20 ? ' …' : ''}.`
+      : '';
 
     insertAuditEntry({
       actor,
       action: 'rollback_point',
-      note: `Hromadný návrat v čase k auditu #${targetId}: úspěšně vráceno ${results.length} akcí.`,
+      note: `Hromadný návrat v čase k auditu #${targetId}: úspěšně vráceno ${results.length} akcí.${skippedNote}`,
     });
 
-    return { targetId, count: results.length, results };
+    return { targetId, count: results.length, skipped: skippedIds.length, results };
   });
 }

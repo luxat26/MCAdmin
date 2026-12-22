@@ -74,6 +74,30 @@ export function insertRegistration(data, { createdAt = nowLocal(), gdpr = 'Ano',
   });
 }
 
+// Provozní sloupce mimo FIELDS, které jde upravit a vrátit přes Time-Travel.
+const OPERATIONAL_COLUMNS = ['nfc_uid', 'checked_in_at', 'tshirt_picked_up_at', 'kiosk_message', 'internal_note'];
+
+/**
+ * Jde hodnotu sloupce registrace zapsat přes updateRegistrationField()?
+ * @param {string} key
+ * @returns {boolean}
+ */
+export function isUpdatableRegistrationColumn(key) {
+  return COLUMN_KEYS.includes(key) || OPERATIONAL_COLUMNS.includes(key);
+}
+
+/**
+ * Má NFC UID už jiná živá registrace? (Bez ohledu na velikost písmen, stejně jako čtečka.)
+ * @param {string} uid
+ * @param {number} exceptId
+ * @returns {boolean}
+ */
+export function isNfcUidTaken(uid, exceptId) {
+  return Boolean(uid) && Boolean(
+    db.prepare('SELECT 1 FROM registrations WHERE LOWER(nfc_uid) = LOWER(?) AND id != ?').get(uid, exceptId)
+  );
+}
+
 /**
  * Upraví hodnotu jednoho povoleného sloupce registrace a aktualizuje updated_at.
  * @param {number|string} id
@@ -81,7 +105,7 @@ export function insertRegistration(data, { createdAt = nowLocal(), gdpr = 'Ano',
  * @param {string|number} value
  */
 export function updateRegistrationField(id, key, value) {
-  if (!COLUMN_KEYS.includes(key) && !['nfc_uid', 'checked_in_at', 'kiosk_message', 'internal_note'].includes(key)) {
+  if (!isUpdatableRegistrationColumn(key)) {
     throw new Error('Neznámý sloupec');
   }
   tx(() => {
@@ -117,37 +141,38 @@ export function deleteRegistration(id) {
 
 /**
  * Obnoví smazanou registraci v DB se všemi původními poli a ID a smaže tombstone (ADR-002).
+ * Nikdy nepřepíše jiný záznam: existující ID odmítne, obsazené NFC UID u obnovené vynechá.
  * @param {object} rec
  * @returns {object|null}
  */
 export function restoreRegistration(rec) {
   if (!rec || !rec.id) throw new Error('Neplatná data pro obnovení registrace.');
   return tx(() => {
+    if (findRegistrationById(rec.id)) throw new Error('Registrace už existuje.');
     const formId = Number(rec.form_id || 1);
+    const seqId = Number(rec.seq_id || rec.id);
     // #266: číslo mezitím patří jinému záznamu (starší data) → obnovit pod novým volným číslem.
-    const taken = rec.seq_id && db.prepare('SELECT 1 FROM registrations WHERE form_id = ? AND seq_id = ? AND id != ?')
-      .get(formId, Number(rec.seq_id), rec.id);
-    if (taken) rec = { ...rec, seq_id: nextSeqId(formId) };
+    const seqTaken = findRegistrationBySeq(formId, seqId);
+    rec = { ...rec, form_id: formId, seq_id: seqTaken ? nextSeqId(formId) : seqId };
+    if (isNfcUidTaken(rec.nfc_uid, rec.id)) rec.nfc_uid = '';
     const allCols = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((r) => r.name));
     const insertKeys = [];
     const insertVals = [];
     for (const [k, v] of Object.entries(rec)) {
-      if (allCols.has(k)) {
+      // Chybějící hodnoty (starší snapshot) doplní výchozí hodnota sloupce ve správném typu.
+      if (allCols.has(k) && v != null) {
         insertKeys.push(`"${k}"`);
-        insertVals.push(v ?? '');
+        insertVals.push(v);
       }
     }
     const colsSql = insertKeys.join(', ');
     const qs = new Array(insertKeys.length).fill('?').join(', ');
-    db.prepare(`INSERT OR REPLACE INTO registrations (${colsSql}) VALUES (${qs})`).run(...insertVals);
+    db.prepare(`INSERT INTO registrations (${colsSql}) VALUES (${qs})`).run(...insertVals);
 
     // ADR-002: Odstraníme ID ze seznamu smazaných, aby jej Google Sheets sync nesmazal
     db.prepare('DELETE FROM deleted_registrations WHERE id = ?').run(rec.id);
-    if (rec.seq_id) {
-      const key = `deleted_seq_form_${rec.form_id || 1}`;
-      const list = kvGet(key, []).filter((s) => Number(s) !== Number(rec.seq_id));
-      kvSet(key, list);
-    }
+    const key = `deleted_seq_form_${formId}`;
+    kvSet(key, kvGet(key, []).filter((s) => Number(s) !== rec.seq_id));
     bumpSheetsSyncRevision();
     return findRegistrationById(rec.id);
   });
