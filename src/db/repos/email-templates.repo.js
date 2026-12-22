@@ -30,13 +30,15 @@ export const DEFAULT_EMAIL_CONFIG = {
 
 /**
  * Načte efektivní e-mailovou konfiguraci (KV store + fallbacky z env).
+ * @param {object} [overrides={}] neuložené hodnoty z formuláře (ověření spojení)
  * @returns {object}
  */
-export function getEmailConfig() {
+export function getEmailConfig(overrides = {}) {
   const stored = kvGet('email_config', {});
   const merged = {
     ...DEFAULT_EMAIL_CONFIG,
     ...stored,
+    ...overrides,
     ticketPricing: { ...DEFAULT_EMAIL_CONFIG.ticketPricing, ...(stored.ticketPricing || {}) }
   };
   if (!merged.smtpHost && process.env.SMTP_HOST) merged.smtpHost = process.env.SMTP_HOST;

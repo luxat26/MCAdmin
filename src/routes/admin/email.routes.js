@@ -12,7 +12,7 @@ import {
 import { ENV_VALUE_REFUSED } from '../../config.js';
 import { nowLocal } from '../../validate.js';
 import { actorOf } from '../../auth.js';
-import { compileEmail, sendEmail, sendBulkEmails, verifySmtp, verifyRelay } from '../../email.js';
+import { compileEmail, sendEmail, sendBulkEmails, isEmailSimulated, verifySmtp, verifyRelay } from '../../email.js';
 import { parseEmailConfigUpdate } from '../../domain/email-config.js';
 import { MAIL_CHANNELS, describeChannels, mergeRelaySettings, ownRelay, sendMethodOf } from '../../domain/mail-channels.js';
 import {
@@ -49,6 +49,10 @@ function publicEmailConfig(cfg, superadmin = false) {
 }
 
 const APPS_SCRIPT_URL = /^https:\/\/script\.google\.com\//;
+
+/** Zadal uživatel nové heslo? Prázdné nebo maskované (hvězdičky/tečky) znamená „použij uložené“. */
+const isTypedSecret = (value) => typeof value === 'string' && value.trim() !== '' && !/^[*•]+$/.test(value.trim());
+const smtpHostOf = (cfg) => String(cfg.smtpHost || 'smtp.gmail.com').trim().toLowerCase();
 
 // Konfigurace e-mailu (heslo je maskováno pro bezpečný přenos)
 emailRouter.get('/email/config', requireEmailPerm, (req, res) => {
@@ -272,28 +276,25 @@ emailRouter.post('/email/test', requireEmailPerm, async (req, res) => {
   }
 });
 
-// Ověření spojení se SMTP serverem
+// Ověření spojení se SMTP serverem nebo s relayi (i neuložené údaje z formuláře); nic neodesílá.
 emailRouter.post('/email/verify-smtp', requireEmailPerm, async (req, res) => {
+  if (!req.perms?.superadmin) return res.status(403).json({ error: 'Pouze superadmin smí ověřovat spojení.' });
   try {
-    let cfg = getEmailConfig();
-    if (req.body && (req.body.smtpHost || req.body.smtpUser !== undefined)) {
-      const rawPass = typeof req.body.smtpPass === 'string' ? req.body.smtpPass.trim() : '';
-      const effectivePass = (!rawPass || rawPass === '********' || rawPass === '••••••••••••••••' || rawPass === '••••••••')
-        ? cfg.smtpPass
-        : req.body.smtpPass;
-
-      cfg = {
-        ...cfg,
-        smtpHost: req.body.smtpHost !== undefined ? req.body.smtpHost : cfg.smtpHost,
-        smtpPort: req.body.smtpPort !== undefined ? Number(req.body.smtpPort) : cfg.smtpPort,
-        smtpUser: req.body.smtpUser !== undefined ? req.body.smtpUser : cfg.smtpUser,
-        smtpPass: effectivePass,
-        simulationMode: req.body.simulationMode !== undefined ? Boolean(req.body.simulationMode) : cfg.simulationMode
-      };
+    const { smtpHost, smtpPort, smtpUser, smtpPass, simulationMode, sendMethod } = req.body || {};
+    const cfg = getEmailConfig({
+      ...(typeof smtpHost === 'string' ? { smtpHost: smtpHost.trim() } : {}),
+      ...(smtpPort !== undefined ? { smtpPort: Number(smtpPort) } : {}),
+      ...(typeof smtpUser === 'string' ? { smtpUser } : {}),
+      ...(isTypedSecret(smtpPass) ? { smtpPass } : {}),
+      ...(simulationMode !== undefined ? { simulationMode: Boolean(simulationMode) } : {}),
+      ...(sendMethod === 'relay' || sendMethod === 'smtp' ? { sendMethod } : {})
+    });
+    // Uložené heslo smí jen na uložený server.
+    if (!isEmailSimulated(cfg) && sendMethodOf(cfg) === 'smtp'
+      && !isTypedSecret(smtpPass) && smtpHostOf(cfg) !== smtpHostOf(getEmailConfig())) {
+      return res.status(400).json({ ok: false, error: 'Pro jiný SMTP server zadejte heslo znovu.' });
     }
-    if (req.body?.sendMethod === 'relay' || req.body?.sendMethod === 'smtp') cfg = { ...cfg, sendMethod: req.body.sendMethod };
-    const result = await verifySmtp(cfg);
-    res.json(result);
+    res.json(await verifySmtp(cfg));
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -310,6 +311,9 @@ emailRouter.post('/email/verify-relay', requireEmailPerm, async (req, res) => {
   if (!relay) return res.status(400).json({ ok: false, error: 'Vyplňte URL i heslo relaye.' });
   if (!APPS_SCRIPT_URL.test(relay.url)) {
     return res.status(400).json({ ok: false, error: 'URL musí být webová aplikace Apps Script (https://script.google.com/…).' });
+  }
+  if (!isTypedSecret(req.body?.secret) && relay.url !== ownRelay(cfg, channel)?.url) {
+    return res.status(400).json({ ok: false, error: 'Pro jinou URL zadejte heslo relaye znovu.' });
   }
   try {
     res.json(await verifyRelay(relay));

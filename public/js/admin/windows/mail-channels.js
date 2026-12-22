@@ -3,7 +3,7 @@
 //  (Lektoři – formuláře · Účastníci – formuláře · Komunikace – hromadné).
 // =============================================================================
 
-import { apiFetch, escapeHtml, showActionToast } from '../core/index.js';
+import { apiFetch, escapeHtml, showActionToast, adminState } from '../core/index.js';
 
 const CHANNELS = [
   { key: 'lecturers', title: '🎤 Lektoři – formuláře', what: 'potvrzení podkladů, nový odkaz, upomínka' },
@@ -18,6 +18,7 @@ const accounts = {};
 let cfgRef = null;
 
 const el = (id) => document.getElementById(id);
+const canVerify = () => Boolean(adminState.currentUser?.permissions?.superadmin);
 const methodValue = () => document.querySelector('input[name="cfgSendMethod"]:checked')?.value || 'relay';
 
 function accountHtml(key) {
@@ -63,7 +64,7 @@ export function renderRelayChannels(cfg) {
       <label>Heslo relaye:
         <input type="password" id="relaySecret-${key}" class="win-input" autocomplete="new-password" value="${ch.hasSecret && !ch.fromEnv ? SECRET_MASK : ''}" placeholder="${ch.hasSecret ? 'uloženo' : ''}">
       </label>
-      <div><button type="button" class="win-btn" data-verify-relay="${key}">🔌 Ověřit</button></div>
+      ${canVerify() ? `<div><button type="button" class="win-btn" data-verify-relay="${key}">🔌 Ověřit</button></div>` : ''}
     </div>`;
   }).join('');
 }
@@ -82,7 +83,7 @@ export function loadSendMethodForm(cfg) {
   document.querySelectorAll('input[name="cfgSendMethod"]').forEach((r) => { r.checked = r.value === method; });
   applySendMethod(method);
   renderRelayChannels(cfg);
-  if (method === 'relay' && !loadSendMethodForm.verified) {
+  if (method === 'relay' && canVerify() && !loadSendMethodForm.verified) {
     loadSendMethodForm.verified = true;
     verifyAllRelays();
   }

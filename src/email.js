@@ -17,52 +17,9 @@ import { nowLocal } from './validate.js';
 import { pingRelay, createRelayTransport } from './services/email-relay.js';
 import { MAIL_CHANNELS, ownRelay, resolveRelay, sendMethodOf, isSendingConfigured } from './domain/mail-channels.js';
 import { isRealEmailAllowed } from './config.js';
+import { generateSpaydString } from './domain/spayd.js';
 
-/**
- * Převede české číslo účtu (např. 123456789/0100 nebo 19-123456789/0100) na validní IBAN.
- * Pokud je již zadán IBAN, vrátí jej očištěný.
- */
-export function accountToIban(accountStr) {
-  if (!accountStr || typeof accountStr !== 'string') return '';
-  const clean = accountStr.trim().replace(/\s+/g, '').toUpperCase();
-  if (clean.startsWith('CZ') && clean.length === 24) return clean;
-
-  const match = clean.match(/^(?:(\d{1,6})-)?(\d{1,10})\/(\d{4})$/);
-  if (!match) return clean;
-
-  const prefix = (match[1] || '').padStart(6, '0');
-  const number = match[2].padStart(10, '0');
-  const bankCode = match[3];
-
-  // Výpočet kontrolních číslic ISO 7064 mod 97-10 pro ČR (CZ = 12 35)
-  const bban = `${bankCode}${prefix}${number}`;
-  const numericStr = `${bban}123500`;
-  const checksum = 98n - (BigInt(numericStr) % 97n);
-  const checkDigits = String(checksum).padStart(2, '0');
-
-  return `CZ${checkDigits}${bban}`;
-}
-
-/**
- * Vygeneruje platební řetězec standardu SPAYD (Short Payment Descriptor).
- */
-export function generateSpaydString({ account, amount, vs, message = 'MC-2026' }) {
-  const iban = accountToIban(account);
-  const amt = Number(amount) || 0;
-  // Očištění zprávy na ASCII
-  const cleanMsg = String(message || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9 _-]/g, '')
-    .slice(0, 60);
-
-  let spayd = `SPD*1.0*ACC:${iban}*AM:${amt.toFixed(2)}*CC:CZK`;
-  if (vs) spayd += `*X-VS:${vs}`;
-  if (cleanMsg) spayd += `*MSG:${cleanMsg}`;
-  spayd += '*';
-
-  return spayd;
-}
+export { accountToIban, generateSpaydString } from './domain/spayd.js';
 
 /**
  * Vygeneruje Data URL (PNG base64) QR kódu ze SPAYD řetězce.
@@ -84,16 +41,18 @@ export async function generateQrCodeDataUrl(spaydString) {
   }
 }
 
+/** Cena uložená u přihlášky; `null`, když chybí nebo není platná. */
+function getSavedPrice(registration) {
+  const explicit = parsePriceNumber(registration?.total_price);
+  return explicit !== null && explicit >= 0 ? explicit : null;
+}
+
 /**
  * Určí částku k úhradě pro konkrétní přihlášku podle total_price (je-li povolena) nebo typu vstupenky a ceníku.
  */
 function getPaymentAmount(registration, cfg = null, canSeeTotalPrice = true) {
-  if (canSeeTotalPrice) {
-    const explicit = parsePriceNumber(registration?.total_price);
-    if (explicit !== null && explicit >= 0) {
-      return explicit;
-    }
-  }
+  const explicit = canSeeTotalPrice ? getSavedPrice(registration) : null;
+  if (explicit !== null) return explicit;
   const config = cfg || getEmailConfig();
   const ticket = String(registration?.ticket_type || '').trim();
   if (ticket && config.ticketPricing && config.ticketPricing[ticket] !== undefined) {
@@ -116,37 +75,46 @@ const QR_TEXT = '[Platební QR kód]';
 
 /**
  * Zkompiluje šablonu e-mailu dosazením všech proměnných pro daného účastníka.
+ * `allowedColumns` (null = vše) omezí proměnné šablony. Výsledek určený správci (náhled, test) navíc neukáže skryté
+ * sloupce ani v patičce, částce a QR platbě (ADR-003). `toParticipant` = e-mail dostane sám účastník, ten je má vždy.
  */
-export async function compileEmail({ template, registration, config = null, allowedColumns = null }) {
+export async function compileEmail({ template, registration, config = null, allowedColumns = null, toParticipant = false }) {
   const cfg = config || getEmailConfig();
   const reg = registration || {};
 
-  const canSeeTotalPrice = allowedColumns === null || (Array.isArray(allowedColumns) && allowedColumns.includes('total_price'));
+  const canUse = (key) => allowedColumns === null || (Array.isArray(allowedColumns) && allowedColumns.includes(key));
+  const canShow = (key) => toParticipant || canUse(key);
+  const canSeeTotalPrice = canUse('total_price');
+  // Částka je z uložené ceny, bez ní z typu vstupenky; QR platba navíc odečítá přijaté platby.
+  const showAmount = canShow('total_price') && (getSavedPrice(reg) !== null || canShow('ticket_type'));
+  const showPayment = showAmount && canShow('payment_status');
   const amount = getPaymentAmount(reg, cfg, canSeeTotalPrice);
   const vs = getVariableSymbol(reg);
   const paid = canSeeTotalPrice && reg.id ? getPaidTotal(reg.id) : 0;
   const amountDue = canSeeTotalPrice ? Math.max(0, amount - paid) : amount;
-  const qrAmount = amountDue;
+  const qrAmount = showPayment ? amountDue : 0;
   const account = cfg.bankAccount || '123456789/0100';
+
+  const payerName = ['first_name', 'last_name'].map((key) => (canShow(key) && reg[key]) || '');
+  const isNameHidden = !canShow('first_name') && !canShow('last_name');
 
   const spayd = qrAmount > 0
     ? generateSpaydString({
         account,
         amount: qrAmount,
         vs,
-        message: `${reg.first_name || ''} ${reg.last_name || ''} - MC`.trim()
+        message: `${isNameHidden ? `#${reg.seq_id || reg.id || ''}` : payerName.join(' ')} - MC`.trim()
       })
     : '';
 
   const qrDataUrl = qrAmount > 0 ? await generateQrCodeDataUrl(spayd) : null;
-  const canSeeTicket = allowedColumns === null || (Array.isArray(allowedColumns) && allowedColumns.includes('ticket_type'));
 
   const extraVars = {
     id: String(reg.id || ''),
     seq_id: String(reg.seq_id || reg.id || ''),
-    amount: String(amount),
+    ...(showAmount ? { amount: String(amount) } : {}),
     variable_symbol: vs,
-    ...(canSeeTotalPrice ? {
+    ...(canSeeTotalPrice && showPayment ? {
       paid_amount: String(paid),
       amount_due: String(amountDue),
       overpayment: String(Math.max(0, paid - amount)),
@@ -155,8 +123,8 @@ export async function compileEmail({ template, registration, config = null, allo
     account_number: account,
     bank_account: account,
     event_name: 'MC 2026',
-    qr_code: qrDataUrl ? QR_TEXT : '',
-    ...(canSeeTicket ? { ticket_type: reg.ticket_type || 'Standard' } : {}),
+    ...(showPayment ? { qr_code: qrDataUrl ? QR_TEXT : '' } : {}),
+    ...(canUse('ticket_type') ? { ticket_type: reg.ticket_type || 'Standard' } : {}),
     ...getWorkshopTemplateVars(reg, allowedColumns),
   };
 
@@ -186,7 +154,7 @@ export async function compileEmail({ template, registration, config = null, allo
       <div style="font-size: 15px; white-space: pre-wrap; line-height: 1.6;">${bodyHtml}</div>
     </div>
     <div style="background-color: #f0f0f0; border-top: 1px solid #e0e0e0; padding: 12px 20px; font-size: 11px; color: #666666; text-align: center;">
-      Tento e-mail byl vygenerován systémem MC 2026 pro účastníka ${escapeHtml(reg.email || '')}.<br>
+      Tento e-mail byl vygenerován systémem MC 2026 pro účastníka ${escapeHtml(canShow('email') ? reg.email || '' : `#${reg.seq_id || reg.id || ''}`)}.<br>
       V případě dotazů odpovězte na tento e-mail nebo kontaktujte pořadatele na ${escapeHtml(cfg.senderEmail || '')}.
     </div>
   </div>
@@ -201,7 +169,7 @@ export async function compileEmail({ template, registration, config = null, allo
     qrDataUrl,
     qrCodeDataUrl: qrDataUrl,
     spayd,
-    amount,
+    amount: showAmount ? amount : null,
     vs
   };
 }
@@ -518,7 +486,8 @@ export async function sendBulkEmails({
         template: { ...baseTpl },
         registration: rec,
         config: cfg,
-        allowedColumns
+        allowedColumns,
+        toParticipant: true
       });
 
       const sendRes = await sendEmail({
