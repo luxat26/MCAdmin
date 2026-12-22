@@ -113,6 +113,8 @@ export function runFastGuardrailChecks(rootDir = process.cwd()) {
   // 0. Check required living memory, governance & charter files exist
   const requiredDocs = [
     'GEMINI.md',
+    'AGENTS.md',
+    '.github/copilot-instructions.md',
     'TODOLIST.md',
     'CHANGELOG.md',
     '.agents/CONTEXT_MAP.md',
@@ -187,7 +189,7 @@ export function runFastGuardrailChecks(rootDir = process.cwd()) {
   }
 
   // 0c. Check norm-to-code symbol consistency & guard against phantom symbols in governance docs
-  const govDocFiles = ['GEMINI.md', 'src/AGENTS.md', 'public/AGENTS.md', ...collectFiles(rootDir, '.agents', ['.md'])];
+  const govDocFiles = ['GEMINI.md', 'AGENTS.md', '.github/copilot-instructions.md', 'src/AGENTS.md', 'public/AGENTS.md', ...collectFiles(rootDir, '.agents', ['.md'])];
   for (const docRel of govDocFiles) {
     const docAbs = path.join(rootDir, docRel);
     if (!fs.existsSync(docAbs)) continue;
@@ -228,7 +230,7 @@ export function runFastGuardrailChecks(rootDir = process.cwd()) {
 
   // 1. Check UTF-8 integrity (no replacement characters \uFFFD) across all source/doc files
   const textFiles = TEXT_SCAN_DIRS.flatMap((d) => collectFiles(rootDir, d, ['.js', '.html', '.css', '.md']));
-  for (const rel of ['GEMINI.md', 'TODOLIST.md', 'CHANGELOG.md', ...textFiles]) {
+  for (const rel of ['GEMINI.md', 'AGENTS.md', '.github/copilot-instructions.md', 'TODOLIST.md', 'CHANGELOG.md', ...textFiles]) {
     const abs = path.join(rootDir, rel);
     if (!fs.existsSync(abs)) continue;
     const content = fs.readFileSync(abs, 'utf8');

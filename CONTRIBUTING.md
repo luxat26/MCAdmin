@@ -54,6 +54,6 @@ Nejasné nebo sporné zadání, produktová otázka: komentář na Issue a ští
 
 ## 5. Práce s AI agentem
 
-Agent (Claude Code, Gemini) si na začátku přečte [`CLAUDE.md`](CLAUDE.md) / `GEMINI.md`, pak `TODOLIST.md` a `.agents/CONTEXT_MAP.md`. Podle přihlášeného GitHub účtu pozná, že pracuje v **režimu přispěvatele** (`CLAUDE.md` §6): vybírá práci ze zdrojů výše a PR dotáhne přes nezávislého `verify-agent` až do mergnutí (kromě výjimek v §3). Doporučený první prompt:
+Agent (Claude Code přes [`CLAUDE.md`](CLAUDE.md), Gemini přes [`GEMINI.md`](GEMINI.md), GitHub Copilot přes [`.github/copilot-instructions.md`](.github/copilot-instructions.md) i Codex / Cursor přes [`AGENTS.md`](AGENTS.md)) si na začátku načte pravidla, pak `TODOLIST.md` a `.agents/CONTEXT_MAP.md`. Podle přihlášeného GitHub účtu (`gh api user --jq .login` ≠ `luxat26`) pozná, že pracuje v **režimu přispěvatele** (`CLAUDE.md` §6): vybírá práci ze zdrojů výše a PR dotáhne přes nezávislého `verify-agent` až do mergnutí (kromě výjimek v §3). Vlastní instrukční soubory pro lokálního agenta necommituj do `.github/` ani do kořene repa (spadají pod `CODEOWNERS` a zablokují samoschválení; patří do `.git/info/exclude`). Doporučený první prompt:
 
 > Přečti CLAUDE.md a CONTRIBUTING.md. Vezmi Issue #<ID> a dotáhni ho přes verify-agent až do mergnutí.
