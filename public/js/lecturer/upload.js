@@ -33,7 +33,7 @@ export async function uploadAttachmentFile(file, { ownerSlug, wsIndex = null } =
   }
   const res = await portalFetch('/api/lecturer-portal/attachments', { method: 'POST', body: payload });
   const att = res.attachment;
-  portalState.attachmentsById.set(att.id, { ...att, previewDataUrl });
+  portalState.attachmentsById.set(att.id, { ...att, claimToken: res.claimToken, previewDataUrl });
   if (ownerSlug === 'lecturers') portalState.lecturer[PHOTO_KEY] = att.id;
   else if (portalState.workshops[wsIndex]) {
     const values = portalState.workshops[wsIndex].values;

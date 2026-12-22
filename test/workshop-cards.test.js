@@ -103,7 +103,7 @@ test('Issue #144: veřejné karty workshopů (optionsMeta, fotka, ADR-003, co_s_
       }),
     });
     assert.equal(upRes.status, 200);
-    const photoId = (await upRes.json()).attachment.id;
+    const { attachment: { id: photoId }, claimToken } = await upRes.json();
     createdAttachmentIds.push(photoId);
 
     // 2. Založíme lektora s e-mailem v lecturer_accounts a workshop přes lektorský portál
@@ -136,6 +136,7 @@ test('Issue #144: veřejné karty workshopů (optionsMeta, fotka, ADR-003, co_s_
             external_links: secretExternalLink,
           },
         ],
+        claimTokens: { [photoId]: claimToken },
       }),
     });
     assert.equal(submitRes.status, 200);

@@ -319,12 +319,15 @@ export async function handlePortalSubmit(event) {
   const sharedAttachmentIds = fieldsOf('workshop').some((f) => f.key === ATT_KEY)
     ? portalState.workshops.flatMap((ws) => ws.values[ATT_KEY] || []).filter((id) => portalState.attachmentsById.get(id)?.sharedWithParticipants)
     : undefined;
+  // Proof that this browser uploaded the files not saved yet (#353).
+  const usedAttIds = [portalState.lecturer[PHOTO_KEY], ...portalState.workshops.flatMap((ws) => ws.values[ATT_KEY] || [])];
+  const claimTokens = Object.fromEntries(usedAttIds.map((id) => [id, portalState.attachmentsById.get(id)?.claimToken]).filter(([, token]) => token));
   try {
     if (portalState.isEditMode) {
-      const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload, sharedAttachmentIds } });
+      const res = await portalFetch('/api/lecturer-portal/session', { method: 'PUT', body: { token: portalState.token, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload, sharedAttachmentIds, claimTokens } });
       portalState.editUrl = ''; hydrateSessionPayload(res); portalState.emailSent = Boolean(res.emailSent);
     } else {
-      const res = await portalFetch('/api/lecturer-portal/submit', { method: 'POST', body: { email: portalState.email, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload, sharedAttachmentIds, website: '' } });
+      const res = await portalFetch('/api/lecturer-portal/submit', { method: 'POST', body: { email: portalState.email, lang: portalState.lang, lecturer: lecturerPayload, workshops: workshopsPayload, sharedAttachmentIds, claimTokens, website: '' } });
       portalState.token = res.token || ''; portalState.editUrl = res.editUrl || ''; portalState.emailSent = Boolean(res.emailSent); portalState.isEditMode = true; hydrateSessionPayload(res);
     }
     clearDraft(); portalState.draftDirty = false;

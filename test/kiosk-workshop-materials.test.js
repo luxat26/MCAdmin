@@ -146,6 +146,8 @@ test('Kiosk: 📖 materiály jen zapsanému účastníkovi, OK v detailu worksho
     assert.equal(ok.status, 200);
     assert.equal(ok.headers.get('content-type'), 'application/pdf');
     assert.equal(ok.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(ok.headers.get('content-security-policy'), /^default-src 'none';/);
+    assert.doesNotMatch(ok.headers.get('content-security-policy'), /sandbox/, 'sandbox vypne prohlížeč PDF v Chrome');
     assert.match(ok.headers.get('content-disposition'), /^inline; filename="Pracovni_list_ucastnici\.pdf"; filename\*=UTF-8''/);
     assert.deepEqual(Buffer.from(await ok.arrayBuffer()), pdfBytes(sharedName));
 
@@ -194,13 +196,15 @@ test('Lektorský portál: sharedAttachmentIds při odeslání i úpravě, část
   try {
     foreignWsId = createRow('workshops', { name: `Cizí WS materiály ${stamp}` }, 'Test', { formId: FORM_ID }).id;
     const foreign = addPdf(foreignWsId, 'cizi.pdf', attachmentIds).id;
+    const claimTokens = {};
     const upload = async (filename) => {
       const res = await portalApi('POST', '/api/lecturer-portal/attachments', {
         ownerSlug: 'workshops', filename, mimeType: 'application/pdf', dataBase64: pdfBytes(filename).toString('base64'),
       });
       assert.equal(res.status, 200);
-      const { attachment } = await res.json();
+      const { attachment, claimToken } = await res.json();
       attachmentIds.push(attachment.id);
+      claimTokens[attachment.id] = claimToken;
       assert.equal(attachment.sharedWithParticipants, false);
       return attachment.id;
     };
@@ -215,6 +219,7 @@ test('Lektorský portál: sharedAttachmentIds při odeslání i úpravě, část
         desired_capacity: '20–30', recording_consent: 'Ano', attachment_ids: [p1, p2],
       }],
       sharedAttachmentIds: [p1, foreign],
+      claimTokens,
     });
     assert.equal(sub.status, 200);
     assert.equal(isShared(foreign), false, 'odeslání nesdílí přílohu cizího workshopu');

@@ -179,6 +179,12 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
     let photo2Id = null;
     let pdf1Id = null;
     let pdf2Id = null;
+    const claimTokens = {};
+    const readUpload = async (res) => {
+      const { attachment, claimToken } = await res.json();
+      claimTokens[attachment.id] = claimToken;
+      return attachment.id;
+    };
 
     await t.test('Přílohy: MIME whitelist, limit 2 MB, data URL prefix a binární výdej + nosniff', async () => {
       const badMime = await portalApi('POST', '/api/lecturer-portal/attachments', {
@@ -208,7 +214,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
       });
       assert.equal(tooBig.status, 400);
 
-      const pngBytes = Buffer.from('png-binary-content-1');
+      const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
       const upPhoto1 = await portalApi('POST', '/api/lecturer-portal/attachments', {
         ownerSlug: 'lecturers',
         filename: 'česká fotka.png',
@@ -216,37 +222,40 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
         dataBase64: `data:image/png;base64,${pngBytes.toString('base64')}`,
       });
       assert.equal(upPhoto1.status, 200);
-      photo1Id = (await upPhoto1.json()).attachment.id;
+      photo1Id = await readUpload(upPhoto1);
       createdAttachmentIds.push(photo1Id);
 
       const upPhoto2 = await portalApi('POST', '/api/lecturer-portal/attachments', {
-        ownerSlug: 'lecturers', filename: 'fotka2.webp', mimeType: 'image/webp', dataBase64: Buffer.from('webp-2').toString('base64'),
+        ownerSlug: 'lecturers', filename: 'fotka2.webp', mimeType: 'image/webp', dataBase64: Buffer.from('RIFF\x04\0\0\0WEBPVP8 ', 'latin1').toString('base64'),
       });
       assert.equal(upPhoto2.status, 200);
-      photo2Id = (await upPhoto2.json()).attachment.id;
+      photo2Id = await readUpload(upPhoto2);
       createdAttachmentIds.push(photo2Id);
 
       const upPdf1 = await portalApi('POST', '/api/lecturer-portal/attachments', {
         ownerSlug: 'workshops', filename: 'osnova.pdf', mimeType: 'application/pdf', dataBase64: Buffer.from('%PDF-1.4 sample').toString('base64'),
       });
       assert.equal(upPdf1.status, 200);
-      pdf1Id = (await upPdf1.json()).attachment.id;
+      pdf1Id = await readUpload(upPdf1);
       createdAttachmentIds.push(pdf1Id);
 
       const upPdf2 = await portalApi('POST', '/api/lecturer-portal/attachments', {
         ownerSlug: 'workshops', filename: 'osnova2.pdf', mimeType: 'application/pdf', dataBase64: Buffer.from('%PDF-1.4 two').toString('base64'),
       });
       assert.equal(upPdf2.status, 200);
-      pdf2Id = (await upPdf2.json()).attachment.id;
+      pdf2Id = await readUpload(upPdf2);
       createdAttachmentIds.push(pdf2Id);
 
-      // Veřejně jen obrázky (fotky lektorů); PDF lektorů se navenek tváří jako neexistující.
+      // Veřejně jen obrázky (fotky lektorů) připojené k záznamu; PDF lektorů se navenek tváří jako neexistující.
+      assert.equal((await fetch(`${BASE}/api/public/catalog-attachments/${photo1Id}`)).status, 404, 'nepřipojená fotka');
+      tx(() => db.prepare('UPDATE catalog_attachments SET owner_row_id = 99999999 WHERE id = ?').run(photo1Id));
       const dl = await fetch(`${BASE}/api/public/catalog-attachments/${photo1Id}`);
       assert.equal(dl.status, 200);
       assert.equal(dl.headers.get('content-type'), 'image/png');
       assert.equal(dl.headers.get('x-content-type-options'), 'nosniff');
       assert.match(dl.headers.get('content-disposition'), /^inline; filename="ceska_fotka\.png"/);
       assert.deepEqual(Buffer.from(await dl.arrayBuffer()), pngBytes);
+      tx(() => db.prepare('UPDATE catalog_attachments SET owner_row_id = NULL WHERE id = ?').run(photo1Id));
       assert.equal((await fetch(`${BASE}/api/public/catalog-attachments/${pdf1Id}`)).status, 404);
 
       assert.equal((await fetch(`${BASE}/api/public/catalog-attachments/99999999`)).status, 404);
@@ -307,6 +316,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
             attachment_ids: [pdf1Id],
           },
         ],
+        claimTokens,
       });
       assert.equal(subRes.status, 200);
       const subBody = await subRes.json();
@@ -373,6 +383,7 @@ test('Veřejné API /api/lecturer-portal: CSRF, přílohy, submit, session, look
         token: activeToken,
         lecturer: { photo_attachment_id: photo2Id },
         workshops: [{ id: workshop1Id, attachment_ids: String(pdf2Id) }],
+        claimTokens,
       });
       assert.equal(replaceRes.status, 200);
       const repBody = await replaceRes.json();
