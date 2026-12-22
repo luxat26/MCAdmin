@@ -5,7 +5,7 @@
 ## 1. Pravidla Win98 Administrace (`public/admin.html`, `public/js/admin/**`, `public/css/win98.css`)
 * **Sdílený stav (`ADR-005`):** veškerý stav mezi okny čti a měň přes `adminState` a `updateAdminState()` (`public/js/admin/core/state.js`).
 * **`window.*` bridge:** každou funkci volanou z inline `onclick="..."` / `onchange="..."` vystav na `window.*` (v `core/index.js` nebo na konci modulu okna).
-* **Povinný `apiFetch()`:** v `public/js/admin/windows/*.js` je surový `fetch('/api/admin...')` zakázán (`npm.cmd run check`). Vždy použij `apiFetch()` (`core/api.js`).
+* **Povinný `apiFetch()`:** v `public/js/admin/windows/*.js` je surový `fetch('/api/admin...')` zakázán (`npm run check`). Vždy použij `apiFetch()` (`core/api.js`).
 * **XSS & DOM ID:** každá hodnota v `innerHTML` přes `escapeHtml()`; každé `id="..."` v HTML musí být unikátní (`reg*`, `acc*`, `mail*`, `stat*`, `usr*`, `aud*`, `sync*`, `mgr*`, `kiosk*`).
 * **Win98 UX:** používej `.win-*` třídy; běžné smazání řádku nebo rychlá úprava buňky probíhá ihned bez `confirm()` a s `showActionToast(text, type)`.
 

@@ -29,7 +29,7 @@
 ---
 
 ## ADR-004: Jednosměrná 4-vrstvá architektura (Zákaz kruhových závislostí)
-* **Rozhodnutí**: Backend v `src/` je rozdělen do 4 striktních vrstev. Nižší vrstva nesmí nikdy importovat vyšší vrstvu (kontrolováno skriptem `npm.cmd run check`):
+* **Rozhodnutí**: Backend v `src/` je rozdělen do 4 striktních vrstev. Nižší vrstva nesmí nikdy importovat vyšší vrstvu (kontrolováno skriptem `npm run check`):
   * **Vrstva 0 (Pure Domain & Config)**: `src/config.js`, `src/fields.js`, `src/validate.js`, `src/stats.js` $\rightarrow$ čistá logika, nesmí importovat `db`, `sheets` ani `routes`.
   * **Vrstva 1 (Data & Persistence)**: `src/db.js`, `src/db/**` $\rightarrow$ smí importovat pouze Vrstvu 0. Nesmí importovat `sheets`, `email`, `auth` ani `routes`.
   * **Vrstva 2 (Services & Integrations)**: `src/auth.js`, `src/sheets.js`, `src/email.js`, `src/backup.js`, `src/exporters.js` $\rightarrow$ smí importovat Vrstvy 0 a 1. Nesmí importovat `routes`.
@@ -70,7 +70,7 @@
 ## ADR-009: Hot Handover (`TODOLIST.md <= 80` ř.) & Strojová GPS mapa (`CONTEXT_MAP.md`)
 * **Rozhodnutí**:
   1. Po každém úspěšném mergi přechází uživatel do nového chatu. `TODOLIST.md` funguje jako jediný kompaktní **Hot Handover** (`<= 80` ř., hlídáno `check-codebase.js`), obsahující aktuální stav (`Hot State`), otevřenou frontu a posledních 5 PR. `CHANGELOG.md` je studený archiv (nečte se při startu).
-  2. `.agents/CONTEXT_MAP.md` se generuje strojově příkazem `npm.cmd run map` (`scripts/gen-context-map.js`) včetně `file:line` kotev uvnitř monolitů a jeho aktuálnost vynucuje `npm.cmd run check`.
+  2. `.agents/CONTEXT_MAP.md` se generuje strojově příkazem `npm run map` (`scripts/gen-context-map.js`) včetně `file:line` kotev uvnitř monolitů a jeho aktuálnost vynucuje `npm run check`.
   3. Každý úkol končí **Handover Gate**: čistý `main` po pullu, aktuální mapa i `TODOLIST.md`, jednorázový restart lokálního portu `3000` (jen při změně aplikačního kódu; nikdy nezabíjet tunnel `task-1463`) a závěrečné potvrzení připravenosti pro nový chat.
 * **Proč**: Nový chat okamžitě ví, kde přesně v kódu zasáhnout a jaký je stav `main`, bez čtení desítek KB zastaralých popisů a historie.
 

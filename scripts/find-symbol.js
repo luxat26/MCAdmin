@@ -160,7 +160,7 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const { query, dir, exportsOnly, limit } = parseCliArgs(process.argv.slice(2));
   if (!query) {
-    console.error('Použití: npm.cmd run find -- <dotaz> [--dir src|public|test] [--exports] [--limit 40]');
+    console.error('Použití: npm run find -- <dotaz> [--dir src|public|test] [--exports] [--limit 40]');
     process.exit(1);
   }
 
