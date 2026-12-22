@@ -121,7 +121,7 @@ export function redactRevertResult(result, perms) {
   if (perms?.superadmin || !result) return result;
   const pick = (r) => ({ type: r?.type, id: r?.id, ...(r?.seqId != null ? { seqId: r.seqId } : {}) });
   if (Array.isArray(result.results)) {
-    return { targetId: result.targetId, count: result.count };
+    return { targetId: result.targetId, count: result.count, skipped: result.skipped };
   }
   return pick(result);
 }
