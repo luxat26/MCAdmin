@@ -342,6 +342,9 @@ export async function verifyRelay(relay) {
   return { ok: true, simulated: false, ...(await pingRelay(relay)) };
 }
 
+/** Odesílatel jako objekt – jméno s uvozovkami nebo `<` tak v hlavičce From nezmění adresu. */
+export const senderOf = (cfg) => ({ name: cfg.senderName || 'MC 2026', address: cfg.senderEmail || cfg.smtpUser || 'mc2026@gmail.com' });
+
 /**
  * Odešle jeden e-mail ze schránky `channel`. Apps Script: posílá z účtu relaye schránky
  * a odpovědi směruje podle nastavení schránky. SMTP: jeden účet, e-maily z formulářů
@@ -351,17 +354,15 @@ export async function sendEmail({ to, subject, html, text, config = null, channe
   const cfg = config || getEmailConfig();
   const transporter = createTransporter(cfg, channel);
 
-  const senderName = cfg.senderName || 'MC 2026';
-  const senderEmail = cfg.senderEmail || cfg.smtpUser || 'mc2026@gmail.com';
-  const fromHeader = `"${senderName}" <${senderEmail}>`;
+  const from = senderOf(cfg);
 
   const mailOptions = {
-    from: fromHeader,
+    from,
     to,
     subject,
     text,
     html,
-    ...(channel === 'forms' || channel === 'lecturers' ? { replyTo: senderEmail } : {})
+    ...(channel === 'forms' || channel === 'lecturers' ? { replyTo: from.address } : {})
   };
 
   const result = await transporter.sendMail(mailOptions);
