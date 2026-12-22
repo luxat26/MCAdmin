@@ -31,17 +31,17 @@ export function countFieldValues(formId, fieldKey) {
 }
 
 /**
- * Počty registrací formuláře podle přesné uložené hodnoty pole (pro filtr v Poště).
+ * ID registrací formuláře podle přesné uložené hodnoty pole (obsazenost termínů, filtr v Poště).
  * @param {number} formId
  * @param {string} fieldKey
- * @returns {Array<{ value: string, count: number }>}
+ * @returns {Array<{ value: string, ids: number[] }>}
  */
-export function listFieldValueCounts(formId, fieldKey) {
+export function listFieldValueRegistrations(formId, fieldKey) {
   if (!COLUMN_KEYS.includes(fieldKey) || !/^[a-z_][a-z0-9_]*$/.test(fieldKey)) throw new Error(`Neznámé pole: ${fieldKey}`);
   return db.prepare(`
-    SELECT "${fieldKey}" AS value, COUNT(*) AS count FROM registrations
+    SELECT "${fieldKey}" AS value, json_group_array(id) AS ids FROM registrations
     WHERE form_id = ? AND TRIM("${fieldKey}") != '' GROUP BY "${fieldKey}"
-  `).all(Number(formId)).map((r) => ({ value: String(r.value), count: Number(r.count) }));
+  `).all(Number(formId)).map((r) => ({ value: String(r.value), ids: JSON.parse(r.ids) }));
 }
 
 /**
@@ -62,17 +62,17 @@ export function countShirtOrders(formId) {
 
 /**
  * Jména účastníků formuláře s neprázdnou hodnotou pole (jmenný rozpis workshopů).
- * Jen jméno a příjmení; oprávnění ke sloupcům kontroluje router (ADR-003).
+ * Jen ID, jméno a příjmení; oprávnění ke sloupcům kontroluje router (ADR-003).
  * @param {number} formId
  * @param {string} fieldKey
- * @returns {Array<{ value: string, firstName: string, lastName: string }>}
+ * @returns {Array<{ id: number, value: string, firstName: string, lastName: string }>}
  */
 export function listParticipantNamesByFieldValue(formId, fieldKey) {
   if (!COLUMN_KEYS.includes(fieldKey) || !/^[a-z_][a-z0-9_]*$/.test(fieldKey)) throw new Error(`Neznámé pole: ${fieldKey}`);
   return db.prepare(`
-    SELECT "${fieldKey}" AS value, first_name, last_name FROM registrations
+    SELECT id, "${fieldKey}" AS value, first_name, last_name FROM registrations
     WHERE form_id = ? AND TRIM("${fieldKey}") != ''
-  `).all(Number(formId)).map((r) => ({ value: String(r.value), firstName: String(r.first_name ?? ''), lastName: String(r.last_name ?? '') }));
+  `).all(Number(formId)).map((r) => ({ id: r.id, value: String(r.value), firstName: String(r.first_name ?? ''), lastName: String(r.last_name ?? '') }));
 }
 
 /**

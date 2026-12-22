@@ -101,7 +101,7 @@ test('PR3: formulář čte číselníky jen se zapnutým catalogs_live', async (
       assert.deepEqual({ taken: meta.taken, left: meta.left, full: meta.full }, { taken: 1, left: 0, full: true });
 
       const occ = await (await api(admin, 'GET', `/api/admin/catalogs/workshop_terms/occupancy?formId=${formId}`)).json();
-      assert.equal(occ.counts[termA.id], 1);
+      assert.equal(occ.counts[termA.id], 2, 'Obsazeno chrání i přihlášku se starým textem „Název - Lektor“ (#355)');
     });
 
     await t.test('souběžné registrace na poslední místo: projde jen jedna', async () => {
