@@ -66,7 +66,7 @@ async function overwriteTab(spreadsheetId, tabName, columns, records) {
   const grid = await ensureTabByName(spreadsheetId, tabName);
   const headers = ['ID', ...columns.map((c) => c.label)];
   const values = [headers, ...records.map((r) => [String(r.seq_id || r.id), ...columns.map((c) => r[c.key] ?? '')])];
-  await ensureGridColumns(spreadsheetId, grid, headers.length);
+  await ensureGridColumns(spreadsheetId, grid, headers.length, values.length);
   await requestSheetsApi({ method: 'POST', url: `${API}/${spreadsheetId}/values/${enc(q(tabName))}:clear`, data: {} });
   await requestSheetsApi({ method: 'PUT', url: `${API}/${spreadsheetId}/values/${enc(q(tabName) + '!A1')}?valueInputOption=RAW`, data: { values } });
 }
@@ -366,6 +366,7 @@ export async function runSync({ force = true } = {}) {
         await writeToExportedViewSheet({
           sv,
           actualTabName: readState.actualTabName,
+          grid: readState.grid,
           currentSheetRows: readState.currentSheetRows,
           stats,
         });
