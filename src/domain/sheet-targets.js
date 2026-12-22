@@ -12,7 +12,9 @@ export const PARTICIPANTS_TAB = 'Účastníci';
 export const WORKSHOPS_TAB = 'Workshopy';
 
 /** Výchozí šířka nového listu v Google Sheets (A–Z). */
-const DEFAULT_GRID_COLUMNS = 26;
+export const DEFAULT_GRID_COLUMNS = 26;
+/** Výchozí počet řádků nového listu v Google Sheets. */
+export const DEFAULT_GRID_ROWS = 1000;
 
 /**
  * Z odkazu na Google tabulku (nebo holého ID) vrátí ID tabulky; prázdný vstup = ''.
@@ -45,6 +47,24 @@ export function resolveFormSheetTarget(form, defaultSheetId = '') {
   return null;
 }
 
+/** Google nerozlišuje velikost písmen; mezery a Unicode tvar sjednotíme, ať nevznikne ani list k nerozeznání. */
+const normalizeTabName = (name) => String(name ?? '').normalize('NFKC').trim().toLowerCase();
+
+/**
+ * Patří list ročníku (#369)? Platí jen v tabulkách, do kterých se ročníky syncují; jinde je název volný.
+ * @param {{ spreadsheetId: string, tabName: string, forms?: Array<Record<string, any>>, defaultSheetId?: string, defaultTab?: string }} options
+ * @returns {boolean}
+ */
+export function isReservedSheetTab({ spreadsheetId, tabName, forms = [], defaultSheetId = '', defaultTab = '' }) {
+  const targets = forms.map((f) => resolveFormSheetTarget(f, defaultSheetId)).filter(Boolean);
+  if (spreadsheetId !== defaultSheetId && !targets.some((t) => t.spreadsheetId === spreadsheetId)) return false;
+  const name = normalizeTabName(tabName);
+  return name !== '' && [
+    PARTICIPANTS_TAB, WORKSHOPS_TAB, defaultTab,
+    ...forms.map((f) => f.sheet_tab), ...targets.map((t) => t.participantsTab),
+  ].some((tab) => normalizeTabName(tab) === name);
+}
+
 /**
  * Požadavek `appendDimension`, když list nemá dost sloupců pro zápis; jinak null.
  * Google zápis za okraj mřížky odmítne („exceeds grid limits“).
@@ -57,6 +77,18 @@ export function gridColumnExpansion(grid, neededColumns) {
   const missing = Number(neededColumns) - current;
   if (!(missing > 0)) return null;
   return { appendDimension: { sheetId: grid.sheetId, dimension: 'COLUMNS', length: missing } };
+}
+
+/**
+ * Totéž pro řádky (velký ročník má víc než výchozích 1000 řádků).
+ * @param {{ sheetId: number, rowCount?: number }} grid
+ * @param {number} neededRows
+ * @returns {{ appendDimension: { sheetId: number, dimension: 'ROWS', length: number } } | null}
+ */
+export function gridRowExpansion(grid, neededRows) {
+  const missing = Number(neededRows) - (Number(grid?.rowCount) || DEFAULT_GRID_ROWS);
+  if (!(missing > 0)) return null;
+  return { appendDimension: { sheetId: grid.sheetId, dimension: 'ROWS', length: missing } };
 }
 
 // ---------------------------------------------------------- list Workshopy ----
