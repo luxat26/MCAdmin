@@ -24,7 +24,7 @@ Spouští se pro **Tier 2 více-issue epiky** (pro 1 jasné Issue stačí Orches
 2. Zkontroluje `L<řádek>` kotvy v dotčených souborech, aby `File Scope` pokryl všechny závislosti (max **1–4 soubory**, diff **do ~400 ř.**).
 3. Řadí Issues zespoda nahoru: DB/API (`area:db-backend` / `area:integrations`) před UI (`area:win98-ui`). Při konfliktu s ADR vrátí `SPEC_CONFLICT` / `PRODUCT_DECISION`. Při nejasném zadání nevolí tiše interpretaci, ale vyvolá `PRODUCT_DECISION`; u bugfix Issues uvede v AC reprodukční test (*reproduce-first*).
 4. Pro každé Issue uloží tělo do `scratch/issue_<n>.md` a vytvoří ho přes `--body-file`.
-5. Zapíše nová Issues do `⏳ Aktivní fronta & Backlog` v `TODOLIST.md` (hlídat limit `<= 80` ř.), ověří `npm.cmd run check` a pushne pouze `TODOLIST.md` do `main` (`docs(todolist): add planned issues ...`).
+5. Zapíše nová Issues do `⏳ Aktivní fronta & Backlog` v `TODOLIST.md` (hlídat limit `<= 80` ř.), ověří `npm run check` a pushne pouze `TODOLIST.md` do `main` (`docs(todolist): add planned issues ...`).
 
 ## 5. Normy a šablony
 * **Labely:** `area:db-backend|win98-ui|integrations|architecture`, `status:ready`, `priority:high|medium`. U `area:architecture` povinně řádek `**Přidělený agent:** \`<role>\``.
@@ -32,7 +32,7 @@ Spouští se pro **Tier 2 více-issue epiky** (pro 1 jasné Issue stačí Orches
 
 ## 6. Definition of Done
 * Každý soubor ve `File Scope` existuje (nebo má platné místo ve 4 vrstvách).
-* AC jsou objektivně testovatelná; labely a vlastnictví kompletní; `TODOLIST.md` (`<= 80` ř.) prošel `npm.cmd run check` a je pushnutý na `main`.
+* AC jsou objektivně testovatelná; labely a vlastnictví kompletní; `TODOLIST.md` (`<= 80` ř.) prošel `npm run check` a je pushnutý na `main`.
 
 ## 7. Předávka
 Orchestrátorovi vrátí česky kompaktní tabulku Issues (`#ID`, URL, `area:*` + agent, pořadí závislostí).

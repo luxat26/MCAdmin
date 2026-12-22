@@ -11,6 +11,7 @@ import { findLecturerPortalSchema, setLecturerPortalOpen, updateLecturerPortalSc
 import { findFormById as getForm, getCurrentEditionFormId } from '../../db/repos/forms.repo.js';
 import { invalidateCatalogState } from '../../services/catalog-options.service.js';
 import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
+import { requestSync } from '../../sheets.js';
 
 export const lecturerPortalAdminRouter = express.Router();
 
@@ -43,6 +44,7 @@ lecturerPortalAdminRouter.put('/schema', (req, res) => {
       // Nový sloupec / změněné možnosti číselníku → přepočet možností formulářů jako u okna Číselníky
       invalidateCatalogState(formId);
       broadcastAllPublicCardsUpdate();
+      requestSync(); // přejmenovaná možnost se propíše i do řádků a registrací (#356)
     }
     return res.json({ ok: true, ...schema });
   } catch (err) {

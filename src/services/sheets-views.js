@@ -52,7 +52,8 @@ function resolveAllowedColumns(sv) {
     const perms = permissions(getUserById(ownerId));
     return canSyncViews(perms) ? perms.columns : null;
   }
-  if (sv.viewId) return null;
+  // `needsNewExport`: a deleted question decided which rows were written, see removeCustomFieldReferences() (#357).
+  if (sv.viewId || sv.needsNewExport) return null;
 
   // Records from before #345 exported without a saved view have no known owner. Their columns were
   // already restricted at export time, so keep syncing as long as the rows depend on nothing else.

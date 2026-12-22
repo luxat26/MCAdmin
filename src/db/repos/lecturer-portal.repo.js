@@ -296,7 +296,7 @@ export function createLecturerSubmission({ email, formId, tokenHash = null, lect
     const workshopRows = [];
     for (const wsInput of workshops) {
       const cleanWs = stripSensitiveFields(wsInput);
-      const wsRow = createRow('workshops', { ...cleanWs, lecturers: mergeLecturerIds(cleanWs.lecturers, lecturerRow.id) }, effectiveActor, { formId: numFormId });
+      const wsRow = createRow('workshops', { ...cleanWs, lecturers: mergeLecturerIds(cleanWs.lecturers, lecturerRow.id) }, effectiveActor, { formId: numFormId, allowedArchivedIds: [lecturerRow.id] });
       bindWorkshopAttachments(wsRow.id, wsRow.data?.attachment_ids);
       workshopRows.push(wsRow);
     }
@@ -362,7 +362,7 @@ export function updateLecturerSubmission({
         bindWorkshopAttachments(wsRow.id, wsRow.data?.attachment_ids);
         updatedWorkshopsList.push(wsRow);
       } else {
-        let wsRow = createRow('workshops', { ...patch, lecturers: mergeLecturerIds(patch.lecturers, numLecturerId) }, actor, { formId: resolvedFormId });
+        let wsRow = createRow('workshops', { ...patch, lecturers: mergeLecturerIds(patch.lecturers, numLecturerId) }, actor, { formId: resolvedFormId, allowedArchivedIds: [numLecturerId] });
         if (archivedFlag === true) wsRow = setRowArchived(workshopsCatalog.id, wsRow.id, true, actor);
         bindWorkshopAttachments(wsRow.id, wsRow.data?.attachment_ids);
         updatedWorkshopsList.push(wsRow);

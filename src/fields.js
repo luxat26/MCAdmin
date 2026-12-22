@@ -436,6 +436,30 @@ export const COLUMNS = [SYSTEM_COLUMNS.created_at, ...FIELDS, SYSTEM_COLUMNS.gdp
 export const COLUMN_BY_KEY = Object.fromEntries(COLUMNS.map((c) => [c.key, c]));
 export const COLUMN_KEYS = COLUMNS.map((c) => c.key);
 
+const WORKSHOP_VAR_SUFFIXES = [
+  'lektor', 'lecturer', 'mistnost', 'room', 'kde', 'location', 'cas', 'time', 'popisek', 'label', 'co_s_sebou', 'bring',
+];
+
+/** Klíče, které nesmí dostat vlastní otázka – přepsaly by řídicí nebo dopočítanou hodnotu přihlášky (#357). */
+export const RESERVED_FIELD_KEYS = new Set([
+  // Tělo přihlášky mimo definice polí (honeypot, cílový ročník, souhlas) a obal požadavku v adminu
+  'website', 'slug', 'form_id', 'formid', 'gdpr_consent', 'data',
+  // Systémové a provozní sloupce tabulky registrations + provozní pole auditu
+  'id', 'seq_id', 'created_at', 'updated_at', 'internal_note', 'nfc_uid', 'checked_in_at', 'tshirt_picked_up_at',
+  'kiosk_message', 'kiosk_meal', 'payment_status_auto',
+  // Dopočítané hodnoty v tabulce a kartě registrace
+  'payment_color', 'email_count', 'email_preview', 'email_history', 'live_mail_count', 'live_mail_preview',
+  'live_mail_history', 'has_nfc', 'sibling_warning',
+  // Dopočítané hodnoty kiosku
+  'form_title', 'form_event_start', 'form_event_end', 'is_checked_in', 'tshirt_picked_up', 'event_days', 'quick_links',
+  'live_messages', 'live_message_count', 'workshop_details',
+  // Proměnné e-mailových šablon
+  'amount', 'paid_amount', 'amount_due', 'overpayment', 'payments_as_of', 'account_number', 'bank_account', 'event_name', 'qr_code',
+  ...Object.keys(WORKSHOPS).flatMap((block) => WORKSHOP_VAR_SUFFIXES.map((suffix) => `${block}_${suffix}`)),
+  // Vestavěné názvy JavaScriptu a HTML formuláře (`form.elements[klíč]`, `form.reset()`)
+  'constructor', 'elements', 'reset', 'length', 'item',
+]);
+
 /**
  * Propíše vlastní pole z DB do živých kolekcí FIELDS, COLUMNS, COLUMN_BY_KEY a COLUMN_KEYS.
  */

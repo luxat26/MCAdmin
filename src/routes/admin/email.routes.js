@@ -9,9 +9,11 @@ import {
   saveEmailTemplate,
   deleteEmailTemplate
 } from '../../db.js';
+import { ENV_VALUE_REFUSED } from '../../config.js';
 import { nowLocal } from '../../validate.js';
 import { actorOf } from '../../auth.js';
 import { compileEmail, sendEmail, sendBulkEmails, verifySmtp, verifyRelay } from '../../email.js';
+import { parseEmailConfigUpdate } from '../../domain/email-config.js';
 import { MAIL_CHANNELS, describeChannels, mergeRelaySettings, ownRelay, sendMethodOf } from '../../domain/mail-channels.js';
 import {
   listEmailCampaigns,
@@ -69,30 +71,28 @@ emailRouter.get('/email/reveal-pass', requireEmailPerm, (req, res) => {
 // Uložení konfigurace e-mailu
 emailRouter.post('/email/config', requireEmailPerm, (req, res) => {
   const cur = getEmailConfig();
-  const body = req.body || {};
+  const { update, status, error } = parseEmailConfigUpdate(req.body, Boolean(req.perms?.superadmin));
+  if (error) return res.status(status).json({ error });
 
-  // Pouze superadmin smí konfigurovat SMTP server
-  if (!req.perms?.superadmin && (body.smtpHost !== undefined || body.smtpPort !== undefined || body.smtpUser !== undefined || body.smtpPass !== undefined || body.sendMethod !== undefined || body.relays !== undefined)) {
-    return res.status(403).json({ error: 'Pouze superadmin smí měnit způsob odesílání, SMTP a Apps Script.' });
-  }
-  if (body.sendMethod !== undefined && body.sendMethod !== 'relay' && body.sendMethod !== 'smtp') {
-    return res.status(400).json({ error: 'Neznámý způsob odesílání.' });
-  }
-
-  const update = { ...body };
-  if (body.relays !== undefined) {
-    update.relays = mergeRelaySettings(cur.relays, body.relays);
+  if (update.relays !== undefined) {
+    update.relays = mergeRelaySettings(cur.relays, update.relays);
     if (Object.values(update.relays).some((r) => r.url && !APPS_SCRIPT_URL.test(r.url))) {
       return res.status(400).json({ error: 'URL relaye musí být webová aplikace Apps Script (https://script.google.com/…).' });
     }
   }
   // Ochrana hesla: Pokud je heslo prázdné nebo maskované (hvězdičky/tečky), ponecháme stávající uložené heslo!
-  const rawPass = typeof update.smtpPass === 'string' ? update.smtpPass.trim() : '';
+  const rawPass = (update.smtpPass || '').trim();
   if (!rawPass || rawPass === '********' || rawPass === '••••••••••••••••' || rawPass === '••••••••') {
     update.smtpPass = cur.smtpPass;
   }
 
-  const saved = saveEmailConfig(update);
+  let saved;
+  try {
+    saved = saveEmailConfig(update);
+  } catch (err) {
+    if (err.code !== ENV_VALUE_REFUSED) throw err;
+    return res.status(400).json({ error: err.message });
+  }
   audit({
     actor: actorOf(req.user),
     action: 'email_config_update',

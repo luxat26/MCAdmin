@@ -22,7 +22,7 @@ labels: ["status:ready"]
 ## ✅ Acceptance Criteria (Pro QA Agenta)
 <!-- Ověřitelný checklist ve formátu Given / When / Then -->
 - [ ] Given ..., When ..., Then ...
-- [ ] Všechny stávající i nové testy (`npm.cmd test`) a statická kontrola (`npm.cmd run check`) procházejí na 100 %.
+- [ ] Všechny stávající i nové testy (`npm test`) a statická kontrola (`npm run check`) procházejí na 100 %.
 
 ## 🔗 Závislosti (Dependencies)
 <!-- Např. "Depends on #..." nebo "None" -->

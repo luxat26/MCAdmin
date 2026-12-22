@@ -1,6 +1,6 @@
 # CLAUDE.md / GEMINI.md – MCAdmin Bootloader (Lean Autopilot v3)
 
-> **`CLAUDE.md` a `GEMINI.md` musí být vždy totožné** (konce řádků CRLF/LF se neřeší) (kontroluje `npm.cmd run check`). Měníš-li jeden, zkopíruj ho do druhého.
+> **`CLAUDE.md` a `GEMINI.md` musí být vždy totožné** (konce řádků CRLF/LF se neřeší) (kontroluje `npm run check`). Měníš-li jeden, zkopíruj ho do druhého.
 
 > **Krok 0 (2-souborový start nového chatu):**
 > 1. Přečti **`TODOLIST.md`** (`<= 80` ř. – Hot State, aktivní fronta, posledních 5 PR).
@@ -28,7 +28,7 @@
 * **Think Before Coding:** Než začneš psát kód, explicitně uveď předpoklady, nejasnosti/tradeoffy a případné jednodušší alternativy — nikdy nehádej potichu.
 * **Simplicity First:** Minimum kódu řešící zadání — žádné spekulativní abstrakce, nevyžádaná konfigurace ani ošetřování nemožných stavů *(nikdy ale nezjednodušuj pryč invarianty `ADR-001`–`010`!)*.
 * **Surgical Changes:** Měň jen řádky související se zadáním (obzvlášť ve velkých souborech `public/admin.html` a `public/css/win98.css`); nereformátuj okolní kód/komentáře; maž jen osiřelý kód vzniklý TVÝMI úpravami.
-* **Goal-Driven Execution:** U bugfixů nejdřív napiš reprodukující padající test (`npm.cmd test -- test/<soubor>.test.js`), pak oprav; u vícekrokové práce uveď stručný plán `krok → ověření`.
+* **Goal-Driven Execution:** U bugfixů nejdřív napiš reprodukující padající test (`npm test -- test/<soubor>.test.js`), pak oprav; u vícekrokové práce uveď stručný plán `krok → ověření`.
 
 ---
 
@@ -47,23 +47,24 @@ Sdílené workflow a role jsou v `.agents/skills/` a `.agents/charters/`:
 ## 4. Povinný Handover Gate („Merge -> Nový chat“)
 Po každém úspěšném mergi před rozloučením s uživatelem:
 1. `git checkout main && git pull origin main` (čistý `git status` i `git worktree list`, dočasné worktrees a sloučené větve smazané, `scratch/` mimo Git).
-2. `TODOLIST.md` (`<= 80` ř.) a `.agents/CONTEXT_MAP.md` (`npm.cmd run map`) jsou aktuální.
+2. `TODOLIST.md` (`<= 80` ř.) a `.agents/CONTEXT_MAP.md` (`npm run map`) jsou aktuální.
 3. **Pravidlo portu `3000` & worktrees:** Port `3000` vlastní **výhradně primární workspace `MC` na `main`** (subagenti/worktrees jej nesmí spouštět ani restartovat). Změnil-li se kód v `src/` nebo `public/`, provést **1× restart portu `3000`** (`node --disable-warning=ExperimentalWarning src/server.js`). Cloudflare Tunnel (`task-1463`) **NIKDY nezabíjet**.
 4. Žádní běžící subagenti (Gemini: `manage_subagents` → `list` prázdný).
 5. Závěr zprávy ukončit: **`🟢 Handover hotov – můžeš bezpečně otevřít nový chat`** (+ 1řádkový prompt na další krok, pokud čeká).
 
 ---
 
-## 5. Provozní příkazy (Windows PowerShell)
-* **Mapa, Hledání, Check, Testy:** `npm.cmd run map` · `npm.cmd run find -- <dotaz>` · `npm.cmd run check` · `npm.cmd test` (cíleně `npm.cmd test -- test/<soubor>.test.js`, `--verbose` pro plný výpis; izolováno na dynamickém OS portu / `TEST_PORT` a `data/test-runner-<pid>.db`).
-* **Produkční tickety (Railway):** `npm.cmd run tickets -- dump` (výpis + stažení screenshotů do `scratch/tickets/`) · `npm.cmd run tickets -- update <id> --status in_progress --note "..."`
-* **GitHub CLI (`luxat26/MCAdmin`):** `& "$env:LOCALAPPDATA\Programs\gh\gh.exe"` (`git reset -- scratch/` před každým commitem; `git tag -f` zakázáno).
+## 5. Provozní příkazy (macOS / Linux / Windows PowerShell)
+* **Shell podle OS:** V `bash`/`zsh` (macOS/Linux) volej přímo `npm` a `gh`. Ve **Windows PowerShellu 5.1** volej `npm.cmd` (kvůli `npm.ps1` ExecutionPolicy), příkazy řetěz přes `;` s kontrolou `$LASTEXITCODE` (ne `&&`) a není-li `gh` v `PATH`, použij `& "$env:LOCALAPPDATA\Programs\gh\gh.exe"`.
+* **Mapa, Hledání, Check, Testy:** `npm run map` · `npm run find -- <dotaz>` · `npm run check` · `npm test` (cíleně `npm test -- test/<soubor>.test.js`, `--verbose` pro plný výpis; izolováno na dynamickém OS portu / `TEST_PORT` a `data/test-runner-<pid>.db`).
+* **Produkční tickety (Railway):** `npm run tickets -- dump` (výpis + stažení screenshotů do `scratch/tickets/`) · `npm run tickets -- update <id> --status in_progress --note "..."`
+* **GitHub & Git (`luxat26/MCAdmin`):** `gh` (`git reset -- scratch/` před každým commitem; `git tag -f` zakázáno).
 
 ---
 
 ## 6. Režim přispěvatele (kdokoli jiný než `luxat26`)
 Přispěvatel si sám vybírá práci z níže uvedených zdrojů a rozhoduje, jak ji udělat; jeho PR schvaluje a merguje nezávislý `verify-agent`, změny pravidel a velké produktové změny zůstávají vlastníkovi. Plný postup: `CONTRIBUTING.md`.
-* **Zdroje práce:** otevřená Issue se `status:ready` (nepřiřazené si přiřadí), aktivní fronta v `TODOLIST.md` a produkční tickety (`npm.cmd run tickets`) – ty zpracuje do `TODOLIST.md` a ticketu nastaví stav s poznámkou.
+* **Zdroje práce:** otevřená Issue se `status:ready` (nepřiřazené si přiřadí), aktivní fronta v `TODOLIST.md` a produkční tickety (`npm run tickets`) – ty zpracuje do `TODOLIST.md` a ticketu nastaví stav s poznámkou.
 * **Samoschválení přes `verify-agent`:** čerstvý `verify-agent` (bez kontextu vývoje) po `verify-approve` a zelené CI mergne PR sám (`gh pr merge <PR> --merge --delete-branch --match-head-commit <ověřený SHA>`, bez `--admin`); merge = nasazení na produkci (ověřit na webu, při chybě revert). Vývojový agent nemerguje a do `main` nepushuje. PR měnící soubory s vlastníkem v `.github/CODEOWNERS` (pravidla, proces, CI) nebo přidávající npm balíček merguje jen vlastník.
 * **Nová funkce mimo zdroje práce:** jen Issue přes šablonu *Návrh* (štítek `proposal`), nikdy `status:ready` ani `priority:*`; cizí Issue nezavírá. Rozpor se zadáním nebo produktová otázka → komentář na Issue + `status:blocked`.
 * **Produkce:** smí do webu jako superadmin a k ticketům; pravidlo o e-mailech (§1) platí beze změny a na Railway (nasazení, proměnné) nesahá.

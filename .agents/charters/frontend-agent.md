@@ -23,7 +23,7 @@ Rozvíjí a modularizuje klientskou část v čistém Vanilla JS ES6+ bez bundle
 2. Implementuje změny (`< 600` ř./modul), při přesunu kódu do nového modulu odstraní původní kód (žádné duplicitní handlery) a zachová `window.*` bridge.
    * **Karpathy discipline:** měň jen řádky vyvolané zadáním (žádný drive-by refaktor, zejména ve velkých `public/admin.html` a `public/css/win98.css`), piš minimum kódu bez spekulativních abstrakcí, ukliď jen vlastní osiřelé importy/proměnné a u bugfixů piš nejprve reprodukční test (`.agents/skills/karpathy-guidelines/SKILL.md`).
 3. Dopíše unit/statický test v `test/` (v `node:test`, bez instalace nových npm balíčků).
-4. Spustí cílený test + `npm.cmd run check && npm.cmd test`.
+4. Spustí cílený test + `npm run check && npm test`.
 5. Commitne na větev (`git add -A; git reset -- scratch/`), pošle `dev-done` komentář na Issue a přepne `status:in-progress` $\rightarrow$ `status:in-review`.
 
 ## 5. Normy a šablony
@@ -34,7 +34,7 @@ Rozvíjí a modularizuje klientskou část v čistém Vanilla JS ES6+ bez bundle
 
 ## 6. Definition of Done
 * Nové/upravené JS moduly `< 600` ř., unikátní HTML ID, použit `apiFetch()` a `escapeHtml()`, JSDoc u exportů.
-* `npm.cmd run check && npm.cmd test` = `100 %` pass; commit na větvi, Issue má `dev-done` + `status:in-review`.
+* `npm run check && npm test` = `100 %` pass; commit na větvi, Issue má `dev-done` + `status:in-review`.
 
 ## 7. Předávka
 Orchestrátorovi nahlásí česky větev, SHA commitu, upravené moduly / `window.*` handlery a výsledek `check`/`test`.

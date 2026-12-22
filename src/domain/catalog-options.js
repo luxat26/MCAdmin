@@ -379,9 +379,10 @@ export function checkAccommodationBedChoice(houseConfigs, houseName, bedLabel) {
  * @template {{ value: string, label?: string, aliases?: string[] }} T
  * @param {T[]} items
  * @param {unknown} raw
+ * @param {Set<string>|null} [workshopNames=null] názvy všech workshopů malými písmeny; „A - B“ mezi nimi není popisek workshopu „A“
  * @returns {T|null}
  */
-export function findWorkshopItem(items, raw) {
+export function findWorkshopItem(items, raw, workshopNames = null) {
   const rawKey = lower(raw);
   if (!rawKey) return null;
   const list = items || [];
@@ -391,6 +392,7 @@ export function findWorkshopItem(items, raw) {
   if (byAlias) return byAlias;
   const byLabel = list.find((i) => lower(i.label) === rawKey);
   if (byLabel) return byLabel;
+  if (workshopNames?.has(rawKey)) return null;
   const splitTitle = lower(splitWorkshopLabel(raw).title);
   if (!splitTitle) return null;
   return list.find(

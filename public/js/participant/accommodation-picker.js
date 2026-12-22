@@ -42,7 +42,8 @@ export async function loadAccommodationData(slug, escapeHtmlFn) {
     const res = await fetch(`/api/forms/${encodeURIComponent(slug)}/rooms?_t=${Date.now()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    participantAccState.houses = Array.isArray(data.houses) ? data.houses : [];
+    if (!Array.isArray(data.houses)) throw new Error('Neplatná odpověď serveru');
+    participantAccState.houses = data.houses;
     participantAccState.status = 'ready';
     if (!participantAccState.selectedHouseId && participantAccState.houses.length > 0) {
       participantAccState.selectedHouseId = participantAccState.houses[0].id;
@@ -51,7 +52,18 @@ export async function loadAccommodationData(slug, escapeHtmlFn) {
     console.warn('Chyba při stahování obsazenosti pokojů:', err);
     if (!participantAccState.houses.length) participantAccState.status = 'error';
   }
-  renderAccommodationPicker();
+  // An overview that became empty offers no way to cancel an earlier choice, so it is dropped here.
+  if (isAccommodationEmpty() && participantAccState.selectedBed) clearSelectedBed();
+  else renderAccommodationPicker();
+}
+
+/**
+ * Tells whether the overview loaded successfully and the edition offers no house to choose from (#457).
+ * While loading or after a failure the answer is false, so that the choice stays required.
+ * @returns {boolean}
+ */
+export function isAccommodationEmpty() {
+  return participantAccState.status === 'ready' && !participantAccState.houses.length;
 }
 
 /**
