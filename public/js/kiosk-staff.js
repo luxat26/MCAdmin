@@ -98,7 +98,7 @@ function renderStaffScanResult(data) {
   const dueText = Number(data.amountDue) > 0
     ? `Doplatit ${Number(data.amountDue).toLocaleString('cs-CZ')} Kč`
     : escapeHtml(data.paymentStatus || 'Nezaplaceno');
-  const paidBadge = data.paid ? '' : `<span class="kiosk-badge kiosk-badge-unpaid">⚠️ ${dueText}</span>`;
+  const paidBadge = data.paid !== false ? '' : `<span class="kiosk-badge kiosk-badge-unpaid">⚠️ ${dueText}</span>`;
 
   const tshirt = data.modeSlug === 'tshirt' && (data.tshirtSize || data.tshirtColor)
     ? `<div class="kiosk-staff-tshirt">👕 ${escapeHtml(data.tshirtSize || '?')}${data.tshirtColor ? ` — ${escapeHtml(data.tshirtColor)}` : ''}</div>`

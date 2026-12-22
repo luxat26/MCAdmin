@@ -7,6 +7,7 @@ import { db, tx, audit } from '../../db.js';
 import {
   parseMealEntitlements, normalizeMealChoice, mealLabel, MEAL_DISH_FIELDS
 } from '../../domain/kiosk-meals.js';
+import { kioskDisplayName } from './kiosk.repo.js';
 
 /** Údaje pro výdejní okénko; každý jde ven jen s právem na svůj sloupec (ADR-003). */
 const MEAL_INFO_FIELDS = ['diet', 'allergies', 'meals', 'sobotar_meals'];
@@ -42,9 +43,10 @@ export function scanMeal({ nfcUid, day, type, force = false, actor = 'Admin', al
     }
 
     const fullName = `${row.first_name || ''} ${row.last_name || ''}`.trim() || `Účastník #${row.seq_id || row.id}`;
+    const displayName = kioskDisplayName(row, allowedColumns);
     const base = {
       nfcUid: row.nfc_uid,
-      fullName,
+      fullName: displayName,
       mealDay: choice.day,
       mealType: choice.type,
       mealLabel: label,
@@ -61,7 +63,7 @@ export function scanMeal({ nfcUid, day, type, force = false, actor = 'Admin', al
     const entitlement = parseMealEntitlements(row);
     const entitled = (entitlement.byDay[choice.day] || []).includes(choice.type);
     if (entitlement.known && !entitled && !force) {
-      return { ...base, status: 'ineligible', reason: `Nemá objednáno: ${label}.`, message: `${fullName} nemá objednáno: ${label}.` };
+      return { ...base, status: 'ineligible', reason: `Nemá objednáno: ${label}.`, message: `${displayName} nemá objednáno: ${label}.` };
     }
 
     const now = nowLocal();

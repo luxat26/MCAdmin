@@ -2,6 +2,8 @@
 //  Layer 0 Domain: Audit log visibility by column permissions (ADR-003)
 // =============================================================================
 
+import { FIELDS } from '../fields.js';
+
 const MASK = '•••';
 // Vždy viditelné klíče řádku registrace (stejně jako v projectRegistrations).
 const ALWAYS_VISIBLE_KEYS = ['id', 'seq_id', 'form_id', 'internal_note'];
@@ -38,6 +40,22 @@ const scrub = (text, values) => {
   }
   return out;
 };
+
+/**
+ * Zkrátí důvod výjimky ze skenu kiosku („Výjimka: … (hodnota: X).“) na „Výjimka“, pokud vychází
+ * ze sloupce, který uživatel nesmí vidět (ADR-003).
+ * @param {string} text override_note nebo new_value z auditu
+ * @param {Set<string>} allowed povolené sloupce
+ * @returns {string}
+ */
+export function redactOverrideNote(text, allowed) {
+  const str = String(text ?? '');
+  const label = str.match(/Nesplňuje podmínku „(.+?)“ \(hodnota: /)?.[1];
+  const fields = FIELDS.filter((f) => f.label === label);
+  const fieldHidden = str.includes('Nesplňuje podmínku') && !(fields.length && fields.every((f) => allowed.has(f.key)));
+  const paymentHidden = str.includes('Nemá zaplaceno') && !allowed.has('payment_status');
+  return fieldHidden || paymentHidden ? str.replace(/Výjimka: [\s\S]*\./, 'Výjimka') : str;
+}
 
 const parseJson = (json) => {
   try {
@@ -88,6 +106,7 @@ export function maskAuditRows(rows, perms, recordsById = new Map()) {
       out.old_value = row.old_value == null ? null : MASK;
       out.new_value = row.new_value == null ? null : MASK;
     }
+    if (row.action === 'kiosk_mode_scan') out.new_value = redactOverrideNote(row.new_value, allowed);
     out.note = scrub(row.note, hidden);
     return out;
   });
