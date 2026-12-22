@@ -4,12 +4,13 @@
 //  tady je jen napojení na DOM: skrytí polí/sekcí, vyplnění a zámek.
 // ==========================================================================
 
-import { resolveRules, buildFieldGroups } from '../shared/form-rules.js';
+import { resolveRules, buildFieldGroups, withBuiltInRules, matchOption } from '../shared/form-rules.js';
 import { syncLiquidControls } from './liquid-controls.js';
 
 const RULE_HIDDEN = 'lg-rule-hidden';
 const RULE_LOCKED = 'lg-rule-locked';
-const discountsByForm = new WeakMap();
+const MAX_PREFILL_PASSES = 5;
+const ruleStateByForm = new WeakMap();
 
 function condMentionsField(cond, fieldKey) {
   if (!cond || typeof cond !== 'object') return false;
@@ -24,7 +25,18 @@ function condMentionsField(cond, fieldKey) {
  * @returns {Array<{ label: string, amount?: number, percent?: number }>}
  */
 export function getActiveRuleDiscounts(form = typeof document !== 'undefined' ? document.getElementById('participantForm') : null) {
-  return (form && discountsByForm.get(form)) || [];
+  return (form && ruleStateByForm.get(form)?.discounts) || [];
+}
+
+/**
+ * Hodnota, kterou pravidlo poli vnucuje (server ji použije místo hodnoty ze stránky).
+ * @param {HTMLFormElement} form
+ * @param {string} key
+ * @returns {string|undefined}
+ */
+export function getLockedRuleValue(form, key) {
+  const set = ruleStateByForm.get(form)?.sets[key];
+  return set?.lock ? set.value : undefined;
 }
 
 /**
@@ -43,7 +55,11 @@ export function isFieldInDiscountRule(rules, fieldKey) {
   ));
 }
 
-/** Aktuální hodnoty formuláře ve tvaru, v jakém je posílá submit. */
+function controlValue(el, field) {
+  return field.type === 'bool' ? (el.checked ? 'Ano' : 'Ne') : String(el.value ?? '').trim();
+}
+
+/** Odpovědi účastníka; u pole zamčeného pravidlem ta, kterou měl před zamčením. */
 export function readFormValues(form, fields) {
   const values = {
     accommodation_house: form.elements.accommodation_house?.value || '',
@@ -52,40 +68,50 @@ export function readFormValues(form, fields) {
   for (const f of fields || []) {
     const el = form.elements[f.key];
     if (!el) continue;
-    values[f.key] = f.type === 'bool' ? (el.checked ? 'Ano' : 'Ne') : String(el.value ?? '').trim();
+    values[f.key] = el.dataset?.ruleOwnValue ?? controlValue(el, f);
   }
   return values;
 }
 
-function setControlValue(el, field, value) {
-  if (field?.type === 'bool') el.checked = String(value).toLowerCase() === 'ano';
-  else el.value = value;
+/** Vyhodnotí vestavěné podmínky i pravidla formuláře nad odpověďmi účastníka. */
+function resolveFormRules(form, formMeta) {
+  const fields = formMeta?.fields || [];
+  return resolveRules(withBuiltInRules(formMeta?.rules, fields), readFormValues(form, fields), buildFieldGroups(fields));
 }
 
-/** Natvrdo dané podmínky (tričko, sobotář) – platí i bez uložených pravidel. */
-function applyBuiltInConditions(form) {
-  const showShirt = form.elements.tshirt_wanted?.value === 'Ano';
-  const isSobot = String(form.elements.participant_group?.value || '').toLowerCase().includes('sobot');
-  const toggle = (k, show) => form.querySelector(`[data-field-key="${k}"]`)?.classList.toggle('lg-field-hidden', !show);
-  ['tshirt_size', 'tshirt_color'].forEach((k) => toggle(k, showShirt));
-  ['sobotar_meals', 'stay_afternoon_saturday'].forEach((k) => toggle(k, isSobot));
-  const wantsSibling = !!form.elements.sibling_discount?.checked;
-  ['sibling_first_name', 'sibling_last_name'].forEach((k) => toggle(k, wantsSibling));
+/**
+ * Hodnoty k odeslání: skrytá pole prázdná, zamčená podle pravidla. Formulář nemění, rozepsané odpovědi v něm zůstanou.
+ * @param {HTMLFormElement} form
+ * @param {object|null} formMeta
+ */
+export function readSubmitValues(form, formMeta) {
+  return resolveFormRules(form, formMeta).values;
+}
+
+/** Zapomene odpovědi schované za zamčenými poli (nová přihláška). */
+export function forgetOwnValues(form, formMeta) {
+  for (const f of formMeta?.fields || []) delete form.elements[f.key]?.dataset?.ruleOwnValue;
+}
+
+function setControlValue(el, field, value) {
+  if (field.type === 'bool') el.checked = String(value).toLowerCase() === 'ano';
+  else if (field.type === 'select' && el.options) {
+    // Neznámá hodnota nechá výběr prázdný, nic jiného se nevybere.
+    el.value = matchOption([...el.options].map((o) => o.value).filter(Boolean), value, field.optionAliases) ?? '';
+  } else el.value = value;
 }
 
 function applyRules(form, formMeta, depth = 0) {
   const fields = formMeta?.fields || [];
-  const rules = formMeta?.rules || [];
-  const { hiddenFields, sets, discounts } = resolveRules(rules, readFormValues(form, fields), buildFieldGroups(fields));
-  discountsByForm.set(form, discounts);
+  const { hiddenFields, sets, discounts } = resolveFormRules(form, formMeta);
+  ruleStateByForm.set(form, { sets, discounts });
   if (typeof form.querySelectorAll !== 'function') return;
 
   form.querySelectorAll('[data-field-key]').forEach((item) => {
     item.classList.toggle(RULE_HIDDEN, hiddenFields.has(item.dataset.fieldKey));
   });
 
-  // Ubytování: skryté pole objektu/lůžka skryje celý výběr (server hodnotu stejně vymaže).
-  const accHidden = hiddenFields.has('accommodation_house') || hiddenFields.has('accommodation_bed');
+  const accHidden = hiddenFields.has('accommodation_bed');
   document.getElementById('accommodationPickerRoot')?.closest?.('.field-item')?.classList.toggle(RULE_HIDDEN, accHidden);
 
   let didPrefill = false;
@@ -95,8 +121,15 @@ function applyRules(form, formMeta, depth = 0) {
     if (!el || !item) continue;
     const set = sets[field.key];
     const locked = !!set?.lock;
-    if (set && locked) setControlValue(el, field, set.value);
-    else if (set && !el.dataset.rulePrefilled && !String(el.value ?? '').trim()) {
+    const ownValue = el.dataset.ruleOwnValue;
+    if (locked) {
+      if (ownValue === undefined) el.dataset.ruleOwnValue = controlValue(el, field);
+      setControlValue(el, field, set.value);
+    } else if (ownValue !== undefined) {
+      setControlValue(el, field, ownValue);
+      delete el.dataset.ruleOwnValue;
+    }
+    if (set && !locked && !el.dataset.rulePrefilled && !String(el.value ?? '').trim()) {
       setControlValue(el, field, set.value);
       el.dataset.rulePrefilled = '1';
       didPrefill = true;
@@ -110,7 +143,7 @@ function applyRules(form, formMeta, depth = 0) {
   form.querySelectorAll('section[data-step-section]').forEach((section) => {
     const items = [...section.querySelectorAll('[data-field-key], #accommodationPickerRoot')]
       .map((el) => el.closest('.field-item') || el);
-    const allHidden = items.length > 0 && items.every((el) => el.classList.contains(RULE_HIDDEN) || el.classList.contains('lg-field-hidden'));
+    const allHidden = items.length > 0 && items.every((el) => el.classList.contains(RULE_HIDDEN));
     let note = section.querySelector('.lg-rule-section-note');
     if (allHidden && !note) {
       note = document.createElement('p');
@@ -120,7 +153,7 @@ function applyRules(form, formMeta, depth = 0) {
     } else if (!allHidden && note) note.remove();
   });
   syncLiquidControls(form);
-  if (didPrefill && depth < 1) applyRules(form, formMeta, depth + 1);
+  if (didPrefill && depth < MAX_PREFILL_PASSES) applyRules(form, formMeta, depth + 1);
 }
 
 /**
@@ -131,6 +164,5 @@ function applyRules(form, formMeta, depth = 0) {
 export function updateConditionalFields(formMeta) {
   const form = document.getElementById('participantForm');
   if (!form) return;
-  applyBuiltInConditions(form);
   applyRules(form, formMeta);
 }

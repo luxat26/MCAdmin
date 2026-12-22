@@ -212,7 +212,7 @@ describe('Issue #121 PR2: lůžka podle pohlaví (accommodation-picker.js)', () 
 describe('Issue #121 PR2: napojení v participant.js', () => {
   const src = fs.readFileSync(new URL('../public/js/participant.js', import.meta.url), 'utf8');
   it('validace kroků přeskakuje pole skrytá pravidly a skrytý výběr ubytování', () => {
-    assert.match(src, /function isFieldSkipped\(key, el\) \{\s*return !el \|\| !!el\.closest\?\.\('\.lg-field-hidden, \.lg-rule-hidden'\)/);
+    assert.match(src, /function isFieldSkipped\(key, el\) \{\s*return !el \|\| !!el\.closest\?\.\('\.lg-rule-hidden'\)/);
     assert.equal((src.match(/if \(isFieldSkipped\(f\.key, el\)\) continue;/g) || []).length, 2);
     assert.match(src, /accommodationPickerRoot'\)\?\.closest\?\.\('\.lg-rule-hidden'\)/);
   });

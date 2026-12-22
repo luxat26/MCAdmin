@@ -9,19 +9,6 @@ import { fold } from '../validate.js';
 export const SIBLING_FIELD = 'sibling_discount';
 export const SIBLING_NAME_FIELDS = ['sibling_first_name', 'sibling_last_name'];
 
-/** Vestavěné pravidlo: jméno sourozence se vyplňuje jen při zaškrtnuté slevě. */
-const SIBLING_VISIBILITY_RULE = Object.freeze({
-  id: '_sibling_names',
-  enabled: true,
-  when: { field: SIBLING_FIELD, op: 'neq', value: 'Ano' },
-  then: [{ action: 'hide', fields: SIBLING_NAME_FIELDS }],
-});
-
-/** Přidá k pravidlům formuláře vestavěné pravidlo sourozenecké slevy. */
-export function withSiblingRule(rules) {
-  return [...(rules || []), SIBLING_VISIBILITY_RULE];
-}
-
 const normName = (s) => fold(s).trim().replace(/\s+/g, ' ');
 const fullName = (first, last) => `${String(first ?? '').trim()} ${String(last ?? '').trim()}`.trim();
 

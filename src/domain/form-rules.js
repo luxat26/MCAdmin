@@ -31,6 +31,47 @@ const str = (v) => {
 };
 const low = (v) => str(v).toLowerCase();
 
+/**
+ * Vestavěné podmínky platné i bez uložených pravidel – jediná definice pro prohlížeč i server (#375).
+ * Prázdná spouštěcí otázka závislá pole skryje.
+ */
+const BUILT_IN_RULES = [
+  { id: '_tshirt', when: { field: 'tshirt_wanted', op: 'neq', value: 'Ano' }, then: [{ action: 'hide', fields: ['tshirt_size', 'tshirt_color'] }] },
+  { id: '_saturday', when: { field: 'participant_group', op: 'not_contains', value: 'sobot' }, then: [{ action: 'hide', fields: ['sobotar_meals', 'stay_afternoon_saturday'] }] },
+  { id: '_sibling_names', when: { field: 'sibling_discount', op: 'neq', value: 'Ano' }, then: [{ action: 'hide', fields: ['sibling_first_name', 'sibling_last_name'] }] },
+];
+
+/** Může účastník odpovědět tak, aby se závislá pole ukázala? Ročník bez otázky nebo bez takové možnosti je nechá vidět. */
+function canReveal(when, fields) {
+  if (when.field === 'sibling_discount') return true; // jméno sourozence nemá bez slevy smysl
+  const field = (fields || []).find((f) => f.key === when.field);
+  if (!field) return false;
+  const answers = { bool: ['Ano', 'Ne'], select: field.options }[field.type];
+  return !answers?.length || answers.some((value) => !evaluateCondition(when, { [when.field]: value }));
+}
+
+/**
+ * Přidá k pravidlům formuláře vestavěné podmínky (tričko, sobotář, sourozenec).
+ * @param {Array<object>|null|undefined} rules
+ * @param {Array<{ key: string, type?: string, options?: string[] }>} [fields] pole zapnutá v ročníku
+ */
+export function withBuiltInRules(rules, fields = []) {
+  return [...(rules || []), ...BUILT_IN_RULES.filter((r) => canReveal(r.when, fields))];
+}
+
+/**
+ * Najde možnost výběru: přesná shoda, pak bez ohledu na velikost písmen, pak starý název položky číselníku.
+ * @param {string[]} options
+ * @param {unknown} value
+ * @param {Record<string, string>|null} [aliases] starý název (malými písmeny) → aktuální hodnota
+ * @returns {string|undefined}
+ */
+export function matchOption(options, value, aliases = null) {
+  const text = str(value);
+  const byText = (wanted) => options.find((o) => low(o) === low(wanted));
+  return options.find((o) => o === text) ?? byText(text) ?? byText(aliases?.[low(text)] ?? text);
+}
+
 function cleanText(value, what) {
   const text = str(value);
   if (text.length > MAX_TEXT) throw new RuleError(`${what}: hodnota je delší než ${MAX_TEXT} znaků.`);
@@ -151,6 +192,7 @@ export function evaluateCondition(cond, values) {
     case 'neq': return actual !== low(cond.value);
     case 'in': return (Array.isArray(cond.value) ? cond.value : []).some((v) => low(v) === actual);
     case 'contains': return actual.includes(low(cond.value));
+    case 'not_contains': return !actual.includes(low(cond.value)); // jen vestavěné podmínky
     case 'empty': return actual === '';
     case 'not_empty': return actual !== '';
     default: return false;
@@ -163,6 +205,8 @@ export function buildFieldGroups(fields, fieldsConfig = {}) {
   for (const f of fields || []) out[f.key] = str(fieldsConfig?.[f.key]?.group) || f.group || 'other';
   return out;
 }
+
+const BED_FIELDS = ['accommodation_house', 'accommodation_bed'];
 
 function applyOnce(rules, values, fieldGroups) {
   const hiddenFields = new Set();
@@ -183,6 +227,8 @@ function applyOnce(rules, values, fieldGroups) {
       }
     }
   }
+  // Objekt a lůžko se vybírají společně, skrytí jednoho skryje celý výběr.
+  if (BED_FIELDS.some((k) => hiddenFields.has(k))) BED_FIELDS.forEach((k) => hiddenFields.add(k));
   return { hiddenFields, sets, discounts };
 }
 
@@ -202,6 +248,8 @@ export function resolveRules(rules, input, fieldGroups = {}) {
     state = applyOnce(rules || [], values, fieldGroups);
     const next = { ...(input || {}) };
     for (const [k, s] of Object.entries(state.sets)) if (s.lock) next[k] = s.value;
+    // „Mám zájem o ubytování“ zaškrtává výběr lůžka, bez něj neplatí.
+    if (state.hiddenFields.has('accommodation_bed') && low(next.accommodation) === 'ano') next.accommodation = 'Ne';
     for (const k of state.hiddenFields) next[k] = '';
     values = next;
     const key = JSON.stringify([[...state.hiddenFields].sort(), state.sets, state.discounts]);
