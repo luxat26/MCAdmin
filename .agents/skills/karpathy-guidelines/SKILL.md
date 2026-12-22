@@ -74,4 +74,4 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 - **Never simplify away invariants:** `.agents/DECISIONS.md` (`ADR-001`–`010`) always takes precedence over *Simplicity First* (`tx()` with `BEGIN IMMEDIATE`, `deleted_registrations` tombstones, server-side `req.perms.columns`, 4-layer boundaries, `apiFetch()`, `escapeHtml()`).
 - **Large-file hygiene:** When editing `public/admin.html` or `public/css/win98.css`, keep diffs strictly surgical around the `file:line` landmarks from `.agents/CONTEXT_MAP.md`.
-- **Fast verification loop:** Reproduce bugs first via targeted `npm.cmd test -- test/<suite>.test.js`, then run `npm.cmd run check && npm.cmd test` once before handoff.
+- **Fast verification loop:** Reproduce bugs first via targeted `npm test -- test/<suite>.test.js`, then run `npm run check && npm test` once before handoff.
