@@ -17,8 +17,9 @@ import { nowLocal } from './validate.js';
 import {
   API, q, colLetter, enc, checkSheetsConfig, serviceAccountEmail,
   isTransientSheetsError, executeWithSheetsRetry, requestSheetsApi, ensureTabByName, ensureGridColumns, getExportSheetDefaults,
+  replaceTabValues, enqueueSheetsJob,
 } from './services/sheets-client.js';
-import { resolveFormSheetTarget, buildWorkshopSheet } from './domain/sheet-targets.js';
+import { resolveFormSheetTarget, buildWorkshopSheet, withUniqueLabels, normalizeCell } from './domain/sheet-targets.js';
 import { findCatalog, listColumns, listRows } from './db/repos/catalogs.repo.js';
 import { listLecturerEmailsByRowIds } from './db/repos/lecturer-portal.repo.js';
 import {
@@ -26,9 +27,12 @@ import {
   writeToExportedViewSheet, removeSyncedViewByViewId, updateSyncedViewConfig, exportViewToSheet,
 } from './services/sheets-views.js';
 
+/** Odstup opakování po chybě: 30 s, pak dvojnásobek až do 30 minut (kvóta Google API). */
+const RETRY_BASE_MS = 30_000;
+const RETRY_MAX_MS = 30 * 60_000;
+
 let running = false;
-let rerun = false;
-let rerunForce = false;
+let pendingSync = null;
 let debounceTimer = null;
 let syncStartupTimer = null;
 let syncIntervalTimer = null;
@@ -64,11 +68,9 @@ export function sheetsStatus() {
 /** Přepíše celý list hlavičkou a záznamy (klíč řádku = sloupec ID). */
 async function overwriteTab(spreadsheetId, tabName, columns, records) {
   const grid = await ensureTabByName(spreadsheetId, tabName);
-  const headers = ['ID', ...columns.map((c) => c.label)];
+  const headers = ['ID', ...withUniqueLabels(columns).map((c) => c.label)];
   const values = [headers, ...records.map((r) => [String(r.seq_id || r.id), ...columns.map((c) => r[c.key] ?? '')])];
-  await ensureGridColumns(spreadsheetId, grid, headers.length, values.length);
-  await requestSheetsApi({ method: 'POST', url: `${API}/${spreadsheetId}/values/${enc(q(tabName))}:clear`, data: {} });
-  await requestSheetsApi({ method: 'PUT', url: `${API}/${spreadsheetId}/values/${enc(q(tabName) + '!A1')}?valueInputOption=RAW`, data: { values } });
+  await replaceTabValues({ spreadsheetId, tabName, grid, values });
 }
 
 /**
@@ -119,18 +121,19 @@ export function planOneWayTabSync({
   header = [],
   rows = [],
   formRecs = [],
-  columns = COLUMNS,
+  columns: sheetColumns = COLUMNS,
   tabName = config.sheetTab,
 } = {}) {
+  const columns = withUniqueLabels(sheetColumns);
   const nextHeader = (header || []).map((h) => String(h ?? '').trim());
   const expectedHeaders = ['ID', ...columns.map((c) => c.label)];
   const cellWrites = [];
   const missing = expectedHeaders.filter((h) => !nextHeader.includes(h));
   if (missing.length) {
-    const start = nextHeader.length;
-    missing.forEach((h, i) => {
-      nextHeader[start + i] = h;
-    });
+    // Ruční poznámky vpravo nemusí mít hlavičku; nové sloupce přijdou až za ně (#370).
+    const start = rows.reduce((max, r) => Math.max(max, r?.length ?? 0), nextHeader.length);
+    while (nextHeader.length < start) nextHeader.push('');
+    nextHeader.push(...missing);
     cellWrites.push({ range: `${q(tabName)}!${colLetter(start)}1`, values: [missing] });
   }
 
@@ -152,7 +155,7 @@ export function planOneWayTabSync({
     const rowNum = i + 1;
     if (row.every((v) => String(v ?? '').trim() === '')) continue;
 
-    const cell = (key) => (colIdx[key] !== undefined && colIdx[key] >= 0 ? String(row[colIdx[key]] ?? '').trim() : '');
+    const cell = (key) => (colIdx[key] !== undefined && colIdx[key] >= 0 ? normalizeCell(row[colIdx[key]]) : '');
     const idRaw = cell('ID');
     const seqId = /^\d+$/.test(idRaw) ? Number(idRaw) : NaN;
 
@@ -172,7 +175,7 @@ export function planOneWayTabSync({
     for (const c of columns) {
       const dbVal = String(rec[c.key] ?? '');
       if (colIdx[c.key] === undefined) continue;
-      if (cell(c.key) !== dbVal) {
+      if (cell(c.key) !== normalizeCell(dbVal)) {
         cellWrites.push({ range: `${q(tabName)}!${colLetter(colIdx[c.key])}${rowNum}`, values: [[dbVal]] });
         toSheets++;
       }
@@ -312,24 +315,100 @@ async function syncFormTabs(form, target, stats) {
 }
 
 /**
+ * Zapíše pohled do jeho listu. Propojení se během běhu mohlo změnit nebo zrušit, proto se čte znovu
+ * těsně před zápisem. Chyba jednoho pohledu nezastaví ostatní listy, běh ji ohlásí na konci (#370).
+ */
+async function writeView(linked, state, stats, failedViews) {
+  const sv = kvGet('synced_view_sheets', []).find((x) => x.id === linked.id && x.sheetId === linked.sheetId);
+  if (!sv) return;
+  try {
+    await writeToExportedViewSheet({ sv, actualTabName: sv.tabName, ...state, stats });
+  } catch (error) {
+    failedViews.push({ sv, error });
+  }
+}
+
+/** Do konce běhu nejsou listy v souladu s DB: po pádu nebo restartu se běh zopakuje i beze změny dat. */
+function markUnfinished(rev) {
+  const prev = kvGet('sync_status', {});
+  kvSet('sync_status', { ...prev, lastSyncedRev: Math.min(Number(prev.lastSyncedRev) || 0, rev - 1) });
+}
+
+function nextRetry(rev) {
+  const prev = kvGet('sync_status', {}).retry;
+  const attempts = prev?.rev === rev ? prev.attempts + 1 : 1;
+  return { rev, attempts, at: Date.now() + Math.min(RETRY_BASE_MS * 2 ** (attempts - 1), RETRY_MAX_MS) };
+}
+
+/** Uloží výsledek doběhlého běhu. `rev` je revize přečtená před čtením DB – pozdější změny pošle další běh. */
+function finishRun({ rev, stats, started, failedViews }) {
+  const prev = kvGet('sync_status', {});
+  const lastError = failedViews.length
+    ? `Nepodařilo se zapsat pohledy: ${failedViews.map(({ sv, error }) => `„${sv.tabName}“ (${error.message})`).join(', ')}`
+    : null;
+  if (lastError && lastError !== prev.lastError) insertServiceLog({ level: 'warn', source: 'sheets', message: lastError });
+  // Smazaná nebo nesdílená tabulka (404/403) se sama nespraví: zkusí se až při další změně dat nebo ručně.
+  const retry = failedViews.some(({ error }) => ![403, 404].includes(error.statusCode));
+  const result = {
+    lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: lastError ? 'error' : 'ok', lastError, lastStats: stats,
+    lastDurationMs: Date.now() - started, lastSyncedRev: retry ? prev.lastSyncedRev : rev, ...(retry && { retry: nextRetry(rev) }),
+  };
+  kvSet('sync_status', result);
+  consecutiveTransientErrors = 0;
+  return result;
+}
+
+function failRun(e, rev) {
+  if (e?.isTransient) {
+    consecutiveTransientErrors += 1;
+  } else {
+    consecutiveTransientErrors = 0;
+  }
+  console.error('[sync] chyba:', e.message);
+  insertServiceLog({
+    level: (e?.isTransient && consecutiveTransientErrors < 2) ? 'warn' : 'error',
+    source: 'sheets',
+    statusCode: e?.statusCode || null,
+    message: `Chyba synchronizace Google Sheets: ${e.message}`,
+    details: e.stack || String(e),
+  });
+  const prev = kvGet('sync_status', {});
+  kvSet('sync_status', { ...prev, lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: 'error', lastError: e.message, retry: nextRetry(rev) });
+}
+
+/**
  * Runs one one-way synchronization pass (MCAdmin DB -> Google Sheets for main tabs and saved views).
+ * Requests made while another job runs share a single following pass and its result (#370).
  * @param {{ force?: boolean }} [options={}]
  * @returns {Promise<Record<string, any>>}
  */
 export async function runSync({ force = true } = {}) {
   const cfg = checkSheetsConfig();
   if (!cfg.ok) return { skipped: true, reason: cfg.reason };
-  if (running) {
-    rerun = true;
-    rerunForce = rerunForce || force;
-    return { skipped: true, reason: 'Synchronizace už běží' };
+  if (pendingSync) {
+    pendingSync.force ||= force;
+    return pendingSync.result;
   }
+  const request = { force };
+  pendingSync = request;
+  request.result = enqueueSheetsJob(() => {
+    pendingSync = null;
+    return syncPass(request.force);
+  });
+  return request.result;
+}
+
+async function syncPass(force) {
   const revAtStart = getSheetsSyncRevision();
   const prevStatus = kvGet('sync_status', {});
   const lastSyncedRev = Number(prevStatus.lastSyncedRev) || 0;
   if (!force && revAtStart <= lastSyncedRev) {
     return { skipped: true, reason: 'Žádné změny od poslední synchronizace' };
   }
+  if (!force && prevStatus.retry?.rev === revAtStart && Date.now() < prevStatus.retry.at) {
+    return { skipped: true, reason: 'Po chybě se čeká na další pokus' };
+  }
+  markUnfinished(revAtStart);
   running = true;
   const started = Date.now();
   const stats = { mode: 'one-way', fromSheets: 0, toSheets: 0, newFromSheets: 0, appended: 0, restored: 0, deletedRows: 0, conflicts: 0, issues: 0 };
@@ -341,17 +420,15 @@ export async function runSync({ force = true } = {}) {
     await autoDiscoverExistingSavedViewTabs(forms);
 
     // FÁZE 1: Read-only inspekce vyexportovaných pohledových listů (ověření existence & načtení aktuálních buněk)
-    const syncedViews = kvGet('synced_view_sheets', []);
     const activeViewsState = [];
-    const unlinkedIds = new Set(kvGet('unlinked_view_sheet_ids', []));
-
-    for (const sv of syncedViews) {
-      const readState = await inspectExportedViewSheet(sv);
-      if (readState.removed) {
-        unlinkedIds.add(sv.id);
-        continue;
+    const failedViews = [];
+    for (const sv of kvGet('synced_view_sheets', [])) {
+      try {
+        const readState = await inspectExportedViewSheet(sv);
+        if (!readState.removed) activeViewsState.push({ sv, readState });
+      } catch (error) {
+        failedViews.push({ sv, error });
       }
-      activeViewsState.push({ sv, readState });
     }
 
     // FÁZE 2: Jednosměrný push ročníků s vlastní tabulkou (MCAdmin DB -> Účastníci + Workshopy, #230)
@@ -360,52 +437,13 @@ export async function runSync({ force = true } = {}) {
     }
 
     // FÁZE 3: Zápis aktuálního vyfiltrovaného stavu z DB do všech pohledových listů (DB -> View Sheets)
-    const finalSyncedViews = [];
-    for (const { sv, readState } of activeViewsState) {
-      if (!readState.skipped) {
-        await writeToExportedViewSheet({
-          sv,
-          actualTabName: readState.actualTabName,
-          grid: readState.grid,
-          currentSheetRows: readState.currentSheetRows,
-          stats,
-        });
-      }
-      finalSyncedViews.push(sv);
-    }
-    kvSet('synced_view_sheets', finalSyncedViews);
-    kvSet('unlinked_view_sheet_ids', Array.from(unlinkedIds));
-
-    const result = { lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: 'ok', lastError: null, lastStats: stats, lastDurationMs: Date.now() - started, lastSyncedRev: revAtStart };
-    kvSet('sync_status', result);
-    consecutiveTransientErrors = 0;
-    return result;
+    for (const { sv, readState } of activeViewsState) await writeView(sv, readState, stats, failedViews);
+    return finishRun({ rev: revAtStart, stats, started, failedViews });
   } catch (e) {
-    if (e?.isTransient) {
-      consecutiveTransientErrors += 1;
-    } else {
-      consecutiveTransientErrors = 0;
-    }
-    console.error('[sync] chyba:', e.message);
-    insertServiceLog({
-      level: (e?.isTransient && consecutiveTransientErrors < 2) ? 'warn' : 'error',
-      source: 'sheets',
-      statusCode: e?.statusCode || null,
-      message: `Chyba synchronizace Google Sheets: ${e.message}`,
-      details: e.stack || String(e),
-    });
-    const prev = kvGet('sync_status', {});
-    kvSet('sync_status', { ...prev, lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: 'error', lastError: e.message });
+    failRun(e, revAtStart);
     throw e;
   } finally {
     running = false;
-    if (rerun) {
-      const nextForce = rerunForce;
-      rerun = false;
-      rerunForce = false;
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => runSync({ force: nextForce }).catch(() => {}), 500);
-    }
   }
 }
 
@@ -417,7 +455,13 @@ export async function runSync({ force = true } = {}) {
 export async function forcePush(actor) {
   const cfg = checkSheetsConfig();
   if (!cfg.ok) throw new Error(cfg.reason);
-  while (running) await new Promise((r) => setTimeout(r, 200));
+  return enqueueSheetsJob(() => overwriteAll(actor));
+}
+
+async function overwriteAll(actor) {
+  const revAtStart = getSheetsSyncRevision();
+  const started = Date.now();
+  markUnfinished(revAtStart);
   running = true;
   try {
     let totalRows = 0;
@@ -433,23 +477,14 @@ export async function forcePush(actor) {
     }
 
     // Přepíšeme také všechny aktivní synchronizované pohledové listy
-    const syncedViews = kvGet('synced_view_sheets', []);
-    for (const sv of syncedViews) {
-      try {
-        await writeToExportedViewSheet({
-          sv,
-          actualTabName: sv.tabName,
-          currentSheetRows: [],
-          stats: { toSheets: 0 },
-        });
-      } catch {}
-    }
-    kvSet('synced_view_sheets', syncedViews);
+    const failedViews = [];
+    for (const sv of kvGet('synced_view_sheets', [])) await writeView(sv, {}, { toSheets: 0 }, failedViews);
 
     audit({ actor, action: 'force_push', note: `Listy v Google Sheets přepsány podle databáze (${totalRows} registrací, ${tabCount} listů)` });
-    const result = { lastSyncAt: nowLocal(), lastSyncTs: Date.now(), lastResult: 'ok', lastError: null, lastStats: { forcePush: totalRows }, lastSyncedRev: getSheetsSyncRevision() };
-    kvSet('sync_status', result);
-    return result;
+    return finishRun({ rev: revAtStart, stats: { forcePush: totalRows }, started, failedViews });
+  } catch (e) {
+    failRun(e, revAtStart);
+    throw e;
   } finally {
     running = false;
   }

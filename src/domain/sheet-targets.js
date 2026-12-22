@@ -91,8 +91,33 @@ export function gridRowExpansion(grid, neededRows) {
   return { appendDimension: { sheetId: grid.sheetId, dimension: 'ROWS', length: missing } };
 }
 
-// ---------------------------------------------------------- list Workshopy ----
 const text = (v) => String(v ?? '').trim();
+
+/** Hodnota buňky jen pro porovnání DB × Sheets: okraje a druh konce řádku nejsou změna (#370). */
+export const normalizeCell = (v) => text(v).replace(/\r\n?/g, '\n');
+
+/**
+ * Jedinečné popisky sloupců hlavního listu, protože list se páruje podle hlavičky (#370). Název si nechá systémový
+ * sloupec a pak první vlastní otázka; další shodný dostane „(2)“. „ID“ patří klíči řádku.
+ * @template {{ label: string, isCustom?: boolean }} T
+ * @param {T[]} columns
+ * @returns {T[]}
+ */
+export function withUniqueLabels(columns) {
+  const original = new Set(columns.map((c) => text(c.label)));
+  const used = new Set(['ID']);
+  const labels = new Map();
+  for (const c of [...columns.filter((x) => !x.isCustom), ...columns.filter((x) => x.isCustom)]) {
+    const label = text(c.label);
+    let unique = label;
+    for (let i = 2; used.has(unique) || (unique !== label && original.has(unique)); i++) unique = `${label} (${i})`;
+    used.add(unique);
+    labels.set(c, unique);
+  }
+  return columns.map((c) => ({ ...c, label: labels.get(c) }));
+}
+
+// ---------------------------------------------------------- list Workshopy ----
 
 /** Čitelný popisek řádku číselníku (lektor, místnost, blok…). */
 function rowLabel(row) {

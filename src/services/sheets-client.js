@@ -29,7 +29,23 @@ export const colLetter = (i) => {
 
 export const enc = encodeURIComponent;
 
+/** Nejdelší čekání na jednu odpověď Googlu; bez limitu by visící požadavek zablokoval frontu běhů (#370). */
+export const SHEETS_REQUEST_TIMEOUT_MS = 60_000;
+
 let authClient = null;
+let lastJob = Promise.resolve();
+
+/**
+ * Runs jobs writing to Google Sheets strictly one after another (#370). A failed job does not stop the next ones.
+ * @template T
+ * @param {() => T | Promise<T>} job
+ * @returns {Promise<T>} result of this very job
+ */
+export function enqueueSheetsJob(job) {
+  const result = lastJob.then(job);
+  lastJob = result.catch(() => {});
+  return result;
+}
 
 const TRANSIENT_SAFE_STATUSES = new Set([429, 500, 502, 503, 504]);
 const TRANSIENT_SAFE_API_STATUSES = new Set(['UNAVAILABLE', 'RESOURCE_EXHAUSTED', 'INTERNAL', 'DEADLINE_EXCEEDED']);
@@ -191,15 +207,33 @@ export async function executeWithSheetsRetry(
   }
 }
 
+/** One attempt with a deadline that also covers fetching the access token; the late request is aborted. */
+async function sendWithDeadline(c, request) {
+  const controller = new AbortController();
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const error = Object.assign(new Error('Google včas neodpověděl'), { code: 'ETIMEDOUT' });
+      authClient = null; // the client may be stuck waiting for its token
+      controller.abort(error);
+      reject(error);
+    }, SHEETS_REQUEST_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([c.request({ ...request, signal: controller.signal }), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Sends an authenticated request to the Google Sheets API with transient-error retries.
  * @param {{ method?: string, url: string, data?: unknown }} [options={}]
  * @returns {Promise<any>}
  */
 export async function requestSheetsApi({ method = 'GET', url, data } = {}) {
-  const c = await client();
   try {
-    const res = await executeWithSheetsRetry(() => c.request({ method, url, data }), { method });
+    const res = await executeWithSheetsRetry(async () => sendWithDeadline(await client(), { method, url, data }), { method });
     return res.data;
   } catch (e) {
     const msg = e?.response?.data?.error?.message || e.message;

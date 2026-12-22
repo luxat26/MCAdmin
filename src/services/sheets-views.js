@@ -10,9 +10,9 @@ import { fold } from '../validate.js';
 import { matchesColumnFilter } from '../domain/column-filters.js';
 import { permissions } from '../domain/auth-policy.js';
 import { canSyncViews } from '../domain/view-permissions.js';
-import { isReservedSheetTab } from '../domain/sheet-targets.js';
+import { isReservedSheetTab, normalizeCell } from '../domain/sheet-targets.js';
 import {
-  ACTOR, API, q as quoteSheetTab, enc, serviceAccountEmail, requestSheetsApi, checkServiceAccount, gridOf, replaceTabValues,
+  ACTOR, API, q as quoteSheetTab, enc, serviceAccountEmail, requestSheetsApi, checkServiceAccount, gridOf, replaceTabValues, enqueueSheetsJob,
 } from './sheets-client.js';
 
 /** Hlavní listy ročníků (Účastníci, Workshopy…) pohled nikdy nepřepíše (#369). */
@@ -70,13 +70,26 @@ function resolveAllowedColumns(sv) {
   return dependsOnHiddenColumn ? null : exported;
 }
 
+/**
+ * Uloží do propojení jen to, co zjistil běh synchronizace. Rozhoduje aktuální stav v kv: propojení mezitím
+ * zrušené nebo vedoucí na jiný list se nemění a souběžné úpravy ostatních údajů zůstanou (#370).
+ */
+function patchSyncedView(sv, patch) {
+  tx(() => {
+    const list = kvGet('synced_view_sheets', []);
+    const item = list.find((x) => x.id === sv.id && x.sheetId === sv.sheetId);
+    if (!item) return;
+    Object.assign(item, patch);
+    kvSet('synced_view_sheets', list);
+  });
+}
+
 /** Zastaví zápis do listu pohledu; propojení zůstává, audit se zapíše jen jednou. */
 function pauseSyncedView(sv, reason) {
   if (sv.paused) return;
   sv.paused = true;
   tx(() => {
-    const list = kvGet('synced_view_sheets', []);
-    kvSet('synced_view_sheets', list.map((item) => (item.id === sv.id ? { ...item, paused: true } : item)));
+    patchSyncedView(sv, { paused: true });
     audit({
       actor: ACTOR,
       action: 'view_sync_paused',
@@ -192,34 +205,36 @@ export async function autoDiscoverExistingSavedViewTabs(forms) {
 
 /**
  * Phase 1 for a synced view tab (read-only): verifies tab existence and reads its current rows.
- * Never modifies the DB based on Google Sheets contents.
+ * Never modifies the DB based on Google Sheets contents. A deleted tab is unlinked at once, so a later failure of the run
+ * does not repeat the audit; an unreadable spreadsheet throws and the caller decides (#370).
  * @param {Record<string, any>} sv
- * @returns {Promise<{ skipped?: boolean, removed?: boolean, actualTabName?: string, grid?: { sheetId: number, columnCount?: number, rowCount?: number }, currentSheetRows?: any[][] }>}
+ * @returns {Promise<{ removed?: boolean, actualTabName?: string, grid?: { sheetId: number, columnCount?: number, rowCount?: number }, currentSheetRows?: any[][] }>}
  */
 export async function inspectExportedViewSheet(sv) {
-  let meta;
-  try {
-    meta = await requestSheetsApi({ method: 'GET', url: `${API}/${sv.spreadsheetId}?fields=sheets.properties` });
-  } catch (e) {
-    console.warn(`[sync] Nelze načíst pohledový Sheet ${sv.spreadsheetId}:`, e.message);
-    return { skipped: true };
-  }
-
+  const meta = await requestSheetsApi({ method: 'GET', url: `${API}/${sv.spreadsheetId}?fields=sheets.properties` });
   const found = (meta.sheets || []).find(
     (s) => s.properties.title.toLowerCase() === String(sv.tabName || '').toLowerCase()
   );
   if (!found) {
-    audit({
-      actor: ACTOR,
-      action: 'view_sync_stopped',
-      note: `List pohledu „${sv.tabName}“ byl v Google Sheets smazán – synchronizace tohoto pohledu byla ukončena.`,
+    tx(() => {
+      const list = kvGet('synced_view_sheets', []);
+      const kept = list.filter((x) => x.id !== sv.id);
+      if (kept.length === list.length) return;
+      kvSet('synced_view_sheets', kept);
+      kvSet('unlinked_view_sheet_ids', [...new Set([...kvGet('unlinked_view_sheet_ids', []), sv.id])]);
+      audit({
+        actor: ACTOR,
+        action: 'view_sync_stopped',
+        note: `List pohledu „${sv.tabName}“ byl v Google Sheets smazán – synchronizace tohoto pohledu byla ukončena.`,
+      });
     });
     return { removed: true };
   }
 
   const actualTabName = found.properties.title;
-  sv.tabName = actualTabName;
-  sv.sheetId = found.properties.sheetId;
+  const link = { tabName: actualTabName, sheetId: found.properties.sheetId };
+  patchSyncedView(sv, link);
+  Object.assign(sv, link);
 
   const read = await requestSheetsApi({
     method: 'GET',
@@ -241,7 +256,7 @@ function normalizeSheetMatrix(rows, width) {
     .filter((r) => Array.isArray(r) && r.some((cell) => String(cell ?? '').trim() !== ''))
     .map((r) => {
       const arr = new Array(width).fill('');
-      for (let i = 0; i < width; i++) arr[i] = String(r[i] ?? '').trim();
+      for (let i = 0; i < width; i++) arr[i] = normalizeCell(r[i]);
       return arr;
     });
 }
@@ -261,7 +276,10 @@ export async function writeToExportedViewSheet({ sv, actualTabName, grid, curren
     pauseSyncedView(sv, 'jeho vlastník nemá právo exportu nebo ho nelze určit. Obnoví ji vrácení práva nebo nový export pohledu.');
     return;
   }
-  delete sv.paused;
+  if (sv.paused) {
+    delete sv.paused;
+    patchSyncedView(sv, { paused: undefined });
+  }
 
   const { colKeys, colDefs, rows } = evaluateViewRows(sv, allowedColumns);
   const headerRow = colDefs.map((c) => c.label);
@@ -295,6 +313,7 @@ export async function writeToExportedViewSheet({ sv, actualTabName, grid, curren
     nextSnaps[seqId] = Object.fromEntries(colKeys.map((k) => [k, String(r[k] ?? '')]));
   }
   sv.rowSnapshots = nextSnaps;
+  patchSyncedView(sv, { rowSnapshots: nextSnaps });
 }
 
 /**
@@ -349,10 +368,15 @@ export function updateSyncedViewConfig({ viewId, userId, cfg, allowedColumns }) 
 
 /**
  * Exports selected columns and filtered rows of a view to a Google Sheet tab and registers it for one-way sync.
+ * Waits for a running synchronization, because both write to the same tabs (#370).
  * @param {{ sheetUrl?: string, tabName: string, columns: Array<{ key: string, label: string }>, rows: Array<Record<string, any>>, viewConfig?: Record<string, any> }} [options={}]
  * @returns {Promise<{ ok: boolean, spreadsheetId: string, tabName: string, sheetId: number, existed: boolean, rowsCount: number, colsCount: number, sheetUrl: string }>}
  */
-export async function exportViewToSheet({ sheetUrl, tabName, columns, rows, viewConfig = {} } = {}) {
+export function exportViewToSheet(options) {
+  return enqueueSheetsJob(() => exportView(options));
+}
+
+async function exportView({ sheetUrl, tabName, columns, rows, viewConfig = {} } = {}) {
   const credentials = checkServiceAccount();
   if (!credentials.ok) throw new Error(`${credentials.reason}.`);
 

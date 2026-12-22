@@ -60,9 +60,9 @@ adminRouter.use(
   requirePermission('accessAdmin', 'Nemáte oprávnění k modulu Administrativa.')
 );
 
-adminRouter.get('/registrations', async (req, res) => {
+adminRouter.get('/registrations', (req, res) => {
   if (req.query.sync === '1') {
-    await runSync({ force: false }).catch(() => {});
+    runSync({ force: false }).catch(() => {}); // sync nemění DB, seznam na frontu běhů nečeká (#370)
   }
   const { cols, rows } = queryRegistrations(req.perms, req.query);
   const rawPageSize = String(req.query.pageSize || '').trim().toLowerCase();
