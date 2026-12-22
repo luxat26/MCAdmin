@@ -69,8 +69,8 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [PR #461](https://github.com/luxat26/MCAdmin/pull/461) | **Multiplatformní podpora macOS/Linux (`npm`, `gh`) vedle Windows PowerShellu v dokumentaci, chartách, skillech, šablonách a testech** | ✅ Merged |
 | [#355](https://github.com/luxat26/MCAdmin/issues/355) / [PR #456](https://github.com/luxat26/MCAdmin/pull/456) | **Obsazenost workshopů počítá lidi ze všech polí ročníku (i starý název), obsazený termín nejde v Rozvrhu smazat ani přesunout, obnovený termín nevznikne v obsazené místnosti, nový odkaz na archivovaný záznam vrací 400** | ✅ Merged |
 | [#353](https://github.com/luxat26/MCAdmin/issues/353) / [PR #455](https://github.com/luxat26/MCAdmin/pull/455) | **Lektorský portál: nepřipojený soubor smí připojit jen ten, kdo ho nahrál, nepřipojená fotka není veřejná, fotka musí být skutečný obrázek, přísnější CSP u PDF v Kiosku** | ✅ Merged |
 | [#352](https://github.com/luxat26/MCAdmin/issues/352) / [PR #454](https://github.com/luxat26/MCAdmin/pull/454) | **Jedno lůžko jde zabrat jen jednou bez ohledu na zápis („Pokoj - 01“ / „Pokoj 01“), omezení pokoje podle pohlaví nejde obejít, placený objekt jen s platným lůžkem i bez zapnutých číselníků** | ✅ Merged |
 | [#351](https://github.com/luxat26/MCAdmin/issues/351) / [PR #453](https://github.com/luxat26/MCAdmin/pull/453) | **Veřejná registrace: podvržený stav platby, VS a cena se nepřijmou, stejný e-mail projde v ročníku jen jednou, povinné zaškrtávátko vynutí server, neznámý ročník vrací 404, pravidla a slevy ze stejných hodnot** | ✅ Merged |
-| [#349](https://github.com/luxat26/MCAdmin/issues/349) / [PR #452](https://github.com/luxat26/MCAdmin/pull/452) | **Time-Travel nemaže cizí data (obsazená NFC visačka), záznam jde vrátit jen jednou, hromadný návrat projde celý nebo vůbec; vrácení vytvoření vyžaduje `canDelete`, obnova `canCreate`** | ✅ Merged |
