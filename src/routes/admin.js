@@ -38,7 +38,7 @@ import { paymentsRouter } from './admin/payments.routes.js';
 import { recomputeRegistrationPayment } from '../services/payments.service.js';
 import { getPaymentSettings } from '../db/repos/payments.repo.js';
 import { getViewOwnerId } from '../db/repos/views.repo.js';
-import { restrictViewFilters } from '../domain/view-permissions.js';
+import { hasForbiddenFilter, restrictViewFilters } from '../domain/view-permissions.js';
 import { findCapacityWarnings, getCatalogState } from '../services/catalog-options.service.js';
 import { assignSharedPlace } from '../services/shared-room.service.js';
 import { withPublicBedLabels } from '../db/repos/catalog-usage.repo.js';
@@ -197,6 +197,10 @@ adminRouter.post('/export/sheets', async (req, res) => {
   }
   try {
     const body = req.body || {};
+    // Propojený list se dál plní bez zakázaného filtru, proto takový export odmítnout (#344).
+    if (hasForbiddenFilter(body.filters, req.perms)) {
+      return res.status(403).json({ error: 'Pohled filtruje podle údaje, ke kterému nemáte přístup. Zrušte tento filtr a export opakujte.' });
+    }
     const { cols, rows } = queryRegistrations(req.perms, body);
     const exportRows = rows.map((r) => ({ ...r, id: r.seq_id || r.id }));
     const columns = [{ key: 'id', label: 'ID' }, ...cols.map((k) => COLUMN_BY_KEY[k]).filter(Boolean)];

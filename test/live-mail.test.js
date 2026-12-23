@@ -360,9 +360,9 @@ test('Live Mail API, RBAC, bulk rozesílka, filtry, mazání, Time-Travel, veře
     const filteredTpl = await (await fetch(`${BASE}/api/admin/registrations?ids=${regPairedId},${regUnpairedId}&filters=${tplFilter}`, { headers: { Cookie: liveAdminCookie } })).json();
     assert.equal(filteredTpl.rows.length, 2);
 
-    // Pepík bez canLiveMail nesmí filtr použít (tiché ignorování)
+    // Pepík bez canLiveMail nesmí filtr použít: nevrátí nic, aby se seznam nerozšířil (#344)
     const pepikFiltered = await (await fetch(`${BASE}/api/admin/registrations?ids=${regPairedId},${regUnpairedId}&filters=${sentFilter}`, { headers: { Cookie: pepikCookie } })).json();
-    assert.equal(pepikFiltered.rows.length, 2);
+    assert.equal(pepikFiltered.rows.length, 0);
 
     const notSentRows = filterRowsByLiveMailHistory([{ id: regPairedId }, { id: regUnpairedId }], { mode: 'not_sent', values: [`subj:Druhá zpráva ${ts}`] });
     assert.deepEqual(notSentRows.map((r) => r.id), [regUnpairedId]);

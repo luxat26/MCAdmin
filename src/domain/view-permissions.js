@@ -2,6 +2,9 @@
 //  Layer 0 Domain: Saved view permissions (ADR-003 for views and their Sheets tabs)
 // =============================================================================
 
+import { COLUMN_BY_KEY } from '../fields.js';
+import { isColumnFilterActive } from './column-filters.js';
+
 /** Derived (non-column) filter keys and the permission each of them requires. */
 const DERIVED_FILTER_ACCESS = {
   _payment_color: (perms) => perms.columns.includes('payment_status'),
@@ -16,13 +19,7 @@ const DERIVED_FILTER_ACCESS = {
  */
 export const canSyncViews = (perms) => Boolean(perms.superadmin || (perms.accessAdmin && perms.canExport));
 
-/**
- * Drops filters the user is not allowed to evaluate. Accepts an object or its JSON string.
- * @param {unknown} filters
- * @param {Record<string, any>} perms Output of permissions()
- * @returns {Record<string, any>}
- */
-export function restrictViewFilters(filters, perms) {
+function parseFilters(filters) {
   let source = filters;
   if (typeof source === 'string') {
     try {
@@ -31,12 +28,40 @@ export function restrictViewFilters(filters, perms) {
       return {};
     }
   }
-  if (!source || typeof source !== 'object' || Array.isArray(source)) return {};
+  return source && typeof source === 'object' && !Array.isArray(source) ? source : {};
+}
+
+/**
+ * Drops filters the user is not allowed to evaluate. Accepts an object or its JSON string.
+ * @param {unknown} filters
+ * @param {Record<string, any>} perms Output of permissions()
+ * @returns {Record<string, any>}
+ */
+export function restrictViewFilters(filters, perms) {
+  const source = parseFilters(filters);
   if (perms.superadmin) return source;
   return Object.fromEntries(
     Object.entries(source).filter(([key]) =>
       Object.hasOwn(DERIVED_FILTER_ACCESS, key) ? DERIVED_FILTER_ACCESS[key](perms) : perms.columns.includes(key)
     )
+  );
+}
+
+/**
+ * Whether an active filter needs a column or permission the user does not have. Dropping such a filter would widen
+ * the result (and the bulk e-mail, export or print made from it), so callers must return nothing or refuse (#344).
+ * Keys of columns that no longer exist are not forbidden.
+ * @param {unknown} filters Object or its JSON string
+ * @param {Record<string, any>} perms Output of permissions()
+ * @returns {boolean}
+ */
+export function hasForbiddenFilter(filters, perms) {
+  const source = parseFilters(filters);
+  const permitted = restrictViewFilters(source, perms);
+  return Object.entries(source).some(([key, f]) =>
+    !Object.hasOwn(permitted, key)
+    && (Object.hasOwn(DERIVED_FILTER_ACCESS, key) || Object.hasOwn(COLUMN_BY_KEY, key))
+    && isColumnFilterActive(key, f)
   );
 }
 

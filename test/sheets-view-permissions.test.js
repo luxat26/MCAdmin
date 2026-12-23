@@ -207,13 +207,14 @@ test('Issue #345: pohledy a jejich listy v Google Sheets respektují oprávněn�
       assert.ok(kvGet('unlinked_view_sheet_ids', []).includes(before[0].id));
     });
 
-    await t.test('AC3: filtr, hledání i řazení podle zakázaného sloupce sync ignoruje', async () => {
+    await t.test('AC3: export se zakázaným filtrem se odmítne (#344); hledání i řazení podle zakázaného sloupce sync ignoruje', async () => {
       setSynced([]);
       const bossView = saveView(boss.id, `Cizi ${run}`, {});
-      const res = await exportSheet(owner, {
-        tabName: 'Filtr', columns: 'first_name,last_name,allergies', viewId: bossView,
-        filters: { allergies: { text: 'orech' }, last_name: { text: run } }, sort: 'allergies',
-      });
+      const request = { tabName: 'Filtr', columns: 'first_name,last_name,allergies', viewId: bossView, sort: 'allergies' };
+      const refused = await exportSheet(owner, { ...request, filters: { allergies: { text: 'orech' }, last_name: { text: run } } });
+      assert.equal(refused.status, 403);
+      assert.deepEqual(synced(), [], 'odmítnutý export nic nepropojí');
+      const res = await exportSheet(owner, { ...request, filters: { last_name: { text: run } } });
       assert.equal(res.status, 200, res.body.error);
       const [sv] = synced();
       assert.deepEqual(Object.keys(sv.filters), ['last_name']);
