@@ -7,7 +7,7 @@ import { FIELDS } from '../../fields.js';
 import { db, tx, audit } from '../../db.js';
 import { filterKioskParticipantRow, kioskDisplayName } from './kiosk.repo.js';
 import { getPaidTotal } from './payments.repo.js';
-import { parsePriceNumber } from '../../domain/payment-status.js';
+import { isNothingToPay, parsePriceNumber, withShownPaymentStatus } from '../../domain/payment-status.js';
 import { redactOverrideNote } from '../../domain/audit-visibility.js';
 
 const SYSTEM_KIOSK_MODES = [
@@ -55,11 +55,12 @@ function normalizeScannedUid(rawUid) {
 }
 
 /**
- * Checks whether a participant's payment_status represents a paid registration.
+ * Checks whether a participant owes nothing: payment_status says paid, or the registration is free.
  * @param {object} row
  * @returns {boolean}
  */
 function isParticipantPaid(row) {
+  if (isNothingToPay(row)) return true;
   const status = fold(String(row?.payment_status ?? '').trim());
   if (!status) return false;
   if (status.includes('preplat')) return true;
@@ -353,7 +354,7 @@ export function scanKioskMode({
     }
 
     const paid = isParticipantPaid(row);
-    const paymentStatus = String(row.payment_status || '').trim() || 'Nezadáno';
+    const paymentStatus = String(withShownPaymentStatus(row).payment_status || '').trim() || 'Nezadáno';
     const price = parsePriceNumber(row.total_price);
     const amountDue = paid || price === null ? 0 : Math.max(0, price - getPaidTotal(row.id));
     const fullName = `${row.first_name || ''} ${row.last_name || ''}`.trim() || `Účastník #${row.seq_id || row.id}`;

@@ -57,6 +57,18 @@ export function findAuditEntry(id) {
 }
 
 /**
+ * Poslední změna pole registrace před daným záznamem auditu.
+ * @param {number} registrationId
+ * @param {string} field
+ * @param {number} beforeId
+ * @returns {object|null}
+ */
+export function findPreviousFieldEntry(registrationId, field, beforeId) {
+  return db.prepare('SELECT * FROM audit_log WHERE registration_id = ? AND field = ? AND id < ? ORDER BY id DESC LIMIT 1')
+    .get(Number(registrationId), field, Number(beforeId)) || null;
+}
+
+/**
  * Nevrácené akce od nejnovější po targetId (včetně), které hromadný návrat v čase vrátí.
  * Smazání registrace, jejíž vytvoření v rozsahu už bylo vráceno, vynechá: v cílovém bodě neexistovala.
  * @param {number} targetId

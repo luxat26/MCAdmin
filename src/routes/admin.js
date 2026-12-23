@@ -13,7 +13,7 @@ import {
   allEmailTemplates
 } from '../db.js';
 import { COLUMNS, COLUMN_BY_KEY, buildEffectiveField, resolveFieldOptions, isCustomFieldHiddenInForm } from '../fields.js';
-import { computePaymentColor, PAYMENT_COLOR_VALUES } from '../domain/payment-status.js';
+import { visiblePaymentColor, withShownPaymentStatus, PAYMENT_COLOR_VALUES } from '../domain/payment-status.js';
 import { buildColumnFilterMetadata } from '../domain/column-filters.js';
 import { normalizeValue, validateRegistration, nowLocal } from '../validate.js';
 import { actorOf } from '../auth.js';
@@ -113,7 +113,7 @@ adminRouter.get('/column-values', (req, res) => {
   const isSpecificForm = Boolean(formId && formId !== 'all' && Number(formId) > 0);
   const form = isSpecificForm ? getForm(Number(formId)) : null;
   const catalogState = form ? getCatalogState(form.id, form.fieldsConfig) : null;
-  const rows = allRegistrations(formId);
+  const rows = allRegistrations(formId).map(withShownPaymentStatus);
   const coll = new Intl.Collator('cs', { numeric: true, sensitivity: 'base' });
   const result = {};
 
@@ -162,7 +162,7 @@ adminRouter.get('/column-values', (req, res) => {
     const { dueDays } = getPaymentSettings();
     const nowMs = Date.now();
     for (const r of rows) {
-      const c = computePaymentColor(r, nowMs, dueDays);
+      const c = visiblePaymentColor(r, req.perms.columns, nowMs, dueDays);
       colorCounts.set(c, (colorCounts.get(c) || 0) + 1);
     }
     result._payment_color = PAYMENT_COLOR_VALUES.map((value) => ({
@@ -245,6 +245,7 @@ adminRouter.get('/registrations/:id', (req, res) => {
     rec = getRegistration(id);
   }
   if (!rec) return res.status(404).json({ error: 'Registrace nenalezena.' });
+  rec = withShownPaymentStatus(rec);
   const projected = {
     id: rec.id,
     seq_id: rec.seq_id || rec.id,
@@ -252,7 +253,7 @@ adminRouter.get('/registrations/:id', (req, res) => {
     internal_note: rec.internal_note ?? '',
   };
   if (req.perms.columns.includes('payment_status')) {
-    projected.payment_color = computePaymentColor(rec, Date.now(), getPaymentSettings().dueDays);
+    projected.payment_color = visiblePaymentColor(rec, req.perms.columns, Date.now(), getPaymentSettings().dueDays);
   }
   if (req.perms.canEmail || req.perms.superadmin) {
     projected.email_history = getRegistrationEmailHistory(rec.id);
@@ -300,7 +301,7 @@ adminRouter.post('/registrations', (req, res) => {
 adminRouter.patch('/registrations/:id', (req, res) => {
   if (!req.perms.canEdit && !req.perms.superadmin) return res.status(403).json({ error: 'Nemáte právo upravovat registrace.' });
   const id = Number(req.params.id);
-  const rec = getRegistration(id);
+  const rec = withShownPaymentStatus(getRegistration(id));
   if (!rec) return res.status(404).json({ error: 'Registrace nenalezena.' });
 
   // Podpora jak jedné buňky { field, value }, tak celého formuláře { data: { first_name: '...', ... } }

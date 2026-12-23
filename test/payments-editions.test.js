@@ -269,8 +269,6 @@ describe('platby po ročnících (#379)', () => {
         const { a, b, row, importId } = await paidElsewhere();
         await ok('POST', `/audit/${deleteEntry(a)}/${url}`, {});
         assert.deepEqual([paidOf(a), paidOf(b)], [0, 1000]);
-        // Hromadný návrat vrací i stavy, k platbám je dorovná až „Zkontrolovat“.
-        if (url === 'rollback-to') await ok('POST', '/payments/recheck', { formId: formB });
         assert.deepEqual([status(a), status(b)], [PENDING, PAID]);
         const waiting = pending(await overview(formA), row.text);
         assert.equal(waiting.state, 'duplicate');

@@ -30,6 +30,9 @@ const sectionItems = (key) => adminState.payments.overview?.[PERSON_SECTIONS[key
 
 function renderPersonSection(key) {
   const def = PERSON_SECTIONS[key];
+  // Server posílá jen sekce a údaje, na které má správce právo.
+  if (key === 'overdue' && !adminState.payments.overview.overdue) return '';
+  const showMail = Boolean(adminState.payments.overview.templateKeys);
   const items = sectionItems(key);
   const rows = items.map((it) => {
     const mailed = it.mailEligible === false;
@@ -41,17 +44,17 @@ function renderPersonSection(key) {
       <td class="pay-num">${escapeHtml(formatCzk(it.price))}</td>
       <td class="pay-num">${escapeHtml(formatCzk(it.paid))}</td>
       <td class="pay-num">${escapeHtml(formatDiff(it.diff))}</td>
-      <td>${escapeHtml(mailText)}</td>
+      ${showMail ? `<td>${escapeHtml(mailText)}</td>` : ''}
       ${def.includeCreated ? `<td>${escapeHtml(formatCzDate(it.createdAt))}</td>` : ''}
     </tr>`;
   }).join('');
-  const head = `<th>Jméno</th><th>Cena</th><th>Zaplaceno</th><th>Rozdíl</th><th>Poslední e-mail</th>${def.includeCreated ? '<th>Registrace</th>' : ''}`;
-  const cols = def.includeCreated ? 6 : 5;
+  const head = `<th>Jméno</th><th>Cena</th><th>Zaplaceno</th><th>Rozdíl</th>${showMail ? '<th>Poslední e-mail</th>' : ''}${def.includeCreated ? '<th>Registrace</th>' : ''}`;
+  const cols = 4 + (showMail ? 1 : 0) + (def.includeCreated ? 1 : 0);
   const actions = items.length ? `
     <div class="pay-actions">
       <button class="win-btn" type="button" data-pay-action="copy" data-section="${key}">📋 Kopírovat</button>
       <button class="win-btn" type="button" data-pay-action="mark" data-section="${key}">☑ Označit všechny</button>
-      <button class="win-btn" type="button" data-pay-action="mail" data-section="${key}">✉ Do Pošty</button>
+      ${showMail ? `<button class="win-btn" type="button" data-pay-action="mail" data-section="${key}">✉ Do Pošty</button>` : ''}
     </div>` : '';
   return `
     <fieldset class="win-fieldset pay-section" data-section-box="${key}">
@@ -64,8 +67,10 @@ function renderPersonSection(key) {
     </fieldset>`;
 }
 
+const UNMATCHED_STATES = { unmatched: 'nespárováno', duplicate: 'možná dvojí platba', deleted: 'přiřazeno smazané registraci' };
+
 function unmatchedState(p) {
-  if (isCountablePayment(p)) return p.state;
+  if (isCountablePayment(p) || p.state === 'deleted') return UNMATCHED_STATES[p.state] || p.state;
   return normalizeCurrency(p.currency) !== 'CZK' ? 'jiná měna' : 'záporná nebo nulová částka';
 }
 
@@ -79,7 +84,7 @@ function renderUnmatched(list) {
       <td class="pay-wrap">${escapeHtml((p.candidates || []).map((c) => c.name).join(', '))}</td>
       <td class="pay-nowrap">
         ${p.countedIn || !isCountablePayment(p) ? '' : `<button class="win-btn" type="button" data-pay-action="assign" data-id="${escapeHtml(p.id)}">Přiřadit…</button>`}
-        <button class="win-btn" type="button" data-pay-action="ignore" data-id="${escapeHtml(p.id)}">Nepatří k MC</button>
+        ${p.isPartlyAssigned ? '' : `<button class="win-btn" type="button" data-pay-action="ignore" data-id="${escapeHtml(p.id)}">Nepatří k MC</button>`}
       </td>
     </tr>`).join('');
   return `
@@ -117,7 +122,7 @@ function renderImports(list) {
       <td>${escapeHtml(i.id)}</td>
       <td class="pay-wrap">${escapeHtml(i.fileName)}</td>
       <td>${escapeHtml(formatCzDate(i.statementDate))}</td>
-      <td class="pay-num">${escapeHtml(i.rowCount)}</td>
+      <td class="pay-num">${escapeHtml(i.rowCount)}${i.missingRows ? ` <span class="badge-tag">chybí ${escapeHtml(i.missingRows)}</span>` : ''}</td>
       <td>${escapeHtml(i.createdAt || '')}</td>
       <td>${escapeHtml(i.actor || '')}</td>
       <td>${i.revertedAt

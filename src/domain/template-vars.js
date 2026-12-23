@@ -2,6 +2,8 @@
 //  Layer 0 Pure Domain: Shared Template Variable Interpolation (ADR-003, ADR-004)
 // =============================================================================
 
+import { withShownPaymentStatus } from './payment-status.js';
+
 const SAFE_TECH_KEYS = ['id', 'seq_id', 'form_id'];
 
 function normalizeVarValue(val) {
@@ -19,7 +21,7 @@ function normalizeVarValue(val) {
  * @returns {Record<string, string>}
  */
 function buildTemplateVars(registration, { allowedColumns = null, extraVars = {} } = {}) {
-  const reg = registration && typeof registration === 'object' ? registration : {};
+  const reg = withShownPaymentStatus(registration && typeof registration === 'object' ? registration : {});
   const vars = {};
 
   if (Array.isArray(allowedColumns)) {

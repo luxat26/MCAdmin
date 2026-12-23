@@ -4,7 +4,7 @@
 
 import { allRegistrations, getForm } from '../db.js';
 import { COLUMN_BY_KEY, isCustomFieldHiddenInForm } from '../fields.js';
-import { computePaymentColor } from '../domain/payment-status.js';
+import { visiblePaymentColor, withShownPaymentStatus } from '../domain/payment-status.js';
 import { getPaymentSettings } from '../db/repos/payments.repo.js';
 import { matchesColumnFilter } from '../domain/column-filters.js';
 import { hasForbiddenFilter } from '../domain/view-permissions.js';
@@ -35,7 +35,7 @@ export function queryRegistrations(perms, params) {
   // Ročník neukazuje vlastní otázky jiných ročníků (#196); „všechny databáze“ ukazují vše.
   const formCfg = formId && formId !== 'all' ? getForm(Number(formId))?.fieldsConfig : null;
   if (formCfg) cols = cols.filter((k) => !isCustomFieldHiddenInForm(COLUMN_BY_KEY[k], formCfg[k]));
-  let rows = allRegistrations(formId);
+  let rows = allRegistrations(formId).map(withShownPaymentStatus);
 
   if (params.ids) {
     const idList = String(params.ids).split(',').map((id) => Number(id.trim())).filter((n) => Number.isFinite(n) && n > 0);
@@ -56,7 +56,7 @@ export function queryRegistrations(perms, params) {
         const colorSet = new Set(vals.map((v) => String(v ?? '').trim().toLowerCase()));
         const { dueDays } = getPaymentSettings();
         const nowMs = Date.now();
-        rows = rows.filter((r) => colorSet.has(computePaymentColor(r, nowMs, dueDays)));
+        rows = rows.filter((r) => colorSet.has(visiblePaymentColor(r, perms.columns, nowMs, dueDays)));
       }
       continue;
     }
@@ -234,7 +234,7 @@ export const projectRegistrations = (rows, cols, perms) => {
     if (!siblingRowsByForm.has(formId)) siblingRowsByForm.set(formId, allRegistrations(formId));
     return siblingWarning(r, siblingRowsByForm.get(formId), { showNames: showSiblingNames });
   };
-  return rows.map((r) => {
+  return rows.map(withShownPaymentStatus).map((r) => {
     const siblingWarn = siblingWarningOf(r);
     const emailInfo = emailSummaries ? emailSummaries.get(Number(r.id)) : null;
     const liveMailInfo = liveMailSummaries ? liveMailSummaries.get(Number(r.id)) : null;
@@ -243,7 +243,7 @@ export const projectRegistrations = (rows, cols, perms) => {
       ['seq_id', r.seq_id || r.id],
       ['form_id', r.form_id || 1],
       ['internal_note', r.internal_note ?? ''],
-      ...(canSeePaymentColor ? [['payment_color', computePaymentColor(r, Date.now(), paymentDueDays)]] : []),
+      ...(canSeePaymentColor ? [['payment_color', visiblePaymentColor(r, perms.columns, Date.now(), paymentDueDays)]] : []),
       ...(canSeeEmailHistory ? [
         ['email_count', emailInfo?.count || 0],
         ['email_preview', emailInfo?.preview || []],

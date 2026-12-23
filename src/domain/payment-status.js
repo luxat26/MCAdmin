@@ -3,6 +3,8 @@
  * (green = paid/overpaid or 0 CZK, orange = unpaid within the due period, red = unpaid past it).
  */
 
+import { PAYMENT_STATUSES } from './payment-matching.js';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const PAYMENT_COLOR_VALUES = ['green', 'orange', 'red'];
@@ -39,6 +41,41 @@ export function parseTimestampMs(raw) {
   const isoLike = s.includes('T') ? s : s.replace(' ', 'T');
   const ms = Date.parse(isoLike);
   return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * True when a registration costs exactly 0 and nobody set another state than the default: nothing to pay.
+ * An empty or unreadable price is not 0.
+ * @param {{ payment_status?: string, total_price?: string | number }} record
+ * @returns {boolean}
+ */
+export function isNothingToPay(record) {
+  const status = String(record?.payment_status ?? '').trim();
+  return (status === '' || status === PAYMENT_STATUSES.PENDING) && parsePriceNumber(record?.total_price) === 0;
+}
+
+/**
+ * Row as it should be shown: a free registration stored as waiting for payment has no payment state.
+ * @template {object} T
+ * @param {T} record
+ * @returns {T}
+ */
+export function withShownPaymentStatus(record) {
+  return record?.payment_status && isNothingToPay(record) ? { ...record, payment_status: '' } : record;
+}
+
+/**
+ * Payment color computed only from the columns the admin may see (ADR-003), so it reveals none of the others:
+ * without the price a free registration looks unpaid, without the registration date nothing is past due.
+ * @param {object} record
+ * @param {string[]} columns
+ * @param {number} [nowMs]
+ * @param {number} [dueDays]
+ * @returns {'green' | 'orange' | 'red'}
+ */
+export function visiblePaymentColor(record, columns, nowMs, dueDays) {
+  const visible = Object.fromEntries(['payment_status', 'total_price', 'created_at'].filter((k) => columns.includes(k)).map((k) => [k, record?.[k]]));
+  return computePaymentColor(visible, nowMs, dueDays);
 }
 
 /**
