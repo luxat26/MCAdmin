@@ -3,7 +3,7 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, hasSharedRoom, setServerToday, resetAccommodation, updateLivePriceTally, accChoiceKey, isPlaceUnavailable, PLACE_UNAVAILABLE, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
+import { loadAccommodationData, hasSharedRoom, setServerToday, resetAccommodation, updateLivePriceTally, accChoiceKey, isPlaceUnavailable, describeUnavailablePlace, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
 import { enhanceMealPicker } from './participant/meal-picker.js';
 import { updateConditionalFields, isFieldInDiscountRule, readSubmission } from './participant/form-rules-ui.js';
 import { enhanceLiquidControls, closeAllLiquidPopovers, getLiquidControlError } from './participant/liquid-controls.js';
@@ -384,7 +384,7 @@ async function refreshOffer(errors) {
   const added = Object.fromEntries(lost.map((k) => [k, 'Vybraná možnost už není v nabídce. Vyberte si prosím jinou.']));
   if (isPlaceDropped) added[accKey] = 'Vybrané ubytování už není v nabídce. Vyberte si prosím jiné.';
   for (const k of Object.keys(added)) if (k in errors || !isFieldErrorVisible(k)) delete added[k];
-  if (isPlaceUnavailable() && (accKey in errors || accKey in added)) added[accKey] = PLACE_UNAVAILABLE;
+  if (isPlaceUnavailable() && (accKey in errors || accKey in added)) added[accKey] = describeUnavailablePlace(errors[accKey]);
   if (Object.keys(added).length) showFieldErrors({ ...errors, ...added });
   else goToStep();
 }

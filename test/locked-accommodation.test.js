@@ -38,11 +38,11 @@ async function withLock({ rules, houses = HOUSES, fieldsConfig = {}, taken = [],
       const { id } = createRow('houses', { name, short_name: '', price_czk: 100, price_eur: 4, unlimited }, 'Test', { formId: ctx.formId });
       for (const room of rooms) createRow('rooms_accommodation', { house: id, audience: 'Kdokoli', ...room }, 'Test', { formId: ctx.formId });
     }
-    ctx.take = async (house, bed) => {
-      const res = await ctx.post({ accommodation: 'Ano', [HOUSE]: house, [BED]: bed, gender: 'Žena' });
+    ctx.take = async (house, bed, gender = 'Žena') => {
+      const res = await ctx.post({ accommodation: 'Ano', [HOUSE]: house, [BED]: bed, gender });
       assert.equal(res.status, 200, JSON.stringify(res.body));
     };
-    for (const [house, bed] of taken) await ctx.take(house, bed);
+    for (const place of taken) await ctx.take(...place);
     await withPage(ctx, async (page) => {
       page.fillBasics();
       const picker = page.document.getElementById('accommodationPickerRoot');
@@ -141,7 +141,6 @@ const refused = {
   'obsazené lůžko': { rules: locks('Fara', 'Pokoj 1 / Lůžko 2'), taken: [['Fara', 'Pokoj 1 / Lůžko 2']] },
   'prázdné lůžko v objektu s lůžky': { rules: locks('Fara', '') },
   'obsazený objekt': { rules: locks('Hotel'), taken: [['Hotel', 'Pokoj 1 / Lůžko 1'], ['Hotel', 'Pokoj 1 / Lůžko 2']] },
-  'pokoj jen pro ženy': { rules: locks('Dívčí'), houses: [...HOUSES, { name: 'Dívčí', rooms: [{ name: 'Pokoj 1', beds: 2, audience: 'Jen ženy' }] }] },
 };
 for (const [label, edition] of Object.entries(refused)) {
   test(`#385 co server odmítne, stránka nechce vybírat, ale řekne pravdu: ${label}`, async () => {
@@ -156,11 +155,55 @@ for (const [label, edition] of Object.entries(refused)) {
       assert.match(page.errorBanner(), UNAVAILABLE);
 
       page.answer('gender', 'Žena');
+      assert.deepEqual([page.accError(), page.errorBanner()], ['', ''], 'chyba zmizí hned');
       const { status: later } = await page.submit();
       assert.equal(later, 200, 'odemčením se původní volba vrátí');
     });
   });
 }
+
+const onSaturday = (house, bed) => locks(house, bed).map((r) => ({ ...r, when: { field: 'ticket_type', op: 'eq', value: 'Sobotár' } }));
+const GENDER_HINT = /Volné místo v určeném ubytování je jen pro ženy\. Zkontrolujte prosím pohlaví/;
+const GIRLS = { name: 'Dívčí', rooms: [{ name: 'Pokoj 1', beds: 2, audience: 'Jen ženy' }] };
+const MIXED = { name: 'Dívčí', rooms: [...GIRLS.rooms, { name: 'Pokoj 2', beds: 1, audience: 'Jen muži' }] };
+const byGender = {
+  'jen objekt': { rules: onSaturday('Dívčí'), house: GIRLS, message: GENDER_HINT },
+  'objekt i lůžko': { rules: onSaturday('Dívčí', 'Pokoj 1 / Lůžko 1'), house: GIRLS, message: /Pokoj „Pokoj 1“ je určen jen pro ženy\. Zkontrolujte prosím pohlaví/ },
+  'mužské místo je plné, ženské volné': { rules: onSaturday('Dívčí'), house: MIXED, taken: [['Dívčí', 'Pokoj 2 / Lůžko 1', 'Muž']], message: GENDER_HINT },
+};
+for (const [label, { house, message, ...edition }] of Object.entries(byGender)) {
+  for (const gender of ['', 'Muž']) {
+    test(`#385 zamčené místo brání jen pohlaví (${gender || 'nevyplněné'}): ${label}`, async () => {
+      await withLock({ ...edition, houses: [...HOUSES, house] }, async (page) => {
+        if (gender) page.answer('gender', gender);
+        page.answer('ticket_type', 'Sobotár');
+        assert.match(page.banner(), GENDER_HINT);
+        assert.equal((await page.submit()).status, 400);
+        for (const text of [page.accError(), page.errorBanner()]) {
+          assert.match(text, message);
+          assert.doesNotMatch(text, UNAVAILABLE);
+        }
+        page.answer('gender', 'Žena');
+        assert.equal(page.accError(), '', 'opravené pohlaví chybu smaže');
+        page.pick('bed:2:0:0');
+        const { status, row } = await page.submit();
+        assert.deepEqual([status, ...stored(row)], [200, 'Ano', 'Dívčí', 'Pokoj 1 / Lůžko 1']);
+      });
+    });
+  }
+}
+
+test('#385 volné místo nezbylo pro nikoho nebo se pohlaví nevyplňuje: určené ubytování není k dispozici', async () => {
+  const taken = [['Dívčí', 'Pokoj 1 / Lůžko 1'], ['Dívčí', 'Pokoj 1 / Lůžko 2'], ['Dívčí', 'Pokoj 2 / Lůžko 1', 'Muž']];
+  for (const edition of [{ houses: [MIXED], taken }, { houses: [GIRLS], fieldsConfig: { gender: { enabled: false } } }]) {
+    await withLock({ rules: onSaturday('Dívčí'), ...edition }, async (page) => {
+      page.answer('ticket_type', 'Sobotár');
+      assert.match(page.banner(), UNAVAILABLE);
+      assert.equal((await page.submit()).status, 400);
+      assert.match(page.accError(), UNAVAILABLE);
+    });
+  }
+});
 
 test('#385 zamčené lůžko, které v žádném objektu není, odeslání neblokuje a dřívější volba se neodešle', async () => {
   for (const bed of ['', 'Pokoj 99 / Lůžko 1']) {

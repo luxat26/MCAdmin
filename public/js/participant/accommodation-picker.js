@@ -44,7 +44,7 @@ let escapeHtml = (str) => String(str ?? '')
   .replace(/'/g, '&#39;');
 
 /** Shown instead of a call to choose when the rules leave nothing that can be chosen. */
-export const PLACE_UNAVAILABLE = 'Určené ubytování teď není k dispozici, obraťte se prosím na organizátory.';
+const PLACE_UNAVAILABLE = 'Určené ubytování teď není k dispozici, obraťte se prosím na organizátory.';
 
 const lockedPlace = () => getLockedPlace(document.getElementById('participantForm'));
 
@@ -67,12 +67,13 @@ function isPlaceAllowed(house, bedLabel) {
   return !!locked.room.shared || (locked.bedIndex !== null && locked.bedIndex === offered.bedIndex);
 }
 
-/** Free places the visitor can choose now. */
-function listOpenPlaces() {
+/** Free places the visitor can choose now; `isAnyGender` adds those that only the gender in the form rules out. */
+function listOpenPlaces({ isAnyGender = false } = {}) {
   const { houses, bedOffered } = participantAccState;
-  const freeBeds = (h) => (h.rooms || []).filter((r) => !roomRestrictionFor(r)).flatMap((r) => (r.beds || []).filter((b) => !b.isOccupied).map((b) => b.bedLabel));
-  return houses.flatMap((h) => (h.unlimited || !bedOffered ? [bedOffered ? unlimitedBedLabel(h) : ''] : freeBeds(h))
-    .filter((bedLabel) => isPlaceAllowed(h, bedLabel)).map((bedLabel) => ({ houseName: h.name, bedLabel })));
+  const freeBeds = (h) => (h.rooms || []).filter((r) => isAnyGender || !roomRestrictionFor(r))
+    .flatMap((r) => (r.beds || []).filter((b) => !b.isOccupied).map((b) => [b.bedLabel, roomRestrictionFor(r)]));
+  return houses.flatMap((h) => (h.unlimited || !bedOffered ? [[bedOffered ? unlimitedBedLabel(h) : '', '']] : freeBeds(h))
+    .filter(([bedLabel]) => isPlaceAllowed(h, bedLabel)).map(([bedLabel, restriction]) => ({ houseName: h.name, bedLabel, restriction })));
 }
 
 /** Do the rules lock the accommodation so that nothing is left to choose? Then the choice is not required and the server decides. */
@@ -80,6 +81,19 @@ export function isPlaceUnavailable() {
   const form = document.getElementById('participantForm');
   const isLocked = ['accommodation_house', 'accommodation_bed'].some((key) => getLockedRuleValue(form, key) !== undefined);
   return isLocked && participantAccState.houses.length > 0 && !listOpenPlaces().length;
+}
+
+/**
+ * What to tell the visitor when the rules leave no place to choose: only the gender is in the way, or nobody can have it.
+ * @param {string} [refusal] what the server said; its hint about the gender is more precise when the bed is locked as well
+ */
+export function describeUnavailablePlace(refusal = '') {
+  const gender = document.getElementById('participantForm')?.elements?.gender;
+  const canFixGender = !!gender && !gender.disabled && !gender.closest?.('.lg-rule-hidden');
+  const restrictions = canFixGender ? [...new Set(listOpenPlaces({ isAnyGender: true }).map((p) => p.restriction.toLowerCase()))] : [];
+  if (!restrictions.length) return PLACE_UNAVAILABLE;
+  if (refusal && lockedPlace().accommodation_bed !== undefined) return refusal;
+  return `Volné místo v určeném ubytování je ${restrictions.join(' nebo ')}. Zkontrolujte prosím pohlaví, případně se obraťte na organizátory.`;
 }
 
 /** The place that counts: a choice against the locks waits for their end, a locked bed takes its place meanwhile. */
@@ -236,6 +250,7 @@ export function roomRestrictionFor(room) {
 /** Po změně pohlaví uvolní vybrané lůžko, které už neodpovídá, a překreslí mapu. */
 export function revalidateSelectedBedForGender() {
   const sel = participantAccState.selectedBed;
+  if (Object.keys(lockedPlace()).length) clearSingleFieldError(accChoiceKey()); // it may have been about the gender
   const house = sel && participantAccState.houses.find((h) => h.name === sel.houseName);
   const room = house?.rooms?.find((r) => (r.beds || []).some((b) => b.bedLabel === sel.bedLabel));
   if (room && roomRestrictionFor(room)) clearSelectedBed();
@@ -410,7 +425,7 @@ export function renderAccommodationPicker() {
   const curHouseIdx = houses.indexOf(curHouse);
   const selectedPrice = selectedBed && choicePrice(selectedBed.houseName, selectedBed.bedLabel);
 
-  const bedPrompt = isPlaceUnavailable() ? PLACE_UNAVAILABLE : `Vyberte objekt a volné lůžko (+)${hasSharedRoom() ? ' nebo místo' : ''}, nebo zvolte vlastní ubytování.`;
+  const bedPrompt = isPlaceUnavailable() ? describeUnavailablePlace() : `Vyberte objekt a volné lůžko (+)${hasSharedRoom() ? ' nebo místo' : ''}, nebo zvolte vlastní ubytování.`;
   const selectionBannerHtml = selectedBed
     ? `
       <div class="acc-selection-banner">
@@ -512,6 +527,7 @@ export function updateLivePriceTally({ discounts } = {}) {
   if (lock !== renderedLock) renderAccommodationPicker();
   const isLockChanged = lock !== writtenLock;
   writtenLock = lock;
+  if (isLockChanged) clearSingleFieldError(accChoiceKey());
   if ((lock !== '{}' || isLockChanged) && writeChoice()) announceChoice(); // the rules and the price follow the new inputs
 
   const accHidden = !!document.getElementById('accommodationPickerRoot')?.closest?.('.field-item')?.classList?.contains?.('lg-rule-hidden');
