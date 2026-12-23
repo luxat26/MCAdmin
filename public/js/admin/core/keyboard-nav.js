@@ -408,6 +408,8 @@ function onDocumentClick(e) {
   if (e.target?.closest?.(`${INTERACTIVE_SEL}, .inline-edit-input`)) return;
   const tr = e.target?.closest?.('table.win-table tbody tr');
   if (!tr || !isDataRow(tr)) return;
+  // The same click has just opened the cell editor; focusing the row would close it again.
+  if (tr.querySelector?.('.inline-edit-input')) return;
   const table = tr.closest?.('table');
   if (table) activateTableRow(table, tr);
 }
