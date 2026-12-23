@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=48">
+  <link rel="stylesheet" href="/css/win98.css?v=49">
 </head>
 <body>
 
@@ -1500,13 +1500,14 @@
         </div>
       </div>
 
-      <form id="recordEditForm" onsubmit="saveRecordForm(event)">
+      <form id="recordEditForm" onsubmit="saveRecordForm(event)" novalidate>
         <input type="hidden" id="editRecordId" value="">
 
         <!-- Modal Form Tabs -->
         <div class="win-tabs" id="modalFormTabs">
           <button type="button" class="win-tab" data-modaltab="modal-sec-notes-mail" id="modalTabNotesMail">💬 7. Poznámka &amp; Pošta</button>
         </div>
+        <div id="recordFormError" class="record-form-error" role="alert"></div>
 
         <div class="win-tab-body" style="max-height: calc(85vh - 140px); overflow-y: auto; padding: 10px;">
 
@@ -2478,6 +2479,6 @@
   <script type="module" src="/js/admin/windows/backups.js?v=1"></script>
   <script type="module" src="/js/admin/windows/audit.js?v=1"></script>
   <script type="module" src="/js/admin/windows/stats.js?v=2"></script>
-  <script type="module" src="/js/admin.js?v=56"></script>
+  <script type="module" src="/js/admin.js?v=57"></script>
 </body>
 </html>
