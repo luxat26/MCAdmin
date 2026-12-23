@@ -128,5 +128,5 @@ test('Pomocné texty karty v angličtině: proužek dne, offline a vzkazy', () =
 test('kiosk.js rozdělen: karta v kiosk-card.js, oba moduly pod 600 řádků', () => {
   assert.ok(read('public/js/kiosk.js').split('\n').length < 450);
   assert.ok(read('public/js/kiosk-card.js').split('\n').length < 600);
-  assert.match(read('public/kiosk.html'), /kiosk\.js\?v=12/);
+  assert.match(read('public/js/kiosk-staff.js'), /from '\.\/kiosk\.js'/, 'kiosk.html načítá kiosk.js přes kiosk-staff.js');
 });

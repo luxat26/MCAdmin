@@ -556,7 +556,7 @@ test('NFC Kiosek – HTTP API integrace (/api/kiosk/lookup a /api/admin/kiosk/*)
       assert.match(html, /id="kioskThemeToggleBtn"/);
       assert.match(html, /\/css\/kiosk\.css/);
       assert.equal(/\/css\/win98\.css/.test(html), false, 'GET /kiosk nesmí načítat /css/win98.css');
-      assert.match(html, /\/js\/kiosk\.js/);
+      assert.match(html, /\/js\/kiosk-staff\.js/);
 
       for (const forbidden of ['kioskStaffToggleBtn', 'kioskToolsAccordion', 'kioskManualUidInput', 'kioskNfcHelpBox', 'kioskWebNfcBtn', 'kiosk-hero-subtitle']) {
         assert.equal(html.includes(forbidden), false, `GET /kiosk nesmí obsahovat ${forbidden}`);
