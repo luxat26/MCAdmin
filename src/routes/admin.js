@@ -38,6 +38,7 @@ import { lecturerPortalAdminRouter } from './admin/lecturer-portal.routes.js';
 import { paymentsRouter } from './admin/payments.routes.js';
 import { recomputeAfterEdit } from '../services/payments.service.js';
 import { getPaymentSettings } from '../db/repos/payments.repo.js';
+import { validateManualVariableSymbol } from '../db/repos/variable-symbol.repo.js';
 import { getViewOwnerId } from '../db/repos/views.repo.js';
 import { hasForbiddenFilter, restrictViewFilters } from '../domain/view-permissions.js';
 import { findCapacityWarnings, getCatalogState } from '../services/catalog-options.service.js';
@@ -280,7 +281,12 @@ adminRouter.post('/registrations', (req, res) => {
   const v = validateRegistration(input, form?.fieldsConfig, { catalogState });
   if (!v.ok) return res.status(400).json({ error: 'Formulář obsahuje chyby', errors: v.errors });
   const warnings = findCapacityWarnings(form.id, v.data, null, form.fieldsConfig);
-  const { id, reg, seqId } = tx(() => {
+  const outcome = tx(() => {
+    if (v.data.variable_symbol) {
+      const vsCheck = validateManualVariableSymbol(v.data.variable_symbol, 0);
+      if (!vsCheck.ok) return { error: vsCheck.error };
+      v.data.variable_symbol = vsCheck.value;
+    }
     warnings.push(...assignSharedPlace(form.id, v.data, null, form.fieldsConfig));
     const newId = insertRegistration(v.data, { gdpr: 'Ano', formId: form.id });
     if (typeof input.internal_note === 'string' && input.internal_note.trim()) {
@@ -297,6 +303,10 @@ adminRouter.post('/registrations', (req, res) => {
     });
     return { id: newId, reg: createdReg, seqId: createdSeqId };
   });
+  if (outcome.error) {
+    return res.status(400).json({ error: outcome.error, errors: { variable_symbol: outcome.error } });
+  }
+  const { id, reg, seqId } = outcome;
   requestSync();
   const [registration] = projectRegistrations([reg], req.perms.columns, req.perms);
   res.json({ ok: true, id, seq_id: seqId, registration, warnings });
@@ -352,7 +362,12 @@ adminRouter.patch('/registrations/:id', (req, res) => {
   const warnings = findCapacityWarnings(rec.form_id || 1, normalized, rec, fCfg);
 
   let syncedFieldChanged = false;
-  tx(() => {
+  const patchOutcome = tx(() => {
+    if (normalized.variable_symbol !== undefined && normalized.variable_symbol !== (rec.variable_symbol ?? '')) {
+      const vsCheck = validateManualVariableSymbol(normalized.variable_symbol, id);
+      if (!vsCheck.ok) return { error: vsCheck.error };
+      normalized.variable_symbol = vsCheck.value;
+    }
     if (req.perms.columns.includes('accommodation_bed')) warnings.push(...assignSharedPlace(formId, normalized, rec, fCfg));
     for (const [k, v] of Object.entries(normalized)) {
       if (v !== rec[k]) {
@@ -374,7 +389,11 @@ adminRouter.patch('/registrations/:id', (req, res) => {
       });
     }
     recomputeAfterEdit(id, Object.keys(normalized).filter((k) => normalized[k] !== rec[k]), actorOf(req.user));
+    return { ok: true };
   });
+  if (patchOutcome.error) {
+    return res.status(400).json({ error: patchOutcome.error, errors: { variable_symbol: patchOutcome.error } });
+  }
 
   if (syncedFieldChanged) {
     requestSync();

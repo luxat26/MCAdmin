@@ -2,9 +2,10 @@
 //  Win98 Admin Module: Rychlé úpravy buněk tabulky registrací a smazání řádku
 // =============================================================================
 
-import { escapeHtml, apiFetch, showActionToast, adminState, getColumnsForForm } from '../core/index.js';
+import { apiFetch, showActionToast, adminState, getColumnsForForm } from '../core/index.js';
 import { loadAdminForms } from './forms-manager.js';
 import { loadRegistrations, formatCellValue } from './registrations-grid.js';
+import { renderSelectOptions } from './record-form-builder.js';
 
 // ------------------------------------------------ Fast Cell Edit Mode ----
 export function toggleFastEditMode() {
@@ -54,7 +55,8 @@ export function startInlineEdit(id, field, tdElement) {
   if (!tdElement || tdElement.querySelector('input') || tdElement.querySelector('select')) return;
 
   const rec = adminState.currentRegistrations.find((r) => r.id === id);
-  const currentVal = rec ? (rec[field] ?? '') : (tdElement.dataset.rawVal || tdElement.textContent.trim());
+  const currentVal = rec ? (rec[field] ?? '') : (tdElement.dataset.rawVal ?? '');
+  const originalHtml = tdElement.innerHTML;
 
   const meta = getColumnsForForm(rec?.form_id || adminState.currentFormId).find((c) => c.key === field);
 
@@ -63,31 +65,38 @@ export function startInlineEdit(id, field, tdElement) {
   if (meta && meta.type === 'bool') {
     input = document.createElement('select');
     input.className = 'win-select inline-edit-input';
-    input.innerHTML = `
-      <option value="Ano" ${currentVal === 'Ano' ? 'selected' : ''}>Ano</option>
-      <option value="Ne" ${currentVal === 'Ne' ? 'selected' : ''}>Ne</option>
-    `;
+    // The server stores an empty bool as "Ne", so the empty choice only stands for a value that is still empty.
+    input.innerHTML = renderSelectOptions(['Ano', 'Ne'], currentVal, { emptyChoice: false });
   } else if (meta && meta.options && meta.options.length) {
     input = document.createElement('select');
     input.className = 'win-select inline-edit-input';
-    input.innerHTML = meta.options.map((opt) => `
-      <option value="${escapeHtml(opt)}" ${currentVal === opt ? 'selected' : ''}>${escapeHtml(opt)}</option>
-    `).join('');
+    input.innerHTML = renderSelectOptions(meta.options, currentVal);
   } else {
     input = document.createElement('input');
-    input.type = meta?.type === 'date' ? 'date' : 'text';
+    // A date input shows any other format as empty.
+    const fitsDateInput = !currentVal || /^\d{4}-\d{2}-\d{2}$/.test(currentVal);
+    input.type = meta?.type === 'date' && fitsDateInput ? 'date' : 'text';
     input.className = 'inline-edit-input';
     input.value = currentVal;
   }
+
+  // The input may show the stored value differently (trimmed, another case, no newlines), so a change is
+  // judged against what it showed at the start, not against the stored value.
+  const initialVal = input.value.trim();
+  const restoreCell = () => { tdElement.innerHTML = originalHtml; };
 
   let saved = false;
   const save = async () => {
     if (saved) return true;
     saved = true;
     const newVal = input.value.trim();
-    if (newVal === currentVal) {
-      tdElement.innerHTML = formatCellValue(field, currentVal);
-      tdElement.dataset.rawVal = currentVal;
+    if (input.validity?.badInput) {
+      restoreCell();
+      showActionToast('Neplatné datum, buňka zůstala beze změny.', 'error');
+      return false;
+    }
+    if (newVal === initialVal) {
+      restoreCell();
       return true;
     }
     try {
@@ -96,7 +105,7 @@ export function startInlineEdit(id, field, tdElement) {
         body: JSON.stringify({ field, value: newVal }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Chyba ukládání');
+      if (!res.ok) throw new Error(data.errors?.[field] || data.error || 'Chyba ukládání');
       if (rec) rec[field] = data.value;
       tdElement.innerHTML = formatCellValue(field, data.value);
       tdElement.dataset.rawVal = data.value;
@@ -107,8 +116,7 @@ export function startInlineEdit(id, field, tdElement) {
       return true;
     } catch (err) {
       showActionToast('Chyba při ukládání: ' + err.message, 'error');
-      tdElement.innerHTML = formatCellValue(field, currentVal);
-      tdElement.dataset.rawVal = currentVal;
+      restoreCell();
       return false;
     }
   };
@@ -134,8 +142,7 @@ export function startInlineEdit(id, field, tdElement) {
     } else if (e.key === 'Escape') {
       e.stopPropagation();
       saved = true;
-      tdElement.innerHTML = formatCellValue(field, currentVal);
-      tdElement.dataset.rawVal = currentVal;
+      restoreCell();
       const tr = tdElement.closest('tr');
       if (tr) { tr.tabIndex = 0; tr.focus?.(); }
     }
