@@ -5,6 +5,7 @@
 
 import { SELECT_PLACEHOLDER, selectOptionsHtml } from './catalog-options.js';
 import { syncLiquidControlError } from './liquid-controls.js';
+import { repositionPopover } from './liquid-shared.js';
 import { updateLivePriceTally } from './accommodation-picker.js';
 
 const THEME_STORAGE_KEY = 'mc_public_theme';
@@ -184,7 +185,7 @@ export function applyWizardLayoutMode({ mode, wizardSteps = [], onInitSteps } = 
 export function clearAllErrors() {
   hideErrorBanner();
   document.querySelectorAll('.field-error-msg').forEach((el) => { el.textContent = ''; el.classList.remove('visible'); });
-  document.querySelectorAll('.has-error').forEach((el) => { el.classList.remove('has-error'); });
+  document.querySelectorAll('.has-error').forEach((el) => { el.classList.remove('has-error'); syncLiquidControlError(el, false); });
 }
 
 /**
@@ -197,6 +198,7 @@ export function clearSingleFieldError(key) {
   if (errEl) { errEl.textContent = ''; errEl.classList.remove('visible'); }
   const inputEl = document.getElementById(`f_${key}`) || document.getElementById(key);
   if (inputEl) { inputEl.classList.remove('has-error'); syncLiquidControlError(inputEl, false); }
+  if (hadError) repositionPopover();
   if (hadError && !document.querySelector('.field-error-msg.visible')) hideErrorBanner();
 }
 
@@ -210,6 +212,7 @@ export function setFieldError(key, msg) {
   if (errEl) { errEl.textContent = msg; errEl.classList.add('visible'); }
   const inputEl = document.getElementById(`f_${key}`) || document.getElementById(key);
   if (inputEl) { inputEl.classList.add('has-error'); syncLiquidControlError(inputEl, true); }
+  repositionPopover();
 }
 
 /**

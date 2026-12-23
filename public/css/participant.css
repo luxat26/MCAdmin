@@ -291,6 +291,7 @@ html, body {
 .lg-rule-locked .field-input,
 .lg-rule-locked .field-textarea,
 .lg-rule-locked .lg-select-wrap,
+.lg-rule-locked .lg-date-wrap,
 .lg-rule-locked .meal-picker-all,
 .lg-rule-locked .checkbox-card { opacity: 0.7; pointer-events: none; }
 .lg-rule-locked .field-label { pointer-events: none; }
@@ -586,6 +587,7 @@ html, body {
   cursor: pointer; transition: background-color 0.14s ease, transform 0.12s ease, border-color 0.14s ease;
 }
 .lg-cal-day-btn:hover { background: var(--glass-bg-subtle); border-color: var(--glass-border); }
+button.lg-cal-day-btn:disabled, button.lg-cal-foot-btn:disabled { opacity: 0.35; cursor: not-allowed; pointer-events: none; }
 .lg-cal-day-btn.is-today { border-color: var(--accent); color: var(--accent-text); }
 .lg-cal-day-btn.is-selected {
   background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: var(--accent-glow);
@@ -728,6 +730,7 @@ html, body {
 button.acc-house-tile, button.acc-bed-item { font: inherit; color: inherit; }
 button.acc-bed-item { background: none; border: 0; padding: 0; cursor: pointer; }
 button.acc-house-tile:focus-visible, button.acc-bed-item:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+button.acc-house-tile:disabled, button.acc-bed-item:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
 .acc-house-tile:hover { transform: translateY(-2px); background: var(--glass-bg-strong); border-color: var(--accent); }
 .acc-house-tile.active {
   border-color: var(--accent);
