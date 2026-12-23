@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 const read = (...p) => fs.readFileSync(path.join(process.cwd(), ...p), 'utf8').replace(/\r\n/g, '\n');
@@ -90,4 +91,53 @@ test('#190 API: GET /js/shared/payment-matching.js vrací sdílený modul', asyn
   const served = await res.text();
   assert.equal(served, fs.readFileSync(path.join(process.cwd(), 'src', 'domain', 'payment-matching.js'), 'utf8'));
   assert.equal(/^\s*import\b/m.test(served), false, 'L0 browser modul nesmí obsahovat import');
+});
+
+test('#379 přepnutí ročníku s otevřenou záložkou hned zahodí náhled a načte nový přehled', async () => {
+  const src = sources['payments.js'].replace(/^import .*$/gm, '').replace(/^export /gm, '');
+  const els = {};
+  const el = (id) => (els[id] ||= { innerHTML: '', dataset: { ready: '1' }, value: '' });
+  let isOpen = true;
+  const calls = [];
+  const adminState = { currentFormId: 1, payments: { overview: null, preview: null, file: null, decisions: {} } };
+  const window = {};
+  vm.runInNewContext(src, {
+    window, adminState, Number, Date, JSON,
+    document: { getElementById: el, querySelector: () => (isOpen ? {} : null), activeElement: null },
+    escapeHtml: String, formatCzDate: String, formatCzk: String, formatDiff: String, showActionToast() {}, renderOverviewSections() {},
+    apiFetch: (url) => new Promise((resolve) => { calls.push({ url, done: (asOf) => resolve({ ok: true, json: async () => ({ asOf }) }) }); }),
+  });
+  const settle = () => new Promise((resolve) => { setTimeout(resolve, 5); });
+
+  const first = window.loadPaymentsModule();
+  calls[0].done('A');
+  await first;
+  assert.equal(adminState.payments.overview.asOf, 'A');
+  window.onPaymentsEditionChange();
+  assert.equal(calls.length, 1, 'stejný ročník se znovu nenačítá');
+
+  Object.assign(adminState.payments, { preview: { rows: [] }, file: { formId: 1 } });
+  el('payPreview').innerHTML = 'náhled';
+  adminState.currentFormId = 2;
+  window.onPaymentsEditionChange();
+  assert.equal(adminState.payments.preview, null);
+  assert.equal(adminState.payments.file, null);
+  assert.equal(adminState.payments.overview, null);
+  assert.equal(el('payPreview').innerHTML, '');
+  assert.match(calls[1].url, /formId=2$/);
+
+  // Pomalejší odpověď předchozího ročníku nepřepíše nový.
+  adminState.currentFormId = 3;
+  window.onPaymentsEditionChange();
+  calls[2].done('C');
+  await settle();
+  calls[1].done('B');
+  await settle();
+  assert.equal(adminState.payments.overview.asOf, 'C');
+
+  isOpen = false;
+  adminState.currentFormId = 1;
+  window.onPaymentsEditionChange();
+  assert.equal(calls.length, 3, 'zavřená záložka nic nenačítá');
+  assert.match(read('public', 'js', 'admin', 'windows', 'forms-manager.js').match(/export function syncFormSelectors\(\) \{[\s\S]*?\n\}/)[0], /window\.onPaymentsEditionChange\?\.\(\)/);
 });

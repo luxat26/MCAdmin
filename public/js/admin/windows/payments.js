@@ -12,18 +12,19 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DECISION_STATUSES = new Set(['candidates', 'unmatched', 'duplicate', 'currency']);
 const STATUS_LABELS = {
   candidates: 'ke kontrole', unmatched: 'nespárováno', duplicate: 'možná dvojí platba', currency: 'jiná měna',
-  auto: 'automaticky', alias: 'dřívější přiřazení', already_imported: 'už nahráno',
+  auto: 'automaticky', alias: 'dřívější přiřazení', already_imported: 'už nahráno', other_edition: 'započteno v jiném ročníku',
 };
 const TOTAL_LABELS = [
   ['rows', 'řádků'], ['alreadyImported', 'už dříve nahráno'], ['auto', 'spárováno automaticky'],
   ['alias', 'podle dřívějšího přiřazení'], ['candidates', 'ke kontrole'], ['unmatched', 'nespárováno'],
-  ['duplicate', 'možná dvojí platba'], ['currency', 'jiná měna'],
+  ['duplicate', 'možná dvojí platba'], ['currency', 'jiná měna'], ['otherEdition', 'započteno v jiném ročníku'],
 ];
 
 const $ = (id) => document.getElementById(id);
 
 function formIdParam() {
-  return adminState.currentFormId ? Number(adminState.currentFormId) : null;
+  const id = Number(adminState.currentFormId);
+  return Number.isInteger(id) && id > 0 ? id : null;
 }
 
 async function callApi(path, { method = 'GET', body } = {}) {
@@ -94,21 +95,41 @@ function renderHeader() {
   if (due && document.activeElement !== due) due.value = ov.dueDays ?? '';
 }
 
-export async function loadOverview() {
-  const query = formIdParam() ? `?formId=${formIdParam()}` : '';
-  adminState.payments.overview = await callApi(`overview${query}`);
+/** Shows overview data unless the edition was switched while they were loading. */
+function showOverview(data, formId) {
+  if (formId !== formIdParam()) return;
+  adminState.payments.overview = data;
   renderHeader();
   renderOverviewSections();
+}
+
+export async function loadOverview() {
+  const formId = formIdParam();
+  showOverview(await callApi(`overview${formId ? `?formId=${formId}` : ''}`), formId);
 }
 
 /** Entry point called when the „Platby“ tab opens. */
 export async function loadPaymentsModule() {
   ensureShell();
+  // Rozpracovaný náhled patří ročníku, ve kterém vznikl.
+  if (adminState.payments.file && adminState.payments.file.formId !== formIdParam()) clearPreview();
+  if (adminState.payments.formId !== formIdParam()) {
+    adminState.payments.formId = formIdParam();
+    adminState.payments.overview = null;
+    $('payHeader').innerHTML = '';
+    $('payOverview').innerHTML = '';
+  }
   try {
     await loadOverview();
   } catch (err) {
     showActionToast(`Chyba načítání plateb: ${err.message}`, 'error');
   }
+}
+
+/** The edition may have changed (called with every sync of the edition selectors). */
+export function onPaymentsEditionChange() {
+  if (adminState.payments.formId === formIdParam() || !document.querySelector('#tabPayments.active')) return;
+  loadPaymentsModule();
 }
 
 async function saveDueDays() {
@@ -124,10 +145,9 @@ async function saveDueDays() {
 
 async function recheck() {
   try {
-    const data = await callApi('recheck', { method: 'POST', body: { formId: formIdParam() } });
-    adminState.payments.overview = data;
-    renderHeader();
-    renderOverviewSections();
+    const formId = formIdParam();
+    const data = await callApi('recheck', { method: 'POST', body: { formId } });
+    showOverview(data, formId);
     const n = Array.isArray(data.warnings) ? data.warnings.length : 0;
     showActionToast(`Kontrola hotova${n ? ` (${n} upozornění u ručních stavů)` : ''}`, 'success');
   } catch (err) {
@@ -151,9 +171,11 @@ async function handleFile(file) {
   }
   try {
     const fileBase64 = await readBase64(file);
-    const preview = await callApi('preview', { method: 'POST', body: { fileName: file.name, fileBase64, formId: formIdParam() } });
+    const formId = formIdParam();
+    const preview = await callApi('preview', { method: 'POST', body: { fileName: file.name, fileBase64, formId } });
+    if (formId !== formIdParam()) return;
     // Soubor a rozhodnutí přepsat až po úspěšném náhledu, ať „Zapsat“ nepošle jiný výpis, než je vidět.
-    adminState.payments.file = { fileName: file.name, fileBase64 };
+    adminState.payments.file = { fileName: file.name, fileBase64, formId };
     adminState.payments.decisions = {};
     adminState.payments.preview = preview;
     renderPreview();
@@ -193,7 +215,13 @@ function renderChangesTable(changes) {
     <tbody>${rows || '<tr><td colspan="5" class="pay-empty">Žádné změny registrací.</td></tr>'}</tbody></table></div>`;
 }
 
-function renderDecisionTable(rows) {
+function renderDecisionTable(rows, countedRows) {
+  const counted = countedRows.map((r) => `
+    <tr class="pay-row-muted">
+      <td class="pay-wrap">${escapeHtml(r.text)}</td>
+      <td class="pay-num">${escapeHtml(formatCzk(r.amount))}</td>
+      <td class="pay-wrap" colspan="3">${escapeHtml(STATUS_LABELS[r.status])}${r.countedIn ? ` <span class="badge-tag">${escapeHtml(r.countedIn)}</span>` : ''}</td>
+    </tr>`).join('');
   const body = rows.map((r) => `
     <tr>
       <td class="pay-wrap">${escapeHtml(r.text)}</td>
@@ -209,23 +237,24 @@ function renderDecisionTable(rows) {
   return `<div style="font-weight: bold; margin: 8px 0 4px;">Řádky ke kontrole (${rows.length})</div>
     <div class="win-table-container pay-table-box"><table class="win-table">
     <thead><tr><th>Text z výpisu</th><th>Částka</th><th>Stav</th><th>Rozhodnutí</th><th></th></tr></thead>
-    <tbody>${body}</tbody></table></div>`;
+    <tbody>${body}${counted}</tbody></table></div>`;
 }
 
 export function renderPreview() {
   const pv = adminState.payments.preview;
   const box = $('payPreview');
   if (!box || !pv) return;
-  const totals = TOTAL_LABELS.map(([key, label]) => `${escapeHtml(label)}: <b>${escapeHtml(pv.totals?.[key] ?? 0)}</b>`).join(' · ');
+  const totals = TOTAL_LABELS.filter(([key]) => key !== 'otherEdition' || pv.totals?.otherEdition).map(([key, label]) => `${escapeHtml(label)}: <b>${escapeHtml(pv.totals?.[key] ?? 0)}</b>`).join(' · ');
   const errors = (pv.errors || []).map((e) => `<div class="pay-error">${escapeHtml(e)}</div>`).join('');
   const decisionRows = (pv.rows || []).filter((r) => DECISION_STATUSES.has(r.status));
+  const countedRows = (pv.rows || []).filter((r) => r.status === 'other_edition');
   box.innerHTML = `
     <div class="pay-preview">
       <div style="font-weight: bold;">Náhled: ${escapeHtml(pv.fileName)} (výpis k ${escapeHtml(formatCzDate(pv.statementDate) || '—')})</div>
       <div class="pay-totals">${totals}</div>
       ${errors}
       ${renderChangesTable(pv.changes || [])}
-      ${decisionRows.length ? renderDecisionTable(decisionRows) : ''}
+      ${decisionRows.length || countedRows.length ? renderDecisionTable(decisionRows, countedRows) : ''}
       <div class="pay-actions">
         <button class="win-btn btn-default" type="button" data-pay-action="apply" ${pv.errors?.length ? 'disabled' : ''}>✔ Zapsat do registrací</button>
         <button class="win-btn" type="button" data-pay-action="cancel">✖ Zrušit náhled</button>
@@ -239,7 +268,7 @@ async function applyImport() {
   const payload = Object.entries(decisions).map(([fingerprint, d]) => (
     d.action === 'ignore' ? { fingerprint, action: 'ignore' } : { fingerprint, action: 'assign', allocations: d.allocations }
   ));
-  const data = await callApi('apply', { method: 'POST', body: { ...file, formId: formIdParam(), decisions: payload } });
+  const data = await callApi('apply', { method: 'POST', body: { ...file, decisions: payload } });
   const warnings = Array.isArray(data.warnings) ? data.warnings.length : 0;
   showActionToast(`Import zapsán: ${data.inserted} plateb, změněno ${data.changes?.length ?? 0} registrací${warnings ? `, ${warnings} upozornění u ručních stavů` : ''}`, 'success');
   clearPreview();
@@ -259,7 +288,7 @@ async function handlePreviewClick(event) {
       case 'ignore': state.decisions[btn.dataset.fp] = { action: 'ignore' }; break;
       case 'assign': {
         if (!row) return;
-        const allocations = await openPaymentAssignModal({ text: row.text, amount: row.amount, candidates: row.candidates });
+        const allocations = await openPaymentAssignModal({ text: row.text, amount: row.amount, candidates: row.candidates, formId: state.file?.formId });
         if (!allocations) return;
         state.decisions[row.fingerprint] = {
           action: 'assign',
@@ -278,4 +307,5 @@ async function handlePreviewClick(event) {
 
 if (typeof window !== 'undefined') {
   window.loadPaymentsModule = loadPaymentsModule;
+  window.onPaymentsEditionChange = onPaymentsEditionChange;
 }

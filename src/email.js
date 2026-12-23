@@ -119,7 +119,7 @@ export async function compileEmail({ template, registration, config = null, allo
       paid_amount: String(paid),
       amount_due: String(amountDue),
       overpayment: String(Math.max(0, paid - amount)),
-      payments_as_of: formatCzDate(getLastStatementDate()) || 'dnešku',
+      payments_as_of: formatCzDate(getLastStatementDate(reg.form_id)) || 'dnešku',
     } : {}),
     account_number: account,
     bank_account: account,
