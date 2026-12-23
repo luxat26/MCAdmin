@@ -177,7 +177,17 @@ test('#479 část A: e-mail od správce bez práva na cenu má vždy uloženou c
     const lastHist = db.prepare('SELECT campaign_id FROM email_logs WHERE registration_id = ? ORDER BY id DESC LIMIT 1').get(regId);
     if (lastHist?.campaign_id) campIds.push(lastHist.campaign_id);
     const sentAuto = relay.received.at(-1);
-    assert.ok(sentAuto.text.includes('1177') || sentAuto.text.includes('1477'), sentAuto.text);
+    assert.ok(sentAuto.text.includes('1477'), sentAuto.text);
+    assert.ok(sentAuto.html.includes(`src="${expected.qrDataUrl}"`), 'auto-confirm QR musí odpovídat neomezenému e-mailu');
+
+    const freeCompiled = await compileEmail({
+      template: { subject: 'Zdarma', body },
+      registration: { ...getRegistration(regId), id: 0, total_price: '0' },
+      allowedColumns: ['email'],
+      toParticipant: true,
+    });
+    assert.ok(freeCompiled.text.includes('Cena=0 A=0 P=0 D=0 O=0 '), freeCompiled.text);
+    assert.equal(freeCompiled.qrDataUrl, null);
 
     const live = compileLiveMessage({
       template: { subject: 'Info', body: 'Cena={{total_price}}' },
@@ -304,6 +314,10 @@ test('#479 část B: ruční variabilní symbol, 2. návrat, cena 0→"", měny 
     const r2 = mkReg(f, { total_price: '0', payment_status: '' });
     await api('PATCH', `/registrations/${r2}`, { field: 'total_price', value: '' });
     assert.equal(getRegistration(r2).payment_status, PENDING);
+
+    const r3 = mkReg(f, { total_price: '0', payment_status: UNDERPAID });
+    await api('PATCH', `/registrations/${r3}`, { field: 'total_price', value: '' });
+    assert.equal(getRegistration(r3).payment_status, UNDERPAID, 'ruční stav se nesmí přepsat');
   });
 
   await t.test('výpis: Měna vedle Cizí měna a Měna účtu vedle Měna platby', () => {
