@@ -109,7 +109,7 @@ export function requireAjax(req, res, next) {
 
 export const authRouter = express.Router();
 
-function getRequestBaseUrl(req) {
+export function getRequestBaseUrl(req) {
   if (isRealEmailAllowed()) return config.baseUrl;
   const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
   const host = (req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
