@@ -129,6 +129,7 @@ test('#400: smazání zobrazeného ročníku a vytvoření nového vyčistí vý
   await submitCreateForm({ preventDefault() {} });
   assert.equal(adminState.currentFormId, 2);
   assert.equal(adminState.selectedRegistrationIds.size, 0);
+  await new Promise((resolve) => setTimeout(resolve, 20)); // okno Databáze se po vytvoření dočítá na pozadí
 });
 
 test('#400: bez uloženého pohledu zůstanou zvolené sloupce, řazení a hledaný text', async (t) => {
