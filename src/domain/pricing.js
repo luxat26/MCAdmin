@@ -118,6 +118,18 @@ export function buildLecturerOffer(rows = []) {
   };
 }
 
+const PRAGUE_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/**
+ * Datum v Praze (`RRRR-MM-DD`) bez ohledu na časové pásmo serveru nebo prohlížeče; podle něj platí cenové vlny (#376).
+ * @param {Date} [now=new Date()]
+ * @returns {string}
+ */
+export function pragueToday(now = new Date()) {
+  const parts = Object.fromEntries(PRAGUE_DATE.formatToParts(now).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
 /**
  * Cenová vlna přihlášky podle data odeslání (`today` = `RRRR-MM-DD`, „Platí do“ včetně).
  * @param {{ fees: Array<{ key: string, label: string, amount: number|null, until: string }> }} priceList

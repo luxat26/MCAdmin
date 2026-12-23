@@ -2,7 +2,7 @@
 //  Participant Accommodation Map & Live Price Calculator (/f/:slug)
 // ==========================================================================
 
-import { computePrice } from '../shared/pricing.js';
+import { computePrice, pragueToday, resolveAccommodationPrice } from '../shared/pricing.js';
 import { getActiveRuleDiscounts, getLockedRuleValue } from './form-rules-ui.js';
 
 /**
@@ -14,19 +14,25 @@ export const participantAccState = {
   selectedBed: null,
   status: 'loading', // 'loading' | 'error' | 'ready' (#23)
   pricing: null, // Ceník ročníku z /api/forms/:slug (#243): { priceList, specialDiets }
+  dayShiftMs: 0, // server date minus browser date when the form was loaded (#376)
 };
 
-/** Dnešní datum prohlížeče (`RRRR-MM-DD`) pro náhled cenové vlny; rozhoduje server. */
-function localToday() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/**
+ * Remembers the server's date for the price wave. The browser only counts the days that pass while the page stays open.
+ * @param {string|undefined} today `RRRR-MM-DD` from /api/forms/:slug; without it the browser clock in Prague time is used
+ */
+export function setServerToday(today) {
+  participantAccState.dayShiftMs = (Date.parse(today) - Date.parse(pragueToday())) || 0;
 }
+
+const priceDay = () => new Date(Date.parse(pragueToday()) + participantAccState.dayShiftMs).toISOString().slice(0, 10);
 
 let escapeHtml = (str) => String(str ?? '')
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
   .replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;');
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
 
 /**
  * Fetches live accommodation houses, rooms, and bed occupancy for a form slug.
@@ -79,18 +85,9 @@ export function selectHouse(houseId) {
  * Selects a specific bed or unlimited accommodation option and updates form inputs.
  * @param {string} houseName
  * @param {string} bedLabel
- * @param {number|string} priceCzk
- * @param {number|string} priceEur
- * @param {string} roomName
  */
-export function selectBed(houseName, bedLabel, priceCzk, priceEur, roomName) {
-  participantAccState.selectedBed = {
-    houseName,
-    bedLabel,
-    roomName,
-    priceCzk: Number(priceCzk || 0),
-    priceEur: Number(priceEur || 0),
-  };
+export function selectBed(houseName, bedLabel) {
+  participantAccState.selectedBed = { houseName, bedLabel };
 
   const houseInput = document.getElementById('f_accommodation_house');
   const bedInput = document.getElementById('f_accommodation_bed');
@@ -156,14 +153,51 @@ export function clearSelectedBed() {
   houseInput?.dispatchEvent?.(new Event('change', { bubbles: true }));
 }
 
-function renderRoomCard(room, houseName, curSelectedBed) {
+const unlimitedBedLabel = (house) => (house.id === 'nepotrebuji' ? 'Bez ubytování' : 'Vlastní ubytování');
+
+/** Price of a choice as the server charges it, in both currencies. */
+function choicePrice(houseName, bedLabel) {
+  const values = { accommodation_house: houseName, accommodation_bed: bedLabel };
+  const houses = participantAccState.houses.filter((h) => h.name === houseName);
+  const inEur = houses.map((h) => ({ ...h, priceCzk: h.priceEur, rooms: (h.rooms || []).map((r) => ({ ...r, priceCzk: r.priceEur })) }));
+  return { czk: resolveAccommodationPrice(values, houses).amount, eur: resolveAccommodationPrice(values, inEur).amount };
+}
+
+/**
+ * The only click handler of the picker. Controls carry positions in `participantAccState.houses` (`bed:house:room:bed`),
+ * so names from the catalog never get into code and the form receives them unchanged (#376).
+ */
+function onPickerClick(e) {
+  const key = e.target.closest('[data-acc]')?.dataset.acc;
+  if (!key) return;
+  const root = document.getElementById('accommodationPickerRoot');
+  const hadFocus = root.contains(document.activeElement);
+  const [type, houseIdx, roomIdx, bedIdx] = key.split(':');
+  const { houses, selectedBed } = participantAccState;
+  const house = houses[houseIdx];
+
+  if (type === 'house') selectHouse(house.id);
+  else if (type === 'clear') clearSelectedBed();
+  else {
+    const isOwn = type === 'own';
+    const bedLabel = isOwn ? unlimitedBedLabel(house) : house.rooms[roomIdx].beds[bedIdx].bedLabel;
+    const isChosen = selectedBed?.houseName === house.name && (isOwn || selectedBed.bedLabel === bedLabel);
+    if (isChosen) clearSelectedBed();
+    else selectBed(house.name, bedLabel);
+  }
+  // The redraw replaced the focused control, so keyboard users get its successor back.
+  if (hadFocus) (root.querySelector(`[data-acc="${key}"]`) || root.querySelector('.acc-house-tile.active'))?.focus();
+}
+
+function renderRoomCard(room, roomIdx, houseIdx, houseName, curSelectedBed) {
   let cardClass = 'acc-room-card';
   if (room.badgeColor === '#e53935') cardClass += ' card-female';
   else if (room.badgeColor === '#039be5') cardClass += ' card-male';
   else if (room.badgeColor === '#5e35b1') cardClass += ' card-family';
   const restriction = roomRestrictionFor(room);
 
-  const bedsHtml = (room.beds || []).map((bed) => {
+  const bedsHtml = (room.beds || []).map((bed, bedIdx) => {
+    const accKey = `bed:${houseIdx}:${roomIdx}:${bedIdx}`;
     if (bed.isOccupied) {
       const genderIcon = bed.gender === 'Žena' ? ' ♀' : (bed.gender === 'Muž' ? ' ♂' : '');
       const tooltipText = `${bed.occupant}${genderIcon}`;
@@ -180,12 +214,12 @@ function renderRoomCard(room, houseName, curSelectedBed) {
       && curSelectedBed.bedLabel === bed.bedLabel;
     if (isSelected) {
       return `
-        <div class="acc-bed-item" onclick="clearSelectedBed()" title="Kliknutím výběr zrušíte">
+        <button type="button" class="acc-bed-item" data-acc="${accKey}" aria-pressed="true" aria-label="${escapeHtml(bed.bedLabel)}" title="Kliknutím výběr zrušíte">
           <div class="acc-bed-arch selected" title="Vámi vybrané lůžko – kliknutím výběr zrušíte">
             <span class="acc-bed-check">✓</span>
           </div>
           <span class="acc-bed-label acc-bed-label-selected">Lůžko ${escapeHtml(bed.bedIndex)}</span>
-        </div>
+        </button>
       `;
     }
 
@@ -199,12 +233,12 @@ function renderRoomCard(room, houseName, curSelectedBed) {
     }
 
     return `
-      <div class="acc-bed-item" onclick="selectBed('${escapeHtml(houseName)}', '${escapeHtml(bed.bedLabel)}', ${Number(room.priceCzk || 0)}, ${Number(room.priceEur || 0)}, '${escapeHtml(room.name)}')">
+      <button type="button" class="acc-bed-item" data-acc="${accKey}" aria-pressed="false" aria-label="${escapeHtml(bed.bedLabel)}">
         <div class="acc-bed-arch available" title="Kliknutím zarezervovat lůžko">
           <span class="acc-bed-plus">+</span>
         </div>
         <span class="acc-bed-label">Lůžko ${escapeHtml(bed.bedIndex)}</span>
-      </div>
+      </button>
     `;
   }).join('');
 
@@ -230,6 +264,7 @@ function renderRoomCard(room, houseName, curSelectedBed) {
 export function renderAccommodationPicker() {
   const root = document.getElementById('accommodationPickerRoot');
   if (!root) return;
+  root.addEventListener?.('click', onPickerClick); // the same listener is registered only once, redraws do not add more
 
   const { houses, selectedHouseId, selectedBed, status } = participantAccState;
   if (!houses.length) {
@@ -243,6 +278,8 @@ export function renderAccommodationPicker() {
   }
 
   const curHouse = houses.find((h) => h.id === selectedHouseId) || houses[0];
+  const curHouseIdx = houses.indexOf(curHouse);
+  const selectedPrice = selectedBed && choicePrice(selectedBed.houseName, selectedBed.bedLabel);
 
   const selectionBannerHtml = selectedBed
     ? `
@@ -251,10 +288,10 @@ export function renderAccommodationPicker() {
           <span class="acc-selection-icon">🛏️</span>
           <div>
             <strong>Vybráno:</strong> ${escapeHtml(selectedBed.houseName)} &bull; ${escapeHtml(selectedBed.bedLabel)}
-            <span class="acc-selection-price">(${selectedBed.priceCzk} Kč / ${selectedBed.priceEur} €)</span>
+            <span class="acc-selection-price">(${selectedPrice.czk} Kč / ${selectedPrice.eur} €)</span>
           </div>
         </div>
-        <button type="button" class="btn btn-secondary acc-selection-clear-btn" onclick="clearSelectedBed()">Změnit</button>
+        <button type="button" class="btn btn-secondary acc-selection-clear-btn" data-acc="clear">Změnit</button>
       </div>
     `
     : `
@@ -266,14 +303,15 @@ export function renderAccommodationPicker() {
       </div>
     `;
 
-  const houseTilesHtml = houses.map((h) => {
+  const houseTilesHtml = houses.map((h, houseIdx) => {
     const isActive = h.id === curHouse.id;
     const isSelectedInThisHouse = selectedBed && selectedBed.houseName === h.name;
-    const priceText = h.priceCzk ? `${h.priceCzk} Kč / ${h.priceEur} €` : 'Zdarma';
+    const price = h.unlimited ? choicePrice(h.name, unlimitedBedLabel(h)) : { czk: h.priceCzk, eur: h.priceEur };
+    const priceText = price.czk ? `${price.czk} Kč / ${price.eur} €` : 'Zdarma';
     const capText = h.unlimited ? 'Neomezeno' : (h.freeBeds > 0 ? `${h.freeBeds} volných` : 'Vyprodáno');
 
     return `
-      <div class="acc-house-tile ${isActive ? 'active' : ''}" onclick="selectHouse('${escapeHtml(h.id)}')">
+      <button type="button" class="acc-house-tile ${isActive ? 'active' : ''}" data-acc="house:${houseIdx}" aria-pressed="${isActive}">
         <div>
           <div class="acc-house-tile-title">
             ${escapeHtml(h.shortName || h.name)}
@@ -285,14 +323,13 @@ export function renderAccommodationPicker() {
           <span class="acc-house-price">${escapeHtml(priceText)}</span>
           <span class="acc-house-cap">${escapeHtml(capText)}</span>
         </div>
-      </div>
+      </button>
     `;
   }).join('');
 
   let canvasHtml = '';
   if (curHouse.unlimited) {
     const isChosen = selectedBed && selectedBed.houseName === curHouse.name;
-    const unlimitedBedLabel = curHouse.id === 'nepotrebuji' ? 'Bez ubytování' : 'Vlastní ubytování';
     canvasHtml = `
       <div class="acc-rooms-canvas">
         <div class="acc-room-card card-unlimited">
@@ -300,16 +337,14 @@ export function renderAccommodationPicker() {
           <p class="acc-unlimited-desc">
             ${escapeHtml(curHouse.subtitle || 'Pokud si zajišťujete nocleh sami nebo na akci dojíždíte, zvolte tuto možnost.')}
           </p>
-          <button type="button" class="btn ${isChosen ? 'btn-secondary' : 'btn-primary'}" onclick="${isChosen
-            ? 'clearSelectedBed()'
-            : `selectBed('${escapeHtml(curHouse.name)}', '${escapeHtml(unlimitedBedLabel)}', 0, 0, '${escapeHtml(curHouse.name)}')`}">
+          <button type="button" class="btn ${isChosen ? 'btn-secondary' : 'btn-primary'}" data-acc="own:${curHouseIdx}">
             ${isChosen ? '✓ Vybráno (kliknutím zrušit)' : `Zvolit ${escapeHtml(curHouse.shortName || curHouse.name)}`}
           </button>
         </div>
       </div>
     `;
   } else {
-    const roomCardsHtml = (curHouse.rooms || []).map((r) => renderRoomCard(r, curHouse.name, selectedBed)).join('');
+    const roomCardsHtml = (curHouse.rooms || []).map((r, roomIdx) => renderRoomCard(r, roomIdx, curHouseIdx, curHouse.name, selectedBed)).join('');
     canvasHtml = `<div class="acc-rooms-canvas">${roomCardsHtml}</div>`;
   }
 
@@ -365,7 +400,7 @@ export function updateLivePriceTally({ discounts } = {}) {
     accommodationHouses: participantAccState.houses,
     discounts: activeDiscounts,
     priceList: pricing.priceList || null,
-    today: localToday(),
+    today: priceDay(),
     specialDiets: pricing.specialDiets || [],
   });
 

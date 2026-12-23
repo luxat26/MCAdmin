@@ -31,6 +31,9 @@ const str = (v) => {
 };
 const low = (v) => str(v).toLowerCase();
 
+/** Výběr lůžka: objekt a lůžko patří k sobě. */
+const BED_FIELDS = ['accommodation_house', 'accommodation_bed'];
+
 /** Pole, která vyplňuje jen server nebo organizátor: z veřejného formuláře se neberou a pravidla je vidí prázdná. */
 export const INTERNAL_FIELD_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol']);
 
@@ -46,12 +49,19 @@ const BUILT_IN_RULES = [
 
 /**
  * Přidá k pravidlům formuláře vestavěné podmínky (tričko, sobotář, sourozenec).
- * Není-li spouštěcí otázka v ročníku, zůstanou závislá pole skrytá.
+ * Není-li spouštěcí otázka v ročníku, zůstanou závislá pole skrytá. Není-li v něm objekt nebo lůžko,
+ * platí totéž pro celý výběr ubytování (#376).
  * @param {Array<object>|null|undefined} rules
  * @param {Record<string, unknown>} values odpovědi; klíč má každá otázka, která v ročníku je
  */
 export function withBuiltInRules(rules, values) {
-  return [...(rules || []), ...BUILT_IN_RULES.map((r) => (r.when.field in values ? r : { ...r, when: { all: [] } }))];
+  const always = { all: [] };
+  const missingBedFields = BED_FIELDS.filter((k) => !(k in values));
+  return [
+    ...(rules || []),
+    ...BUILT_IN_RULES.map((r) => (r.when.field in values ? r : { ...r, when: always })),
+    ...(missingBedFields.length ? [{ id: '_bed_fields', when: always, then: [{ action: 'hide', fields: missingBedFields }] }] : []),
+  ];
 }
 
 /**
@@ -200,8 +210,6 @@ export function buildFieldGroups(fields, fieldsConfig = {}) {
   for (const f of fields || []) out[f.key] = str(fieldsConfig?.[f.key]?.group) || f.group || 'other';
   return out;
 }
-
-const BED_FIELDS = ['accommodation_house', 'accommodation_bed'];
 
 function applyOnce(rules, values, fieldGroups) {
   const hiddenFields = new Set();

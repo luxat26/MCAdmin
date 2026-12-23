@@ -6,9 +6,9 @@ import { markLiveMessagesReadByUid } from '../db/repos/live-mail.repo.js';
 import { registerPublicCardSseClient, broadcastLiveMailChange } from '../services/kiosk-events.service.js';
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
 import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, buildEffectiveField } from '../fields.js';
-import { validateRegistration, normalizeFormInput, nowLocal } from '../validate.js';
+import { validateRegistration, normalizeFormInput } from '../validate.js';
 import { resolveRules, buildFieldGroups, withBuiltInRules, INTERNAL_FIELD_KEYS } from '../domain/form-rules.js';
-import { computePrice, normalizeMealsForPlan } from '../domain/pricing.js';
+import { computePrice, normalizeMealsForPlan, pragueToday } from '../domain/pricing.js';
 import { checkSiblingReference, SIBLING_NAME_FIELDS } from '../domain/sibling-discount.js';
 import { getFormRules } from '../db/repos/form-rules.repo.js';
 import {
@@ -187,6 +187,8 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
     rules: isOrganizer ? rules : rules.filter((r) => r.enabled !== false),
     // Ceník ročníku (#243) pro živý rozpis ceny a výběr jídel; null = výpočet jako dřív.
     pricing: getFormPricing(f.id),
+    // Datum serveru pro cenovou vlnu v živém rozpisu ceny (#376).
+    today: pragueToday(),
   });
 });
 
@@ -282,7 +284,7 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
       accommodationHouses: getAccommodationPricingHouses(form.id, form.fieldsConfig),
       discounts: ruled.discounts,
       priceList,
-      today: nowLocal().slice(0, 10),
+      today: pragueToday(),
       specialDiets,
     });
     v.data.total_price = String(priceResult.total);

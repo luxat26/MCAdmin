@@ -30,7 +30,8 @@ const hide = (...fields) => ({ action: 'hide', fields });
 const set = (field, value, lock = false) => ({ action: 'set', field, value, lock });
 
 test('#375 L0: vestavěné podmínky se skládají s pravidly a bez spouštěcí otázky závislá pole skryjí', () => {
-  const none = { tshirt_wanted: '', participant_group: '', sibling_discount: 'Ne', gender: '' };
+  const bed = { accommodation_house: '', accommodation_bed: '' };
+  const none = { tshirt_wanted: '', participant_group: '', sibling_discount: 'Ne', gender: '', ...bed };
   const hidden = (values, rules = [], base = none) => {
     const input = { ...base, ...values };
     return [...resolveRules(withBuiltInRules(rules, input), input).hiddenFields].sort();
@@ -38,7 +39,7 @@ test('#375 L0: vestavěné podmínky se skládají s pravidly a bez spouštěcí
   const all = ['sibling_first_name', 'sibling_last_name', 'sobotar_meals', 'stay_afternoon_saturday', 'tshirt_color', 'tshirt_size'];
   assert.deepEqual(hidden({}), all, 'prázdná odpověď skrývá stejně jako „Ne“');
   assert.deepEqual(hidden({ tshirt_wanted: 'Ano', participant_group: SATURDAY.toUpperCase(), sibling_discount: 'Ano' }), []);
-  assert.deepEqual(hidden({}, [], {}), all, 'chybějící otázka');
+  assert.deepEqual(hidden({}, [], bed), all, 'chybějící otázka');
   assert.deepEqual(hidden({ tshirt_wanted: 'Mám zájem', participant_group: FULL }), all, 'žádná možnost pole neukáže');
   assert.ok(hidden({}, [rule(when('gender', '', 'empty'), set('tshirt_wanted', 'Ano', true))], {}).includes('tshirt_size'), 'chybějící otázku nenahradí ani pravidlo');
   assert.ok(hidden({ tshirt_wanted: 'Ano' }, [rule(when('gender', '', 'empty'), hide('tshirt_wanted'))]).includes('tshirt_size'), 'skrytá otázka na tričko skryje i velikost');
@@ -147,7 +148,7 @@ test('#375 stránka: pravidlo na výběr lůžka skryje objekt i lůžko a nic p
   const rules = [rule(when('gender', 'Muž'), hide('accommodation_bed')), rule(when('accommodation_house', 'Vlastní ubytování'), { action: 'discount', amount: 100 })];
   await withEdition({ rules }, async (edition) => {
     await withPage(edition, async (page) => {
-      selectBed('Vlastní ubytování', 'Vlastní ubytování', 0, 0, '');
+      selectBed('Vlastní ubytování', 'Vlastní ubytování');
       assert.equal(page.price(), '1000');
       page.answer('gender', 'Muž');
       assert.equal(page.price(), '1100');
@@ -379,7 +380,7 @@ test('#375 ubytování zamčené pravidlem zůstane, i když jiná akce skryje l
     db.prepare("UPDATE catalog_rows SET data = json_set(data, '$.price_czk', 70) WHERE json_extract(data, '$.name') = 'Vlastní ubytování' AND catalog_id IN (SELECT id FROM catalogs WHERE form_id = ?)").run(edition.formId);
     await withPage(edition, async (page) => {
       const house = participantAccState.houses.find((h) => h.rooms.length >= 30);
-      selectBed(house.name, house.rooms[0].beds[0].bedLabel, 0, 0, '');
+      selectBed(house.name, house.rooms[0].beds[0].bedLabel);
       for (const [key, value, expected] of [
         ['participant_group', SATURDAY, ['Ne', NO_BED.accommodation_house, '']],
         ['gender', 'Muž', ['Ano', '', '']],
@@ -487,7 +488,7 @@ test('#375 parita ceny a skrytých polí: náhodné odpovědi, stránka == serve
             if (!page.hidden('tshirt_size') && !page.el('tshirt_size').value) page.answer('tshirt_size', 'L');
             for (const box of page.meals()) if (!box.disabled && random.chance(0.2)) page.clickMeal(box.dataset.mealDay, box.dataset.mealType);
             const inHotel = random.chance(0.5);
-            selectBed(inHotel ? hotel.name : NO_BED.accommodation_house, inHotel ? hotel.rooms[i].beds[0].bedLabel : NO_BED.accommodation_bed, 0, 0, '');
+            selectBed(inHotel ? hotel.name : NO_BED.accommodation_house, inHotel ? hotel.rooms[i].beds[0].bedLabel : NO_BED.accommodation_bed);
             const context = `kolo ${i}`;
             const shown = [...Object.keys(choices), 'meals'].filter((key) => page.el(key).type !== 'checkbox' && !page.hidden(key)).map((key) => [key, page.el(key).value]);
             const { status, body, row, sent } = await page.submit();

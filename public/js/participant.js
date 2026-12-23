@@ -3,7 +3,7 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
+import { loadAccommodationData, setServerToday, clearSelectedBed, updateLivePriceTally, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
 import { enhanceMealPicker } from './participant/meal-picker.js';
 import { updateConditionalFields, isFieldInDiscountRule, readSubmission, forgetOwnValues } from './participant/form-rules-ui.js';
 import { enhanceLiquidControls, syncLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
@@ -85,6 +85,7 @@ export async function initParticipantForm() {
     }
 
     participantAccState.pricing = formMeta.pricing || null;
+    setServerToday(formMeta.today);
     renderFormFields(formMeta.fields || []);
     setupLayoutMode(formMeta.layout_mode || 'steps');
 
@@ -367,6 +368,7 @@ export async function onSubmitParticipantForm(e) {
     if (res.status === 409 && !result.errors) {
       showErrorBanner(result.error || 'Vybrané lůžko bylo právě obsazeno. Vyberte si prosím jiné volné lůžko.');
       await loadAccommodationData(formMeta.slug, escapeHtml);
+      updateLivePriceTally();
       const accStepIdx = wizardSteps.findIndex((s) => s.isAccommodation);
       if (accStepIdx >= 0) {
         const dir = accStepIdx < currentStepIndex ? -1 : 1;
@@ -429,6 +431,6 @@ export function resetForAnotherRegistration() {
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   applyParticipantTheme(getSavedTheme());
-  Object.assign(window, { changeWizardStep, jumpToWizardStep, onSubmitParticipantForm, resetForAnotherRegistration, selectHouse, selectBed, clearSelectedBed, toggleParticipantTheme });
+  Object.assign(window, { changeWizardStep, jumpToWizardStep, onSubmitParticipantForm, resetForAnotherRegistration, toggleParticipantTheme });
   window.addEventListener('DOMContentLoaded', initParticipantForm);
 }

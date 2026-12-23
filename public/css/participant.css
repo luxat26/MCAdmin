@@ -725,6 +725,9 @@ html, body {
   flex-direction: column;
   justify-content: space-between;
 }
+button.acc-house-tile, button.acc-bed-item { font: inherit; color: inherit; }
+button.acc-bed-item { background: none; border: 0; padding: 0; cursor: pointer; }
+button.acc-house-tile:focus-visible, button.acc-bed-item:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .acc-house-tile:hover { transform: translateY(-2px); background: var(--glass-bg-strong); border-color: var(--accent); }
 .acc-house-tile.active {
   border-color: var(--accent);
