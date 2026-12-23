@@ -63,7 +63,7 @@ export const adminState = {
   serviceFeedbackStatus: 'open',
   serviceFeedbackCategory: 'all',
   serviceFeedbackSearch: '',
-  payments: { overview: null, preview: null, file: null, decisions: {} }
+  payments: { formId: null, overview: null, preview: null, file: null, decisions: {} }
 };
 
 /**

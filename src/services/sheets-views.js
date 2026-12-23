@@ -8,6 +8,7 @@ import { getViewOwnerId } from '../db/repos/views.repo.js';
 import { COLUMNS, COLUMN_BY_KEY } from '../fields.js';
 import { fold } from '../validate.js';
 import { matchesColumnFilter } from '../domain/column-filters.js';
+import { withShownPaymentStatus } from '../domain/payment-status.js';
 import { permissions } from '../domain/auth-policy.js';
 import { canSyncViews } from '../domain/view-permissions.js';
 import { isReservedSheetTab, normalizeCell } from '../domain/sheet-targets.js';
@@ -64,7 +65,7 @@ function resolveAllowedColumns(sv) {
   // Records from before #345 exported without a saved view have no known owner. Their columns were
   // already restricted at export time, so keep syncing as long as the rows depend on nothing else.
   const exported = sv.allowedColumns || sv.columns || [];
-  const dependsOnHiddenColumn = allRegistrations(Number(sv.formId) || 1).some((r) =>
+  const dependsOnHiddenColumn = allRegistrations(Number(sv.formId) || 1).map(withShownPaymentStatus).some((r) =>
     matchesViewFilters(r, sv.filters, sv.q) !== matchesViewFilters(r, sv.filters, sv.q, exported)
   );
   return dependsOnHiddenColumn ? null : exported;
@@ -101,7 +102,7 @@ function pauseSyncedView(sv, reason) {
 /** Vyhodnotí povolené sloupce a vyfiltrované/seřazené řádky pro synchronizovaný pohled. */
 function evaluateViewRows(sv, allowedColumns) {
   const formId = Number(sv.formId) || 1;
-  let rows = allRegistrations(formId).filter((r) =>
+  let rows = allRegistrations(formId).map(withShownPaymentStatus).filter((r) =>
     matchesViewFilters(r, sv.filters, sv.q, allowedColumns)
   );
 

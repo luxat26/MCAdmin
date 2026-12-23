@@ -12,6 +12,7 @@ import { interpolateTemplate } from './domain/template-vars.js';
 import { parsePriceNumber } from './domain/payment-status.js';
 import { formatCzDate } from './domain/payment-matching.js';
 import { getPaidTotal, getLastStatementDate } from './db/repos/payments.repo.js';
+import { getVariableSymbol } from './db/repos/variable-symbol.repo.js';
 import { withPublicBedLabels } from './db/repos/catalog-usage.repo.js';
 import { getWorkshopTemplateVars } from './services/catalog-options.service.js';
 import { nowLocal } from './validate.js';
@@ -62,16 +63,6 @@ function getPaymentAmount(registration, cfg = null, canSeeTotalPrice = true) {
   return Number(config.defaultAmount || 800);
 }
 
-/**
- * Vygeneruje variabilní symbol pro účastníka (např. 2026 + seq_id).
- */
-function getVariableSymbol(registration) {
-  const created = String(registration?.created_at || '').match(/^(\d{4})-\d{2}-\d{2}/);
-  const year = created ? Number(created[1]) : new Date().getFullYear();
-  const seq = Number(registration?.seq_id || registration?.id || 1);
-  return `${year}${String(seq).padStart(3, '0')}`;
-}
-
 const QR_TEXT = '[Platební QR kód]';
 
 /**
@@ -90,7 +81,8 @@ export async function compileEmail({ template, registration, config = null, allo
   const showAmount = canShow('total_price') && (getSavedPrice(reg) !== null || canShow('ticket_type'));
   const showPayment = showAmount && canShow('payment_status');
   const amount = getPaymentAmount(reg, cfg, canSeeTotalPrice);
-  const vs = getVariableSymbol(reg);
+  // Bez práva na sloupec správce vidí jen vypočtený symbol, ne ten uložený.
+  const vs = getVariableSymbol(canShow('variable_symbol') ? reg : { ...reg, variable_symbol: '' });
   const paid = canSeeTotalPrice && reg.id ? getPaidTotal(reg.id) : 0;
   const amountDue = canSeeTotalPrice ? Math.max(0, amount - paid) : amount;
   const qrAmount = showPayment ? amountDue : 0;
@@ -119,7 +111,7 @@ export async function compileEmail({ template, registration, config = null, allo
       paid_amount: String(paid),
       amount_due: String(amountDue),
       overpayment: String(Math.max(0, paid - amount)),
-      payments_as_of: formatCzDate(getLastStatementDate()) || 'dnešku',
+      payments_as_of: formatCzDate(getLastStatementDate(reg.form_id)) || 'dnešku',
     } : {}),
     account_number: account,
     bank_account: account,

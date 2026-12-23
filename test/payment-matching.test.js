@@ -58,7 +58,6 @@ test('hasSponsorSupport', () => {
 test('computePaymentState: nothing paid -> pending', () => {
   const r = computePaymentState({ price: 2300, paid: 0 });
   assert.equal(r.status, S.PENDING);
-  assert.equal(r.sponsorCovered, false);
 });
 
 test('computePaymentState: tolerance, overpayment, sponsor, underpayment', () => {
@@ -68,12 +67,10 @@ test('computePaymentState: tolerance, overpayment, sponsor, underpayment', () =>
   assert.equal(computePaymentState({ price: 2300, paid: 2350 }).status, S.OVERPAID);
   const sponsor = computePaymentState({ price: 2300, paid: 3140, sponsorSupport: 'Ano, 1-2 lidem' });
   assert.equal(sponsor.status, S.PAID);
-  assert.equal(sponsor.sponsorCovered, true);
   assert.equal(sponsor.diff, 840);
   const under = computePaymentState({ price: 2300, paid: 2200 });
   assert.equal(under.status, S.UNDERPAID);
   assert.equal(under.diff, -100);
-  assert.equal(under.sponsorCovered, false);
 });
 
 test('computePaymentState: price 0 / null edge cases', () => {
@@ -250,8 +247,8 @@ test('paymentNoteLine', () => {
     '[Platby 1. 12. 2026] cena 2 300 Kč, zaplaceno 2 350 Kč → přeplatek 50 Kč',
   );
   assert.equal(
-    paymentNoteLine({ dateLabel: d, price: 2300, paid: 3140, sponsorCovered: true }),
-    '[Platby 1. 12. 2026] cena 2 300 Kč, zaplaceno 3 140 Kč → přeplatek 840 Kč (podpora ostatních)',
+    paymentNoteLine({ dateLabel: d, price: 2300, paid: 3140 }),
+    '[Platby 1. 12. 2026] cena 2 300 Kč, zaplaceno 3 140 Kč → přeplatek 840 Kč',
   );
   assert.equal(
     paymentNoteLine({ dateLabel: d, price: 2300, paid: 2305 }),

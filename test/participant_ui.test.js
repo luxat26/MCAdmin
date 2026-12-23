@@ -62,11 +62,13 @@ describe('Issue #38: Participant Accommodation Picker & Live Price Tally (accomm
       'f_accommodation_house',
       'f_accommodation_bed',
       'f_accommodation',
-      'err-accommodation_bed'
+      'err-accommodation_bed',
+      'errorBanner'
     ].forEach(makeEl);
 
     globalThis.document = {
-      getElementById: (id) => domMap.get(id) || null
+      getElementById: (id) => domMap.get(id) || null,
+      querySelector: () => null
     };
 
     participantAccState.houses = [
@@ -482,7 +484,7 @@ describe('Issue #133 Blok 3: wizard-ui.js exports & < 500 line cap', () => {
     }
 
     const participantHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'participant.html'), 'utf8');
-    assert.match(participantHtml, /\/js\/participant\.js\?v=11/);
+    assert.match(participantHtml, /\/js\/participant\.js\?v=13/);
   });
 
   it('renderSuccessConfirmation formats numeric total_price including 0 with Kč without doubling', () => {

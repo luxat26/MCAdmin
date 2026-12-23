@@ -15,6 +15,8 @@ import {
 } from '../db/repos/catalog-migration.repo.js';
 import { isCatalogsLive, getCatalogState, invalidateCatalogState } from './catalog-options.service.js';
 import { resettleSharedPlaces } from './shared-room.service.js';
+import { recomputeAfterRestore } from './payments.service.js';
+import { broadcastPublicCardUpdate } from './kiosk-events.service.js';
 
 const lower = (v) => String(v ?? '').trim().toLowerCase();
 
@@ -140,20 +142,28 @@ function canonicalizeAliasedValues(actor, reason, registrationIds) {
 
 /** Time-Travel jedné akce + překlad starých názvů, vše v jedné tx(). */
 export function revertAuditWithCatalogs(auditId, actor) {
-  return tx(() => {
+  let cards = [];
+  const reverted = tx(() => {
     const result = revertAuditAction(auditId, actor);
     canonicalizeAliasedValues(actor, `Vrácení auditu #${auditId}`, [result?.id]);
     resettleSharedPlaces([result?.id], actor);
+    cards = recomputeAfterRestore(result ? [result] : [], { actor });
     return result;
   });
+  broadcastPublicCardUpdate(cards);
+  return reverted;
 }
 
 /** Hromadný návrat v čase + překlad starých názvů, vše v jedné tx(). */
 export function rollbackAuditWithCatalogs(targetAuditId, actor) {
-  return tx(() => {
+  let cards = [];
+  const rolledBack = tx(() => {
     const result = rollbackAuditTo(targetAuditId, actor);
     canonicalizeAliasedValues(actor, `Návrat v čase k auditu #${targetAuditId}`, result.results.map((r) => r.id));
     resettleSharedPlaces(result.results.map((r) => r.id), actor);
+    cards = recomputeAfterRestore(result.results, { actor, isRollback: true });
     return result;
   });
+  broadcastPublicCardUpdate(cards);
+  return rolledBack;
 }

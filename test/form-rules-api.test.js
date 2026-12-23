@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { db, createForm, deleteForm, deleteRegistration, getRegistration } from '../src/db.js';
+import { db, tx, createForm, deleteForm, deleteRegistration, getRegistration } from '../src/db.js';
 import { checkRoomAudience, roomAudience, audienceAllowsGender } from '../src/domain/room-audience.js';
-import { ACCOMMODATION_CONFIG } from '../src/fields.js';
+import { saveFormRules } from '../src/db/repos/form-rules.repo.js';
+import { ACCOMMODATION_CONFIG, FIELDS } from '../src/fields.js';
+import { admin as pageAdmin, withEdition } from './helpers/participant-page.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 const SOBOTA = 'Přijedu jen na sobotu';
@@ -260,4 +262,76 @@ test('#121 API: pravidlové slevy (discount) – validace v PUT /rules a bezpeč
     }
     deleteForm(formId);
   }
+});
+
+test('#378 API: vypnuté, smazané a interní pole poslané přímo v požadavku nespustí pravidlo ani nezmění cenu', async (t) => {
+  const off = { enabled: false };
+  const catering = FIELDS.filter((f) => f.group === 'catering').map((f) => f.key);
+  const fieldsConfig = {
+    city: { required: true }, team_role: off, hall_donation: { enabled: true, deleted: true }, first_time: {},
+    total_price: { enabled: true }, payment_status: { enabled: true }, variable_symbol: { enabled: true },
+    ...Object.fromEntries(catering.map((k) => [k, off])),
+  };
+  const customKeys = [];
+  await withEdition({}, async (other) => {
+    await withEdition({ fieldsConfig }, async ({ formId, post }) => {
+      try {
+        const addQuestion = async (ownerId) => {
+          const res = await pageAdmin('POST', '/api/admin/custom-fields', { label: `Otázka 378 ${customKeys.length} ${Date.now()}`, formId: ownerId });
+          const { key } = await res.json();
+          assert.ok(key, 'otázka se založila');
+          customKeys.push(key);
+          return key;
+        };
+        const foreign = await addQuestion(other.formId); // v tomto ročníku smazaná
+        const switchedOff = await addQuestion(formId);
+        const cfg = JSON.parse(db.prepare('SELECT fields_config FROM forms WHERE id = ?').get(formId).fields_config);
+        db.prepare('UPDATE forms SET fields_config = ? WHERE id = ?').run(JSON.stringify({ ...cfg, [switchedOff]: off }), formId);
+
+        const sent = {
+          team_role: 'Core team (-100%)', hall_donation: '200 Kč', first_time: 'Ano', ...Object.fromEntries(catering.map((k) => [k, 'Ano'])),
+          total_price: '1', payment_status: 'Zaplaceno', variable_symbol: '378', [foreign]: 'Ano', [switchedOff]: 'Ano',
+        };
+        // Každé pole zkusí skrýt povinnou otázku, zamknout levnější vstupenku a uplatnit slevu.
+        const actions = [
+          { action: 'hide', fields: ['city'] },
+          { action: 'set', field: 'ticket_type', value: 'Sobotár', lock: true },
+          { action: 'discount', amount: 100 },
+        ];
+        tx(() => saveFormRules(formId, [
+          ...Object.keys(sent).map((field) => ({ when: { field, op: 'not_empty' }, then: actions })),
+          ...Object.keys(sent).map((field) => ({ when: { field, op: 'contains', value: 'a' }, then: actions })),
+        ]));
+
+        const honest = await post({ city: 'Ostrava', ticket_type: 'Standard' });
+        assert.equal(honest.status, 200, JSON.stringify(honest.body));
+        const each = (keyOf, valueOf) => Object.fromEntries(Object.entries(sent).map(([k, v]) => [keyOf(k), valueOf(v)]));
+        const same = (x) => x;
+        const shapes = {
+          'text': each(same, same),
+          'velká písmena v hodnotě': each(same, (v) => v.toUpperCase()),
+          'velká písmena v klíči': each((k) => k.toUpperCase(), same),
+          'pole hodnot': each(same, (v) => [v]),
+          'objekt': each(same, (v) => ({ value: v })),
+          'true': each(same, () => true),
+        };
+        for (const [label, extra] of Object.entries(shapes)) {
+          await t.test(label, async () => {
+            const missing = await post({ ...extra, ticket_type: 'Standard' });
+            assert.deepEqual([missing.status, Object.keys(missing.body.errors || {})], [400, ['city']]);
+            const res = await post({ ...extra, city: 'Ostrava', ticket_type: 'Standard' });
+            assert.equal(res.status, 200, JSON.stringify(res.body));
+            assert.deepEqual([res.body.totalPrice, res.row.ticket_type], [honest.body.totalPrice, 'Standard']);
+            for (const key of Object.keys(sent)) assert.equal(res.row[key], honest.row[key], key);
+          });
+        }
+      } finally {
+        for (const key of customKeys) {
+          for (const id of db.prepare('SELECT id FROM forms').all().map((f) => f.id)) {
+            await (await pageAdmin('DELETE', `/api/admin/custom-fields/${key}?formId=${id}`)).text();
+          }
+        }
+      }
+    });
+  });
 });

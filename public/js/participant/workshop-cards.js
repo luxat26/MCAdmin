@@ -225,21 +225,3 @@ export function syncWorkshopCards(form, fields = []) {
     renderRoot(form, state);
   });
 }
-
-/**
- * Collapses and resets all workshop detail card panels after form reset.
- * @param {HTMLFormElement|null} form
- * @param {Array<object>} [fields=[]]
- */
-export function resetWorkshopCards(form, fields = []) {
-  if (!form || typeof form.querySelectorAll !== 'function') return;
-  form.querySelectorAll('.ws-cards-root').forEach((root) => {
-    const state = rootStateMap.get(root);
-    if (!state) return;
-    state.showAll = false;
-    state.panel.hidden = true;
-    state.toggleBtn.setAttribute?.('aria-expanded', 'false');
-    root.classList?.remove('is-open');
-  });
-  syncWorkshopCards(form, fields);
-}

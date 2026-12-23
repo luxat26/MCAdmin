@@ -18,7 +18,10 @@ const PAYMENT_COLOR_OPTIONS = [
   { value: 'orange', label: '🟠 Nezaplaceno (do splatnosti)' },
   { value: 'red', label: '🔴 Nezaplaceno (po splatnosti)' },
 ];
-const PAYMENT_COLOR_LABEL_MAP = Object.fromEntries(PAYMENT_COLOR_OPTIONS.map((o) => [o.value, o.label]));
+/** Without the registration date the server cannot tell admins who is past due (ADR-003). */
+const paymentColorOptions = () => (adminState.availableColumns.includes('created_at')
+  ? PAYMENT_COLOR_OPTIONS
+  : [PAYMENT_COLOR_OPTIONS[0], { value: 'orange', label: '🟠 Nezaplaceno' }]);
 
 // ------------------------------------------------ Column Selector & Content Filters Modal ----
 function isFilterKeyPermitted(key) {
@@ -62,7 +65,7 @@ export function getColFilterSummary(key, filtersSource = adminState.columnFilter
   return formatClientFilterSummary(key, f, {
     colMeta,
     filterMeta,
-    paymentColorLabels: PAYMENT_COLOR_LABEL_MAP,
+    paymentColorLabels: Object.fromEntries(paymentColorOptions().map((o) => [o.value, o.label])),
     formatEmailTargetLabel,
     formatLiveMailTargetLabel,
   });
@@ -170,7 +173,7 @@ function renderColumnSelectorChecklist() {
           ` : ''}
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
-          ${PAYMENT_COLOR_OPTIONS.map((opt) => {
+          ${paymentColorOptions().map((opt) => {
             const isChecked = selectedColors.has(opt.value) ? 'checked' : '';
             const count = colorCounts[opt.value] ?? 0;
             return `

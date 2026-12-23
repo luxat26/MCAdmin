@@ -10,6 +10,7 @@ import { buildFieldOptionSets, findWorkshopItem, resolveWorkshopBlockDetails } f
 import { findCatalogAttachmentById, listSharedWorkshopMaterials } from './lecturer-portal.repo.js';
 import { loadProgramCatalogs, withPublicBedLabels } from './catalog-usage.repo.js';
 import { eventDays } from '../../domain/edition-days.js';
+import { isNothingToPay, withShownPaymentStatus } from '../../domain/payment-status.js';
 import { getKioskLinks } from './kiosk-links.repo.js';
 import { findFormById, getCurrentEditionFormId } from './forms.repo.js';
 import { buildKioskGuestProgram } from '../../domain/kiosk-guest-program.js';
@@ -85,6 +86,7 @@ const KIOSK_ADMIN_OPTIONAL_FIELDS = [
 export function filterKioskParticipantRow(row, allowedColumns = null) {
   if (!row) return null;
   const allowedSet = new Set(Array.isArray(allowedColumns) ? allowedColumns : KIOSK_ADMIN_OPTIONAL_FIELDS);
+  row = withShownPaymentStatus(row);
   const filtered = {
     id: row.id,
     seq_id: row.seq_id,
@@ -145,6 +147,8 @@ export function findParticipantCardByUid(uid) {
   for (const key of KIOSK_PUBLIC_FIELDS) {
     card[key] = row[key] ?? '';
   }
+  // null = nothing to pay, '' = the state is unknown.
+  if (isNothingToPay(row)) card.payment_status = null;
   card.accommodation_bed = publicBed ?? '';
   card.form_title = row.form_title || '';
   card.is_checked_in = Boolean(row.checked_in_at);

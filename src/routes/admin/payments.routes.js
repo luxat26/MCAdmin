@@ -46,19 +46,19 @@ function decodeFile(body) {
   return { fileName, buffer };
 }
 
-paymentsRouter.get('/overview', handle((req) => getPaymentsOverview({ formId: req.query.formId })));
+paymentsRouter.get('/overview', handle((req) => getPaymentsOverview({ formId: req.query.formId, perms: req.perms })));
 
 paymentsRouter.post('/preview', handle((req) => {
   const file = decodeFile(req.body);
-  return previewStatementImport({ ...file, formId: req.body?.formId });
+  return previewStatementImport({ ...file, formId: req.body?.formId, perms: req.perms });
 }));
 
 paymentsRouter.post('/apply', handle((req) => {
   const file = decodeFile(req.body);
-  return applyStatementImport({ ...file, formId: req.body?.formId, decisions: req.body?.decisions, actor: actorOf(req.user) });
+  return applyStatementImport({ ...file, formId: req.body?.formId, decisions: req.body?.decisions, stateHash: req.body?.stateHash, actor: actorOf(req.user), perms: req.perms });
 }));
 
-paymentsRouter.post('/recheck', handle((req) => recheckAll({ formId: req.body?.formId, actor: actorOf(req.user) })));
+paymentsRouter.post('/recheck', handle((req) => recheckAll({ formId: req.body?.formId, actor: actorOf(req.user), perms: req.perms })));
 
 paymentsRouter.get('/registrations', handle((req) => ({
   registrations: searchRegistrationsForPayment({ q: String(req.query.q || ''), formId: req.query.formId }),
@@ -67,6 +67,6 @@ paymentsRouter.get('/registrations', handle((req) => ({
 paymentsRouter.get('/settings', handle(() => getPaymentSettings()));
 paymentsRouter.put('/settings', handle((req) => savePaymentSettings({ dueDays: req.body?.dueDays })));
 
-paymentsRouter.post('/imports/:importId/revert', handle((req) => revertImport(req.params.importId, actorOf(req.user))));
-paymentsRouter.post('/:paymentId/assign', handle((req) => assignPayment(req.params.paymentId, req.body?.allocations, actorOf(req.user))));
-paymentsRouter.post('/:paymentId/ignore', handle((req) => ignorePayment(req.params.paymentId, actorOf(req.user))));
+paymentsRouter.post('/imports/:importId/revert', handle((req) => revertImport(req.params.importId, actorOf(req.user), req.perms)));
+paymentsRouter.post('/:paymentId/assign', handle((req) => assignPayment(req.params.paymentId, req.body?.allocations, actorOf(req.user), req.perms)));
+paymentsRouter.post('/:paymentId/ignore', handle((req) => ignorePayment(req.params.paymentId, actorOf(req.user), req.perms)));

@@ -64,8 +64,8 @@ export async function withEdition({ fieldsConfig = {}, rules = [], prices = null
   }
 }
 
-/** Opens the real page modules over the real participant.html; requests go to the test server. */
-export async function withPage({ slug, email }, fn, { parsePicker = false, onForm = (meta) => meta } = {}) {
+/** Opens the real page modules over the real participant.html; requests go to the test server. `fill: false` leaves the page as loaded. */
+export async function withPage({ slug, email }, fn, { parsePicker = false, fill = true, onForm = (meta) => meta } = {}) {
   const original = { document: globalThis.document, window: globalThis.window, raf: globalThis.requestAnimationFrame, acc: { ...participantAccState } };
   const document = createParticipantDocument({ parsePicker });
   const page = { document, posts: [], responses: [], form: document.getElementById('participantForm') };
@@ -118,8 +118,10 @@ export async function withPage({ slug, email }, fn, { parsePicker = false, onFor
   try {
     Object.assign(participantAccState, { houses: [], selectedHouseId: null, selectedBed: null, status: 'loading', pricing: null, bedOffered: true, dayShiftMs: 0 });
     await initParticipantForm();
-    page.fillBasics();
-    selectBed(NO_BED.accommodation_house, NO_BED.accommodation_bed);
+    if (fill) {
+      page.fillBasics();
+      selectBed(NO_BED.accommodation_house, NO_BED.accommodation_bed);
+    }
     await fn(page);
   } finally {
     setWizardStateForTest({ steps: [], stepIndex: 0, meta: null });

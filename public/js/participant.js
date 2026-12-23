@@ -3,11 +3,12 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, hasSharedRoom, setServerToday, clearSelectedBed, updateLivePriceTally, accChoiceKey, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
+import { loadAccommodationData, hasSharedRoom, setServerToday, resetAccommodation, updateLivePriceTally, accChoiceKey, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
 import { enhanceMealPicker } from './participant/meal-picker.js';
-import { updateConditionalFields, isFieldInDiscountRule, readSubmission, forgetOwnValues } from './participant/form-rules-ui.js';
-import { enhanceLiquidControls, syncLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
-import { enhanceWorkshopCards, syncWorkshopCards, resetWorkshopCards } from './participant/workshop-cards.js';
+import { updateConditionalFields, isFieldInDiscountRule, readSubmission } from './participant/form-rules-ui.js';
+import { enhanceLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
+import { enhanceWorkshopCards, syncWorkshopCards } from './participant/workshop-cards.js';
+import { refreshSelectOptions } from './participant/catalog-options.js';
 import {
   escapeHtml,
   applyParticipantTheme,
@@ -22,6 +23,8 @@ import {
   setFieldError,
   showErrorBanner,
   hideErrorBanner,
+  revealErrorBanner,
+  isFieldErrorVisible,
   renderSuccessConfirmation
 } from './participant/wizard-ui.js';
 
@@ -31,6 +34,7 @@ let formMeta = null;
 let wizardSteps = [];
 let currentStepIndex = 0;
 const INTERNAL_HIDDEN_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol', 'referral']);
+const PRICE_FIELDS = ['tshirt_wanted', 'team_role', 'hall_donation', 'ticket_type', 'meals'];
 const BED_PICKER_KEYS = new Set(['accommodation', 'accommodation_house', 'accommodation_bed']);
 
 const SECTION_DEFS = [
@@ -164,27 +168,31 @@ function renderFormFields(fields) {
   wizardSteps.push({ id: 'consent', title: 'Dokončení', element: consentSec, fields: [...consentFields, { key: 'gdpr_consent', label: 'Souhlas GDPR', type: 'bool', required: true }] });
 
   const form = document.getElementById('participantForm');
-  const priceFields = ['tshirt_wanted', 'team_role', 'hall_donation', 'ticket_type', 'meals'];
-  form.addEventListener('input', (e) => {
-    const name = e.target?.name;
-    if (!name) return;
-    clearSingleFieldError(name);
-    if (isFieldInDiscountRule(formMeta?.rules, name)) {
-      updateConditionalFields(formMeta);
-      updateLivePriceTally();
-    } else if (priceFields.includes(name)) updateLivePriceTally();
-  });
-  form.addEventListener('change', (e) => {
-    const name = e.target?.name;
-    if (name) updateConditionalFields(formMeta);
-    if (name === 'gender') revalidateSelectedBedForGender();
-    syncWorkshopCards(form, formMeta?.fields || []);
-    updateLivePriceTally();
-  });
+  // The same listener is registered only once, rendering the form again for another registration does not add more.
+  form.addEventListener('input', onFormInput);
+  form.addEventListener('change', onFormChange);
   enhanceMealPicker(form, formMeta?.pricing?.priceList?.mealPlan, escapeHtml);
   enhanceLiquidControls(form);
   updateConditionalFields(formMeta);
   enhanceWorkshopCards(form, mainFields);
+  updateLivePriceTally();
+}
+
+function onFormInput(e) {
+  const name = e.target?.name;
+  if (!name) return;
+  clearSingleFieldError(name);
+  if (isFieldInDiscountRule(formMeta?.rules, name)) {
+    updateConditionalFields(formMeta);
+    updateLivePriceTally();
+  } else if (PRICE_FIELDS.includes(name)) updateLivePriceTally();
+}
+
+function onFormChange(e) {
+  const name = e.target?.name;
+  if (name) updateConditionalFields(formMeta);
+  if (name === 'gender') revalidateSelectedBedForGender();
+  syncWorkshopCards(document.getElementById('participantForm'), formMeta?.fields || []);
   updateLivePriceTally();
 }
 
@@ -319,13 +327,79 @@ export function setWizardStateForTest({ steps, stepIndex, meta } = {}) {
   if (meta !== undefined) formMeta = meta;
 }
 
+/** Step layout: shows the given step, or just redraws the present one. The single page keeps all its sections visible. */
+function goToStep(stepIndex = currentStepIndex) {
+  if (formMeta?.layout_mode !== 'steps' || wizardSteps.length <= 1) return;
+  const direction = Math.sign(stepIndex - currentStepIndex);
+  currentStepIndex = stepIndex;
+  updateWizardUI(direction);
+}
+
+/** An error of one field for the banner, where the visitor does not see which field it belongs to. */
+function describeFieldError(key, msg) {
+  if (key === accChoiceKey() || key === 'gdpr_consent') return msg;
+  const field = formMeta.fields.find((f) => f.key === key);
+  return field ? `${field.label}: ${msg}` : `${msg} Formulář se mezitím změnil, obnovte prosím stránku.`;
+}
+
+/** Marks the refused fields and brings the visitor to the first of them. What cannot be read at its field goes to the banner. */
+function showFieldErrors(errors) {
+  closeAllLiquidPopovers();
+  const keys = Object.keys(errors);
+  const visible = keys.filter(isFieldErrorVisible);
+  visible.forEach((k) => setFieldError(k, errors[k]));
+  const described = (keys.length === 1 ? keys : keys.filter((k) => !visible.includes(k))).map((k) => describeFieldError(k, errors[k]));
+  if (visible.length && keys.length > 1) described.unshift('Zkontrolujte prosím zvýrazněná pole ve formuláři.');
+  showErrorBanner(described.join(' '));
+  const firstStep = wizardSteps.findIndex((s) => visible.some((k) => (BED_PICKER_KEYS.has(k) ? s.isAccommodation : s.fields.some((f) => f.key === k))));
+  goToStep(firstStep >= 0 ? firstStep : undefined);
+  revealErrorBanner();
+}
+
+/** Loads the present offer of beds and catalog options; answers that are no longer offered are cleared and marked. */
+async function refreshOffer(errors) {
+  const accKey = accChoiceKey();
+  const [isPlaceDropped, fresh] = await Promise.all([
+    loadAccommodationData(formMeta.slug, escapeHtml, { isRefused: accKey in errors }),
+    fetch(`/api/forms/${encodeURIComponent(formMeta.slug)}?_t=${Date.now()}`).then((res) => (res.ok ? res.json() : null)).catch(() => null),
+  ]);
+  const form = document.getElementById('participantForm');
+  const lost = refreshSelectOptions(form, formMeta.fields, fresh?.fields || [], escapeHtml);
+  updateConditionalFields(formMeta);
+  syncWorkshopCards(form, formMeta.fields);
+  updateLivePriceTally();
+
+  const added = Object.fromEntries(lost.map((k) => [k, 'Vybraná možnost už není v nabídce. Vyberte si prosím jinou.']));
+  if (isPlaceDropped) added[accKey] = 'Vybrané ubytování už není v nabídce. Vyberte si prosím jiné.';
+  for (const k of Object.keys(added)) if (k in errors || !isFieldErrorVisible(k)) delete added[k];
+  if (Object.keys(added).length) showFieldErrors({ ...errors, ...added });
+  else goToStep();
+}
+
+/** Shows why the server refused the registration; the answers that are still valid stay in the form (#384, #484). */
+async function handleRefusal(status, { error, errors: fieldErrors }) {
+  const errors = {};
+  for (const [k, msg] of Object.entries(fieldErrors || {})) errors[BED_PICKER_KEYS.has(k) ? accChoiceKey() : k] ??= msg;
+  if (status === 409 && !Object.keys(errors).length) errors[accChoiceKey()] = error || 'Vybrané lůžko bylo právě obsazeno. Vyberte si prosím jiné volné lůžko.';
+  if (Object.keys(errors).length) {
+    showFieldErrors(errors);
+    await refreshOffer(errors);
+    return;
+  }
+  showErrorBanner(status < 500 && error ? error : 'Odeslání přihlášky se nezdařilo. Zkuste to prosím znovu.');
+  revealErrorBanner();
+}
+
 /**
- * Handles participant form submission and 409 bed conflict / validation errors.
+ * Handles participant form submission; a refusal is shown by handleRefusal().
  * @param {SubmitEvent} e
  * @returns {Promise<void>}
  */
 export async function onSubmitParticipantForm(e) {
   e.preventDefault();
+  const btnSingle = document.getElementById('submitBtnSingle');
+  const btnSteps = document.getElementById('submitBtnSteps');
+  if (btnSingle?.disabled) return; // the previous submission is still on its way (double click)
   clearAllErrors();
 
   if (wizardSteps.length > 0) {
@@ -334,13 +408,9 @@ export async function onSubmitParticipantForm(e) {
       if (!validateStepFields(i) && firstInvalidStep === null) firstInvalidStep = i;
     }
     if (firstInvalidStep !== null) {
-      if (formMeta?.layout_mode === 'steps' && wizardSteps.length > 1) {
-        const dir = firstInvalidStep < currentStepIndex ? -1 : 1;
-        currentStepIndex = firstInvalidStep;
-        updateWizardUI(dir);
-      }
+      goToStep(firstInvalidStep);
       showErrorBanner('Před odesláním přihlášky prosím doplňte povinná pole ve zvýrazněné fázi.');
-      if (typeof window !== 'undefined') window.scrollTo?.({ top: 0, behavior: 'smooth' });
+      revealErrorBanner();
       return;
     }
   }
@@ -355,8 +425,6 @@ export async function onSubmitParticipantForm(e) {
     ...answers,
   };
 
-  const btnSingle = document.getElementById('submitBtnSingle');
-  const btnSteps = document.getElementById('submitBtnSteps');
   if (btnSingle) { btnSingle.disabled = true; btnSingle.textContent = 'Odesílám přihlášku…'; }
   if (btnSteps) { btnSteps.disabled = true; btnSteps.textContent = 'Odesílám přihlášku…'; }
 
@@ -366,70 +434,40 @@ export async function onSubmitParticipantForm(e) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const result = await res.json();
-
-    if (res.status === 409 && !result.errors) {
-      showErrorBanner(result.error || 'Vybrané lůžko bylo právě obsazeno. Vyberte si prosím jiné volné lůžko.');
-      await loadAccommodationData(formMeta.slug, escapeHtml);
-      updateLivePriceTally();
-      const accStepIdx = wizardSteps.findIndex((s) => s.isAccommodation);
-      if (accStepIdx >= 0) {
-        const dir = accStepIdx < currentStepIndex ? -1 : 1;
-        currentStepIndex = accStepIdx;
-        updateWizardUI(dir);
-      }
-      return;
-    }
-
+    const result = await res.json().catch((err) => { if (res.ok) throw err; return {}; });
     if (!res.ok) {
-      if (result.errors) {
-        let firstErrorStep = null;
-        for (const [k, msg] of Object.entries(result.errors)) {
-          setFieldError(k, msg);
-          if (firstErrorStep === null && formMeta.layout_mode === 'steps') {
-            const idx = wizardSteps.findIndex((s) => s.fields.some((f) => f.key === k) || (k.startsWith('accommodation') && s.isAccommodation));
-            if (idx >= 0) firstErrorStep = idx;
-          }
-        }
-        if (firstErrorStep !== null && firstErrorStep !== currentStepIndex) {
-          const dir = firstErrorStep < currentStepIndex ? -1 : 1;
-          currentStepIndex = firstErrorStep;
-          updateWizardUI(dir);
-        }
-        showErrorBanner('Zkontrolujte prosím zvýrazněná pole ve formuláři.');
-      } else {
-        showErrorBanner(result.error || 'Odeslání přihlášky se nezdařilo.');
-      }
+      await handleRefusal(res.status, result);
       return;
     }
 
     renderSuccessConfirmation({ regId: result.id, payload: { ...stored, total_price: result.totalPrice }, formTitle: formMeta.title });
   } catch {
     showErrorBanner('Nepodařilo se odeslat přihlášku. Zkontrolujte prosím připojení k internetu.');
+    revealErrorBanner();
   } finally {
-    if (btnSingle) { btnSingle.disabled = false; btnSingle.textContent = 'Odeslat přihlášku'; }
-    if (btnSteps) { btnSteps.disabled = false; btnSteps.textContent = 'Odeslat přihlášku'; }
+    if (btnSingle) { btnSingle.disabled = false; btnSingle.textContent = 'Odeslat'; }
+    if (btnSteps) { btnSteps.disabled = false; btnSteps.textContent = 'Odeslat'; }
   }
 }
 
 /**
- * Resets the form state so the user can submit another registration.
+ * Starts another registration: wipes everything of the previous one and loads the form anew, as if the page was just opened (#383).
+ * @returns {Promise<void>}
  */
-export function resetForAnotherRegistration() {
+export async function resetForAnotherRegistration() {
+  const loadingCard = document.getElementById('loadingCard');
+  if (loadingCard.style.display !== 'none') return; // the form is already being loaded (double click)
   closeAllLiquidPopovers();
-  const form = document.getElementById('participantForm');
-  if (form) { form.reset(); forgetOwnValues(form, formMeta); syncLiquidControls(form); }
-  updateConditionalFields(formMeta);
-  resetWorkshopCards(form, formMeta?.fields || []);
-  clearSelectedBed();
+  document.getElementById('participantForm').reset();
   clearAllErrors();
   document.getElementById('successCard').style.display = 'none';
-  document.getElementById('activeFormView').style.display = 'block';
-  if (formMeta?.layout_mode === 'steps') {
-    currentStepIndex = 0;
-    updateWizardUI(-1);
-  }
+  document.getElementById('activeFormView').style.display = 'none';
+  loadingCard.style.display = 'block';
+  for (const id of ['regSummaryBox', 'sectionsContainer', 'extraConsentsContainer']) document.getElementById(id).innerHTML = '';
+  resetAccommodation();
+  currentStepIndex = 0;
   window.scrollTo({ top: 0, behavior: 'smooth' });
+  await initParticipantForm();
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {

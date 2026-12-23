@@ -376,7 +376,7 @@ test('#376 jen objekt: chybějící výběr stránka ukáže a povinný objekt v
       assert.equal(page.accRow(), '0 Kč');
       page.click('own:0');
       await submitShown(page);
-      resetForAnotherRegistration();
+      await resetForAnotherRegistration();
       assert.equal(isStepComplete(accStep), false);
     });
     const missing = await post({});
@@ -401,8 +401,7 @@ test('#376 jen objekt: ročník bez objektů a objekt archivovaný během vyplň
       const res = await page.submit();
       assert.ok(res.status === 400 || res.status === 409, JSON.stringify(res));
       assert.ok(houseError(page).textContent, 'chyba je u výběru vidět');
-      page.click('house:1');
-      page.click('own:1');
+      page.click('own:0'); // the archived house is gone from the new offer (#484)
       assert.equal(houseError(page).textContent, '');
       assert.equal((await submitShown(page)).row.accommodation_house, OWN.name);
     });

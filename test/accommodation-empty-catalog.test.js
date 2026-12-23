@@ -182,8 +182,8 @@ for (const layoutMode of ['steps', 'single']) {
           assert.doesNotMatch(page.el('regSummaryBox').innerHTML, /Ubytování</);
           assertStoredWithoutAccommodation(rows()[0]);
 
-          // "Nová přihláška" keeps the loaded overview, so the second one goes through as well.
-          resetForAnotherRegistration();
+          // "Nová přihláška" loads the empty overview again, so the second one goes through as well.
+          await resetForAnotherRegistration();
           page.fill(`acc457.2.${stamp}@test.local`);
           await page.submit();
           assert.equal(page.responses[1]?.status, 200);
