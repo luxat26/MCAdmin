@@ -27,6 +27,7 @@ export class RuleError extends Error {}
 const str = (v) => {
   if (v === true) return 'Ano';
   if (v === false) return 'Ne';
+  if (typeof v === 'object' && v !== null) return '';
   return String(v ?? '').trim();
 };
 const low = (v) => str(v).toLowerCase();
