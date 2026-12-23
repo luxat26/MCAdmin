@@ -5,7 +5,7 @@
 import { t } from './i18n.js';
 import { escapeHtml, loc, formatFieldForSummary, renderPortalField, FILE_TYPES, groupPortalBlocks } from './schema-fields.js';
 import { stayAllowedSlots, stayFieldCtx } from './stay-plan.js';
-import { portalState, fieldsOf, shownLecturerFields, fieldDomId, fieldErrKey, byId, setElText, persistDraft } from './state.js';
+import { portalState, fieldsOf, shownLecturerFields, fieldDomId, fieldErrKey, byId, setElText, persistDraft, isUploadingFile, PHOTO_KEY, ATT_KEY } from './state.js';
 
 // The server only serves saved photos, so a staged one restored from a draft has no preview.
 const attPreviewSrc = (att) => att?.previewDataUrl || (att?.id && att.ownerRowId !== null ? `/api/public/catalog-attachments/${att.id}` : '');
@@ -15,10 +15,10 @@ function renderEntityFields(fields, values, wsIndex) {
   return fields.map((f) => {
     const errKey = fieldErrKey(wsIndex, f.key);
     const ids = f.type === 'photo' ? [values[f.key]] : f.type === 'attachments' ? values[f.key] || [] : [];
-    const isUploading = f.type === 'photo' ? portalState.isUploadingPhoto : f.type === 'attachments' && portalState.uploadingWsIndex === wsIndex;
+    const isUploading = f.type === 'photo' ? portalState.isUploadingPhoto : f.type === 'attachments' && Boolean(portalState.workshops[wsIndex]?.isUploading);
     return renderPortalField(f, values[f.key], {
       id: fieldDomId(wsIndex, f.key), errKey, lang: portalState.lang, error: portalState.fieldErrors[errKey],
-      wsIndex, attachments: ids.map(attView).filter(Boolean), isUploading, ...stayFieldCtx(f, values, portalState.stayOffer, portalState.lang), allowedSlots: stayAllowedSlots(f, shownLecturerFields(), portalState.lecturer, portalState.stayOffer),
+      wsIndex, attachments: ids.map(attView).filter(Boolean), isUploading, uploadLocked: isUploading || portalState.isSubmitting, ...stayFieldCtx(f, values, portalState.stayOffer, portalState.lang), allowedSlots: stayAllowedSlots(f, shownLecturerFields(), portalState.lecturer, portalState.stayOffer),
     });
   }).join('');
 }
@@ -39,6 +39,24 @@ function renderSingleWorkshopHtml(ws, i) {
 
 const renderWorkshopBlocks = (ws, i) => groupPortalBlocks(fieldsOf('workshop'), undefined, { lang: portalState.lang, firstNumber: 1 + lecturerBlocks().filter((b) => b.heading).length }).map((b) => `${b.heading ? `<h3 class="lec-block-title">${escapeHtml(b.heading)}</h3>` : ''}<div class="fields-grid">${renderEntityFields(b.fields, ws.values, i)}</div>`).join(''); // numbering continues after the lecturer blocks
 
+function renderSubmitButton() {
+  const submitBtn = byId('lecSubmitBtn');
+  if (!submitBtn) return;
+  const uploading = isUploadingFile();
+  submitBtn.disabled = portalState.isSubmitting || uploading;
+  submitBtn.textContent = t(portalState.lang, portalState.isSubmitting ? 'submittingBtn' : uploading ? 'submitUploadingBtn' : portalState.isEditMode ? 'submitEditBtn' : 'submitNewBtn');
+}
+
+/** Redraws only the photo (`ws` = null) or the attachments of one card, so an upload does not disturb typing or a file picker open elsewhere. */
+export function renderUploadField(ws = null) {
+  renderSubmitButton();
+  const wsIndex = ws ? portalState.workshops.indexOf(ws) : null, key = ws ? ATT_KEY : PHOTO_KEY;
+  const field = fieldsOf(ws ? 'workshop' : 'lecturer').find((f) => f.key === key);
+  const el = field && wsIndex !== -1 && document.querySelector(`[data-err-key="${fieldErrKey(wsIndex, key)}"]`);
+  if (el) el.outerHTML = renderEntityFields([field], ws ? ws.values : portalState.lecturer, wsIndex);
+  persistDraft();
+}
+
 export function renderFormSections() {
   const lang = portalState.lang;
   setElText('lecFormEyebrow', t(lang, 'formEyebrow'));
@@ -47,11 +65,7 @@ export function renderFormSections() {
   setElText('lecModeBadge', t(lang, portalState.isEditMode ? 'modeBadgeEdit' : 'modeBadgeNew', { email: portalState.email }));
   setElText('lecRequiredLegend', t(lang, 'requiredLegend'));
   setElText('lecAddWorkshopBtn', t(lang, 'wsAddBtn'));
-  const submitBtn = byId('lecSubmitBtn');
-  if (submitBtn) {
-    submitBtn.disabled = portalState.isSubmitting;
-    submitBtn.textContent = t(lang, portalState.isSubmitting ? 'submittingBtn' : portalState.isEditMode ? 'submitEditBtn' : 'submitNewBtn');
-  }
+  renderSubmitButton();
   const banner = byId('lecErrorBanner');
   if (banner) { banner.textContent = portalState.formError || ''; banner.className = portalState.formError ? 'alert-banner error' : 'alert-banner'; }
   renderProfileSection();

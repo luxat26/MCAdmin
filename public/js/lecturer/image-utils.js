@@ -2,7 +2,7 @@
 //  Lecturer Portal – image/PDF data-URL helpers (canvas compression, CSP safe)
 // ==========================================================================
 
-import { MAX_IMAGE_SIDE, MAX_ATTACHMENT_BYTES } from './i18n.js';
+import { MAX_IMAGE_SIDE, MAX_ATTACHMENT_BYTES, t } from './i18n.js';
 
 /** Computes aspect-preserving scaled dimensions within maxSide px. @param {number} width @param {number} height @param {number} [maxSide=MAX_IMAGE_SIDE] @returns {{ width: number, height: number }} */
 export function computeScaledDimensions(width, height, maxSide = MAX_IMAGE_SIDE) {
@@ -14,8 +14,8 @@ export function computeScaledDimensions(width, height, maxSide = MAX_IMAGE_SIDE)
   return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
 }
 
-export const readFileAsDataUrl = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.onerror = () => rej(new Error('File read failed')); r.readAsDataURL(file); });
-const loadImageFromDataUrl = (url) => new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => rej(new Error('Image decode failed')); img.src = url; });
+export const readFileAsDataUrl = (file, lang = 'cs') => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.onerror = () => rej(new Error(t(lang, 'attReadError'))); r.readAsDataURL(file); });
+const loadImageFromDataUrl = (url, lang) => new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => rej(new Error(t(lang, 'attImageError'))); img.src = url; });
 
 export function extractDataUrlParts(dataUrl) {
   const m = /^data:([^;]+);base64,(.*)$/is.exec(String(dataUrl || ''));
@@ -25,9 +25,11 @@ export function extractDataUrlParts(dataUrl) {
   return { mimeType: m[1].toLowerCase(), base64, sizeBytes: Math.max(0, Math.floor((base64.length * 3) / 4) - pad) };
 }
 
-/** Resizes and compresses an image via <canvas> using FileReader data URLs (CSP safe). @param {File} file @param {{ maxSide?: number, maxBytes?: number }} [options={}] @returns {Promise<{ dataUrl: string, dataBase64: string, mimeType: string, filename: string, sizeBytes: number }>} */
-export async function compressImageFile(file, { maxSide = MAX_IMAGE_SIDE, maxBytes = MAX_ATTACHMENT_BYTES } = {}) {
-  const img = await loadImageFromDataUrl(await readFileAsDataUrl(file));
+/** Resizes and compresses an image via <canvas> using FileReader data URLs (CSP safe). @param {File} file @param {{ maxSide?: number, maxBytes?: number, lang?: 'cs'|'en', mimeType?: string }} [options={}] @returns {Promise<{ dataUrl: string, dataBase64: string, mimeType: string, filename: string, sizeBytes: number }>} */
+export async function compressImageFile(file, { maxSide = MAX_IMAGE_SIDE, maxBytes = MAX_ATTACHMENT_BYTES, lang = 'cs', mimeType = '' } = {}) {
+  let url = await readFileAsDataUrl(file, lang);
+  if (mimeType) url = url.replace(/^data:[^,]*,/, `data:${mimeType};base64,`); // the browser may not know the file type
+  const img = await loadImageFromDataUrl(url, lang);
   const { width, height } = computeScaledDimensions(img.naturalWidth || img.width, img.naturalHeight || img.height, maxSide);
   const canvas = document.createElement('canvas');
   canvas.width = width;
