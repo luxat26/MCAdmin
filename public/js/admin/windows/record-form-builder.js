@@ -88,18 +88,29 @@ function labelText(col) {
   return `${col.label || col.key}${col.sensitive ? ' ⚠' : ''}:`;
 }
 
-function renderSelect(col, value, attrs) {
+/**
+ * Option tags of a select with the stored value always selected, even when it is empty or not in the list.
+ * @param {Array<*>} options
+ * @param {*} value stored value
+ * @param {{ emptyChoice?: boolean }} [opts] offer the empty choice also when a value is stored
+ */
+export function renderSelectOptions(options, value, { emptyChoice = true } = {}) {
   const current = toText(value).trim();
-  const options = (col.options || []).map(toText);
-  const hit = current ? options.find((o) => o.toLowerCase() === current.toLowerCase()) : undefined;
-  const optionHtml = options.map((o) => (
+  const choices = (options || []).map(toText).filter((o) => o !== '');
+  const hit = current ? choices.find((o) => o.toLowerCase() === current.toLowerCase()) : undefined;
+  const optionHtml = choices.map((o) => (
     `<option value="${escapeHtml(o)}"${o === hit ? ' selected' : ''}>${escapeHtml(o)}</option>`
   ));
   // A stored value missing from the list must stay visible and selected, otherwise saving would erase it.
   if (current && hit === undefined) {
     optionHtml.push(`<option value="${escapeHtml(current)}" selected>⚠ ${escapeHtml(current)} (mimo seznam)</option>`);
   }
-  return `<select class="win-select" ${attrs}><option value=""${current ? '' : ' selected'}>(Nevybráno)</option>${optionHtml.join('')}</select>`;
+  if (emptyChoice || !current) optionHtml.unshift(`<option value=""${current ? '' : ' selected'}>(Nevybráno)</option>`);
+  return optionHtml.join('');
+}
+
+function renderSelect(col, value, attrs) {
+  return `<select class="win-select" ${attrs}>${renderSelectOptions(col.options, value)}</select>`;
 }
 
 /**

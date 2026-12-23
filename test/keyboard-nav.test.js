@@ -577,3 +577,24 @@ test('Nedochází k duplicitě dblclick, fungují F2/PageUp/PageDown/Ctrl+PageDo
     ]);
   });
 });
+
+test('Rychlá úprava: klik, který otevřel editor buňky, nepřesune fokus na řádek (#398)', async () => {
+  await withFakeDom(async ({ root, doc }) => {
+    const table = makeEl('table', { id: 'dataTable', classes: ['win-table'] });
+    const body = makeEl('tbody');
+    const row = makeEl('tr', { dataset: { id: '1' } });
+    const cell = makeEl('td', { classes: ['cell-editable'] });
+    root.append(table.append(body.append(row.append(cell))));
+    installKeyboardNav();
+
+    const input = makeEl('select', { classes: ['inline-edit-input'] });
+    cell.append(input);
+    input.focus();
+    doc.dispatch('click', { target: cell });
+    assert.equal(doc.activeElement, input);
+
+    cell.children.length = 0;
+    doc.dispatch('click', { target: cell });
+    assert.equal(doc.activeElement, row);
+  });
+});
