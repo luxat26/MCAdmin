@@ -2,11 +2,12 @@
 //  Layer 2 Service: Payments – import bankovních výpisů, párování, přepočet stavů (issue #189)
 // =============================================================================
 
+import { createHash } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { tx, audit, allForms, getForm, updateRegistrationField } from '../db.js';
 import { requestSync } from '../sheets.js';
 import { broadcastPublicCardUpdate } from './kiosk-events.service.js';
-import { foldText, matchStatementRow, parseStatementSheet, splitAmount, computePaymentState, paymentNoteLine, formatCzDate, isOverdue, PAYMENT_STATUSES } from '../domain/payment-matching.js';
+import { foldText, matchStatementRow, parseStatementSheet, splitAmount, computePaymentState, paymentNoteLine, formatCzDate, formatMoney, isCountablePayment, isOverdue, normalizeCurrency, PAYMENT_STATUSES } from '../domain/payment-matching.js';
 import { parsePriceNumber } from '../domain/payment-status.js';
 import * as repo from '../db/repos/payments.repo.js';
 import { findAuditEntry } from '../db/repos/audit.repo.js';
@@ -64,7 +65,16 @@ async function readFirstSheet(buffer) {
   const ws = wb.worksheets[0];
   if (!ws) throw new PaymentsError('Soubor neobsahuje žádný list.');
   const rows = [];
-  for (let i = 1; i <= ws.rowCount; i += 1) rows.push(ws.getRow(i).values.slice(1));
+  for (let i = 1; i <= ws.rowCount; i += 1) {
+    const row = ws.getRow(i);
+    const values = row.values.slice(1);
+    // Číslo s měnou jen ve formátu buňky (40 zobrazené jako „40 €“): formát jde do parseru s ním.
+    row.eachCell((cell, n) => {
+      const result = cell.formula ? cell.result : cell.value;
+      if (typeof result === 'number' && /[^\d\s#,.0%]/.test(cell.numFmt || '')) values[n - 1] = { formula: cell.formula, result, numFmt: cell.numFmt };
+    });
+    rows.push(values);
+  }
   return rows;
 }
 
@@ -118,30 +128,50 @@ function buildChanges(touched, index) {
   return changes;
 }
 
+/**
+ * Uložené záznamy řádku výpisu. Řádek nahraný před #380 má otisk s tehdy přečtenou částkou a měnou.
+ * @param {Set<string>} claimed otisky už použité jinými řádky téhož výpisu
+ */
+function findStoredRow(row, formId, claimed) {
+  const free = [row.fingerprint, row.legacyFingerprint].filter((f) => f && !claimed.has(f));
+  for (const fingerprint of free) {
+    const records = repo.listRowRecords(fingerprint, formId);
+    if (records.length) return { fingerprint, records };
+  }
+  return { fingerprint: free[0] ?? row.fingerprint, records: [] };
+}
+
 function buildPreview(parsed, { fileName, formId }) {
   const index = buildRegistrationIndex(formId);
   const aliases = repo.getAliasMap(formId);
-  const totals = { rows: parsed.rows.length, alreadyImported: 0, otherEdition: 0, auto: 0, alias: 0, candidates: 0, unmatched: 0, duplicate: 0, currency: 0 };
+  const totals = { rows: parsed.rows.length, alreadyImported: 0, otherEdition: 0, auto: 0, alias: 0, candidates: 0, unmatched: 0, duplicate: 0, currency: 0, nonpositive: 0 };
   const touched = new Set();
+  const claimed = new Set();
+  const problems = [...parsed.problems];
   const rows = [];
 
   for (const row of parsed.rows) {
+    const { fingerprint, records } = findStoredRow(row, formId, claimed);
+    claimed.add(fingerprint);
     const out = {
-      fingerprint: row.fingerprint, rowNumber: row.rowNumber, bookingDate: row.bookingDate, docNumber: row.docNumber,
+      fingerprint, rowNumber: row.rowNumber, bookingDate: row.bookingDate, docNumber: row.docNumber,
       text: row.text, payerKey: row.payerKey, amount: row.amount, currency: row.currency,
       status: 'unmatched', registrationIds: [], allocations: [], candidates: [],
     };
     rows.push(out);
-    const records = repo.listRowRecords(row.fingerprint, formId);
-    if (records.some((r) => r.own)) { out.status = 'already_imported'; totals.alreadyImported += 1; continue; }
+    const own = records.find((r) => r.own);
+    if (own && (Math.abs(own.amount - row.amount) >= 0.005 || normalizeCurrency(own.currency) !== row.currency)) {
+      problems.push(`Řádek ${row.rowNumber} (${row.text}): dříve nahráno jako ${formatMoney(own.amount, own.currency)}, ve výpisu je ${formatMoney(row.amount, row.currency)}.`);
+    }
+    if (own) { out.status = 'already_imported'; totals.alreadyImported += 1; continue; }
     // Účet je společný: řádek už započtený jinému ročníku se nezapočte podruhé.
     const counted = records.find((r) => r.counted);
     if (counted) { out.status = 'other_edition'; out.countedIn = counted.edition_title || ''; totals.otherEdition += 1; continue; }
     if (records.length) out.storedElsewhere = true;
     if (row.currency !== 'CZK') { out.status = 'currency'; totals.currency += 1; continue; }
+    if (!isCountablePayment(row)) { out.status = 'nonpositive'; totals.nonpositive += 1; continue; }
     const isSuspicious = records.some((r) => r.state === 'duplicate' || r.state === 'matched');
-    if (isSuspicious || repo.findOtherImportPayment(row, formId)) { out.status = 'duplicate'; totals.duplicate += 1; continue; }
-    if (!(row.amount > 0)) { totals.unmatched += 1; continue; }
+    if (isSuspicious || repo.findOtherImportPayment({ ...row, fingerprint }, formId)) { out.status = 'duplicate'; totals.duplicate += 1; continue; }
 
     const match = matchStatementRow(row, index.list, aliases);
     if (match.kind === 'alias' || match.kind === 'auto') {
@@ -161,14 +191,17 @@ function buildPreview(parsed, { fileName, formId }) {
       totals.unmatched += 1;
     }
   }
+  const changes = buildChanges(touched, index);
   return {
     fileName: fileName || '',
     docNumber: parsed.docNumber,
     statementDate: parsed.statementDate,
     errors: parsed.errors,
+    problems,
     totals,
     rows,
-    changes: buildChanges(touched, index),
+    changes,
+    stateHash: createHash('sha256').update(JSON.stringify([rows, changes])).digest('hex'),
   };
 }
 
@@ -323,6 +356,11 @@ function resolveAllocations(payment, allocations) {
 
 /** Uvnitř tx: přiřadí platbu ručně (method manual). Vrací ID dotčených registrací. */
 function assignInTx(payment, allocations) {
+  if (!isCountablePayment(payment)) {
+    throw new PaymentsError(normalizeCurrency(payment.currency) === 'CZK'
+      ? 'Zápornou nebo nulovou částku nejde přiřadit.'
+      : `Platbu v jiné měně (${formatMoney(payment.amount, payment.currency)}) nejde přiřadit.`);
+  }
   const counted = repo.findCountedRecord(payment);
   if (counted) throw new PaymentsError(`Platba už je započtená v jiném ročníku${counted.edition_title ? ` („${counted.edition_title}“)` : ''}.`, 409);
   const previous = repo.listAllocationsByPayment(payment.id).map((a) => a.registration_id);
@@ -340,14 +378,29 @@ function ignoreInTx(payment) {
   return previous;
 }
 
+/** Skutečně uložené změny registrací, kterým import přiřadil platbu (uvnitř tx, po přepočtu). */
+function describeStoredChanges(before) {
+  return before.map(({ reg, paidBefore }) => {
+    const now = repo.getRegistrationForPayments(reg.id);
+    const price = parsePriceNumber(now.total_price);
+    const paidAfter = repo.getPaidTotal(reg.id);
+    return {
+      registrationId: reg.id, name: fullName(now), oldStatus: reg.payment_status || '', newStatus: now.payment_status || '', price, paidBefore, paidAfter,
+      diff: computePaymentState({ price, paid: paidAfter, sponsorSupport: now.sponsor_support }).diff, manualLocked: !isStatusAutoWritable(reg),
+    };
+  });
+}
+
 /**
  * Uloží import výpisu (jedna tx) a aplikuje ruční rozhodnutí.
- * @returns {Promise<{ importId: number, inserted: number, changes: object[], warnings: object[] }>}
+ * `stateHash` z náhledu: změnila-li se mezitím data, nezapíše se nic (409).
+ * @returns {Promise<{ importId: number, inserted: number, unreadable: number, changes: object[], warnings: object[] }>}
  */
-export async function applyStatementImport({ fileName, buffer, formId = null, decisions = [], actor = '' }) {
+export async function applyStatementImport({ fileName, buffer, formId = null, decisions = [], stateHash = '', actor = '' }) {
   const editionId = requireImportEdition(formId);
   const parsed = parseStatementSheet(await readFirstSheet(buffer));
   if (parsed.errors.length) throw new PaymentsError(parsed.errors[0]);
+  if (!parsed.rows.length) throw new PaymentsError('Výpis neobsahuje žádnou platbu s čitelnou částkou.');
 
   return txWithCardUpdates((cards) => {
     // Náhled ve stejné tx jako zápis: souběžný import jiného ročníku nesmí započítat tutéž platbu.
@@ -356,7 +409,9 @@ export async function applyStatementImport({ fileName, buffer, formId = null, de
     // Výpis bez nových řádků, protože je započetl jiný ročník, aspoň posune datum výpisu tohoto ročníku.
     const isNewerStatement = preview.totals.otherEdition > 0 && preview.statementDate > repo.getLastStatementDate(editionId);
     if (fresh.length === 0 && !isNewerStatement) throw new PaymentsError('Všechny řádky výpisu už byly dříve naimportovány.');
+    if (stateHash && stateHash !== preview.stateHash) throw new PaymentsError('Data se od náhledu změnila, nic se nezapsalo. Zkontrolujte nový náhled a zapište ho znovu.', 409);
 
+    const paidBefore = repo.getPaidTotalsByRegistration();
     const touched = [];
     const id = repo.insertImport({ fileName: preview.fileName, docNumber: preview.docNumber, statementDate: preview.statementDate, rowCount: fresh.length, formId: editionId, actor });
     const byFingerprint = new Map();
@@ -377,14 +432,19 @@ export async function applyStatementImport({ fileName, buffer, formId = null, de
     }
     for (const d of Array.isArray(decisions) ? decisions : []) {
       const paymentId = byFingerprint.get(d?.fingerprint);
-      if (!paymentId) continue;
+      if (!paymentId) throw new PaymentsError('Řádek s rozhodnutím už je nahraný nebo ve výpisu není. Nahrajte výpis znovu.', 409);
       const payment = repo.getPayment(paymentId);
       if (d.action === 'assign') touched.push(...assignInTx(payment, d.allocations));
       else if (d.action === 'ignore') touched.push(...ignoreInTx(payment));
     }
     audit({ actor, action: 'payments_import', note: `Import výpisu ${preview.fileName || preview.docNumber} (${fresh.length} řádků)` });
+    // Rozhodnutí mohlo automatické přiřazení zrušit: přepočítat jen registrace, které platbu opravdu dostaly.
+    const linked = new Set(repo.listRegistrationIdsByImport(id));
+    const before = [...new Set(touched)].filter((regId) => linked.has(regId))
+      .map((regId) => ({ reg: repo.getRegistrationForPayments(regId), paidBefore: paidBefore.get(regId) || 0 }));
     // Přepočet stavů ve stejné transakci jako zápis plateb (ADR-001).
-    return { importId: id, inserted: fresh.length, changes: preview.changes, warnings: recomputeMany(touched, actor, true, cards) };
+    const warnings = recomputeMany(before.map((b) => b.reg.id), actor, true, cards);
+    return { importId: id, inserted: fresh.length, unreadable: parsed.problems.length, changes: describeStoredChanges(before), warnings };
   });
 }
 
