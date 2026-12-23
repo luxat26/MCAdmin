@@ -239,7 +239,7 @@ test('#375 stránka: pravidlo vybere možnost bez ohledu na velikost písmen, ne
 
       page.answer('participant_group', SATURDAY);
       page.answer('gender', 'Muž');
-      resetForAnotherRegistration();
+      await resetForAnotherRegistration();
       page.answer('participant_group', SATURDAY);
       page.answer('participant_group', FULL);
       assert.equal(page.el('ticket_type').value, '', 'nová přihláška nedostane odpověď té předchozí');

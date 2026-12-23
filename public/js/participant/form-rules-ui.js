@@ -88,11 +88,6 @@ export function readSubmission(form, formMeta) {
   return { answers: input[1], stored: Object.fromEntries((formMeta?.fields || []).map((f) => [f.key, toStoredValue(f, values[f.key])])) };
 }
 
-/** Zapomene odpovědi schované za zamčenými poli (nová přihláška). */
-export function forgetOwnValues(form, formMeta) {
-  for (const f of formMeta?.fields || []) delete form.elements[f.key]?.dataset?.ruleOwnValue;
-}
-
 function setControlValue(el, field, value) {
   if (field.type === 'bool') el.checked = String(value).toLowerCase() === 'ano';
   else if (field.type === 'select' && el.options) {

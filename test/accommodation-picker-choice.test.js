@@ -376,7 +376,7 @@ test('#376 jen objekt: chybějící výběr stránka ukáže a povinný objekt v
       assert.equal(page.accRow(), '0 Kč');
       page.click('own:0');
       await submitShown(page);
-      resetForAnotherRegistration();
+      await resetForAnotherRegistration();
       assert.equal(isStepComplete(accStep), false);
     });
     const missing = await post({});

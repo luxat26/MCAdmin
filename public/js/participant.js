@@ -3,11 +3,11 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, hasSharedRoom, setServerToday, clearSelectedBed, updateLivePriceTally, accChoiceKey, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
+import { loadAccommodationData, hasSharedRoom, setServerToday, resetAccommodation, updateLivePriceTally, accChoiceKey, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
 import { enhanceMealPicker } from './participant/meal-picker.js';
-import { updateConditionalFields, isFieldInDiscountRule, readSubmission, forgetOwnValues } from './participant/form-rules-ui.js';
-import { enhanceLiquidControls, syncLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
-import { enhanceWorkshopCards, syncWorkshopCards, resetWorkshopCards } from './participant/workshop-cards.js';
+import { updateConditionalFields, isFieldInDiscountRule, readSubmission } from './participant/form-rules-ui.js';
+import { enhanceLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
+import { enhanceWorkshopCards, syncWorkshopCards } from './participant/workshop-cards.js';
 import {
   escapeHtml,
   applyParticipantTheme,
@@ -31,6 +31,7 @@ let formMeta = null;
 let wizardSteps = [];
 let currentStepIndex = 0;
 const INTERNAL_HIDDEN_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol', 'referral']);
+const PRICE_FIELDS = ['tshirt_wanted', 'team_role', 'hall_donation', 'ticket_type', 'meals'];
 const BED_PICKER_KEYS = new Set(['accommodation', 'accommodation_house', 'accommodation_bed']);
 
 const SECTION_DEFS = [
@@ -164,27 +165,31 @@ function renderFormFields(fields) {
   wizardSteps.push({ id: 'consent', title: 'Dokončení', element: consentSec, fields: [...consentFields, { key: 'gdpr_consent', label: 'Souhlas GDPR', type: 'bool', required: true }] });
 
   const form = document.getElementById('participantForm');
-  const priceFields = ['tshirt_wanted', 'team_role', 'hall_donation', 'ticket_type', 'meals'];
-  form.addEventListener('input', (e) => {
-    const name = e.target?.name;
-    if (!name) return;
-    clearSingleFieldError(name);
-    if (isFieldInDiscountRule(formMeta?.rules, name)) {
-      updateConditionalFields(formMeta);
-      updateLivePriceTally();
-    } else if (priceFields.includes(name)) updateLivePriceTally();
-  });
-  form.addEventListener('change', (e) => {
-    const name = e.target?.name;
-    if (name) updateConditionalFields(formMeta);
-    if (name === 'gender') revalidateSelectedBedForGender();
-    syncWorkshopCards(form, formMeta?.fields || []);
-    updateLivePriceTally();
-  });
+  // The same listener is registered only once, rendering the form again for another registration does not add more.
+  form.addEventListener('input', onFormInput);
+  form.addEventListener('change', onFormChange);
   enhanceMealPicker(form, formMeta?.pricing?.priceList?.mealPlan, escapeHtml);
   enhanceLiquidControls(form);
   updateConditionalFields(formMeta);
   enhanceWorkshopCards(form, mainFields);
+  updateLivePriceTally();
+}
+
+function onFormInput(e) {
+  const name = e.target?.name;
+  if (!name) return;
+  clearSingleFieldError(name);
+  if (isFieldInDiscountRule(formMeta?.rules, name)) {
+    updateConditionalFields(formMeta);
+    updateLivePriceTally();
+  } else if (PRICE_FIELDS.includes(name)) updateLivePriceTally();
+}
+
+function onFormChange(e) {
+  const name = e.target?.name;
+  if (name) updateConditionalFields(formMeta);
+  if (name === 'gender') revalidateSelectedBedForGender();
+  syncWorkshopCards(document.getElementById('participantForm'), formMeta?.fields || []);
   updateLivePriceTally();
 }
 
@@ -407,29 +412,29 @@ export async function onSubmitParticipantForm(e) {
   } catch {
     showErrorBanner('Nepodařilo se odeslat přihlášku. Zkontrolujte prosím připojení k internetu.');
   } finally {
-    if (btnSingle) { btnSingle.disabled = false; btnSingle.textContent = 'Odeslat přihlášku'; }
-    if (btnSteps) { btnSteps.disabled = false; btnSteps.textContent = 'Odeslat přihlášku'; }
+    if (btnSingle) { btnSingle.disabled = false; btnSingle.textContent = 'Odeslat'; }
+    if (btnSteps) { btnSteps.disabled = false; btnSteps.textContent = 'Odeslat'; }
   }
 }
 
 /**
- * Resets the form state so the user can submit another registration.
+ * Starts another registration: wipes everything of the previous one and loads the form anew, as if the page was just opened (#383).
+ * @returns {Promise<void>}
  */
-export function resetForAnotherRegistration() {
+export async function resetForAnotherRegistration() {
+  const loadingCard = document.getElementById('loadingCard');
+  if (loadingCard.style.display !== 'none') return; // the form is already being loaded (double click)
   closeAllLiquidPopovers();
-  const form = document.getElementById('participantForm');
-  if (form) { form.reset(); forgetOwnValues(form, formMeta); syncLiquidControls(form); }
-  updateConditionalFields(formMeta);
-  resetWorkshopCards(form, formMeta?.fields || []);
-  clearSelectedBed();
+  document.getElementById('participantForm').reset();
   clearAllErrors();
   document.getElementById('successCard').style.display = 'none';
-  document.getElementById('activeFormView').style.display = 'block';
-  if (formMeta?.layout_mode === 'steps') {
-    currentStepIndex = 0;
-    updateWizardUI(-1);
-  }
+  document.getElementById('activeFormView').style.display = 'none';
+  loadingCard.style.display = 'block';
+  for (const id of ['regSummaryBox', 'sectionsContainer', 'extraConsentsContainer']) document.getElementById(id).innerHTML = '';
+  resetAccommodation();
+  currentStepIndex = 0;
   window.scrollTo({ top: 0, behavior: 'smooth' });
+  await initParticipantForm();
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
