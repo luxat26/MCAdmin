@@ -3,7 +3,7 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, hasSharedRoom, setServerToday, resetAccommodation, updateLivePriceTally, accChoiceKey, isPlaceChosen, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
+import { loadAccommodationData, hasSharedRoom, setServerToday, resetAccommodation, updateLivePriceTally, accChoiceKey, isPlaceUnavailable, PLACE_UNAVAILABLE, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
 import { enhanceMealPicker } from './participant/meal-picker.js';
 import { updateConditionalFields, isFieldInDiscountRule, readSubmission } from './participant/form-rules-ui.js';
 import { enhanceLiquidControls, closeAllLiquidPopovers, getLiquidControlError } from './participant/liquid-controls.js';
@@ -90,6 +90,7 @@ export async function initParticipantForm() {
 
     participantAccState.pricing = formMeta.pricing || null;
     participantAccState.bedOffered = (formMeta.fields || []).some((f) => f.key === 'accommodation_bed');
+    participantAccState.requiredKeys = new Set((formMeta.fields || []).filter((f) => f.required).map((f) => f.key));
     setServerToday(formMeta.today);
     renderFormFields(formMeta.fields || []);
     setupLayoutMode(formMeta.layout_mode || 'steps');
@@ -208,14 +209,19 @@ function setupLayoutMode(mode) {
   });
 }
 
-/** Must the visitor pick a bed (or just a house)? Not when the picker is hidden by a rule or the edition has no house (#457). */
+/** Has the bed picker nothing to choose from: the edition has no house (#457), or the rules lock a place that cannot be had (#385)? */
+const isNothingToChoose = () => isAccommodationEmpty() || isPlaceUnavailable();
+
+const isPlaceChosen = () => !!document.getElementById(`f_${accChoiceKey()}`)?.value;
+
+/** Must the visitor pick a bed (or just a house)? Not when a rule hides the picker or there is nothing to choose from. */
 function isBedChoiceRequired() {
-  return !isAccommodationEmpty() && !document.getElementById('accommodationPickerRoot')?.closest?.('.lg-rule-hidden');
+  return !isNothingToChoose() && !document.getElementById('accommodationPickerRoot')?.closest?.('.lg-rule-hidden');
 }
 
 /** Fields the visitor cannot fill in: missing, hidden, or set by the bed picker that has nothing to offer. */
 function isFieldSkipped(key, el) {
-  return !el || !!el.closest?.('.lg-rule-hidden') || (BED_PICKER_KEYS.has(key) && isAccommodationEmpty());
+  return !el || !!el.closest?.('.lg-rule-hidden') || (BED_PICKER_KEYS.has(key) && isNothingToChoose());
 }
 
 /**
@@ -378,6 +384,7 @@ async function refreshOffer(errors) {
   const added = Object.fromEntries(lost.map((k) => [k, 'Vybraná možnost už není v nabídce. Vyberte si prosím jinou.']));
   if (isPlaceDropped) added[accKey] = 'Vybrané ubytování už není v nabídce. Vyberte si prosím jiné.';
   for (const k of Object.keys(added)) if (k in errors || !isFieldErrorVisible(k)) delete added[k];
+  if (isPlaceUnavailable() && (accKey in errors || accKey in added)) added[accKey] = PLACE_UNAVAILABLE;
   if (Object.keys(added).length) showFieldErrors({ ...errors, ...added });
   else goToStep();
 }

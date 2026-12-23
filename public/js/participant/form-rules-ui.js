@@ -130,7 +130,8 @@ function applyRules(form, formMeta, depth = 0) {
     item.classList.toggle(RULE_HIDDEN, hiddenFields.has(item.dataset.fieldKey));
   });
 
-  const accHidden = hiddenFields.has('accommodation_house') || hiddenFields.has('accommodation_bed') || houseLockedAlone;
+  const accHidden = hiddenFields.has('accommodation_house') || hiddenFields.has('accommodation_bed') || houseLockedAlone
+    || place.accommodation_house === ''; // locked to no house: there is nothing to choose (#385)
   document.getElementById('accommodationPickerRoot')?.closest?.('.field-item')?.classList.toggle(RULE_HIDDEN, accHidden);
 
   let didPrefill = false;

@@ -151,6 +151,31 @@ test('#385 pravidla a cena se řídí vyprázdněným i opraveným datem hned', 
   });
 });
 
+test('#385 vymazání neplatného data přepočítá pravidla jako každá jiná změna', async () => {
+  await withForm({ rules: [rule(when('gender', 'Žena'), set(BIRTH, '2000-06-05', false))] }, async (page) => {
+    page.type('31. 2. 2005');
+    page.answer('gender', 'Žena');
+    assert.equal(page.el(BIRTH).value, '');
+    page.type('');
+    assert.equal(page.el(BIRTH).value, '2000-06-05');
+  });
+});
+
+test('#385 chyba data posune otevřenou nabídku sousedního pole spolu s ním', async () => {
+  await withForm({}, async (page) => {
+    page.type('31. 2. 2005');
+    page.trigger('gender').click();
+    page.trigger('gender').getBoundingClientRect = () => ({ top: 124, bottom: 164, left: 0, width: 200 });
+    await page.leave();
+    assert.notEqual(page.error(), '');
+    assert.equal(page.popover().style.top, '172px');
+    page.trigger('gender').getBoundingClientRect = () => ({ top: 100, bottom: 140, left: 0, width: 200 });
+    page.dateText().value = '';
+    page.dateText().dispatchEvent({ type: 'input', bubbles: true });
+    assert.equal(page.popover().style.top, '148px');
+  });
+});
+
 test('#385 předvyplnění z pravidla nepřepíše rozepsané datum a rozumí českému zápisu', async () => {
   const rules = [rule(when('gender', 'Muž'), set(BIRTH, '5. 6. 2000', false))];
   await withForm({ rules }, async (page) => {

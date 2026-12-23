@@ -42,7 +42,12 @@ export function openPopover(popover, size) {
   positionPopover(el, anchor, size);
   anchor.classList.add('is-open');
   button.setAttribute('aria-expanded', 'true');
-  activePopover = popover;
+  activePopover = { ...popover, size };
+}
+
+/** Moves the open popover back to its control after the page around it has shifted, e.g. by an error text. */
+export function repositionPopover() {
+  if (activePopover) positionPopover(activePopover.el, activePopover.anchor, activePopover.size);
 }
 
 function attachGlobalPopoverListeners() {

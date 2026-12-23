@@ -285,6 +285,7 @@ export function enhanceSingleDateInput(nativeInput) {
   calBtn.setAttribute('aria-expanded', 'false');
 
   let isLocked = false;
+  let isWrong = false; // the typed text is an error, the native input is empty
   let ownText = ''; // what the visitor typed before a rule locked the field
   const getError = () => (isLocked ? '' : describeDateError(nativeInput, displayInput.value));
   const showError = () => { if (getError()) setFieldError(nativeInput.name, getError()); };
@@ -299,9 +300,11 @@ export function enhanceSingleDateInput(nativeInput) {
   trackPointer();
   displayInput.addEventListener('input', () => {
     const previous = nativeInput.value;
-    nativeInput.value = getError() ? '' : parseFlexibleDateToIso(displayInput.value);
+    const wasWrong = isWrong;
+    isWrong = !!getError();
+    nativeInput.value = isWrong ? '' : parseFlexibleDateToIso(displayInput.value);
     nativeInput.dispatchEvent(new Event('input', { bubbles: true }));
-    if (nativeInput.value !== previous) nativeInput.dispatchEvent(new Event('change', { bubbles: true }));
+    if (nativeInput.value !== previous || (wasWrong && !isWrong)) nativeInput.dispatchEvent(new Event('change', { bubbles: true }));
   });
   displayInput.addEventListener('blur', () => {
     const iso = parseFlexibleDateToIso(displayInput.value);
