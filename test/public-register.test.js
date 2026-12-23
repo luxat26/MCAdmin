@@ -333,3 +333,16 @@ test('#351 L0: povinné zaškrtávátko se vynucuje jen na vyžádání, vstup s
   assert.equal(input.phone, ' 777123456', 'ostatní hodnoty zůstávají tak, jak přišly');
   for (const key of ['is_student', 'total_price', 'evil']) assert.equal(key in input, false, key);
 });
+
+test('Limit registrací: 100 pokusů z jedné IP za 10 minut projde, 101. vrátí 429, jiná IP není omezená', async () => {
+  const attempt = (ip) => fetch(`${BASE}/api/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
+    body: JSON.stringify({ slug: 'neexistujici-rocnik-limit' }),
+  });
+  for (let i = 1; i <= 100; i++) assert.equal((await attempt('10.35.2.1')).status, 404, `pokus ${i}`);
+  const blocked = await attempt('10.35.2.1');
+  assert.equal(blocked.status, 429);
+  assert.match((await blocked.json()).error, /Příliš mnoho registrací/);
+  assert.equal((await attempt('10.35.2.2')).status, 404);
+});

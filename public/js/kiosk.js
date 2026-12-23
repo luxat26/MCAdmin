@@ -170,7 +170,7 @@ function clearHidBufferPreview() {
   }
 }
 
-function setKioskIdleMode(isIdle) {
+export function setKioskIdleMode(isIdle) {
   if (typeof document === 'undefined') return;
   const terminal = document.getElementById('kioskTerminalWindow');
   const hasStaffMode = Boolean(terminal?.classList?.contains?.('has-staff-mode'));
@@ -211,6 +211,7 @@ export function resetKioskToWelcome() {
   setKioskIdleMode(true);
   setElDisplay('kioskWelcomeView', 'flex');
   setElDisplay('kioskCardView', 'none');
+  setElDisplay('kioskStaffResultView', 'none');
   setElDisplay('kioskErrorBox', 'none');
   syncKioskChrome(false);
   const cardContentEl = document.getElementById('kioskCardContent');
@@ -238,10 +239,11 @@ function showKioskError(message) {
 /**
  * Fetches participant card data from `GET /api/kiosk/lookup?uid=<code >` and renders Mode 2.
  * @param {string} rawInput
- * @param {{ updateHistory?: boolean, directPass?: boolean, skipStaff?: boolean, preview?: boolean }} [options={}]
+ * @param {{ updateHistory?: boolean, directPass?: boolean, skipStaff?: boolean, preview?: boolean, fromStaff?: boolean }} [options={}]
+ *   `fromStaff`: card opened from a staff scan – closable, but without the auto-reset countdown.
  * @returns {Promise<object|null>}
  */
-export async function lookupParticipantByUid(rawInput, { updateHistory = true, directPass = false, skipStaff = false, preview = false } = {}) {
+export async function lookupParticipantByUid(rawInput, { updateHistory = true, directPass = false, skipStaff = false, preview = false, fromStaff = false } = {}) {
   const uid = extractUidFromRawInput(rawInput);
   if (!uid) {
     showKioskError('Zadejte kód visačky.');
@@ -253,6 +255,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
     const handled = await window.__kioskStaffInterceptUid(uid);
     if (handled) return null;
   }
+  setElDisplay('kioskStaffResultView', 'none');
 
   const canCache = Boolean(directPass) && !preview; // personal phone only, never the shared terminal
   let card = null;
@@ -295,11 +298,12 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
       if (cardContentEl) cardContentEl.innerHTML = renderParticipantCardHtml(card);
       syncKioskDayToggle(card);
       setElDisplay('kioskCardView', 'block');
-      syncKioskChrome(!kioskState.isDirectPassMode);
+      syncKioskChrome(!kioskState.isDirectPassMode && !fromStaff);
+      if (fromStaff) setElDisplay('kioskTitleResetBtn', 'inline-flex');
       if (!offlineSavedAt) await markKioskLiveMessagesReadIfVisible(kioskState);
     }
 
-    if (kioskState.isDirectPassMode) stopKioskCountdown();
+    if (kioskState.isDirectPassMode || fromStaff) stopKioskCountdown();
     else startKioskCountdown(KIOSK_AUTO_RESET_SECONDS);
     if (!isGuest && !offlineSavedAt) {
       connectKioskCardLiveEvents(uid, async () => {
@@ -344,7 +348,8 @@ export function handleKioskGlobalKeydown(event) {
 
   if (event.key === 'Escape') {
     clearHidBufferPreview();
-    if (kioskState.currentCard) resetKioskToWelcome();
+    const staffResultOpen = typeof document !== 'undefined' && document.getElementById('kioskStaffResultView')?.style.display === 'flex';
+    if (kioskState.currentCard || staffResultOpen) resetKioskToWelcome();
     else setElDisplay('kioskTopStatusBar', 'none');
     return null;
   }
@@ -361,6 +366,19 @@ export function handleKioskGlobalKeydown(event) {
     }
   }
   return null;
+}
+
+/**
+ * Opens the participant's own card from a direct link (`/kiosk?uid=…`) with offline support.
+ * @param {string} uid
+ */
+export function openPersonalKioskCard(uid) {
+  registerKioskServiceWorker();
+  // Back online after showing the cached card → load live data again.
+  window.addEventListener('online', () => {
+    if (kioskState.offlineSavedAt && kioskState.currentUid) lookupParticipantByUid(kioskState.currentUid, { updateHistory: false, directPass: true });
+  });
+  return lookupParticipantByUid(uid, { updateHistory: false, directPass: true, skipStaff: true });
 }
 
 /**
@@ -391,14 +409,8 @@ export function initKioskTerminal() {
   if (initialUid && initialUid.trim() && (!savedStaffMode || isPreviewParam || isKioskGuestUid(initialUid))) {
     kioskState.isDirectPassMode = true;
     kioskState.isPreviewMode = isPreviewParam;
-    lookupParticipantByUid(initialUid.trim(), { updateHistory: false, directPass: true, preview: isPreviewParam });
-    if (!isPreviewParam) {
-      registerKioskServiceWorker();
-      // Back online after showing the cached card → load live data again.
-      window.addEventListener('online', () => {
-        if (kioskState.offlineSavedAt && kioskState.currentUid) lookupParticipantByUid(kioskState.currentUid, { updateHistory: false, directPass: true });
-      });
-    }
+    if (isPreviewParam) lookupParticipantByUid(initialUid.trim(), { updateHistory: false, directPass: true, preview: true });
+    else openPersonalKioskCard(initialUid.trim());
   } else if (!savedStaffMode) {
     setKioskIdleMode(true);
   }

@@ -1,6 +1,6 @@
 import express from 'express';
 import { tx, audit } from '../../db.js';
-import { COLUMN_KEYS } from '../../fields.js';
+import { COLUMNS, COLUMN_KEYS } from '../../fields.js';
 import { publicUser, actorOf, destroyUserSessions, isRootOwner, permissions } from '../../auth.js';
 import { listUsers, getUserById, updateUserPermissions, approveUser, deleteUserById } from '../../db/repos/users.repo.js';
 import { requirePermission } from './middleware.js';
@@ -137,7 +137,7 @@ usersRouter.post('/:id/approve', mutationHandler((req) => {
   const role = ['admin', 'superadmin'].includes(b.role) ? b.role : 'admin';
   const columns = Array.isArray(b.columns)
     ? b.columns.filter((k) => COLUMN_KEYS.includes(k))
-    : [...COLUMN_KEYS];
+    : COLUMNS.filter((c) => !c.sensitive).map((c) => c.key);
   const canService = b.canService ? 1 : 0;
   const grant = {
     role,

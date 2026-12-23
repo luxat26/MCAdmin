@@ -1,5 +1,7 @@
 import express from 'express';
 import {
+  tx,
+  kvGet,
   audit,
   getRegistration,
   getEmailConfig,
@@ -22,6 +24,11 @@ import {
   clearSimulatedEmailCampaigns,
   getSentRegistrationMap
 } from '../../db/repos/email-history.repo.js';
+import {
+  sanitizeCampaign,
+  sanitizeCampaignDetail,
+  sanitizeSentMap
+} from '../../domain/email-history-visibility.js';
 import { requirePermission } from './middleware.js';
 
 export const emailRouter = express.Router();
@@ -75,7 +82,7 @@ emailRouter.get('/email/reveal-pass', requireEmailPerm, (req, res) => {
 // Uložení konfigurace e-mailu
 emailRouter.post('/email/config', requireEmailPerm, (req, res) => {
   const cur = getEmailConfig();
-  const { update, status, error } = parseEmailConfigUpdate(req.body, Boolean(req.perms?.superadmin));
+  const { update, status, error } = parseEmailConfigUpdate(req.body, Boolean(req.perms?.superadmin), cur);
   if (error) return res.status(status).json({ error });
 
   if (update.relays !== undefined) {
@@ -90,18 +97,34 @@ emailRouter.post('/email/config', requireEmailPerm, (req, res) => {
     update.smtpPass = cur.smtpPass;
   }
 
+  const prevStored = kvGet('email_config', {});
+  const prevSim = prevStored.simulationMode !== undefined ? Boolean(prevStored.simulationMode) : Boolean(cur.simulationMode);
+  const flagLabel = (val) => (val ? 'zapnuto' : 'vypnuto');
+  const changes = [];
+  if (update.simulationMode !== undefined && update.simulationMode !== prevSim) {
+    changes.push(`Režim simulace: ${flagLabel(prevSim)} → ${flagLabel(update.simulationMode)}`);
+  }
+  if (update.autoConfirmEnabled !== undefined && update.autoConfirmEnabled !== Boolean(cur.autoConfirmEnabled)) {
+    changes.push(`Automatické potvrzení: ${flagLabel(cur.autoConfirmEnabled)} → ${flagLabel(update.autoConfirmEnabled)}`);
+  }
+
   let saved;
   try {
-    saved = saveEmailConfig(update);
+    saved = tx(() => {
+      const next = saveEmailConfig(update);
+      audit({
+        actor: actorOf(req.user),
+        action: 'email_config_update',
+        note: changes.length
+          ? `Úprava konfigurace e-mailového modulu (${changes.join('; ')})`
+          : 'Úprava konfigurace e-mailového modulu (trvalé uložení)'
+      });
+      return next;
+    });
   } catch (err) {
     if (err.code !== ENV_VALUE_REFUSED) throw err;
     return res.status(400).json({ error: err.message });
   }
-  audit({
-    actor: actorOf(req.user),
-    action: 'email_config_update',
-    note: 'Úprava konfigurace e-mailového modulu (trvalé uložení)'
-  });
 
   res.json({ ok: true, config: publicEmailConfig(saved, Boolean(req.perms?.superadmin)) });
 });
@@ -371,11 +394,11 @@ emailRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
 });
 
 // Historie rozeslaných e-mailů a kampaní
-emailRouter.get('/email/history', requireEmailPerm, (_req, res) => {
+emailRouter.get('/email/history', requireEmailPerm, (req, res) => {
   res.json({
     ok: true,
-    campaigns: listEmailCampaigns(),
-    sentMap: getSentRegistrationMap(),
+    campaigns: listEmailCampaigns().map((c) => sanitizeCampaign(c, req.perms)),
+    sentMap: sanitizeSentMap(getSentRegistrationMap(), req.perms),
   });
 });
 
@@ -387,7 +410,7 @@ emailRouter.post('/email/history/clear-simulated', requireEmailPerm, (req, res) 
 emailRouter.get('/email/history/:id', requireEmailPerm, (req, res) => {
   const detail = getEmailCampaignDetail(Number(req.params.id));
   if (!detail) return res.status(404).json({ error: 'E-mailová kampaň nenalezena.' });
-  res.json({ ok: true, ...detail });
+  res.json({ ok: true, ...sanitizeCampaignDetail(detail, req.perms) });
 });
 
 emailRouter.delete('/email/history/:id', requireEmailPerm, (req, res) => {
