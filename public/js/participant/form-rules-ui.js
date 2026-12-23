@@ -4,7 +4,7 @@
 //  tady je jen napojení na DOM: skrytí polí/sekcí, vyplnění a zámek.
 // ==========================================================================
 
-import { resolveRules, buildFieldGroups, withBuiltInRules, matchOption, dependsOnField, dependsOnItself } from '../shared/form-rules.js';
+import { resolveRules, buildFieldGroups, withBuiltInRules, matchOption, dependsOnField, dependsOnItself, INTERNAL_FIELD_KEYS } from '../shared/form-rules.js';
 import { syncLiquidControls } from './liquid-controls.js';
 
 const RULE_HIDDEN = 'lg-rule-hidden';
@@ -52,15 +52,15 @@ function controlValue(el, field) {
   return field.type === 'bool' ? (el.checked ? 'Ano' : 'Ne') : String(el.value ?? '').trim();
 }
 
-/** Odpovědi účastníka; u pole zamčeného pravidlem ta, kterou měl před zamčením. */
+/**
+ * Odpovědi účastníka vč. skrytých polí; u pole zamčeného pravidlem ta, kterou měl před zamčením.
+ * Nad nimi stránka vyhodnocuje pravidla a tytéž odesílá, server z nich dojde ke stejnému výsledku (normalizeFormInput()).
+ */
 export function readFormValues(form, fields) {
-  const values = {
-    accommodation_house: form.elements.accommodation_house?.value || '',
-    accommodation_bed: form.elements.accommodation_bed?.value || '',
-  };
+  const values = {};
   for (const f of fields || []) {
-    const el = form.elements[f.key];
-    if (!el) continue;
+    if (INTERNAL_FIELD_KEYS.has(f.key)) continue;
+    const el = form.elements[f.key] || {}; // otázka, kterou stránka nezobrazuje, je nevyplněná
     values[f.key] = el.dataset?.ruleOwnValue ?? controlValue(el, f);
   }
   return values;
@@ -70,19 +70,17 @@ export function readFormValues(form, fields) {
 function readRuleInput(form, formMeta) {
   const fields = formMeta?.fields || [];
   const values = readFormValues(form, fields);
-  return [withBuiltInRules(formMeta?.rules, values), values, buildFieldGroups(fields)];
+  return [withBuiltInRules(formMeta?.rules, values), values, buildFieldGroups(fields.filter((f) => f.key in values))];
 }
 
 /**
- * Hodnoty k odeslání: skrytá pole prázdná, zamčená podle pravidla. Formulář nemění, rozepsané odpovědi v něm zůstanou.
- * Neustálená pravidla dostane server se stejnými odpověďmi jako stránka, aby došel ke stejnému výsledku.
+ * Odpovědi k odeslání a hodnoty, které z nich server uloží (skrytá pole prázdná, zamčená podle pravidla).
  * @param {HTMLFormElement} form
  * @param {object|null} formMeta
  */
-export function readSubmitValues(form, formMeta) {
+export function readSubmission(form, formMeta) {
   const input = readRuleInput(form, formMeta);
-  const { settled, values } = resolveRules(...input);
-  return settled ? values : input[1];
+  return { answers: input[1], stored: resolveRules(...input).values };
 }
 
 /** Zapomene odpovědi schované za zamčenými poli (nová přihláška). */

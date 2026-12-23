@@ -2,24 +2,21 @@
 // are not stored, and rules that set or lock meals and selects are visible in the controls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { db, tx, createForm, deleteForm, getForm, getRegistration } from '../src/db.js';
+import { db, tx, getForm, getRegistration } from '../src/db.js';
 import { findCatalog } from '../src/db/repos/catalogs.repo.js';
-import { createRow, updateRow } from '../src/db/repos/catalog-rows.repo.js';
+import { createRow } from '../src/db/repos/catalog-rows.repo.js';
 import { appendRowAliases } from '../src/db/repos/catalog-migration.repo.js';
 import { saveFormRules } from '../src/db/repos/form-rules.repo.js';
-import { evaluateCondition, matchOption, resolveRules, withBuiltInRules, RULE_OPS } from '../src/domain/form-rules.js';
-import { normalizeValue } from '../src/validate.js';
+import { evaluateCondition, matchOption, resolveRules, withBuiltInRules, INTERNAL_FIELD_KEYS, RULE_OPS } from '../src/domain/form-rules.js';
+import { getCatalogState } from '../src/services/catalog-options.service.js';
+import { normalizeFormInput, normalizeValue } from '../src/validate.js';
+import { readFormValues } from '../public/js/participant/form-rules-ui.js';
 import { participantAccState, selectBed } from '../public/js/participant/accommodation-picker.js';
-import {
-  initParticipantForm, onSubmitParticipantForm, getWizardState, setWizardStateForTest, resetForAnotherRegistration,
-} from '../public/js/participant.js';
-import { createParticipantDocument } from './helpers/participant-mock-dom.js';
+import { getWizardState, resetForAnotherRegistration } from '../public/js/participant.js';
+import { NO_BED, admin, withEdition, withPage } from './helpers/participant-page.js';
 
-const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
-const realFetch = globalThis.fetch;
 const FULL = 'Jsem účastník MC (přijedu na celou dobu)';
 const SATURDAY = 'Přijedu jen na sobotu';
-const NO_BED = { accommodation: 'Ne', accommodation_house: 'Nepotřebuji ubytování', accommodation_bed: 'Bez ubytování' };
 const PRICES = {
   fee_standard: 900, fee_saturday: 300, discount_student: 200, discount_sibling: 200, discount_first_time: 100,
   meal_breakfast: 80, meal_lunch: 150, meal_dinner: 150, special_diet: 300, tshirt: 150,
@@ -31,120 +28,6 @@ const when = (field, value, op = 'eq') => ({ field, op, value });
 const rule = (cond, ...then) => ({ when: cond, then });
 const hide = (...fields) => ({ action: 'hide', fields });
 const set = (field, value, lock = false) => ({ action: 'set', field, value, lock });
-
-let ipCounter = 0;
-const nextIp = () => `10.75.${Math.floor((ipCounter += 1) / 250)}.${ipCounter % 250}`;
-
-let adminCookie = '';
-async function admin(method, url, body) {
-  if (!adminCookie) {
-    const res = await realFetch(`${BASE}/auth/dev/login`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify({ email: 'superadmin@test.local' }),
-    });
-    assert.equal(res.status, 200);
-    adminCookie = (res.headers.get('set-cookie') || '').split(';')[0];
-  }
-  return realFetch(`${BASE}${url}`, {
-    method, headers: { Cookie: adminCookie, 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: body && JSON.stringify(body),
-  });
-}
-
-/** Runs `fn` with a temporary edition (optionally with a price list) and removes it with its registrations. */
-async function withEdition({ fieldsConfig = {}, rules = [], prices = null }, fn) {
-  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const formId = createForm({ slug: `cond-375-${stamp}`, title: `Podmínky ${stamp}`, fieldsConfig });
-  const { slug } = getForm(formId);
-  let counter = 0;
-  try {
-    if (rules.length) tx(() => saveFormRules(formId, rules));
-    if (prices) {
-      const pricing = findCatalog('pricing', { formId });
-      for (const row of db.prepare('SELECT id, data FROM catalog_rows WHERE catalog_id = ?').all(pricing.id)) {
-        const amount = prices[JSON.parse(row.data).code];
-        if (amount !== undefined) updateRow(pricing.id, row.id, { amount_czk: String(amount) }, 'Test', { formId });
-      }
-    }
-    const email = () => `cond375.${(counter += 1)}.${stamp}@test.local`;
-    const post = async (data) => {
-      const res = await realFetch(`${BASE}/api/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': nextIp() },
-        body: JSON.stringify({ slug, gdpr_consent: true, first_name: 'Test', last_name: 'Podmínka', email: email(), ...data }),
-      });
-      const body = await res.json();
-      return { status: res.status, body, row: res.ok ? getRegistration(body.internalId) : null };
-    };
-    await fn({ formId, slug, email, post });
-  } finally {
-    deleteForm(formId);
-  }
-}
-
-/** Opens the real page modules over the real participant.html; requests go to the test server. */
-async function withPage({ slug, email }, fn) {
-  const original = { document: globalThis.document, window: globalThis.window, raf: globalThis.requestAnimationFrame, acc: { ...participantAccState } };
-  const document = createParticipantDocument();
-  const page = { document, posts: [], responses: [], form: document.getElementById('participantForm') };
-  globalThis.document = document;
-  globalThis.window = { location: { pathname: `/f/${slug}`, search: '' }, scrollTo() {}, addEventListener() {} };
-  globalThis.requestAnimationFrame = () => {};
-  globalThis.fetch = async (url, opts = {}) => {
-    const res = await realFetch(`${BASE}${url}`, { ...opts, headers: { ...opts.headers, 'X-Forwarded-For': nextIp() } });
-    const text = await res.text();
-    if (opts.method === 'POST') {
-      page.posts.push(JSON.parse(opts.body));
-      page.responses.push({ status: res.status, body: JSON.parse(text) });
-    }
-    return new Response(text, { status: res.status });
-  };
-  page.el = (key) => page.form.elements[key];
-  page.item = (key) => document.querySelector(`[data-field-key="${key}"]`);
-  page.hidden = (key) => page.item(key).classList.contains('lg-rule-hidden');
-  page.price = () => page.el('total_price').value;
-  page.answer = (key, value) => {
-    const el = page.el(key);
-    if (el.type === 'checkbox') el.checked = value === 'Ano';
-    else el.value = value;
-    el.dispatchEvent({ type: 'input', bubbles: true });
-    el.dispatchEvent({ type: 'change', bubbles: true });
-  };
-  page.meals = () => document.querySelectorAll('input[data-meal-day]');
-  page.checkedMeals = () => page.meals().filter((b) => b.checked).map((b) => `${b.dataset.mealDay} ${b.dataset.mealType}`);
-  page.clickMeal = (day, type) => {
-    const box = page.meals().find((b) => b.dataset.mealDay === day && b.dataset.mealType === type);
-    assert.equal(box.disabled, false);
-    box.checked = !box.checked;
-    box.dispatchEvent({ type: 'change', bubbles: true });
-  };
-  page.fillBasics = () => {
-    page.answer('first_name', 'Test');
-    page.answer('last_name', 'Podmínka');
-    page.answer('email', email());
-    page.el('gdpr_consent').checked = true;
-  };
-  page.submit = async () => {
-    const before = page.responses.length;
-    await onSubmitParticipantForm({ preventDefault() {} });
-    assert.equal(page.responses.length, before + 1, `not sent: ${document.querySelectorAll('.visible').map((e) => `${e.id} ${e.textContent}`)}`);
-    const res = page.responses.at(-1);
-    return { ...res, row: res.status === 200 ? getRegistration(res.body.internalId) : null, sent: page.posts.at(-1) };
-  };
-  try {
-    Object.assign(participantAccState, { houses: [], selectedHouseId: null, selectedBed: null, status: 'loading', pricing: null });
-    await initParticipantForm();
-    page.fillBasics();
-    selectBed(NO_BED.accommodation_house, NO_BED.accommodation_bed, 0, 0, '');
-    await fn(page);
-  } finally {
-    setWizardStateForTest({ steps: [], stepIndex: 0, meta: null });
-    Object.assign(participantAccState, original.acc);
-    globalThis.fetch = realFetch;
-    for (const [key, value] of [['document', original.document], ['window', original.window], ['requestAnimationFrame', original.raf]]) {
-      if (value === undefined) delete globalThis[key];
-      else globalThis[key] = value;
-    }
-  }
-}
 
 test('#375 L0: vestavěné podmínky se skládají s pravidly a bez spouštěcí otázky závislá pole skryjí', () => {
   const none = { tshirt_wanted: '', participant_group: '', sibling_discount: 'Ne', gender: '' };
@@ -234,7 +117,7 @@ test('#375 admin: podmínky formuláře se na ruční zápis a úpravu nevztahuj
   });
 });
 
-test('#375 stránka: rozmyšlené tričko se neodešle, přepínání tam a zpět rozepsané odpovědi nesmaže', async () => {
+test('#375 stránka: rozmyšlené tričko se neuloží, přepínání tam a zpět rozepsané odpovědi nesmaže', async () => {
   const rules = [rule(when('gender', 'Žena'), hide('promoter_name'))];
   await withEdition({ fieldsConfig: { tshirt_size: required, promoter_name: {} }, rules }, async (edition) => {
     await withPage(edition, async (page) => {
@@ -251,7 +134,7 @@ test('#375 stránka: rozmyšlené tričko se neodešle, přepínání tam a zpě
 
       const { status, sent, row, body } = await page.submit();
       assert.equal(status, 200);
-      assert.deepEqual([sent.tshirt_wanted, sent.tshirt_size, sent.promoter_name], ['Ne', '', '']);
+      assert.deepEqual([sent.tshirt_wanted, sent.tshirt_size, sent.promoter_name], ['Ne', 'L', 'Někdo'], 'server dostane tytéž odpovědi, jaké vyhodnotila stránka');
       assert.deepEqual([row.tshirt_size, row.promoter_name], ['', '']);
       assert.equal(String(body.totalPrice), page.price());
       // Pole z jiných kroků a skrytá pole výběru lůžka se posílají dál.
@@ -268,8 +151,8 @@ test('#375 stránka: pravidlo na výběr lůžka skryje objekt i lůžko a nic p
       assert.equal(page.price(), '1000');
       page.answer('gender', 'Muž');
       assert.equal(page.price(), '1100');
-      const { row, sent, body } = await page.submit();
-      assert.deepEqual([sent.accommodation, sent.accommodation_house, sent.accommodation_bed], ['Ne', '', '']);
+      const { row, body } = await page.submit();
+      assert.doesNotMatch(page.summary(), /Ubytování/, 'shrnutí neukáže, co se neuložilo');
       assert.deepEqual([row.accommodation, row.accommodation_house, row.accommodation_bed], ['Ne', '', '']);
       assert.equal(body.totalPrice, 1100);
     });
@@ -403,6 +286,88 @@ test('#375 stránka: pravidlo závislé na poli, které samo zamyká, ho po dal�
   }
 });
 
+test('#375 skryté zaškrtávátko: server dojde ke stejnému výsledku jako stránka', async (t) => {
+  const isNot = (field) => when(field, 'Ne', 'neq');
+  const cases = {
+    'zámek vstupenky se nevrátí': {
+      rules: [rule(when('first_time', 'Ne'), set('ticket_type', 'Standard', true)), rule(when('ticket_type', 'Sobotár'), hide('first_time'))],
+      answers: [['first_time', 'Ano'], ['ticket_type', 'Sobotár']], price: '300', stored: { ticket_type: 'Sobotár', first_time: 'Ne' },
+    },
+    'sleva se neztratí': {
+      rules: [rule(isNot('is_student'), hide('is_student'), { action: 'discount', amount: 200 })],
+      answers: [['is_student', 'Ano'], ['ticket_type', 'Standard']], price: '700', stored: { is_student: 'Ne' },
+    },
+    'povinné pole ve skryté sekci přihlášku neodmítne': {
+      rules: [rule(isNot('first_time'), hide('first_time'), { action: 'hide_section', section: 'sec-finance' })],
+      answers: [['first_time', 'Ano']], price: '900', stored: { first_time: 'Ne', emergency_name: '' },
+    },
+  };
+  for (const [label, { rules, answers, price, stored }] of Object.entries(cases)) {
+    await t.test(label, async () => {
+      const fieldsConfig = { first_time: { enabled: true, group: 'event' }, is_student: on, ...(stored.emergency_name === '' ? { emergency_name: { enabled: true, required: true } } : {}) };
+      await withEdition({ fieldsConfig, rules, prices: PRICES }, async (edition) => {
+        await withPage(edition, async (page) => {
+          for (const [key, value] of answers) page.answer(key, value);
+          assert.equal(page.price(), price);
+          const { status, body, row } = await page.submit();
+          assert.equal(status, 200, JSON.stringify(body));
+          assert.equal(String(body.totalPrice), price);
+          for (const [key, value] of Object.entries(stored)) assert.equal(row[key], value, key);
+        });
+      });
+    });
+  }
+});
+
+test('#375 vstup pravidel je na stránce a na serveru stejný pro každý typ pole', async () => {
+  const typed = (type, extra = {}) => ({ enabled: true, type, ...extra });
+  const fieldsConfig = {
+    city: typed('text'), feedback_note: typed('textarea'), street_number: typed('number'), birth_date: typed('date'), phone: typed('tel'), zip: typed('zip'),
+    diet: typed('select', { optionsSource: 'manual', options: ['a', 'A', 'Bez  mezer'] }), hall_donation: typed('select', { options: ['X'] }),
+    is_student: on, first_time: on, transport: typed('bool'), meals: on,
+    accommodation_house: { enabled: false }, referral: typed('bool'), total_price: on, payment_status: on,
+  };
+  // Zámek v jiném tvaru, než v jakém odpověděl účastník: posílá se jeho vlastní odpověď.
+  const rules = [
+    rule(when('gender', 'Muž'), set('ticket_type', 'STANDARD', true), set('meals', 'pátek (o)', true), set('first_time', 'Ne', true)),
+    rule(when('total_price', '', 'not_empty'), { action: 'discount', amount: 50 }),
+    rule(when('accommodation_house', '', 'not_empty'), { action: 'discount', amount: 60 }),
+    rule(when('referral', 'Ne'), { action: 'discount', amount: 1 }),
+  ];
+  await withEdition({ fieldsConfig, rules, prices: PRICES }, async (edition) => {
+    await withPage(edition, async (page) => {
+      const compare = async (label) => {
+        const { formMeta } = getWizardState();
+        const shown = page.price();
+        const seen = readFormValues(page.form, formMeta.fields);
+        page.answer('email', edition.email());
+        seen.email = page.el('email').value;
+        const { status, body, sent } = await page.submit();
+        const cfg = getForm(edition.formId).fieldsConfig;
+        const received = normalizeFormInput(sent, cfg, {
+          catalogState: getCatalogState(edition.formId, cfg), excludeKeys: INTERNAL_FIELD_KEYS,
+        });
+        assert.deepEqual(received, seen, label);
+        assert.equal(status, 200, `${label}: ${JSON.stringify(body)}`);
+        assert.equal(String(body.totalPrice), shown, label);
+        return sent;
+      };
+      await compare('nevyplněno');
+      const answers = {
+        city: '  Nové   Město ', feedback_note: ' první\n druhý ', street_number: ' 1,5 ', birth_date: '2000-02-03', phone: ' 777 123 456 ', zip: '11000',
+        diet: 'A', is_student: 'Ano', first_time: 'Ano', transport: 'Ano', ticket_type: 'VIP',
+      };
+      for (const [key, value] of Object.entries(answers)) page.answer(key, value);
+      page.clickMeal('Neděle', 'O');
+      await compare('vyplněno');
+      page.answer('gender', 'Muž');
+      const sent = await compare('zamčeno pravidlem');
+      assert.deepEqual([sent.ticket_type, sent.meals, sent.first_time], ['VIP', 'Neděle (O)', 'Ano']);
+      assert.equal(page.el('ticket_type').value, 'Standard');
+    });
+  });
+});
+
 test('#375 ubytování zamčené pravidlem zůstane, i když jiná akce skryje lůžko', async () => {
   const rules = [
     rule(when('participant_group', SATURDAY), set('accommodation_house', NO_BED.accommodation_house, true), hide('accommodation_bed')),
@@ -427,6 +392,8 @@ test('#375 ubytování zamčené pravidlem zůstane, i když jiná akce skryje l
         const { status, row, body } = await page.submit();
         assert.equal(status, 200, JSON.stringify(body));
         assert.deepEqual(stored(row), expected);
+        assert.equal(page.summary().includes(`Ubytování${expected[1]}Předběžná`), !!expected[1], page.summary());
+        assert.doesNotMatch(page.summary(), new RegExp(house.name));
         assert.equal(page.price(), String(body.totalPrice));
       }
     });
@@ -486,6 +453,16 @@ test('#375 parita ceny a skrytých polí: náhodné odpovědi, stránka == serve
     rule(when('team_role', 'Kapela (-50%)'), hide('team_role'), set('accommodation_house', 'Vlastní ubytování', true), hide('accommodation_bed')),
     rule(when('first_time', 'Ano'), set('first_time', 'Ne', true), set('gender', 'Žena')),
   ];
+  // Zaškrtávátka a výběry, které skrývá pravidlo závislé na jejich vlastní hodnotě, spolu s cenou.
+  const selfHiding = [
+    rule(when('first_time', 'Ne'), set('ticket_type', 'Standard', true)),
+    rule(when('ticket_type', 'Sobotár'), hide('first_time')),
+    rule(when('is_student', 'Ne', 'neq'), hide('is_student'), { action: 'discount', amount: 110 }),
+    rule(when('sibling_discount', 'Ne', 'neq'), hide('team_role', 'sibling_discount'), { action: 'discount', percent: 5 }),
+    rule(when('hall_donation', '200 Kč'), hide('hall_donation'), set('diet', 'bezlepková')),
+    rule(when('tshirt_wanted', 'Ano'), hide('tshirt_wanted'), { action: 'discount', amount: 30 }),
+    rule(when('hall_donation', '', 'empty'), { action: 'discount', amount: 40 }),
+  ];
   const choices = {
     participant_group: ['', FULL, SATURDAY], gender: ['', 'Muž', 'Žena'], ticket_type: ['', 'Standard', 'Student', 'Sobotár', 'VIP'],
     tshirt_wanted: ['', 'Ano', 'Ne'], tshirt_size: ['', 'L', 'XL'], sobotar_meals: ['', 'Ano, oběd'], country: ['', 'SK'], transport: ['', 'Vlak'],
@@ -494,7 +471,7 @@ test('#375 parita ceny a skrytých polí: náhodné odpovědi, stránka == serve
   };
   const conditional = ['tshirt_size', 'tshirt_color', 'sobotar_meals', 'stay_afternoon_saturday', 'sibling_first_name', 'tshirt_wanted', 'meals'];
 
-  for (const [label, prices, editionRules] of [['bez ceníku', null, rules], ['s ceníkem', PRICES, rules], ['pravidla závislá na vlastním poli', PRICES, looping]]) {
+  for (const [label, prices, editionRules] of [['bez ceníku', null, rules], ['s ceníkem', PRICES, rules], ['pravidla závislá na vlastním poli', PRICES, looping], ['pole skrytá podle vlastní hodnoty', PRICES, selfHiding]]) {
     await t.test(label, async () => {
       await withEdition({ fieldsConfig, rules: editionRules, prices }, async (edition) => {
         assert.equal((await edition.post({ first_name: 'Anna', last_name: 'Vzorová', tshirt_wanted: 'Ne' })).status, 200);
@@ -517,7 +494,9 @@ test('#375 parita ceny a skrytých polí: náhodné odpovědi, stránka == serve
             assert.equal(status, 200, `${context}: ${JSON.stringify(body)} ${JSON.stringify(sent)}`);
             assert.equal(page.price(), String(body.totalPrice), `${context}: ${JSON.stringify(sent)}`);
             assert.deepEqual(shown.map(([key]) => [key, row[key]]), shown, context);
-            for (const key of conditional) if (page.hidden(key)) assert.deepEqual([editionRules === looping ? '' : sent[key], row[key]], ['', ''], `${context}: ${key}`); // neustálená pravidla vyprázdní až server
+            for (const key of [...conditional, ...Object.keys(choices)]) {
+              if (page.hidden(key)) assert.equal(row[key], page.el(key).type === 'checkbox' ? 'Ne' : '', `${context}: ${key}`);
+            }
           }
         });
       });

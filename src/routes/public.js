@@ -7,7 +7,7 @@ import { registerPublicCardSseClient, broadcastLiveMailChange } from '../service
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
 import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, buildEffectiveField } from '../fields.js';
 import { validateRegistration, normalizeFormInput, nowLocal } from '../validate.js';
-import { resolveRules, buildFieldGroups, withBuiltInRules } from '../domain/form-rules.js';
+import { resolveRules, buildFieldGroups, withBuiltInRules, INTERNAL_FIELD_KEYS } from '../domain/form-rules.js';
 import { computePrice, normalizeMealsForPlan } from '../domain/pricing.js';
 import { checkSiblingReference, SIBLING_NAME_FIELDS } from '../domain/sibling-discount.js';
 import { getFormRules } from '../db/repos/form-rules.repo.js';
@@ -202,9 +202,6 @@ publicRouter.get('/api/forms/:slug/rooms', (req, res) => {
   res.json({ ok: true, formId: f.id, houses: liveHouses });
 });
 
-// Pole, která smí vyplnit jen server nebo organizátor; hodnota z veřejného formuláře se zahodí.
-const INTERNAL_FIELD_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol']);
-
 /**
  * Cílový ročník veřejné registrace: podle slugu, jinak podle ID (otevřená stránka tak přežije změnu slugu).
  * Výchozí formulář #1 jen když požadavek ročník vůbec neurčuje; neznámý ročník = null.
@@ -230,10 +227,10 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
   }
 
   // Podmíněná logika (issue #121): skrytá pole se vyprázdní a nejsou povinná, zamčené „vyplň“ vynutí server.
-  const fieldGroups = buildFieldGroups(FIELDS, form.fieldsConfig);
   const catalogState = getCatalogState(form.id, form.fieldsConfig);
-  // Skrytí, vyplnění i slevy vycházejí z jednoho vyhodnocení nad stejnými hodnotami, jaké vidí stránka (#351).
+  // Skrytí, vyplnění i slevy vycházejí z jednoho vyhodnocení nad stejnými odpověďmi, jaké vyhodnotila stránka (#351, #375).
   const input = normalizeFormInput(body, form.fieldsConfig, { catalogState, excludeKeys: INTERNAL_FIELD_KEYS });
+  const fieldGroups = buildFieldGroups(FIELDS.filter((f) => f.key in input), form.fieldsConfig);
   const ruled = resolveRules(withBuiltInRules(getFormRules(form.id), input), input, fieldGroups);
   const hiddenKeys = new Set([...ruled.hiddenFields, ...INTERNAL_FIELD_KEYS]);
   // Ročník bez ubytovacích objektů (#457): není z čeho vybrat, prázdná pole ubytování proto nejsou povinná.

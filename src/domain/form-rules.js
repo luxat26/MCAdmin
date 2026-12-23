@@ -31,6 +31,9 @@ const str = (v) => {
 };
 const low = (v) => str(v).toLowerCase();
 
+/** Pole, která vyplňuje jen server nebo organizátor: z veřejného formuláře se neberou a pravidla je vidí prázdná. */
+export const INTERNAL_FIELD_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol']);
+
 /**
  * Vestavěné podmínky platné i bez uložených pravidel – jediná definice pro prohlížeč i server (#375).
  * Prázdná spouštěcí otázka závislá pole skryje.
@@ -253,17 +256,15 @@ export function dependsOnItself(rules, key, fieldGroups) {
  * Vyhodnotí pravidla až do ustálení (skryté pole se vyprázdní, zamčené „vyplň“ se propíše,
  * což může zapnout/vypnout další pravidla). Skrytí má přednost před vyplněním.
  * @param {Array<object>} rules znormalizovaná pravidla
- * @param {Record<string, unknown>} input odeslané hodnoty
+ * @param {Record<string, unknown>} input odpovědi účastníka vč. skrytých polí; stránka i server vyhodnocují tytéž (#375)
  * @param {Record<string, string>} fieldGroups z buildFieldGroups()
- * `settled: false` = pravidla si odporují a neustálila se; stejný výsledek dají jen stejné vstupní hodnoty.
- * @returns {{ settled: boolean, hiddenFields: Set<string>, sets: Record<string, { value: string, lock: boolean }>, discounts: Array<{ label: string, amount?: number, percent?: number }>, values: Record<string, unknown> }}
+ * @returns {{ hiddenFields: Set<string>, sets: Record<string, { value: string, lock: boolean }>, discounts: Array<{ label: string, amount?: number, percent?: number }>, values: Record<string, unknown> }}
  */
 export function resolveRules(rules, input, fieldGroups = {}) {
   let values = { ...(input || {}) };
   let state = { hiddenFields: new Set(), sets: {}, discounts: [] };
-  let settled = false;
   let prevKey = '';
-  for (let pass = 0; pass < MAX_PASSES && !settled; pass++) {
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
     state = applyOnce(rules || [], values, fieldGroups);
     const next = { ...(input || {}) };
     for (const [k, s] of Object.entries(state.sets)) if (s.lock) next[k] = s.value;
@@ -272,9 +273,9 @@ export function resolveRules(rules, input, fieldGroups = {}) {
     for (const k of state.hiddenFields) next[k] = '';
     values = next;
     const key = JSON.stringify([[...state.hiddenFields].sort(), state.sets, state.discounts]);
-    settled = key === prevKey;
+    if (key === prevKey) break;
     prevKey = key;
   }
   for (const k of state.hiddenFields) delete state.sets[k];
-  return { ...state, values, settled };
+  return { ...state, values };
 }

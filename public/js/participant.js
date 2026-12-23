@@ -5,7 +5,7 @@
 
 import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
 import { enhanceMealPicker } from './participant/meal-picker.js';
-import { updateConditionalFields, isFieldInDiscountRule, readSubmitValues, forgetOwnValues } from './participant/form-rules-ui.js';
+import { updateConditionalFields, isFieldInDiscountRule, readSubmission, forgetOwnValues } from './participant/form-rules-ui.js';
 import { enhanceLiquidControls, syncLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
 import { enhanceWorkshopCards, syncWorkshopCards, resetWorkshopCards } from './participant/workshop-cards.js';
 import {
@@ -342,20 +342,14 @@ export async function onSubmitParticipantForm(e) {
   }
 
   const form = document.getElementById('participantForm');
-  const values = readSubmitValues(form, formMeta);
+  const { answers, stored } = readSubmission(form, formMeta);
   const payload = {
     form_id: formMeta.id,
     slug: formMeta.slug,
     website: form.elements.website?.value || '',
     gdpr_consent: !!document.getElementById('gdpr_consent')?.checked,
-    accommodation_house: values.accommodation_house,
-    accommodation_bed: values.accommodation_bed,
-    accommodation: form.elements.accommodation?.checked ? 'Ano' : 'Ne',
+    ...answers,
   };
-
-  for (const f of formMeta.fields || []) {
-    if (form.elements[f.key]) payload[f.key] = values[f.key];
-  }
 
   const btnSingle = document.getElementById('submitBtnSingle');
   const btnSteps = document.getElementById('submitBtnSteps');
@@ -404,8 +398,7 @@ export async function onSubmitParticipantForm(e) {
       return;
     }
 
-    const confirmedPrice = result.totalPrice !== undefined ? String(result.totalPrice) : payload.total_price;
-    renderSuccessConfirmation({ regId: result.id, payload: { ...payload, total_price: confirmedPrice }, formTitle: formMeta.title });
+    renderSuccessConfirmation({ regId: result.id, payload: { ...stored, total_price: result.totalPrice }, formTitle: formMeta.title });
   } catch {
     showErrorBanner('Nepodařilo se odeslat přihlášku. Zkontrolujte prosím připojení k internetu.');
   } finally {
