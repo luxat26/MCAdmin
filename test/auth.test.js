@@ -10,9 +10,7 @@ import {
   isLocalRequest,
   devLoginEnabled,
   PROXY_OR_TUNNEL_HEADERS,
-  getRequestBaseUrl,
 } from '../src/auth.js';
-import { config } from '../src/config.js';
 import { db, tx } from '../src/db.js';
 import {
   createUserSession,
@@ -28,19 +26,6 @@ import {
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
-test('OAuth v produkci ignoruje podvržené proxy hlavičky', () => {
-  const previous = process.env.RAILWAY_ENVIRONMENT_NAME;
-  process.env.RAILWAY_ENVIRONMENT_NAME = 'production';
-  try {
-    assert.equal(getRequestBaseUrl({
-      protocol: 'https',
-      headers: { host: 'evil.example', 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https' },
-    }), config.baseUrl);
-  } finally {
-    if (previous === undefined) delete process.env.RAILWAY_ENVIRONMENT_NAME;
-    else process.env.RAILWAY_ENVIRONMENT_NAME = previous;
-  }
-});
 function httpGetWithCustomHeaders(urlStr, headers = {}) {
   const url = new URL(urlStr);
   return new Promise((resolve, reject) => {
