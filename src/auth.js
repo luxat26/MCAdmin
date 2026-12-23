@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import { OAuth2Client } from 'google-auth-library';
-import { config, googleLoginConfigured, isRealEmailAllowed } from './config.js';
+import { config, googleLoginConfigured, isProductionEnvironment } from './config.js';
 import { tx, audit, getCurrentEditionFormId } from './db.js';
 import {
   findUserByIdOrEmail, listDevUsers, findUserBySessionTokenHash,
@@ -110,7 +110,7 @@ export function requireAjax(req, res, next) {
 export const authRouter = express.Router();
 
 export function getRequestBaseUrl(req) {
-  if (isRealEmailAllowed()) return config.baseUrl;
+  if (isProductionEnvironment()) return config.baseUrl;
   const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
   const host = (req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
   return host ? `${proto}://${host}` : config.baseUrl;
