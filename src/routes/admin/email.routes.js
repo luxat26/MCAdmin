@@ -24,6 +24,11 @@ import {
   clearSimulatedEmailCampaigns,
   getSentRegistrationMap
 } from '../../db/repos/email-history.repo.js';
+import {
+  sanitizeCampaign,
+  sanitizeCampaignDetail,
+  sanitizeSentMap
+} from '../../domain/email-history-visibility.js';
 import { requirePermission } from './middleware.js';
 
 export const emailRouter = express.Router();
@@ -389,11 +394,11 @@ emailRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
 });
 
 // Historie rozeslaných e-mailů a kampaní
-emailRouter.get('/email/history', requireEmailPerm, (_req, res) => {
+emailRouter.get('/email/history', requireEmailPerm, (req, res) => {
   res.json({
     ok: true,
-    campaigns: listEmailCampaigns(),
-    sentMap: getSentRegistrationMap(),
+    campaigns: listEmailCampaigns().map((c) => sanitizeCampaign(c, req.perms)),
+    sentMap: sanitizeSentMap(getSentRegistrationMap(), req.perms),
   });
 });
 
@@ -405,7 +410,7 @@ emailRouter.post('/email/history/clear-simulated', requireEmailPerm, (req, res) 
 emailRouter.get('/email/history/:id', requireEmailPerm, (req, res) => {
   const detail = getEmailCampaignDetail(Number(req.params.id));
   if (!detail) return res.status(404).json({ error: 'E-mailová kampaň nenalezena.' });
-  res.json({ ok: true, ...detail });
+  res.json({ ok: true, ...sanitizeCampaignDetail(detail, req.perms) });
 });
 
 emailRouter.delete('/email/history/:id', requireEmailPerm, (req, res) => {

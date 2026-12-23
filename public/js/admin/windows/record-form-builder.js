@@ -112,7 +112,7 @@ export function renderRecordField(col, value, { canEdit = true } = {}) {
   const key = escapeHtml(col.key);
   const id = escapeHtml(recordInputId(col.key));
   // No HTML `required`: a required field in a hidden tab would block submit silently and ignore
-  // per-form overrides; the server validates and its errors are shown as a toast.
+  // per-form overrides; the server validates and its errors are shown in the window.
   const attrs = `id="${id}" name="${key}"${canEdit ? '' : ' disabled'}`;
   const wide = ` style="display: flex;${isWide(col) ? ' grid-column: 1 / -1;' : ''}"`;
 

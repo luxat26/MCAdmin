@@ -178,7 +178,7 @@ export function getEmailCampaignDetail(campaignId) {
   if (!campaign) return null;
 
   const recipients = db.prepare(`
-    SELECT l.*, r.seq_id AS reg_seq_id
+    SELECT l.*, r.seq_id AS reg_seq_id, r.first_name AS reg_first_name, r.last_name AS reg_last_name
     FROM email_logs l
     LEFT JOIN registrations r ON r.id = l.registration_id
     WHERE l.campaign_id = ?
@@ -299,7 +299,7 @@ export function getSentRegistrationMap() {
  * @param {Array<{ key: string, name: string }>} [allTemplates=[]]
  * @returns {Array<{ value: string, label: string, count: number }>}
  */
-export function getEmailHistoryFilterOptions(allTemplates = []) {
+export function getEmailHistoryFilterOptions(allTemplates = [], { includeSubjects = true } = {}) {
   const anyCount = db.prepare(`
     SELECT COUNT(DISTINCT registration_id) AS cnt
     FROM email_logs
@@ -326,21 +326,23 @@ export function getEmailHistoryFilterOptions(allTemplates = []) {
     });
   }
 
-  const subjRows = db.prepare(`
-    SELECT trim(subject) AS clean_subject, COUNT(DISTINCT registration_id) AS cnt
-    FROM email_logs
-    WHERE status = 'sent' AND registration_id IS NOT NULL AND (template_key = '' OR template_key = 'custom') AND trim(subject) != ''
-    GROUP BY lower(trim(subject))
-    ORDER BY MAX(id) DESC
-    LIMIT 30
-  `).all();
+  if (includeSubjects) {
+    const subjRows = db.prepare(`
+      SELECT trim(subject) AS clean_subject, COUNT(DISTINCT registration_id) AS cnt
+      FROM email_logs
+      WHERE status = 'sent' AND registration_id IS NOT NULL AND (template_key = '' OR template_key = 'custom') AND trim(subject) != ''
+      GROUP BY lower(trim(subject))
+      ORDER BY MAX(id) DESC
+      LIMIT 30
+    `).all();
 
-  for (const s of subjRows) {
-    options.push({
-      value: `subj:${s.clean_subject}`,
-      label: `📨 Předmět: ${s.clean_subject}`,
-      count: s.cnt || 0,
-    });
+    for (const s of subjRows) {
+      options.push({
+        value: `subj:${s.clean_subject}`,
+        label: `📨 Předmět: ${s.clean_subject}`,
+        count: s.cnt || 0,
+      });
+    }
   }
 
   return options;
@@ -350,11 +352,16 @@ export function getEmailHistoryFilterOptions(allTemplates = []) {
  * Filters registration rows against an _email_history filter ({ mode: 'not_sent'|'sent', values: string[] }).
  * @param {Array<object>} rows
  * @param {{ mode?: 'not_sent'|'sent', values?: string[] }} filterObj
+ * @param {{ allowSubjectFilter?: boolean }} [options={}]
  * @returns {Array<object>}
  */
-export function filterRowsByEmailHistory(rows, filterObj) {
-  const values = Array.isArray(filterObj?.values) ? filterObj.values.filter(Boolean) : [];
-  if (!values.length) return rows;
+export function filterRowsByEmailHistory(rows, filterObj, { allowSubjectFilter = true } = {}) {
+  const rawValues = Array.isArray(filterObj?.values)
+    ? filterObj.values.filter((target) => typeof target === 'string' && target)
+    : [];
+  if (!rawValues.length) return rows;
+  if (!allowSubjectFilter && rawValues.some((target) => target.startsWith('subj:'))) return [];
+  const values = rawValues;
   const mode = filterObj?.mode === 'sent' ? 'sent' : 'not_sent';
 
   const matchedIds = new Set();
