@@ -5,11 +5,12 @@
 // ==========================================================================
 
 import { resolveRules, buildFieldGroups, withBuiltInRules, matchOption, dependsOnField, dependsOnItself, INTERNAL_FIELD_KEYS } from '../shared/form-rules.js';
-import { syncLiquidControls } from './liquid-controls.js';
+import { getLiquidControlError, parseFlexibleDateToIso, syncLiquidControls } from './liquid-controls.js';
 
 const RULE_HIDDEN = 'lg-rule-hidden';
 const RULE_LOCKED = 'lg-rule-locked';
 const MAX_PREFILL_PASSES = 5;
+const PLACE_KEYS = ['accommodation_house', 'accommodation_bed'];
 const ruleStateByForm = new WeakMap();
 
 /**
@@ -35,6 +36,20 @@ function toStoredValue(field, value) {
 export function getLockedRuleValue(form, key) {
   return ruleStateByForm.get(form)?.locked[key];
 }
+
+/**
+ * House and bed the visitor must choose because a rule locks them; what is free is missing (#385).
+ * A lock that itself depends on the chosen place leaves the choice free, otherwise it could not be taken back.
+ * @param {HTMLFormElement|null} form
+ * @returns {{ accommodation_house?: string, accommodation_bed?: string }}
+ */
+export function getLockedPlace(form) {
+  return ruleStateByForm.get(form)?.place || {};
+}
+
+/** Does the chosen place decide what the rules set or hide? The interest in accommodation is set by the choice as well. */
+const isPlaceDeciding = (rules) => rules.some((r) => r.enabled !== false && (dependsOnField(r, 'accommodation')
+  || (PLACE_KEYS.some((k) => dependsOnField(r, k)) && r.then.some((a) => a.action !== 'discount'))));
 
 /**
  * Zjistí, zda dané pole figuruje v podmínce zapnutého pravidla se slevou (vč. skupin all/any).
@@ -93,7 +108,7 @@ function setControlValue(el, field, value) {
   else if (field.type === 'select' && el.options) {
     // Neznámá hodnota nechá výběr prázdný, nic jiného se nevybere.
     el.value = matchOption([...el.options].map((o) => o.value).filter(Boolean), value, field.optionAliases) ?? '';
-  } else el.value = value;
+  } else el.value = (field.type === 'date' && parseFlexibleDateToIso(value)) || value; // a rule may hold a Czech date
 }
 
 function applyRules(form, formMeta, depth = 0) {
@@ -107,14 +122,16 @@ function applyRules(form, formMeta, depth = 0) {
   const input = readRuleInput(form, formMeta);
   const { hiddenFields, sets, discounts, houseLockedAlone } = resolveRules(...input);
   const locked = Object.fromEntries(fields.filter((f) => sets[f.key]?.lock).map((f) => [f.key, toStoredValue(f, sets[f.key].value)]));
-  ruleStateByForm.set(form, { locked, discounts });
+  const place = isPlaceDeciding(input[0]) ? {} : Object.fromEntries(PLACE_KEYS.filter((k) => k in locked).map((k) => [k, locked[k]]));
+  ruleStateByForm.set(form, { locked, discounts, place });
   if (typeof form.querySelectorAll !== 'function') return;
 
   form.querySelectorAll('[data-field-key]').forEach((item) => {
     item.classList.toggle(RULE_HIDDEN, hiddenFields.has(item.dataset.fieldKey));
   });
 
-  const accHidden = hiddenFields.has('accommodation_house') || hiddenFields.has('accommodation_bed') || houseLockedAlone;
+  const accHidden = hiddenFields.has('accommodation_house') || hiddenFields.has('accommodation_bed') || houseLockedAlone
+    || place.accommodation_house === ''; // locked to no house: there is nothing to choose (#385)
   document.getElementById('accommodationPickerRoot')?.closest?.('.field-item')?.classList.toggle(RULE_HIDDEN, accHidden);
 
   let didPrefill = false;
@@ -132,7 +149,7 @@ function applyRules(form, formMeta, depth = 0) {
       setControlValue(el, field, ownValue);
       delete el.dataset.ruleOwnValue;
     }
-    if (set && !locked && !el.dataset.rulePrefilled && !String(el.value ?? '').trim()) {
+    if (set && !locked && !el.dataset.rulePrefilled && !String(el.value ?? '').trim() && !getLiquidControlError(el)) {
       setControlValue(el, field, set.value);
       el.dataset.rulePrefilled = '1';
       didPrefill = true;
