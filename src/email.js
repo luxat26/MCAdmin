@@ -76,7 +76,7 @@ export async function compileEmail({ template, registration, config = null, allo
 
   const canUse = (key) => allowedColumns === null || (Array.isArray(allowedColumns) && allowedColumns.includes(key));
   const canShow = (key) => toParticipant || canUse(key);
-  const canSeeTotalPrice = canUse('total_price');
+  const canSeeTotalPrice = canShow('total_price');
   // Částka je z uložené ceny, bez ní z typu vstupenky; QR platba navíc odečítá přijaté platby.
   const showAmount = canShow('total_price') && (getSavedPrice(reg) !== null || canShow('ticket_type'));
   const showPayment = showAmount && canShow('payment_status');
@@ -105,6 +105,7 @@ export async function compileEmail({ template, registration, config = null, allo
   const extraVars = {
     id: String(reg.id || ''),
     seq_id: String(reg.seq_id || reg.id || ''),
+    ...(toParticipant && getSavedPrice(reg) !== null ? { total_price: String(reg.total_price ?? '') } : {}),
     ...(showAmount ? { amount: String(amount) } : {}),
     variable_symbol: vs,
     ...(canSeeTotalPrice && showPayment ? {
@@ -349,7 +350,8 @@ export async function sendAutoConfirmEmail(registration) {
     const compiled = await compileEmail({
       template: tpl,
       registration,
-      config: cfg
+      config: cfg,
+      toParticipant: true
     });
 
     const res = await sendEmail({

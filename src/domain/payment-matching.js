@@ -319,13 +319,13 @@ function currencyOfHeader(text) {
 function findCurrencyColumns(header) {
   const names = header.map((t) => t.replace(/[^a-z]+/g, ' ').trim());
   const find = (pattern) => names.findIndex((t) => pattern.test(t) && !/castka|protiuct|datum/.test(t));
-  const exact = find(/^(mena|currency)$/);
-  if (exact >= 0) return [exact];
-  // "Cizí měna" vedle "Měna účtu": cizí měna platí, prázdná buňka nechá rozhodnout měnu účtu.
   const foreign = find(/^cizi mena\b|^foreign currency\b/);
+  const payment = find(/^(mena (platby|transakce|operace|pohybu)|payment currency|transaction currency)\b/);
+  const exact = find(/^(mena|currency)$/);
+  if (exact >= 0) return [...new Set([foreign, payment, exact])].filter((i) => i >= 0);
   const named = find(/^(mena|currency|ccy)\b/);
   const main = named >= 0 ? named : find(/\b(mena|currency|ccy)\b|^(kod|iso) meny\b/);
-  return [...new Set([foreign, main])].filter((i) => i >= 0);
+  return [...new Set([foreign, payment, main])].filter((i) => i >= 0);
 }
 
 /** Currency from the currency columns, '' when none is written; a foreign one wins ("EUR / 25,30" is EUR). */
