@@ -34,7 +34,7 @@
 > **Produkční tickety (2026-12-17):** uzavřené `#9–#32`, `#35`; otevřené `#33`, `#34`, `#36`–`#40` → **hotové zadání (rozhodnutí, `file:line`, testy, AC) v [`docs/TICKETS-2026-12.md`](docs/TICKETS-2026-12.md)**, řádky 🎫 níže. Přepisy porad: `porady/` (mimo Git).
 
 ### P1 – Nejvyšší priorita (produkční opravy)
-* **🎫 Ticket #39 – moduly adminu se načítají 2× (Tier 1):** 11 modulů v `admin.html` má `<script …?v=N>` a zároveň import bez `?v` → dvě instance se stavem; v historii Pošty klik na kampaň vymaže seznam. Totéž `kiosk.js` v `kiosk.html`. Smazat zdvojené tagy + test na jedinou URL modulu (a upravit 5 testů, které `?v=` vyžadují). [Zadání §1](docs/TICKETS-2026-12.md)
+* **🎫 Ticket #39 – moduly adminu se načítají 2× (Tier 1):** 11 modulů v `admin.html` má `<script …?v=N>` a zároveň import bez `?v` → dvě instance se stavem; v historii Pošty klik na kampaň vymaže seznam. (`kiosk.js` v `kiosk.html` už hotové v #394.) Smazat zdvojené tagy + test na jedinou URL modulu (a upravit 5 testů, které `?v=` vyžadují). [Zadání §1](docs/TICKETS-2026-12.md)
 * Ticket #24 vyřešen 2026-12-11: MC2027 synchronizuje do tabulky na Disku `missioncamp7@gmail.com` (nasdílená `sheets-sync@mctest-511717.iam.gserviceaccount.com`). Zálohy na Google Disk vědomě vynechány (consent screen nejde publikovat bez Brandingu s home page / privacy policy) – zálohy jen na volume Railway `/app/data/backups`, tj. stejný disk jako DB.
 
 > **🔍 Noční audit 2026-12-11** – detaily, `file:line` a návrhy oprav v [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md).
