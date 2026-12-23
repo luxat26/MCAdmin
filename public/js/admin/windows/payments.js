@@ -95,11 +95,17 @@ function renderHeader() {
   if (due && document.activeElement !== due) due.value = ov.dueDays ?? '';
 }
 
-export async function loadOverview() {
-  const query = formIdParam() ? `?formId=${formIdParam()}` : '';
-  adminState.payments.overview = await callApi(`overview${query}`);
+/** Shows overview data unless the edition was switched while they were loading. */
+function showOverview(data, formId) {
+  if (formId !== formIdParam()) return;
+  adminState.payments.overview = data;
   renderHeader();
   renderOverviewSections();
+}
+
+export async function loadOverview() {
+  const formId = formIdParam();
+  showOverview(await callApi(`overview${formId ? `?formId=${formId}` : ''}`), formId);
 }
 
 /** Entry point called when the „Platby“ tab opens. */
@@ -107,11 +113,23 @@ export async function loadPaymentsModule() {
   ensureShell();
   // Rozpracovaný náhled patří ročníku, ve kterém vznikl.
   if (adminState.payments.file && adminState.payments.file.formId !== formIdParam()) clearPreview();
+  if (adminState.payments.formId !== formIdParam()) {
+    adminState.payments.formId = formIdParam();
+    adminState.payments.overview = null;
+    $('payHeader').innerHTML = '';
+    $('payOverview').innerHTML = '';
+  }
   try {
     await loadOverview();
   } catch (err) {
     showActionToast(`Chyba načítání plateb: ${err.message}`, 'error');
   }
+}
+
+/** The edition may have changed (called with every sync of the edition selectors). */
+export function onPaymentsEditionChange() {
+  if (adminState.payments.formId === formIdParam() || !document.querySelector('#tabPayments.active')) return;
+  loadPaymentsModule();
 }
 
 async function saveDueDays() {
@@ -127,10 +145,9 @@ async function saveDueDays() {
 
 async function recheck() {
   try {
-    const data = await callApi('recheck', { method: 'POST', body: { formId: formIdParam() } });
-    adminState.payments.overview = data;
-    renderHeader();
-    renderOverviewSections();
+    const formId = formIdParam();
+    const data = await callApi('recheck', { method: 'POST', body: { formId } });
+    showOverview(data, formId);
     const n = Array.isArray(data.warnings) ? data.warnings.length : 0;
     showActionToast(`Kontrola hotova${n ? ` (${n} upozornění u ručních stavů)` : ''}`, 'success');
   } catch (err) {
@@ -156,6 +173,7 @@ async function handleFile(file) {
     const fileBase64 = await readBase64(file);
     const formId = formIdParam();
     const preview = await callApi('preview', { method: 'POST', body: { fileName: file.name, fileBase64, formId } });
+    if (formId !== formIdParam()) return;
     // Soubor a rozhodnutí přepsat až po úspěšném náhledu, ať „Zapsat“ nepošle jiný výpis, než je vidět.
     adminState.payments.file = { fileName: file.name, fileBase64, formId };
     adminState.payments.decisions = {};
@@ -289,4 +307,5 @@ async function handlePreviewClick(event) {
 
 if (typeof window !== 'undefined') {
   window.loadPaymentsModule = loadPaymentsModule;
+  window.onPaymentsEditionChange = onPaymentsEditionChange;
 }

@@ -235,6 +235,24 @@ export function recomputeAfterEdit(registrationId, changedFields, actor) {
 }
 
 /**
+ * Platba obnovené registrace, kterou mezitím platí někdo v jiném ročníku, zůstane jemu; záznam obnovené
+ * registrace se vrátí mezi platby k rozhodnutí. Jsou-li obnovené obě strany, platí pozdější přiřazení.
+ * @returns {number[]} registrace, kterým platba ubyla
+ */
+function releasePaymentsCountedElsewhere(registrationIds, actor) {
+  const touched = [];
+  for (const payment of repo.listCountedPaymentsOf(registrationIds)) {
+    const counted = repo.findCountedRecord(payment);
+    if (!counted) continue;
+    touched.push(...repo.listAllocationsByPayment(payment.id).map((a) => a.registration_id));
+    repo.deleteAllocationsByPayment(payment.id);
+    repo.setPaymentState(payment.id, 'duplicate');
+    audit({ actor, action: 'payments_release', note: `Platba #${payment.id} se po obnově registrace nezapočetla, je započtená v jiném ročníku (platba #${counted.id})` });
+  }
+  return touched;
+}
+
+/**
  * Přepočet po návratu v historii (uvnitř tx): vrácená cena, podpora nebo obnovená registrace.
  * @param {object[]} results výsledky revertAuditAction / rollbackAuditTo
  * @param {{ actor?: string, isRollback?: boolean }} [options]
@@ -250,7 +268,9 @@ export function recomputeAfterRestore(results, { actor = '', isRollback = false 
   }
   const ids = results.filter((r) => r.type === 'restore' || ['total_price', 'sponsor_support'].includes(r.field)).map((r) => r.id);
   const cards = [];
-  for (const id of new Set(ids)) {
+  const released = releasePaymentsCountedElsewhere(results.filter((r) => r.type === 'restore').map((r) => r.id), actor);
+  for (const id of new Set(released)) recomputeRegistrationPayment(id, { actor, paidChanged: true });
+  for (const id of new Set([...ids, ...released])) {
     recomputeAfterEdit(id, ['sponsor_support'], actor);
     cards.push(repo.getRegistrationForPayments(id)?.nfc_uid);
   }
@@ -333,7 +353,9 @@ export async function applyStatementImport({ fileName, buffer, formId = null, de
     // Náhled ve stejné tx jako zápis: souběžný import jiného ročníku nesmí započítat tutéž platbu.
     const preview = buildPreview(parsed, { fileName, formId: editionId });
     const fresh = preview.rows.filter((r) => r.status !== 'already_imported' && r.status !== 'other_edition');
-    if (fresh.length === 0) throw new PaymentsError('Všechny řádky výpisu už byly dříve naimportovány.');
+    // Výpis bez nových řádků, protože je započetl jiný ročník, aspoň posune datum výpisu tohoto ročníku.
+    const isNewerStatement = preview.totals.otherEdition > 0 && preview.statementDate > repo.getLastStatementDate(editionId);
+    if (fresh.length === 0 && !isNewerStatement) throw new PaymentsError('Všechny řádky výpisu už byly dříve naimportovány.');
 
     const touched = [];
     const id = repo.insertImport({ fileName: preview.fileName, docNumber: preview.docNumber, statementDate: preview.statementDate, rowCount: fresh.length, formId: editionId, actor });

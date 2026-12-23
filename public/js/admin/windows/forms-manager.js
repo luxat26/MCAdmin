@@ -58,6 +58,7 @@ export function syncFormSelectors() {
       return `<option value="${f.id}" ${f.id === activeId ? 'selected' : ''}>${escapeHtml(f.title)}${isCurr ? ' ⭐' : ''}</option>`;
     }).join('');
   }
+  window.onPaymentsEditionChange?.();
 }
 
 export async function loadAdminForms() {

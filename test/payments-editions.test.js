@@ -4,9 +4,14 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import vm from 'node:vm';
+import { DatabaseSync } from 'node:sqlite';
 import ExcelJS from 'exceljs';
 import { db, createForm, deleteForm, deleteRegistration, getRegistration, insertRegistration, updateRegistrationField } from '../src/db.js';
 import * as repo from '../src/db/repos/payments.repo.js';
+import { compileEmail } from '../src/email.js';
+import { assignPayment } from '../src/services/payments.service.js';
+import { revertAuditWithCatalogs, rollbackAuditWithCatalogs } from '../src/services/catalog-migration.service.js';
+import { registerPublicCardSseClient } from '../src/services/kiosk-events.service.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 const RUN = Date.now();
@@ -98,6 +103,7 @@ function cardStream(uid, action) {
     req.on('error', (err) => { if (err.code !== 'ECONNRESET') reject(err); });
   });
 }
+const deleteEntry = (r) => db.prepare("SELECT id FROM audit_log WHERE registration_id = ? AND action = 'delete' ORDER BY id DESC").get(r.id).id;
 const pings = (stream) => stream.split('event: card_updated').length - 1;
 
 describe('platby po ročnících (#379)', () => {
@@ -239,6 +245,117 @@ describe('platby po ročnících (#379)', () => {
     assert.equal(rows[0].status, 'duplicate');
     await apply(formB, [row], [{ fingerprint: rows[0].fingerprint, action: 'assign', allocations: [{ registrationId: b.id }] }]);
     assert.equal(paidOf(b), 1000);
+  });
+
+  describe('obnova smazaného člověka, jehož platba mezitím platí někomu jinému', () => {
+    let day = 0;
+    /** Paid in A, deleted, the same row then assigned to somebody in B. */
+    async function paidElsewhere() {
+      day += 1;
+      const p = person();
+      const a = mkReg(formA, { p });
+      const b = mkReg(formB, { p });
+      const row = { text: payer(p), amount: 1000, date: `2025-01-${String(day).padStart(2, '0')}` };
+      await apply(formA, [row]);
+      assert.equal(status(a), PAID);
+      await ok('DELETE', `/registrations/${a.id}`);
+      const { rows } = await preview(formB, [row]);
+      const { importId } = await apply(formB, [row], [{ fingerprint: rows[0].fingerprint, action: 'assign', allocations: [{ registrationId: b.id }] }]);
+      return { a, b, row, importId };
+    }
+
+    for (const [name, url] of [['vrácení jedné akce', 'revert'], ['hromadný návrat', 'rollback-to']]) {
+      test(`${name}: platba zůstane, kde je, a v původním ročníku čeká na rozhodnutí`, async () => {
+        const { a, b, row, importId } = await paidElsewhere();
+        await ok('POST', `/audit/${deleteEntry(a)}/${url}`, {});
+        assert.deepEqual([paidOf(a), paidOf(b)], [0, 1000]);
+        // Hromadný návrat vrací i stavy, k platbám je dorovná až „Zkontrolovat“.
+        if (url === 'rollback-to') await ok('POST', '/payments/recheck', { formId: formB });
+        assert.deepEqual([status(a), status(b)], [PENDING, PAID]);
+        const waiting = pending(await overview(formA), row.text);
+        assert.equal(waiting.state, 'duplicate');
+        assert.equal(waiting.countedIn, `Ročník B ${RUN}`);
+        assert.equal(pending(await overview(formB), row.text), undefined);
+        await fails(409, 'POST', `/payments/${waiting.id}/assign`, { allocations: [{ registrationId: a.id }] });
+
+        // Po vrácení importu v B ji jde v A znovu přiřadit.
+        await ok('POST', `/payments/imports/${importId}/revert`, {});
+        await ok('POST', `/payments/${waiting.id}/assign`, { allocations: [{ registrationId: a.id }] });
+        assert.deepEqual([paidOf(a), paidOf(b)], [1000, 0]);
+        assert.equal(status(a), PAID);
+      });
+    }
+
+    test('hromadný návrat obnoví oba: platí pozdější rozhodnutí', async () => {
+      const { a, b } = await paidElsewhere();
+      await ok('DELETE', `/registrations/${b.id}`);
+      await ok('POST', `/audit/${deleteEntry(a)}/rollback-to`, {});
+      assert.deepEqual([paidOf(a), paidOf(b)], [0, 1000]);
+      assert.deepEqual([status(a), status(b)], [PENDING, PAID]);
+    });
+
+    test('platba rozdělená mezi dva smazané se nevrátí ani s druhým z nich', async () => {
+      const [a1, a2, b] = [mkReg(formA), mkReg(formA), mkReg(formB)];
+      const row = { text: payer(person()), amount: 2000, date: '2025-02-01' };
+      const assignIn = async (formId, list) => {
+        const { rows } = await preview(formId, [row]);
+        await apply(formId, [row], [{ fingerprint: rows[0].fingerprint, action: 'assign', allocations: list.map((r) => ({ registrationId: r.id })) }]);
+      };
+      await assignIn(formA, [a1, a2]);
+      await ok('DELETE', `/registrations/${a1.id}`);
+      await ok('DELETE', `/registrations/${a2.id}`);
+      await assignIn(formB, [b]);
+      for (const r of [a1, a2]) await ok('POST', `/audit/${deleteEntry(r)}/revert`, {});
+      assert.deepEqual([paidOf(a1), paidOf(a2), paidOf(b)], [0, 0, 2000]);
+    });
+
+    test('bez jiného započtení se platba s člověkem vrátí', async () => {
+      const { a, b } = await paidElsewhere();
+      await ok('DELETE', `/registrations/${b.id}`);
+      await ok('POST', `/audit/${deleteEntry(a)}/revert`, {});
+      assert.equal(paidOf(a), 1000);
+      assert.equal(status(a), PAID);
+      await ok('POST', `/audit/${deleteEntry(b)}/revert`, {});
+      assert.deepEqual([paidOf(a), paidOf(b)], [1000, 0]);
+    });
+  });
+
+  test('výpis bez nových řádků posune datum ročníku, tentýž soubor podruhé už ne', async () => {
+    const [f1, f2] = [mkForm('D1'), mkForm('D2')];
+    const r = mkReg(f1);
+    const rows = [{ text: payer(r), amount: 1000, date: '2097-05-05' }];
+    await apply(f1, rows);
+    await fails(400, 'POST', '/payments/apply', { ...await file(rows), formId: f1 });
+    const out = await apply(f2, rows);
+    assert.equal(out.inserted, 0);
+    assert.equal((await overview(f2)).asOf, '2097-05-05');
+    assert.equal(paidOf(r), 1000);
+    await fails(400, 'POST', '/payments/apply', { ...await file(rows), formId: f2 });
+    await ok('POST', `/payments/imports/${out.importId}/revert`, {});
+    assert.notEqual((await overview(f2)).asOf, '2097-05-05');
+    assert.equal(paidOf(r), 1000);
+  });
+
+  test('datum výpisu v e-mailu je z ročníku účastníka', async () => {
+    const [f1, f2] = [mkForm('M1'), mkForm('M2')];
+    await apply(f1, [{ text: payer(person()), amount: 11, date: '2096-03-04' }]);
+    await apply(f2, [{ text: payer(person()), amount: 12, date: '2096-05-06' }]);
+    const asOf = async (formId) => (await compileEmail({ template: { subject: 'x', body: '{{payments_as_of}}' }, registration: getRegistration(mkReg(formId).id) })).text;
+    assert.equal(await asOf(f1), '4. 3. 2096');
+    assert.equal(await asOf(f2), '6. 5. 2096');
+  });
+
+  test('platba přiřazená přes hranici ročníků nepřebije zapamatovaného plátce', async () => {
+    const [a, b] = [mkReg(formA), mkReg(formB)];
+    const text = payer(person());
+    const row = { text, amount: 21, date: '2025-03-01' };
+    const { rows } = await preview(formA, [row]);
+    const { importId } = await apply(formA, [row], [{ fingerprint: rows[0].fingerprint, action: 'assign', allocations: [{ registrationId: a.id }] }]);
+    const cross = repo.insertPayment({ importId, text, payerKey: rows[0].payerKey, amount: 22, fingerprint: `cross-alias-${RUN}`, state: 'matched', method: 'manual' });
+    repo.insertAllocation(cross, b.id, 22);
+    const next = (await preview(formA, [{ text, amount: 23, date: '2025-03-02' }])).rows[0];
+    assert.equal(next.status, 'alias');
+    assert.deepEqual(next.registrationIds, [a.id]);
   });
 
   test('ruční přiřazení: cizí ročník, duplicity, neplatná čísla a částky nic nezapíšou', async () => {
@@ -405,6 +522,42 @@ describe('platby po ročnících (#379)', () => {
     assert.equal(pings(await cardStream(uid, () => ok('POST', `/payments/${id}/ignore`, {}))), 1);
     const revertId = db.prepare("SELECT id FROM audit_log WHERE registration_id = ? AND field = 'sponsor_support' ORDER BY id DESC").get(r.id).id;
     assert.equal(pings(await cardStream(uid, () => ok('POST', `/audit/${revertId}/revert`, {}))), 1);
+  });
+
+  test('karta dostane upozornění až po potvrzení transakce', async () => {
+    const r = mkReg(formA, { sponsor_support: 'Ne' });
+    const uid = `EDTX-${RUN}`;
+    updateRegistrationField(r.id, 'nfc_uid', uid);
+    const text = payer(person());
+    await apply(formA, [{ text, amount: 1500, date: '2025-04-01' }]);
+    const { id } = pending(await overview(formA), text);
+
+    // Druhé spojení vidí jen potvrzená data.
+    const other = new DatabaseSync(db.prepare('PRAGMA database_list').all().find((d) => d.name === 'main').file, { readOnly: true });
+    const seen = [];
+    let close = () => {};
+    const res = {
+      setHeader() {}, flushHeaders() {},
+      write: (frame) => { if (frame.includes('card_updated')) seen.push(other.prepare('SELECT payment_status AS s FROM registrations WHERE id = ?').get(r.id)?.s); },
+    };
+    try {
+      registerPublicCardSseClient(uid, { on: (event, fn) => { if (event === 'close') close = fn; } }, res);
+      assignPayment(id, [{ registrationId: r.id }], 'test');
+      assert.deepEqual(seen, [OVERPAID]);
+      const change = async () => {
+        await patch(r, { field: 'sponsor_support', value: SUPPORT });
+        assert.equal(status(r), PAID);
+        seen.length = 0;
+        return db.prepare("SELECT id FROM audit_log WHERE registration_id = ? AND field = 'sponsor_support' AND action = 'update' ORDER BY id DESC").get(r.id).id;
+      };
+      revertAuditWithCatalogs(await change(), 'test');
+      assert.deepEqual(seen, [OVERPAID]);
+      rollbackAuditWithCatalogs(await change(), 'test');
+      assert.deepEqual(seen, [OVERPAID]);
+    } finally {
+      close();
+      other.close();
+    }
   });
 
   test('UI: žádné formId=NaN a náhled se zapisuje do ročníku, ve kterém vznikl', () => {

@@ -163,6 +163,16 @@ export function findCountedRecord(payment) {
   `).get(...sameRowArgs(payment.fingerprint), payment.id);
 }
 
+/** Payments counted for any of the existing registrations, the latest assigned last. */
+export function listCountedPaymentsOf(registrationIds) {
+  return db.prepare(`
+    SELECT p.*, MAX(own.id) AS last_allocation_id
+    FROM payments p JOIN payment_imports i ON i.id = p.import_id JOIN payment_allocations own ON own.payment_id = p.id
+    WHERE own.registration_id IN (SELECT value FROM json_each(?)) AND ${IS_COUNTED}
+    GROUP BY p.id ORDER BY last_allocation_id
+  `).all(JSON.stringify(registrationIds));
+}
+
 /**
  * Same payer + amount in another non-reverted import (possible duplicate). A payment of another
  * edition counts only with the same booking date: another date means another real payment.
