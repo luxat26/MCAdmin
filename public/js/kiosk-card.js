@@ -57,7 +57,8 @@ export function renderCardHtml(card = {}, { offlineSavedAt = null, showAllDays =
     : `<span class="kiosk-badge kiosk-badge-unconfirmed">⏳ ${t('absent')}</span>`;
 
   const payStatus = String(card.payment_status || 'Neuvedeno').trim();
-  const payBadgeHtml = isKioskPaymentOk(payStatus)
+  // null = nothing to pay (a free registration)
+  const payBadgeHtml = card.payment_status === null || isKioskPaymentOk(payStatus)
     ? ''
     : `<span class="kiosk-badge kiosk-badge-unpaid">💰 ${t('payment')}: ${escapeHtml(kv(lang, payStatus))}</span>`;
   const dayFilter = buildKioskDayFilter(card, { showAll: showAllDays });

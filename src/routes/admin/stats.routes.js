@@ -1,6 +1,7 @@
 import express from 'express';
 import { allRegistrations, allForms } from '../../db.js';
 import { withPublicBedLabels } from '../../db/repos/catalog-usage.repo.js';
+import { withShownPaymentStatus } from '../../domain/payment-status.js';
 import { computeStats } from '../../stats.js';
 import { getCatalogStatsMeta } from '../../services/catalog-options.service.js';
 import { requirePermission } from './middleware.js';
@@ -13,7 +14,7 @@ statsRouter.get('/stats', requirePermission('canStats', 'Nemáte oprávnění k 
   const formId = formIdParam && formIdParam !== 'all' ? Number(formIdParam) : null;
 
   // Načteme záznamy pro daný formulář nebo celou databázi
-  const records = formId ? allRegistrations(formId) : allRegistrations();
+  const records = allRegistrations(formId).map(withShownPaymentStatus);
 
   const stats = computeStats({
     records: withPublicBedLabels(records), // společná místnost je ve statistice jedna položka (#477)

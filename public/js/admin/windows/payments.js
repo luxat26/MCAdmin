@@ -91,6 +91,7 @@ function renderHeader() {
   const stale = !ov.asOf || !Number.isFinite(asOfMs) || Date.now() - asOfMs > STALE_DAYS * DAY_MS;
   box.innerHTML = `
     <div>Data o platbách k <b>${escapeHtml(formatCzDate(ov.asOf) || '—')}</b>, poslední import ${escapeHtml(ov.lastImportAt ? `${formatCzDate(ov.lastImportAt)} ${String(ov.lastImportAt).slice(11, 16)}` : 'zatím žádný')}</div>
+    ${ov.missingRows ? `<div class="pay-warning">⚠ Chybí platby, nahrajte výpis znovu: <span class="badge-tag">${escapeHtml(ov.missingRows)}</span></div>` : ''}
     ${stale ? '<div class="pay-warning">⚠ Data o platbách jsou starší než 2 dny – upomínky mohou dostat i lidé, kteří mezitím zaplatili.</div>' : ''}`;
   const due = $('payDueDays');
   if (due && document.activeElement !== due) due.value = ov.dueDays ?? '';

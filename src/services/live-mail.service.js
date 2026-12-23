@@ -7,6 +7,7 @@ import {
   recordLiveMailCampaign,
   getAlreadySentLiveRegistrationIds
 } from '../db/repos/live-mail.repo.js';
+import { getVariableSymbol } from '../db/repos/variable-symbol.repo.js';
 import { withPublicBedLabels } from '../db/repos/catalog-usage.repo.js';
 import { interpolateTemplate } from '../domain/template-vars.js';
 import { getWorkshopTemplateVars } from './catalog-options.service.js';
@@ -33,6 +34,7 @@ export function compileLiveMessage({ template = {}, registration = {}, allowedCo
     id: String(reg.id || ''),
     seq_id: String(reg.seq_id || reg.id || ''),
     event_name: 'MC 2026',
+    ...(allowedColumns === null || allowedColumns.includes('variable_symbol') ? { variable_symbol: getVariableSymbol(reg) } : {}),
     ...getWorkshopTemplateVars(reg, allowedColumns),
   };
 

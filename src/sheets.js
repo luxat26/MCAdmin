@@ -19,6 +19,7 @@ import {
   isTransientSheetsError, executeWithSheetsRetry, requestSheetsApi, ensureTabByName, ensureGridColumns, getExportSheetDefaults,
   replaceTabValues, enqueueSheetsJob,
 } from './services/sheets-client.js';
+import { withShownPaymentStatus } from './domain/payment-status.js';
 import { resolveFormSheetTarget, buildWorkshopSheet, withUniqueLabels, normalizeCell } from './domain/sheet-targets.js';
 import { findCatalog, listColumns, listRows } from './db/repos/catalogs.repo.js';
 import { listLecturerEmailsByRowIds } from './db/repos/lecturer-portal.repo.js';
@@ -303,7 +304,7 @@ async function syncFormTabs(form, target, stats) {
     spreadsheetId: target.spreadsheetId,
     tabName: target.participantsTab,
     columns: columnsForForm(COLUMNS, form.fieldsConfig),
-    records: allRegistrations(form.id),
+    records: allRegistrations(form.id).map(withShownPaymentStatus),
   }, stats);
   const workshopSheet = loadWorkshopSheet(form);
   await syncTab({
@@ -468,7 +469,7 @@ async function overwriteAll(actor) {
     let tabCount = 0;
     for (const { form, target } of formSheetTargets()) {
       // List ročníku obsahuje jen sloupce, které ročník používá (#196).
-      const recs = allRegistrations(form.id);
+      const recs = allRegistrations(form.id).map(withShownPaymentStatus);
       totalRows += recs.length;
       await overwriteTab(target.spreadsheetId, target.participantsTab, columnsForForm(COLUMNS, form.fieldsConfig), recs);
       const workshopSheet = loadWorkshopSheet(form);

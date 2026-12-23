@@ -7,6 +7,7 @@ import { nowLocal } from '../../validate.js';
 import { DEFAULT_DUE_DAYS } from '../../domain/payment-matching.js';
 
 const SETTINGS_KEY = 'payment_settings';
+const SKIPPED_ROWS_KEY = 'payment_skipped_rows';
 const REG_COLS = 'id, seq_id, form_id, first_name, last_name, total_price, sponsor_support, created_at, payment_status, payment_status_auto, internal_note, nfc_uid';
 
 // Edition of an import `i`. Imports without an edition (or of a deleted one) are shared: every edition sees them.
@@ -69,6 +70,22 @@ export function markImportReverted(id) {
   tx(() => db.prepare('UPDATE payment_imports SET reverted_at = ? WHERE id = ?').run(nowLocal(), Number(id)));
 }
 
+/** @returns {Record<string, string[][]>} import id -> fingerprints of its rows left out because another edition counts them */
+export function getSkippedRows() {
+  return kvGet(SKIPPED_ROWS_KEY, {}) || {};
+}
+
+/** Remembers the rows left out of an import; an empty list forgets them. */
+export function saveSkippedRows(importId, rows) {
+  tx(() => {
+    const all = getSkippedRows();
+    if (rows.length) all[importId] = rows;
+    else if (all[importId]) delete all[importId];
+    else return;
+    kvSet(SKIPPED_ROWS_KEY, all);
+  });
+}
+
 /** Max statement_date of non-reverted imports ('' if none), optionally of one edition. */
 export function getLastStatementDate(formId = null) {
   const edition = importEditionFilter(formId);
@@ -97,12 +114,16 @@ export function getPayment(id) {
   return db.prepare('SELECT * FROM payments WHERE id = ?').get(Number(id));
 }
 
+// Payment `p` (import `i`, edition `f`) assigned to somebody deleted since; not when the whole edition is gone.
+const HAS_DELETED = `(p.state = 'matched' AND (f.id IS NOT NULL OR i.form_id IS NULL) AND EXISTS (
+  SELECT 1 FROM payment_allocations a WHERE a.payment_id = p.id AND a.registration_id NOT IN (SELECT id FROM registrations)))`;
+
 /** Payments of non-reverted imports waiting for a decision; `edition_id` is null for shared imports. */
 export function listUnresolvedPayments(formId = null) {
   const args = formId ? [Number(formId)] : [];
   return db.prepare(`
-    SELECT p.*, f.id AS edition_id FROM payments p JOIN payment_imports i ON i.id = p.import_id LEFT JOIN forms f ON f.id = i.form_id
-    WHERE i.reverted_at = '' AND p.state IN ('unmatched', 'duplicate')${formId ? ` AND (i.form_id = ? OR ${SHARED_IMPORT})` : ''}
+    SELECT p.*, f.id AS edition_id, ${HAS_DELETED} AS has_deleted FROM payments p JOIN payment_imports i ON i.id = p.import_id LEFT JOIN forms f ON f.id = i.form_id
+    WHERE i.reverted_at = '' AND (p.state IN ('unmatched', 'duplicate') OR ${HAS_DELETED})${formId ? ` AND (i.form_id = ? OR ${SHARED_IMPORT})` : ''}
     ORDER BY p.id
   `).all(...args);
 }
@@ -209,17 +230,17 @@ export function listRegistrationIdsByImport(importId) {
   `).all(Number(importId)).map((r) => r.id);
 }
 
-/** Registration ids that have any allocation or an auto-set status (optionally filtered by formId). */
+/** Registration ids that have any allocation, an auto-set or the default status (optionally filtered by formId). */
 export function listRegistrationIdsForRecheck(formId = null) {
   const n = Number(formId);
   if (Number.isInteger(n) && n > 0) {
     return db.prepare(`
       SELECT id FROM registrations
-      WHERE form_id = ? AND (payment_status_auto = 1 OR id IN (SELECT registration_id FROM payment_allocations))
+      WHERE form_id = ? AND (payment_status_auto = 1 OR payment_status = 'Čeká na platbu' OR id IN (SELECT registration_id FROM payment_allocations))
     `).all(n).map((r) => r.id);
   }
   return db.prepare(`
-    SELECT id FROM registrations WHERE payment_status_auto = 1
+    SELECT id FROM registrations WHERE payment_status_auto = 1 OR payment_status = 'Čeká na platbu'
     UNION SELECT DISTINCT registration_id FROM payment_allocations
   `).all().map((r) => r.id);
 }

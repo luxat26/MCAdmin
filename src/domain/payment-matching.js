@@ -83,7 +83,7 @@ export function hasSponsorSupport(value) {
  * Computes the payment status of one registration from price and paid amount.
  * `status` is null when no status change should be made.
  * @param {{ price: number | null, paid: number, sponsorSupport?: unknown, tolerance?: number }} input
- * @returns {{ status: string | null, diff: number | null, sponsorCovered: boolean }}
+ * @returns {{ status: string | null, diff: number | null }}
  */
 export function computePaymentState({ price, paid, sponsorSupport = '', tolerance = PAYMENT_TOLERANCE_CZK }) {
   const hasPrice = price !== null && price !== undefined && Number.isFinite(Number(price));
@@ -92,15 +92,15 @@ export function computePaymentState({ price, paid, sponsorSupport = '', toleranc
   const diff = priceNum === null ? null : paidNum - priceNum;
 
   if (paidNum <= 0) {
-    if (priceNum === null || priceNum <= 0) return { status: null, diff, sponsorCovered: false };
-    return { status: PAYMENT_STATUSES.PENDING, diff, sponsorCovered: false };
+    if (priceNum === null || priceNum <= 0) return { status: null, diff };
+    return { status: PAYMENT_STATUSES.PENDING, diff };
   }
-  if (priceNum === null) return { status: null, diff, sponsorCovered: false };
+  if (priceNum === null) return { status: null, diff };
 
-  if (Math.abs(diff) <= tolerance) return { status: PAYMENT_STATUSES.PAID, diff, sponsorCovered: false };
-  if (diff < -tolerance) return { status: PAYMENT_STATUSES.UNDERPAID, diff, sponsorCovered: false };
-  if (hasSponsorSupport(sponsorSupport)) return { status: PAYMENT_STATUSES.PAID, diff, sponsorCovered: true };
-  return { status: PAYMENT_STATUSES.OVERPAID, diff, sponsorCovered: false };
+  if (Math.abs(diff) <= tolerance) return { status: PAYMENT_STATUSES.PAID, diff };
+  if (diff < -tolerance) return { status: PAYMENT_STATUSES.UNDERPAID, diff };
+  if (hasSponsorSupport(sponsorSupport)) return { status: PAYMENT_STATUSES.PAID, diff };
+  return { status: PAYMENT_STATUSES.OVERPAID, diff };
 }
 
 /**
@@ -243,6 +243,7 @@ function cellText(cell) {
 const CURRENCY_ALIASES = { '': 'CZK', KČ: 'CZK', KC: 'CZK', '€': 'EUR', EURO: 'EUR', $: 'USD', '£': 'GBP', ZŁ: 'PLN' };
 const CURRENCY_TOKEN = /(?:euro|zł|[€$£]|kč|kc(?![a-z])|[a-z]{3})\.?/gi;
 const HEADER_CURRENCY = /€|£|(?<![a-z])(eur|euro|usd|gbp|pln|chf|huf)(?![a-z])/i;
+const HEADER_CURRENCIES = /€|£|(?<![a-z])(?:euro?|usd|gbp|pln|chf|huf|czk|kc)(?![a-z])/gi;
 
 /**
  * Currency as an ISO-like code; empty and "Kč" mean CZK.
@@ -308,15 +309,29 @@ function parseAmountCell(cell) {
   return { amount: v, currency: sign.trim() ? normalizeCurrency(sign) : '' };
 }
 
-/** Column with the currency of the payment ("Změna" and "Kurz měny" are something else). */
-function findCurrencyColumn(header) {
+/** Currency from the amount header; one that also names crowns ("Částka v Kč (EUR)") decides nothing. */
+function currencyOfHeader(text) {
+  const codes = (text.match(HEADER_CURRENCIES) || []).map(normalizeCurrency);
+  return codes.includes('CZK') ? 'CZK' : codes[0] || 'CZK';
+}
+
+/** Columns with the currency of the payment ("Změna" and "Kurz měny" are something else), the most telling first. */
+function findCurrencyColumns(header) {
   const names = header.map((t) => t.replace(/[^a-z]+/g, ' ').trim());
-  const isOther = (t) => /castka|kurz|protiuct|datum/.test(t);
-  for (const pattern of [/^(mena|currency)$/, /^(mena|currency|ccy)\b/, /\b(mena|currency|ccy)\b|^(kod|iso) meny\b/]) {
-    const i = names.findIndex((t) => pattern.test(t) && !isOther(t));
-    if (i >= 0) return i;
-  }
-  return -1;
+  const find = (pattern) => names.findIndex((t) => pattern.test(t) && !/castka|protiuct|datum/.test(t));
+  const exact = find(/^(mena|currency)$/);
+  if (exact >= 0) return [exact];
+  // "Cizí měna" vedle "Měna účtu": cizí měna platí, prázdná buňka nechá rozhodnout měnu účtu.
+  const foreign = find(/^cizi mena\b|^foreign currency\b/);
+  const named = find(/^(mena|currency|ccy)\b/);
+  const main = named >= 0 ? named : find(/\b(mena|currency|ccy)\b|^(kod|iso) meny\b/);
+  return [...new Set([foreign, main])].filter((i) => i >= 0);
+}
+
+/** Currency from the currency columns, '' when none is written; a foreign one wins ("EUR / 25,30" is EUR). */
+function currencyOfColumns(texts) {
+  const codes = texts.flatMap((text) => (/\d/.test(text) ? text.split(/[^\p{L}€$£]+/u) : [text])).filter(Boolean).map(normalizeCurrency);
+  return codes.find((code) => code !== 'CZK') ?? codes[0] ?? '';
 }
 
 const TOTAL_WORDS = new Set(['celkem', 'suma', 'soucet', 'mezisoucet', 'total', 'sum']);
@@ -390,10 +405,10 @@ export function parseStatementSheet(rows) {
     docNumber: col('doklad'),
     text: col('text'),
     amount: col('castka'),
-    currency: findCurrencyColumn(header),
   };
+  const currencyColumns = findCurrencyColumns(header);
   const legacyCurrencyIdx = col('mena');
-  const headerCurrency = normalizeCurrency(HEADER_CURRENCY.exec(header[idx.amount])?.[0]);
+  const headerCurrency = currencyOfHeader(header[idx.amount]);
   const at = (row, i) => (i >= 0 ? row[i] : null);
 
   const seen = new Map();
@@ -428,8 +443,7 @@ export function parseStatementSheet(rows) {
       continue;
     }
     const { amount } = parsed;
-    const columnText = cellText(at(row, idx.currency));
-    const columnCurrency = columnText ? normalizeCurrency(columnText) : '';
+    const columnCurrency = currencyOfColumns(currencyColumns.map((i) => cellText(row[i])));
     // Cizí měna napsaná přímo u částky platí i proti sloupci s CZK.
     const isWritten = typeof cellValue(amountCell) === 'string' && parsed.currency;
     const currency = (isWritten && (!columnCurrency || columnCurrency === 'CZK') ? parsed.currency : columnCurrency) || parsed.currency || headerCurrency;
@@ -507,15 +521,15 @@ export function formatCzDate(value) {
 
 /**
  * Builds the one-line note appended to a registration after a payment import.
- * @param {{ dateLabel: string, price: number, paid: number, sponsorCovered?: boolean }} input
+ * It says nothing about the support of others: everybody sees the note, not everybody that column (ADR-003).
+ * @param {{ dateLabel: string, price: number, paid: number }} input
  * @returns {string}
  */
-export function paymentNoteLine({ dateLabel, price, paid, sponsorCovered = false }) {
+export function paymentNoteLine({ dateLabel, price, paid }) {
   const diff = (Number(paid) || 0) - (Number(price) || 0);
   let tail;
   if (Math.abs(diff) <= PAYMENT_TOLERANCE_CZK) tail = 'zaplaceno';
   else if (diff < 0) tail = `nedoplatek ${formatCzk(-diff)}`;
-  else if (sponsorCovered) tail = `přeplatek ${formatCzk(diff)} (podpora ostatních)`;
   else tail = `přeplatek ${formatCzk(diff)}`;
   return `[Platby ${dateLabel}] cena ${formatCzk(price)}, zaplaceno ${formatCzk(paid)} → ${tail}`;
 }
