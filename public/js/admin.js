@@ -234,11 +234,10 @@ function initEventListeners() {
     dataTable.addEventListener('dblclick', (e) => {
       if (adminState.fastCellEditActive && (adminState.currentUser?.permissions?.canEdit || adminState.currentUser?.permissions?.superadmin)) {
         const td = e.target.closest('td.cell-editable');
-        if (td && !td.querySelector('input') && !td.querySelector('select')) {
-          const tr = td.closest('tr');
-          const id = Number(tr.dataset.id);
-          const field = td.dataset.field;
-          if (id && field) return startInlineEdit(id, field, td);
+        if (td) {
+          // The first click may have opened the editor already; startInlineEdit() then keeps it.
+          startInlineEdit(Number(td.closest('tr').dataset.id), td.dataset.field, td);
+          return;
         }
       }
 

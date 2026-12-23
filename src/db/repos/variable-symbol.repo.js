@@ -51,6 +51,44 @@ function usableStoredSymbol(registration, computed, id) {
 }
 
 /**
+ * Validates a manually entered variable symbol on save (1–10 non-zero digits, not colliding
+ * with another registration's stored/computed symbol, year+seq, or reserved 9xxxxxxxxx range).
+ * @param {unknown} rawSymbol
+ * @param {number} [excludeRegistrationId=0]
+ * @returns {{ ok: true, value: string } | { ok: false, error: string }}
+ */
+export function validateManualVariableSymbol(rawSymbol, excludeRegistrationId = 0) {
+  const stored = String(rawSymbol ?? '').trim();
+  if (!stored) return { ok: true, value: '' };
+  if (!/^\d{1,10}$/.test(stored)) {
+    return { ok: false, error: 'Variabilní symbol musí obsahovat 1 až 10 číslic.' };
+  }
+  const value = stored.replace(/^0+/, '');
+  if (!value) {
+    return { ok: false, error: 'Variabilní symbol nesmí být nula.' };
+  }
+  const ownId = Number(excludeRegistrationId) || 0;
+  if (ownId > 0) {
+    const ownRow = db.prepare('SELECT id, form_id, seq_id, created_at FROM registrations WHERE id = ?').get(ownId);
+    if (ownRow && value === computeSymbol(ownRow, ownId)) return { ok: true, value: stored };
+  }
+  if (/^9\d{9}$/.test(value)) {
+    return { ok: false, error: 'Tento variabilní symbol je vyhrazen systémem pro jinou registraci.' };
+  }
+  const parts = MAIN_EDITION_SYMBOL.exec(value);
+  if (isMainEditionSymbol(value, '<>', ownId) || (parts && hasRow(
+    'seq_id = ? AND substr(created_at, 1, 4) = ? AND id <> ?',
+    Number(parts[2]), parts[1], ownId,
+  ))) {
+    return { ok: false, error: 'Tento variabilní symbol odpovídá číslu přihlášky jiné osoby.' };
+  }
+  if (hasRow("ltrim(trim(variable_symbol), '0') = ? AND id <> ?", value, ownId)) {
+    return { ok: false, error: 'Tento variabilní symbol už patří jiné registraci.' };
+  }
+  return { ok: true, value: stored };
+}
+
+/**
  * Variable symbol of a registration: at most 10 digits, different for every registration of all editions and the same
  * at any time. The stored one is used when it is valid and unique, otherwise it is computed.
  * @param {{ id?: number, form_id?: number, seq_id?: number, created_at?: string, variable_symbol?: string }} registration

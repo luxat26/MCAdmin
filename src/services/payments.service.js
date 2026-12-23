@@ -196,7 +196,7 @@ export async function previewStatementImport({ fileName, buffer, formId = null, 
  * Přepočte stav platby jedné registrace podle alokací (uvnitř tx).
  * @returns {{ changed: boolean, warning: object|null }}
  */
-function recomputeRegistrationPayment(registrationId, { actor = '', paidChanged = false, perms = null } = {}) {
+function recomputeRegistrationPayment(registrationId, { actor = '', paidChanged = false, priceChanged = false, perms = null } = {}) {
   return tx(() => {
     const reg = repo.getRegistrationForPayments(registrationId);
     if (!reg) return { changed: false, warning: null };
@@ -208,8 +208,9 @@ function recomputeRegistrationPayment(registrationId, { actor = '', paidChanged 
     let warning = null;
 
     if (isStatusAutoWritable(reg)) {
-      // Cena 0 (nebo neznámá u dřívějšího automatického stavu) a nic nezaplaceno → není na co čekat.
-      const target = state.status ?? (paid <= 0 && (price === 0 || Number(reg.payment_status_auto) === 1) ? '' : null);
+      // Cena 0 a nic nezaplaceno → není na co čekat; z 0 na prázdnou (nebo neznámá u auto stavu) → Čeká na platbu.
+      const target = state.status
+        ?? (paid <= 0 ? (price === 0 ? '' : ((Number(reg.payment_status_auto) === 1 || (priceChanged && current === '')) ? PAYMENT_STATUSES.PENDING : null)) : null);
       if (target !== null && target !== current) {
         repo.setAutoPaymentStatus(reg.id, target);
         audit({ actor, action: 'update', registrationId: reg.id, field: 'payment_status', oldValue: current, newValue: target, note: AUTO_STATUS_NOTE });
@@ -241,7 +242,7 @@ export function recomputeAfterEdit(registrationId, changedFields, actor) {
   if (!reg) return;
   const isTracked = Number(reg.payment_status_auto) === 1 || repo.getPaidTotal(reg.id) > 0;
   if (changedFields.includes('total_price') || (changedFields.includes('sponsor_support') && isTracked)) {
-    recomputeRegistrationPayment(reg.id, { actor });
+    recomputeRegistrationPayment(reg.id, { actor, priceChanged: changedFields.includes('total_price') });
   }
 }
 

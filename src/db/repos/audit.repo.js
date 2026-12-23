@@ -64,8 +64,13 @@ export function findAuditEntry(id) {
  * @returns {object|null}
  */
 export function findPreviousFieldEntry(registrationId, field, beforeId) {
-  return db.prepare('SELECT * FROM audit_log WHERE registration_id = ? AND field = ? AND id < ? ORDER BY id DESC LIMIT 1')
-    .get(Number(registrationId), field, Number(beforeId)) || null;
+  return db.prepare(`
+    SELECT * FROM audit_log
+    WHERE registration_id = ? AND field = ? AND id < ?
+      AND action IN ('update', 'conflict')
+      AND (reverted_at IS NULL OR reverted_at = '')
+    ORDER BY id DESC LIMIT 1
+  `).get(Number(registrationId), field, Number(beforeId)) || null;
 }
 
 /**

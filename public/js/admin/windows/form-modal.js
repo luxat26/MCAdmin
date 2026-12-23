@@ -6,7 +6,7 @@ import { apiFetch, showActionToast, openModal, closeModal, hideWinHoverTooltip, 
 import { loadFormFieldOptions } from './forms-manager.js';
 import { renderParticipantEmailHistory } from './email-history.js';
 import { renderParticipantLiveMailHistory } from './live-mail-history.js';
-import { renderRecordForm, diffRecordValues, recordInputId } from './record-form-builder.js';
+import { renderRecordForm, diffRecordValues, recordInputId, recordInputError } from './record-form-builder.js';
 
 function getCurrentAdminFormObj() {
   const forms = adminState.adminForms || [];
@@ -16,6 +16,8 @@ function getCurrentAdminFormObj() {
 /** Values of the rendered field inputs right after opening; saving sends only what differs. */
 let initialFieldValues = {};
 let renderedFieldKeys = [];
+/** What the window shows, a new object on every open: a save compares it to learn whether its window is still there. */
+let openedForm = { formId: null, name: '' };
 
 function readFieldValues() {
   const values = {};
@@ -28,7 +30,7 @@ function readFieldValues() {
 }
 
 /** Renders tabs 1–6 of the record modal from the live SSOT columns (issue #164). */
-function renderRecordFields(record, { canEdit, formId = adminState.currentFormId }) {
+function renderRecordFields(record, { canEdit, formId, name }) {
   document.querySelectorAll('#recordEditForm .modal-form-data-tab, #recordEditForm .modal-form-data-panel').forEach((el) => el.remove());
   const { tabsHtml, panelsHtml, fieldKeys } = renderRecordForm({
     columns: getColumnsForForm(formId),
@@ -40,6 +42,8 @@ function renderRecordFields(record, { canEdit, formId = adminState.currentFormId
   document.getElementById('modalTabNotesMail')?.insertAdjacentHTML('beforebegin', tabsHtml);
   document.getElementById('modal-sec-notes-mail')?.insertAdjacentHTML('beforebegin', panelsHtml);
   renderedFieldKeys = fieldKeys;
+  openedForm = { formId, name };
+  setFormError('');
   initialFieldValues = readFieldValues();
 }
 
@@ -74,7 +78,7 @@ export async function openNewRegistrationModal() {
   const saveBtn = document.getElementById('saveRecordBtn');
   if (saveBtn) saveBtn.disabled = false;
 
-  renderRecordFields({}, { canEdit: true, formId: targetFormId });
+  renderRecordFields({}, { canEdit: true, formId: targetFormId, name: 'Nová registrace' });
   const noteInput = document.getElementById('m_internal_note');
   if (noteInput) noteInput.disabled = false;
 
@@ -105,7 +109,7 @@ export async function openRecordEditModal(recordId, initialTabId = null, options
     if (!adminState.fieldOptionsByForm?.[targetFormId]) {
       await loadFormFieldOptions(targetFormId);
     }
-    renderRecordFields(rec, { canEdit, formId: targetFormId });
+    renderRecordFields(rec, { canEdit, formId: targetFormId, name: `Registrace #${displayId}` });
     const noteInput = document.getElementById('m_internal_note');
     if (noteInput) {
       noteInput.value = rec.internal_note ?? '';
@@ -144,17 +148,71 @@ function showSavedToast(text, warnings) {
   else showActionToast(text);
 }
 
-/** Server field errors with field labels: the field may sit in a tab that is not visible. */
-function formatFieldErrors(errors) {
-  const cols = getColumnsForForm(adminState.currentFormId);
+/** Save error above the tab body: stays visible on every tab until the next save or open. */
+function setFormError(text) {
+  const box = document.getElementById('recordFormError');
+  if (box) box.textContent = text;
+}
+
+/** False once the window was closed (button or mobile Back) or opened again since `saved` was captured. */
+function isStillOpen(saved) {
+  return saved === openedForm && document.getElementById('formModalBackdrop')?.style.display !== 'none';
+}
+
+/** Failed save whose window is gone: names the registration and leaves the current window alone. */
+function showLostSaveError(saved, text) {
+  showActionToast(`${saved.name} neuložena – ${text}`, 'error');
+}
+
+/** Fields the browser cannot read (`{ key: message }`, same shape as the server errors). */
+function readInputErrors() {
+  const errors = {};
+  for (const key of renderedFieldKeys) {
+    const message = recordInputError(document.getElementById(recordInputId(key)));
+    if (message) errors[key] = message;
+  }
+  return errors;
+}
+
+/** Shows field errors and opens the tab with the first of them. */
+function showFieldErrors(errors) {
+  setFormError(formatFieldErrors(errors, openedForm.formId));
+  const firstKey = renderedFieldKeys.find((key) => errors[key]);
+  const input = firstKey ? document.getElementById(recordInputId(firstKey)) : null;
+  const panel = input?.closest('.modal-form-tab-panel');
+  if (!panel) return;
+  switchModalTab(document.querySelector(`#modalFormTabs [data-modaltab="${panel.id}"]`));
+  input.focus({ preventScroll: true });
+  input.scrollIntoView({ block: 'center' }); // not under the sticky error box on a phone
+}
+
+/** Field errors with field labels: the field may sit in a tab that is not visible. */
+function formatFieldErrors(errors, formId) {
+  const cols = getColumnsForForm(formId);
   const labelOf = (key) => cols.find((c) => c.key === key)?.label || key;
   return Object.entries(errors).map(([key, msg]) => `${labelOf(key)}: ${msg}`).join('\n');
+}
+
+async function showSaveError(res, saved) {
+  const result = await res.json().catch(() => ({}));
+  const text = result.error || `Chyba při ukládání (${res.status}).`;
+  if (!isStillOpen(saved)) showLostSaveError(saved, result.errors ? formatFieldErrors(result.errors, saved.formId) : text);
+  else if (result.errors) showFieldErrors(result.errors);
+  else setFormError(text);
 }
 
 export async function saveRecordForm(e) {
   if (e) e.preventDefault();
   const recordId = document.getElementById('editRecordId').value;
   const isNew = !recordId;
+  const saved = openedForm;
+
+  setFormError('');
+  const inputErrors = readInputErrors();
+  if (Object.keys(inputErrors).length) {
+    showFieldErrors(inputErrors);
+    return;
+  }
 
   // New registration sends every field; an edit sends only the fields the admin changed.
   const values = readFieldValues();
@@ -171,34 +229,31 @@ export async function saveRecordForm(e) {
     if (isNew) {
       const res = await apiFetch('/api/admin/registrations', {
         method: 'POST',
-        body: JSON.stringify({ data, formId: adminState.currentFormId || 1 }),
+        body: JSON.stringify({ data, formId: saved.formId }),
       });
+      if (!res.ok) return await showSaveError(res, saved);
       const result = await res.json();
-      if (!res.ok) {
-        if (result.errors) throw new Error(formatFieldErrors(result.errors));
-        throw new Error(result.error || 'Chyba při vytváření');
-      }
       showSavedToast(`Registrace #${result.seq_id || result.id} vytvořena`, result.warnings);
     } else {
       const res = await apiFetch(`/api/admin/registrations/${recordId}`, {
         method: 'PATCH',
         body: JSON.stringify({ data }),
       });
+      if (!res.ok) return await showSaveError(res, saved);
       const result = await res.json();
-      if (!res.ok) {
-        if (result.errors) throw new Error(formatFieldErrors(result.errors));
-        throw new Error(result.error || 'Chyba při ukládání');
-      }
       showSavedToast(`Registrace #${result.registration?.seq_id || recordId} uložena`, result.warnings);
     }
 
-    closeFormModal();
+    if (isStillOpen(saved)) closeFormModal();
     await window.loadAdminForms?.();
     await window.loadRegistrations?.();
   } catch (err) {
-    showActionToast('Chyba při ukládání: ' + err.message, 'error');
+    const text = 'Chyba při ukládání: ' + err.message;
+    if (isStillOpen(saved)) setFormError(text);
+    else showLostSaveError(saved, text);
   } finally {
-    if (saveBtn) saveBtn.disabled = false;
+    // Another registration may be open by now, its own save controls the button.
+    if (saveBtn && saved === openedForm) saveBtn.disabled = false;
   }
 }
 

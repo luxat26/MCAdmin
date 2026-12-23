@@ -88,18 +88,29 @@ function labelText(col) {
   return `${col.label || col.key}${col.sensitive ? ' ⚠' : ''}:`;
 }
 
-function renderSelect(col, value, attrs) {
+/**
+ * Option tags of a select with the stored value always selected, even when it is empty or not in the list.
+ * @param {Array<*>} options
+ * @param {*} value stored value
+ * @param {{ emptyChoice?: boolean }} [opts] offer the empty choice also when a value is stored
+ */
+export function renderSelectOptions(options, value, { emptyChoice = true } = {}) {
   const current = toText(value).trim();
-  const options = (col.options || []).map(toText);
-  const hit = current ? options.find((o) => o.toLowerCase() === current.toLowerCase()) : undefined;
-  const optionHtml = options.map((o) => (
+  const choices = (options || []).map(toText).filter((o) => o !== '');
+  const hit = current ? choices.find((o) => o.toLowerCase() === current.toLowerCase()) : undefined;
+  const optionHtml = choices.map((o) => (
     `<option value="${escapeHtml(o)}"${o === hit ? ' selected' : ''}>${escapeHtml(o)}</option>`
   ));
   // A stored value missing from the list must stay visible and selected, otherwise saving would erase it.
   if (current && hit === undefined) {
     optionHtml.push(`<option value="${escapeHtml(current)}" selected>⚠ ${escapeHtml(current)} (mimo seznam)</option>`);
   }
-  return `<select class="win-select" ${attrs}><option value=""${current ? '' : ' selected'}>(Nevybráno)</option>${optionHtml.join('')}</select>`;
+  if (emptyChoice || !current) optionHtml.unshift(`<option value=""${current ? '' : ' selected'}>(Nevybráno)</option>`);
+  return optionHtml.join('');
+}
+
+function renderSelect(col, value, attrs) {
+  return `<select class="win-select" ${attrs}>${renderSelectOptions(col.options, value)}</select>`;
 }
 
 /**
@@ -112,7 +123,7 @@ export function renderRecordField(col, value, { canEdit = true } = {}) {
   const key = escapeHtml(col.key);
   const id = escapeHtml(recordInputId(col.key));
   // No HTML `required`: a required field in a hidden tab would block submit silently and ignore
-  // per-form overrides; the server validates and its errors are shown as a toast.
+  // per-form overrides; the server validates and its errors are shown in the window.
   const attrs = `id="${id}" name="${key}"${canEdit ? '' : ' disabled'}`;
   const wide = ` style="display: flex;${isWide(col) ? ' grid-column: 1 / -1;' : ''}"`;
 
@@ -132,11 +143,22 @@ export function renderRecordField(col, value, { canEdit = true } = {}) {
       control = `<textarea class="win-textarea" ${attrs} rows="2"${max}${placeholder}>${escapeHtml(toText(value))}</textarea>`;
     } else {
       const type = INPUT_TYPES[col.type] || 'text';
-      control = `<input class="win-input" ${attrs} type="${type}" value="${escapeHtml(toText(value))}"${max}${placeholder}>`;
+      const step = type === 'number' ? ' step="any"' : '';
+      control = `<input class="win-input" ${attrs} type="${type}"${step} value="${escapeHtml(toText(value))}"${max}${placeholder}>`;
     }
   }
   return `<div class="form-group" data-col="${key}"${wide}>`
     + `<label for="${id}" style="font-weight: bold; font-size: 11px;">${escapeHtml(labelText(col))}</label>${control}</div>`;
+}
+
+/**
+ * Unreadable text in a number/date input reads as '' in JS, so saving it would erase the stored value.
+ * @param {{ type?: string, validity?: { badInput?: boolean } }} input
+ * @returns {string|null} error message, or null when the browser can read the input
+ */
+export function recordInputError(input) {
+  if (!input?.validity?.badInput) return null;
+  return input.type === 'number' ? 'Zadejte platné číslo.' : 'Neplatné datum.';
 }
 
 /**
