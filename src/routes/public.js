@@ -268,11 +268,8 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
     }
 
     // Sourozenecká sleva (#200): sourozenec musí být už přihlášený ve stejném ročníku.
-    const namesEnabled = SIBLING_NAME_FIELDS.every((k) => {
-      const ov = form.fieldsConfig?.[k] || {};
-      return !ov.deleted && ov.enabled === true;
-    });
-    const siblingErrors = checkSiblingReference(v.data, db.prepare('SELECT first_name, last_name FROM registrations WHERE form_id = ?').all(form.id), { namesEnabled });
+    const namesEnabled = SIBLING_NAME_FIELDS.every((k) => k in input && !hiddenKeys.has(k));
+    const siblingErrors = checkSiblingReference(v.data, db.prepare('SELECT first_name, last_name, birth_date FROM registrations WHERE form_id = ?').all(form.id), { namesEnabled });
     if (Object.keys(siblingErrors).length) {
       return { conflict: { error: Object.values(siblingErrors)[0], errors: siblingErrors } };
     }
