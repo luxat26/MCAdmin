@@ -177,7 +177,7 @@ const errHtml = (key, msg) => `<div class="field-error-msg${msg ? ' visible' : '
 const checked = (on) => (on ? ' checked' : '');
 const selectedCls = (on) => (on ? ' is-selected' : '');
 
-function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading, offer, stay, allowedSlots }) {
+function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading, uploadLocked, offer, stay, allowedSlots }) {
   const errCls = error ? ' has-error' : '';
   const ph = escapeHtml(loc(field.placeholder, lang));
   const maxLen = field.maxLength ? ` maxlength="${Number(field.maxLength)}"` : '';
@@ -218,11 +218,11 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
     case 'photo': {
       const photo = attachments[0];
       const preview = photo ? `<div class="lec-photo-preview">${photo.src ? `<img src="${escapeHtml(photo.src)}" alt="${escapeHtml(photo.filename)}">` : ''}<span>${escapeHtml(photo.filename)}</span><button type="button" class="lec-btn-mini" data-action="remove-photo">${escapeHtml(t(lang, 'profPhotoRemoveBtn'))}</button></div>` : '';
-      return `<div class="lec-upload-box"><div class="lec-upload-controls"><label class="lec-upload-btn" for="${id}-file">📷 ${escapeHtml(t(lang, isUploading ? 'profPhotoUploading' : 'profPhotoUploadBtn'))}</label><input class="lec-upload-input" id="${id}-file" data-upload="lecturers" type="file" accept="image/webp,image/jpeg,image/png"></div>${preview}</div>`;
+      return `<div class="lec-upload-box"><div class="lec-upload-controls"><label class="lec-upload-btn" for="${id}-file">📷 ${escapeHtml(t(lang, isUploading ? 'profPhotoUploading' : 'profPhotoUploadBtn'))}</label><input class="lec-upload-input" id="${id}-file" data-upload="lecturers" type="file" accept="image/webp,image/jpeg,image/png"${uploadLocked ? ' disabled' : ''}></div>${preview}</div>`;
     }
     case 'attachments': {
       const list = attachments.map((a) => `<div class="lec-att-item"><div class="lec-att-info">${a.mimeType === 'application/pdf' ? '<span>📄</span>' : `<img class="lec-att-thumb" src="${escapeHtml(a.src)}" alt="${escapeHtml(a.filename)}">`}<span class="lec-att-name">${escapeHtml(a.filename)}</span><span class="lec-att-size">${escapeHtml(formatFileSize(a.sizeBytes))}</span></div><label class="lec-att-share"><input type="checkbox" data-share-att="${Number(a.id)}"${checked(a.sharedWithParticipants)}><span>${escapeHtml(t(lang, 'wsAttShareLabel'))}</span></label><button type="button" class="lec-btn-mini" data-action="remove-ws-att" data-ws="${wsIndex}" data-att-id="${Number(a.id)}">${escapeHtml(t(lang, 'wsAttRemoveBtn'))}</button></div>`).join('');
-      return `<div class="lec-upload-box"><div class="lec-upload-controls"><label class="lec-upload-btn" for="${id}-file">📎 ${escapeHtml(t(lang, isUploading ? 'wsAttUploading' : 'wsAttUploadBtn'))}</label><input class="lec-upload-input" id="${id}-file" data-upload="workshops" data-ws="${wsIndex}" type="file" accept="application/pdf,.pdf" multiple></div>${list ? `<div class="lec-att-list">${list}</div>` : ''}</div>`;
+      return `<div class="lec-upload-box"><div class="lec-upload-controls"><label class="lec-upload-btn" for="${id}-file">📎 ${escapeHtml(t(lang, isUploading ? 'wsAttUploading' : 'wsAttUploadBtn'))}</label><input class="lec-upload-input" id="${id}-file" data-upload="workshops" data-ws="${wsIndex}" type="file" accept="application/pdf,.pdf" multiple${uploadLocked ? ' disabled' : ''}></div>${list ? `<div class="lec-att-list">${list}</div>` : ''}</div>`;
     }
     default: {
       const token = AUTOFILL_TOKENS[`${field.entity}.${field.key}`];
@@ -238,17 +238,17 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
  * @param {unknown} value UI value.
  * `offer` + `stay` feed the meal grid, `notice` is an info box under the control (issue #277),
  * `allowedSlots` limits the slot options to the lecturer's stay (null = all).
- * @param {{ id: string, errKey: string, lang: 'cs'|'en', error?: string, wsIndex?: number|null, attachments?: object[], isUploading?: boolean, offer?: object, stay?: object, notice?: string, allowedSlots?: Set<string>|null }} ctx
+ * @param {{ id: string, errKey: string, lang: 'cs'|'en', error?: string, wsIndex?: number|null, attachments?: object[], isUploading?: boolean, uploadLocked?: boolean, offer?: object, stay?: object, notice?: string, allowedSlots?: Set<string>|null }} ctx
  * @returns {string}
  */
-export function renderPortalField(field, value, { id, errKey, lang, error = '', wsIndex = null, attachments = [], isUploading = false, offer = null, stay = null, notice = '', allowedSlots = null }) {
+export function renderPortalField(field, value, { id, errKey, lang, error = '', wsIndex = null, attachments = [], isUploading = false, uploadLocked = isUploading, offer = null, stay = null, notice = '', allowedSlots = null }) {
   const wide = WIDE_TYPES.has(field.type) || WIDE_KEYS.has(`${field.entity}.${field.key}`);
   const labelText = `${escapeHtml(loc(field.label, lang))}${field.required ? '<span class="required-star">*</span>' : ''}`;
   const isSingle = ['text', 'textarea', 'number'].includes(field.type);
   const label = isSingle ? `<label class="field-label" for="${id}">${labelText}</label>` : `<span class="field-label">${labelText}</span>`;
   const help = loc(field.help, lang);
   const errBlock = errHtml(errKey, error);
-  const control = renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading, offer, stay, allowedSlots });
+  const control = renderControl(field, value, { id, lang, error, errBlock, wsIndex, attachments, isUploading, uploadLocked, offer, stay, allowedSlots });
   const noticeHtml = notice ? `<p class="lec-notice">${escapeHtml(notice)}</p>` : '';
   const controlWithNotice = noticeHtml && field.type === 'yes_no' ? `<div class="lec-control-with-notice">${control}${noticeHtml}</div>` : `${control}${noticeHtml}`;
   const body = field.type === 'textarea' && field.maxWords ? controlWithNotice : `${controlWithNotice}${errBlock}`;
