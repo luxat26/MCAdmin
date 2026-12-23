@@ -155,6 +155,9 @@ test('#389 portal fits 320px phones and the price notice sits under Yes/No', () 
   }
   has(base, '.lec-ws-summary-title .lec-badge-archived', 'flex-shrink: 0');
 
+  // A min-width would let the label shrink below its longest word and print it over the answer.
+  assert.doesNotMatch(css, /\.reg-summary-label[^{]*\{[^}]*(?:min-width|flex)/, 'summary labels keep their automatic minimum width');
+
   has(tablet, '.lec-att-name', 'white-space: normal; overflow-wrap: anywhere');
   has(tablet, '.meal-picker-cell', 'padding: 8px 6px');
   has(phone, '.lec-stay-side', 'grid-template-columns: 1fr');

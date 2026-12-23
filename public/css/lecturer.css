@@ -194,7 +194,6 @@
 .lec-ws-summary-title .lec-badge-archived { flex-shrink: 0; }
 .lec-ws-summary-meta { font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; overflow-wrap: anywhere; }
 /* Long e-mail wraps; the min width keeps short answers („Ano“) whole next to a long label */
-.lec-summary-group .reg-summary-label { min-width: 3.5em; }
 .lec-summary-group .reg-summary-val { min-width: 40%; overflow-wrap: anywhere; }
 
 @media (max-width: 600px) {
