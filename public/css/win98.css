@@ -1139,6 +1139,23 @@ input, select, textarea, button {
   gap: 8px;
 }
 
+.record-form-error {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--w98-gray);
+  padding: 6px 10px;
+  max-height: 96px;
+  overflow-y: auto;
+  color: #a00;
+  font-weight: bold;
+  white-space: pre-line;
+}
+
+.record-form-error:empty {
+  display: none;
+}
+
 .rename-form-grid {
   display: grid;
   grid-template-columns: 1.3fr 1fr 1fr auto auto auto;
