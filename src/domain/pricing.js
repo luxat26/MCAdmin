@@ -213,6 +213,7 @@ export const bedsCountOf = (room) => Math.max(1, Math.floor(Number(room?.bedsCou
  * Najde pokoj a lůžko podle libovolného zápisu („Pokoj 01 / Lůžko 1“, „Pokoj - 01 / Lůžko 1“, jen „Pokoj 01“).
  * Přesný název pokoje má přednost před zkráceným, aby se dva různé pokoje nespletly.
  * Jediné místo, kde se text lůžka vykládá: obsazenost, kolize, určení pokoje i cena tak vidí totéž.
+ * U společné místnosti (`shared`, #477) je číslo jen pořadí přihlášky, platí proto i nad kapacitou.
  * @param {{ rooms?: Array<object> }} house
  * @param {unknown} bedLabel
  * @returns {{ room: object, bedIndex: number|null } | null} `bedIndex: null` = celý pokoj (zápis bez lůžka)
@@ -226,7 +227,7 @@ export function findRoomBed(house, bedLabel) {
 
   const [, name, index] = /^(.+) \/ lůžko ([1-9]\d*)$/.exec(full) || [];
   const room = name ? findRoom(name) : null;
-  if (room && Number(index) <= bedsCountOf(room)) return { room, bedIndex: Number(index) };
+  if (room && (room.shared || Number(index) <= bedsCountOf(room))) return { room, bedIndex: Number(index) };
   const wholeRoom = findRoom(full);
   return wholeRoom ? { room: wholeRoom, bedIndex: null } : null;
 }

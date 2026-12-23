@@ -3,7 +3,7 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, setServerToday, clearSelectedBed, updateLivePriceTally, accChoiceKey, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
+import { loadAccommodationData, hasSharedRoom, setServerToday, clearSelectedBed, updateLivePriceTally, accChoiceKey, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
 import { enhanceMealPicker } from './participant/meal-picker.js';
 import { updateConditionalFields, isFieldInDiscountRule, readSubmission, forgetOwnValues } from './participant/form-rules-ui.js';
 import { enhanceLiquidControls, syncLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
@@ -250,7 +250,7 @@ function validateStepFields(stepIndex) {
     const key = accChoiceKey();
     if (!document.getElementById(`f_${key}`)?.value) {
       setFieldError(key, participantAccState.bedOffered
-        ? 'Vyberte si prosím konkrétní lůžko nebo zvolte možnost Vlastní / Bez ubytování.'
+        ? `Vyberte si prosím ${hasSharedRoom() ? 'lůžko nebo místo ve společné místnosti,' : 'konkrétní lůžko'} nebo zvolte možnost Vlastní / Bez ubytování.`
         : 'Vyberte si prosím ubytovací objekt.');
       valid = false;
     }

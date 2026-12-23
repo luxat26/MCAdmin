@@ -12,6 +12,7 @@ import { interpolateTemplate } from './domain/template-vars.js';
 import { parsePriceNumber } from './domain/payment-status.js';
 import { formatCzDate } from './domain/payment-matching.js';
 import { getPaidTotal, getLastStatementDate } from './db/repos/payments.repo.js';
+import { withPublicBedLabels } from './db/repos/catalog-usage.repo.js';
 import { getWorkshopTemplateVars } from './services/catalog-options.service.js';
 import { nowLocal } from './validate.js';
 import { pingRelay, createRelayTransport } from './services/email-relay.js';
@@ -80,7 +81,7 @@ const QR_TEXT = '[Platební QR kód]';
  */
 export async function compileEmail({ template, registration, config = null, allowedColumns = null, toParticipant = false }) {
   const cfg = config || getEmailConfig();
-  const reg = registration || {};
+  const [reg] = withPublicBedLabels([registration || {}]);
 
   const canUse = (key) => allowedColumns === null || (Array.isArray(allowedColumns) && allowedColumns.includes(key));
   const canShow = (key) => toParticipant || canUse(key);

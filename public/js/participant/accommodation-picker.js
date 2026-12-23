@@ -26,6 +26,9 @@ export function setServerToday(today) {
   participantAccState.dayShiftMs = (Date.parse(today) - Date.parse(pragueToday())) || 0;
 }
 
+/** Does any limited house offer a shared room, where the visitor takes a place but no concrete bed (#477)? */
+export const hasSharedRoom = () => participantAccState.houses.some((h) => !h.unlimited && (h.rooms || []).some((r) => r.shared));
+
 /** Form field that holds the visitor's choice and shows its error. */
 export const accChoiceKey = () => (participantAccState.bedOffered ? 'accommodation_bed' : 'accommodation_house');
 
@@ -195,6 +198,20 @@ function onPickerClick(e) {
   if (hadFocus) (root.querySelector(`[data-acc="${key}"]`) || root.querySelector('.acc-house-tile.active'))?.focus();
 }
 
+/**
+ * The single control of a shared room (#477). The server offers it as the only item of `beds`, labelled by the room name.
+ */
+function renderSharedRoomButton(room, accKey, isSelected, restriction) {
+  const [bed] = room.beds || [];
+  if (!bed) return '';
+  const button = (text, attrs, style) => `<button type="button" class="btn ${style}" ${attrs} aria-label="${escapeHtml(`${text} – ${bed.bedLabel}`)}">${escapeHtml(text)}</button>`;
+  const isBlocked = bed.isOccupied || (restriction && !isSelected);
+  if (isBlocked) return button(bed.isOccupied ? 'Obsazeno' : restriction, 'disabled', 'btn-secondary');
+  return isSelected
+    ? button('✓ Vybráno (kliknutím zrušit)', `data-acc="${accKey}" aria-pressed="true"`, 'btn-secondary')
+    : button(`Vybrat místo (volno ${Number(room.freeCount || 0)})`, `data-acc="${accKey}" aria-pressed="false"`, 'btn-primary');
+}
+
 function renderRoomCard(room, roomIdx, houseIdx, houseName, curSelectedBed) {
   let cardClass = 'acc-room-card';
   if (room.badgeColor === '#e53935') cardClass += ' card-female';
@@ -202,7 +219,9 @@ function renderRoomCard(room, roomIdx, houseIdx, houseName, curSelectedBed) {
   else if (room.badgeColor === '#5e35b1') cardClass += ' card-family';
   const restriction = roomRestrictionFor(room);
 
-  const bedsHtml = (room.beds || []).map((bed, bedIdx) => {
+  const isShared = room.shared === true;
+  const isSharedSelected = isShared && curSelectedBed?.houseName === houseName && curSelectedBed.bedLabel === room.beds?.[0]?.bedLabel;
+  const bedsHtml = isShared ? renderSharedRoomButton(room, `bed:${houseIdx}:${roomIdx}:0`, isSharedSelected, restriction) : (room.beds || []).map((bed, bedIdx) => {
     const accKey = `bed:${houseIdx}:${roomIdx}:${bedIdx}`;
     if (bed.isOccupied) {
       const genderIcon = bed.gender === 'Žena' ? ' ♀' : (bed.gender === 'Muž' ? ' ♂' : '');
@@ -287,6 +306,7 @@ export function renderAccommodationPicker() {
   const curHouseIdx = houses.indexOf(curHouse);
   const selectedPrice = selectedBed && choicePrice(selectedBed.houseName, selectedBed.bedLabel);
 
+  const bedPrompt = `Vyberte objekt a volné lůžko (+)${hasSharedRoom() ? ' nebo místo' : ''}, nebo zvolte vlastní ubytování.`;
   const selectionBannerHtml = selectedBed
     ? `
       <div class="acc-selection-banner">
@@ -304,7 +324,7 @@ export function renderAccommodationPicker() {
       <div class="acc-selection-banner is-empty">
         <div class="acc-selection-info">
           <span class="acc-selection-icon">ℹ️</span>
-          <span>${bedOffered ? 'Vyberte objekt a volné lůžko (+), nebo zvolte vlastní ubytování.' : 'Vyberte ubytovací objekt.'}</span>
+          <span>${bedOffered ? bedPrompt : 'Vyberte ubytovací objekt.'}</span>
         </div>
       </div>
     `;

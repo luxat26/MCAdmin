@@ -3,7 +3,7 @@
 //  a idempotentní naplnění systémových číselníků z src/fields.js.
 // =============================================================================
 
-import { buildSystemCatalogSeed, PRICING_CATALOG, DIET_SURCHARGE_COLUMN } from '../domain/catalog-seed.js';
+import { buildSystemCatalogSeed, PRICING_CATALOG, DIET_SURCHARGE_COLUMN, SHARED_ROOM_COLUMN } from '../domain/catalog-seed.js';
 import { buildDefaultLecturerPortalSchema } from '../domain/lecturer-portal-schema.js';
 import { nowLocal } from '../validate.js';
 
@@ -341,4 +341,23 @@ export function migrateLockDefaultCatalogColumns(db) {
     WHERE key = ? AND catalog_id IN (SELECT id FROM catalogs WHERE slug = ? AND is_system = 1)
   `);
   for (const [slug, key] of FORMERLY_UNLOCKED_COLUMNS) lock.run(key, slug);
+}
+
+/**
+ * Migrace 033 (#477): do Pokojů všech ročníků doplní sloupec „Bez výběru lůžka“ (vypnutý, řádky se nemění).
+ * Má-li ročník vlastní sloupec téhož názvu, zůstane beze změny a nový se odliší dovětkem. Opakované volání je no-op.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function migrateSharedRoomColumn(db) {
+  const { key, label, type } = SHARED_ROOM_COLUMN;
+  const columnsOf = db.prepare('SELECT label, sort_order FROM catalog_columns WHERE catalog_id = ?');
+  const insert = db.prepare(`
+    INSERT OR IGNORE INTO catalog_columns (catalog_id, key, label, type, options, link_catalog_id, link_multi, is_locked, is_required, sort_order)
+    VALUES (?, ?, ?, ?, '[]', NULL, 0, 1, 0, ?)
+  `);
+  for (const { id } of db.prepare("SELECT id FROM catalogs WHERE slug = 'rooms_accommodation' AND is_system = 1").all()) {
+    const columns = columnsOf.all(id);
+    const isLabelTaken = columns.some((c) => c.label.toLowerCase() === label.toLowerCase());
+    insert.run(id, key, isLabelTaken ? `${label} (společná místnost)` : label, type, Math.max(0, ...columns.map((c) => c.sort_order)) + 10);
+  }
 }

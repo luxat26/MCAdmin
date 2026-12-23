@@ -4,10 +4,10 @@
 //  popisky „Název – Lektor“, kapacity a obsazenost.
 // =============================================================================
 
-import { splitWorkshopLabel } from './catalog-seed.js';
+import { splitWorkshopLabel, SHARED_ROOM_COLUMN } from './catalog-seed.js';
 import { roomAudience } from './room-audience.js';
 import { isNoLodgingHouse } from './pricing.js';
-import { formatRoomBedLabel, bedKey, bedsCountOf, findRoomBed, houseBedLabel } from './room-beds.js';
+import { formatRoomBedLabel, bedKey, bedsCountOf, findRoomBed, houseBedLabel, houseRoomLabel } from './room-beds.js';
 
 export { cleanRoomName, formatRoomBedLabel } from './room-beds.js';
 
@@ -219,10 +219,11 @@ function numOr(value, fallback) {
  * @param {{ rows?: Array<object> } | null} housesCatalog
  * @param {{ rows?: Array<object> } | null} roomsCatalog
  * @param {Array<{ id: string, name: string }>} [staticConfig]
+ * @param {{ withArchived?: boolean }} [options] `withArchived` = i archivované řádky, pro výklad dříve uložených hodnot
  */
-export function buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, staticConfig = []) {
-  const activeHouses = (housesCatalog?.rows || []).filter((r) => !r.archived);
-  const activeRooms = (roomsCatalog?.rows || []).filter((r) => !r.archived);
+export function buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, staticConfig = [], { withArchived = false } = {}) {
+  const activeHouses = (housesCatalog?.rows || []).filter((r) => withArchived || !r.archived);
+  const activeRooms = (roomsCatalog?.rows || []).filter((r) => withArchived || !r.archived);
   const houses = [];
 
   for (const houseRow of activeHouses) {
@@ -241,6 +242,7 @@ export function buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, sta
         badge: r.data?.badge || null,
         badgeColor: r.data?.badge_color || null,
         audience: r.data?.audience || 'Kdokoli',
+        shared: r.data?.[SHARED_ROOM_COLUMN.key] === true,
       }));
 
     const houseAliases = new Set(aliasesOf(houseRow, 'name').map(lower));
@@ -261,8 +263,33 @@ export function buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, sta
 }
 
 /**
+ * Uložené registrace podle pokojů objektu: pokoj → { count, beds: lůžko → registrace };
+ * klíč null = zápis bez lůžka (u běžného pokoje zabírá celý pokoj, ve společné místnosti jedno místo).
+ * @returns {Map<object, { count: number, beds: Map<number|null, object> }>}
+ */
+export function groupByRoom(houseCfg, occupiedRows) {
+  const takenByRoom = new Map();
+  for (const r of occupiedRows || []) {
+    if (lower(r.accommodation_house) !== lower(houseCfg.name)) continue;
+    const found = findRoomBed(houseCfg, r.accommodation_bed);
+    if (!found) continue;
+    const taken = takenByRoom.get(found.room) || { count: 0, beds: new Map() };
+    taken.count += 1;
+    taken.beds.set(found.bedIndex, r);
+    takenByRoom.set(found.room, taken);
+  }
+  return takenByRoom;
+}
+
+function publicOccupant(r) {
+  const lastInitial = r.last_name ? ` ${String(r.last_name).trim().charAt(0)}.` : '';
+  return { occupant: `${r.first_name || ''}${lastInitial}`.trim() || 'Účastník', gender: r.gender || null };
+}
+
+/**
  * Sestaví živou obsazenost objektů, pokojů a lůžek pro veřejné API (`/rooms`)
  * a zároveň spočítá obsazenost řádků číselníku `rooms_accommodation` (`roomCounts`).
+ * Společná místnost (`shared`, #477) má místo lůžek jedinou volbu a jen počty, nikdy jména.
  * @param {Array<object>} houseConfigs
  * @param {Array<{ id: number, first_name?: string, last_name?: string, gender?: string, accommodation_house?: string, accommodation_bed?: string }>} occupiedRows
  * @returns {{ houses: Array<object>, roomCounts: Record<number, number> }}
@@ -270,30 +297,22 @@ export function buildCatalogAccommodationConfig(housesCatalog, roomsCatalog, sta
 export function buildLiveAccommodationHouses(houseConfigs, occupiedRows) {
   const roomCounts = {};
   const houses = (houseConfigs || []).map((houseCfg) => {
-    const houseNameLower = lower(houseCfg.name);
     const unlimited = !!houseCfg.unlimited;
-    // Pokoj → { count, beds: lůžko → účastník }; klíč null = starší zápis bez lůžka, zabírá celý pokoj.
-    const takenByRoom = new Map();
-    for (const r of occupiedRows || []) {
-      if (lower(r.accommodation_house) !== houseNameLower) continue;
-      const found = findRoomBed(houseCfg, r.accommodation_bed);
-      if (!found) continue;
-      const taken = takenByRoom.get(found.room) || { count: 0, beds: new Map() };
-      const lastInitial = r.last_name ? ` ${String(r.last_name).trim().charAt(0)}.` : '';
-      taken.count += 1;
-      taken.beds.set(found.bedIndex, {
-        occupant: `${r.first_name || ''}${lastInitial}`.trim() || 'Účastník',
-        gender: r.gender || null,
-      });
-      takenByRoom.set(found.room, taken);
-    }
+    const takenByRoom = groupByRoom(houseCfg, occupiedRows);
     const rooms = (houseCfg.rooms || []).map((room) => {
       const beds = [];
       const bedsCount = bedsCountOf(room);
       const taken = takenByRoom.get(room);
+      const shared = !!room.shared && !unlimited;
+      const sharedCount = taken?.count || 0;
 
-      for (let i = 1; i <= bedsCount; i++) {
-        const occ = taken?.beds.get(i) || taken?.beds.get(null);
+      if (shared) {
+        const isFull = sharedCount >= bedsCount;
+        beds.push({ bedIndex: 1, bedLabel: houseRoomLabel(houseCfg, room), isOccupied: isFull, occupant: isFull ? 'Obsazeno' : null, gender: null });
+      }
+      for (let i = 1; !shared && i <= bedsCount; i++) {
+        const row = taken?.beds.get(i) || taken?.beds.get(null);
+        const occ = row && publicOccupant(row);
         beds.push({
           bedIndex: i,
           bedLabel: unlimited ? formatRoomBedLabel(room.name, i, true) : houseBedLabel(houseCfg, room, i),
@@ -303,7 +322,7 @@ export function buildLiveAccommodationHouses(houseConfigs, occupiedRows) {
         });
       }
 
-      const occupiedCount = beds.filter((b) => b.isOccupied).length;
+      const occupiedCount = shared ? sharedCount : beds.filter((b) => b.isOccupied).length;
       if (room.rowId) {
         roomCounts[room.rowId] = unlimited ? (taken?.count || 0) : occupiedCount;
       }
@@ -313,6 +332,7 @@ export function buildLiveAccommodationHouses(houseConfigs, occupiedRows) {
         badge: room.badge || null,
         badgeColor: room.badgeColor || null,
         audience: roomAudience(room),
+        shared,
         bedsCount,
         occupiedCount,
         freeCount: Math.max(0, bedsCount - occupiedCount),
@@ -335,7 +355,7 @@ export function buildLiveAccommodationHouses(houseConfigs, occupiedRows) {
       unlimited,
       totalBeds: unlimited ? 999 : totalBeds,
       occupiedBeds: totalOccupied,
-      freeBeds: unlimited ? 999 : Math.max(0, totalBeds - totalOccupied),
+      freeBeds: unlimited ? 999 : rooms.reduce((sum, r) => sum + r.freeCount, 0), // přeplněná místnost neubírá místa ostatním
       rooms,
     };
   });
@@ -346,10 +366,11 @@ export function buildLiveAccommodationHouses(houseConfigs, occupiedRows) {
 /**
  * Ověří, že vybraný objekt a lůžko existují v aktivní nabídce ubytování, a vrátí jednotný popisek lůžka.
  * `reason`: `missing` = u placeného objektu chybí lůžko, `gone` = objekt nebo lůžko není v nabídce.
+ * Společná místnost (#477) se vybírá celá: případné číslo místa neplatí, vrací se `sharedRoom` a místo přidělí až zápis.
  * @param {Array<object>} houseConfigs
  * @param {string} houseName
  * @param {string} bedLabel
- * @returns {{ ok: boolean, unlimited?: boolean, bedLabel?: string, reason?: 'missing'|'gone', error?: string }}
+ * @returns {{ ok: boolean, unlimited?: boolean, bedLabel?: string, sharedRoom?: object, reason?: 'missing'|'gone', error?: string }}
  */
 export function checkAccommodationBedChoice(houseConfigs, houseName, bedLabel) {
   const house = (houseConfigs || []).find((h) => lower(h.name) === lower(houseName));
@@ -362,10 +383,12 @@ export function checkAccommodationBedChoice(houseConfigs, houseName, bedLabel) {
     return { ok: true, unlimited: true, bedLabel };
   }
   if (withoutBed || !target) {
-    return { ok: false, reason: 'missing', error: 'Vyberte si prosím konkrétní lůžko nebo zvolte možnost Vlastní / Bez ubytování.' };
+    const what = (house.rooms || []).some((r) => r.shared) ? 'lůžko nebo místo ve společné místnosti,' : 'konkrétní lůžko';
+    return { ok: false, reason: 'missing', error: `Vyberte si prosím ${what} nebo zvolte možnost Vlastní / Bez ubytování.` };
   }
 
   const found = findRoomBed(house, bedLabel);
+  if (found?.room.shared) return { ok: true, unlimited: false, bedLabel: houseRoomLabel(house, found.room), sharedRoom: found.room };
   if (found?.bedIndex) return { ok: true, unlimited: false, bedLabel: houseBedLabel(house, found.room, found.bedIndex) };
   return {
     ok: false,
