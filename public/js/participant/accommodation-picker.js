@@ -357,6 +357,7 @@ export function updateLivePriceTally({ discounts } = {}) {
     accommodation_house: readBedField('accommodation_house'),
     accommodation_bed: readBedField('accommodation_bed'),
     meals: readVisibleControlValue(form, 'meals'),
+    sobotar_meals: readVisibleControlValue(form, 'sobotar_meals'),
     diet: readVisibleControlValue(form, 'diet'),
     is_student: readVisibleCheckbox(form, 'is_student'),
     sibling_discount: readVisibleCheckbox(form, 'sibling_discount'),

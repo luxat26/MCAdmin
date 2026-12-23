@@ -4,6 +4,7 @@
 // =============================================================================
 
 import { fold } from '../validate.js';
+import { isoDate } from './pricing.js';
 
 export const CATALOG_COLUMN_TYPES = ['text', 'textarea', 'number', 'bool', 'select', 'link'];
 export const CATALOG_TYPE_LABELS = { text: 'Text', textarea: 'Dlouhý text', number: 'Číslo', bool: 'Ano/Ne', select: 'Výběr', link: 'Odkaz na tabulku' };
@@ -24,20 +25,48 @@ const toId = (v) => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
+/** Existuje den v kalendáři? (`2027-02-31` ne) */
+function isRealDay(iso) {
+  const time = Date.parse(`${iso}T00:00:00Z`);
+  return Number.isFinite(time) && new Date(time).toISOString().startsWith(iso);
+}
+
+/**
+ * Pravidla systémových sloupců: ceny a kapacity nejsou záporné, „Platí do“ je skutečné datum (uloží se `RRRR-MM-DD`).
+ * Beze změny ponechaná starší chybná hodnota projde, aby šel řádek dál upravovat.
+ * @param {{ key?: string, type: string, label: string, locked?: boolean }} column
+ * @param {unknown} value hodnota už převedená podle typu sloupce
+ * @param {unknown} [previous] dosud uložená hodnota
+ * @returns {{ ok: true, value: unknown } | { ok: false, error: string }}
+ */
+export function checkSystemValue(column, value, previous = null) {
+  const kept = { ok: true, value };
+  if (!column.locked || value === null || value === undefined || value === '') return kept;
+  const unchanged = String(value) === String(previous ?? '');
+  if (column.type === 'number' && Number(value) < 0 && !unchanged) return { ok: false, error: `„${column.label}“ nesmí být záporné číslo.` };
+  if (column.key === 'valid_until') {
+    const iso = isoDate(value);
+    if (isRealDay(iso)) return { ok: true, value: iso };
+    if (!unchanged) return { ok: false, error: `„${column.label}“ musí být platné datum, např. 2027-01-31 nebo 31. 1. 2027.` };
+  }
+  return kept;
+}
+
 /**
  * Převede vstupní hodnotu buňky na uložitelný tvar podle typu sloupce.
  * Odkazy kontroluje jen tvarově; existenci cílového řádku ověřuje repo.
- * @param {{ type: string, label: string, options?: string[], multi?: boolean }} column
+ * @param {{ key?: string, type: string, label: string, locked?: boolean, options?: string[], multi?: boolean }} column
  * @param {unknown} raw
+ * @param {unknown} [previous] dosud uložená hodnota
  * @returns {{ ok: true, value: unknown } | { ok: false, error: string }}
  */
-export function normalizeCatalogValue(column, raw) {
+export function normalizeCatalogValue(column, raw, previous = null) {
   const empty = raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '');
   switch (column.type) {
     case 'number': {
       if (empty) return { ok: true, value: null };
       const n = Number(String(raw).replace(',', '.').trim());
-      return Number.isFinite(n) ? { ok: true, value: n } : { ok: false, error: `„${column.label}“ musí být číslo.` };
+      return Number.isFinite(n) ? checkSystemValue(column, n, previous) : { ok: false, error: `„${column.label}“ musí být číslo.` };
     }
     case 'bool':
       return { ok: true, value: raw === true || raw === 1 || ['1', 'true', 'ano'].includes(fold(raw)) };
@@ -66,7 +95,7 @@ export function normalizeCatalogValue(column, raw) {
     default: {
       const text = empty ? '' : String(raw).trim();
       if (text.length > MAX_CATALOG_TEXT) return { ok: false, error: `„${column.label}“ může mít nejvýš ${MAX_CATALOG_TEXT} znaků.` };
-      return { ok: true, value: text };
+      return checkSystemValue(column, text, previous);
     }
   }
 }
@@ -92,7 +121,7 @@ export function buildRowData(columns, input, previous = null) {
       data[column.key] = previous[column.key];
       continue;
     }
-    const r = normalizeCatalogValue(column, has ? input[column.key] : undefined);
+    const r = normalizeCatalogValue(column, has ? input[column.key] : undefined, previous?.[column.key]);
     if (!r.ok) errors.push(r.error);
     else data[column.key] = r.value;
   }
