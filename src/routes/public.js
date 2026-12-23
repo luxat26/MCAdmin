@@ -24,7 +24,7 @@ export const publicRouter = express.Router();
 // Jednoduchý rate-limit registrací podle IP (ochrana proti spamu).
 const hits = new Map();
 const WINDOW_MS = 10 * 60 * 1000;
-const MAX_PER_WINDOW = 20;
+const MAX_PER_WINDOW = 100; // celá skupina se může hlásit ze společné wifi (jedna IP)
 function rateLimited(ip) {
   const now = Date.now();
   const list = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
