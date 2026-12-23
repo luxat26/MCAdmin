@@ -132,7 +132,7 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
   const isOrganizer = req.user?.status === 'active';
   const catalogState = getCatalogState(f.id, cfg);
   const rules = getFormRules(f.id);
-  const setValues = new Set(rules.flatMap((r) => r.then).filter((a) => a.action === 'set').map((a) => a.value.toLowerCase()));
+  const setValues = new Set(rules.filter((r) => r.enabled !== false).flatMap((r) => r.then).filter((a) => a.action === 'set').map((a) => a.value.toLowerCase()));
   const resolvedFields = FIELDS.map((field) => {
     const ov = cfg[field.key] || {};
     const deleted = !!ov.deleted;
@@ -234,8 +234,7 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
   const catalogState = getCatalogState(form.id, form.fieldsConfig);
   // Skrytí, vyplnění i slevy vycházejí z jednoho vyhodnocení nad stejnými hodnotami, jaké vidí stránka (#351).
   const input = normalizeFormInput(body, form.fieldsConfig, { catalogState, excludeKeys: INTERNAL_FIELD_KEYS });
-  const enabledFields = FIELDS.filter((f) => f.key in input).map((f) => buildEffectiveField(f, form.fieldsConfig?.[f.key], catalogState));
-  const ruled = resolveRules(withBuiltInRules(getFormRules(form.id), enabledFields), input, fieldGroups);
+  const ruled = resolveRules(withBuiltInRules(getFormRules(form.id), input), input, fieldGroups);
   const hiddenKeys = new Set([...ruled.hiddenFields, ...INTERNAL_FIELD_KEYS]);
   // Ročník bez ubytovacích objektů (#457): není z čeho vybrat, prázdná pole ubytování proto nejsou povinná.
   // Vyplněný objekt (stránka otevřená před archivací) dál odmítne checkAccommodationChoice().

@@ -41,22 +41,14 @@ const BUILT_IN_RULES = [
   { id: '_sibling_names', when: { field: 'sibling_discount', op: 'neq', value: 'Ano' }, then: [{ action: 'hide', fields: ['sibling_first_name', 'sibling_last_name'] }] },
 ];
 
-/** Může účastník odpovědět tak, aby se závislá pole ukázala? Ročník bez otázky nebo bez takové možnosti je nechá vidět. */
-function canReveal(when, fields) {
-  if (when.field === 'sibling_discount') return true; // jméno sourozence nemá bez slevy smysl
-  const field = (fields || []).find((f) => f.key === when.field);
-  if (!field) return false;
-  const answers = { bool: ['Ano', 'Ne'], select: field.options }[field.type];
-  return !answers?.length || answers.some((value) => !evaluateCondition(when, { [when.field]: value }));
-}
-
 /**
  * Přidá k pravidlům formuláře vestavěné podmínky (tričko, sobotář, sourozenec).
+ * Není-li spouštěcí otázka v ročníku, zůstanou závislá pole skrytá.
  * @param {Array<object>|null|undefined} rules
- * @param {Array<{ key: string, type?: string, options?: string[] }>} [fields] pole zapnutá v ročníku
+ * @param {Record<string, unknown>} values odpovědi; klíč má každá otázka, která v ročníku je
  */
-export function withBuiltInRules(rules, fields = []) {
-  return [...(rules || []), ...BUILT_IN_RULES.filter((r) => canReveal(r.when, fields))];
+export function withBuiltInRules(rules, values) {
+  return [...(rules || []), ...BUILT_IN_RULES.map((r) => (r.when.field in values ? r : { ...r, when: { all: [] } }))];
 }
 
 /**
@@ -227,9 +219,34 @@ function applyOnce(rules, values, fieldGroups) {
       }
     }
   }
-  // Objekt a lůžko se vybírají společně, skrytí jednoho skryje celý výběr.
-  if (BED_FIELDS.some((k) => hiddenFields.has(k))) BED_FIELDS.forEach((k) => hiddenFields.add(k));
+  // Objekt a lůžko se vybírají společně, skrytí jednoho skryje celý výběr; hodnota zamčená pravidlem zůstane.
+  if (BED_FIELDS.some((k) => hiddenFields.has(k))) BED_FIELDS.filter((k) => !sets[k]?.lock).forEach((k) => hiddenFields.add(k));
   return { hiddenFields, sets, discounts };
+}
+
+const conditionFields = (cond) => (cond?.all || cond?.any)?.flatMap(conditionFields) ?? [cond?.field];
+
+/** Je pole v podmínce pravidla (vč. skupin all/any)? */
+export const dependsOnField = (rule, key) => conditionFields(rule?.when).includes(key);
+
+/**
+ * Rozhoduje odpověď na otázku (i přes další pravidla) o tom, co pravidla udělají s ní samotnou?
+ * @param {Array<object>} rules
+ * @param {string} key
+ * @param {Record<string, string>} fieldGroups z buildFieldGroups()
+ */
+export function dependsOnItself(rules, key, fieldGroups) {
+  const sources = new Set([key]); // roste během průchodu
+  for (const source of sources) {
+    for (const rule of rules) {
+      if (rule.enabled === false || !dependsOnField(rule, source)) continue;
+      const { hiddenFields, sets } = applyOnce([{ ...rule, when: { all: [] } }], {}, fieldGroups);
+      if (hiddenFields.has(key) || sets[key]) return true;
+      [...hiddenFields, ...Object.keys(sets)].forEach((k) => sources.add(k));
+      if (BED_FIELDS.some((k) => hiddenFields.has(k))) sources.add('accommodation');
+    }
+  }
+  return false;
 }
 
 /**
@@ -238,24 +255,26 @@ function applyOnce(rules, values, fieldGroups) {
  * @param {Array<object>} rules znormalizovaná pravidla
  * @param {Record<string, unknown>} input odeslané hodnoty
  * @param {Record<string, string>} fieldGroups z buildFieldGroups()
- * @returns {{ hiddenFields: Set<string>, sets: Record<string, { value: string, lock: boolean }>, discounts: Array<{ label: string, amount?: number, percent?: number }>, values: Record<string, unknown> }}
+ * `settled: false` = pravidla si odporují a neustálila se; stejný výsledek dají jen stejné vstupní hodnoty.
+ * @returns {{ settled: boolean, hiddenFields: Set<string>, sets: Record<string, { value: string, lock: boolean }>, discounts: Array<{ label: string, amount?: number, percent?: number }>, values: Record<string, unknown> }}
  */
 export function resolveRules(rules, input, fieldGroups = {}) {
   let values = { ...(input || {}) };
   let state = { hiddenFields: new Set(), sets: {}, discounts: [] };
+  let settled = false;
   let prevKey = '';
-  for (let pass = 0; pass < MAX_PASSES; pass++) {
+  for (let pass = 0; pass < MAX_PASSES && !settled; pass++) {
     state = applyOnce(rules || [], values, fieldGroups);
     const next = { ...(input || {}) };
     for (const [k, s] of Object.entries(state.sets)) if (s.lock) next[k] = s.value;
     // „Mám zájem o ubytování“ zaškrtává výběr lůžka, bez něj neplatí.
-    if (state.hiddenFields.has('accommodation_bed') && low(next.accommodation) === 'ano') next.accommodation = 'Ne';
+    if (BED_FIELDS.some((k) => state.hiddenFields.has(k)) && !state.sets.accommodation?.lock && low(next.accommodation) === 'ano') next.accommodation = 'Ne';
     for (const k of state.hiddenFields) next[k] = '';
     values = next;
     const key = JSON.stringify([[...state.hiddenFields].sort(), state.sets, state.discounts]);
-    if (key === prevKey) break;
+    settled = key === prevKey;
     prevKey = key;
   }
   for (const k of state.hiddenFields) delete state.sets[k];
-  return { ...state, values };
+  return { ...state, values, settled };
 }

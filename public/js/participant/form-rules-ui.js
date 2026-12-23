@@ -4,20 +4,13 @@
 //  tady je jen napojení na DOM: skrytí polí/sekcí, vyplnění a zámek.
 // ==========================================================================
 
-import { resolveRules, buildFieldGroups, withBuiltInRules, matchOption } from '../shared/form-rules.js';
+import { resolveRules, buildFieldGroups, withBuiltInRules, matchOption, dependsOnField, dependsOnItself } from '../shared/form-rules.js';
 import { syncLiquidControls } from './liquid-controls.js';
 
 const RULE_HIDDEN = 'lg-rule-hidden';
 const RULE_LOCKED = 'lg-rule-locked';
 const MAX_PREFILL_PASSES = 5;
 const ruleStateByForm = new WeakMap();
-
-function condMentionsField(cond, fieldKey) {
-  if (!cond || typeof cond !== 'object') return false;
-  if (Array.isArray(cond.all)) return cond.all.some((c) => condMentionsField(c, fieldKey));
-  if (Array.isArray(cond.any)) return cond.any.some((c) => condMentionsField(c, fieldKey));
-  return cond.field === fieldKey;
-}
 
 /**
  * Vrátí aktivní slevy z pravidel naposledy vyhodnocených pro daný formulář.
@@ -51,7 +44,7 @@ export function isFieldInDiscountRule(rules, fieldKey) {
     r && r.enabled !== false
     && Array.isArray(r.then)
     && r.then.some((a) => a?.action === 'discount')
-    && condMentionsField(r.when, fieldKey)
+    && dependsOnField(r, fieldKey)
   ));
 }
 
@@ -73,19 +66,23 @@ export function readFormValues(form, fields) {
   return values;
 }
 
-/** Vyhodnotí vestavěné podmínky i pravidla formuláře nad odpověďmi účastníka. */
-function resolveFormRules(form, formMeta) {
+/** Pravidla vč. vestavěných podmínek, odpovědi účastníka a skupiny polí, nad kterými se vyhodnocují. */
+function readRuleInput(form, formMeta) {
   const fields = formMeta?.fields || [];
-  return resolveRules(withBuiltInRules(formMeta?.rules, fields), readFormValues(form, fields), buildFieldGroups(fields));
+  const values = readFormValues(form, fields);
+  return [withBuiltInRules(formMeta?.rules, values), values, buildFieldGroups(fields)];
 }
 
 /**
  * Hodnoty k odeslání: skrytá pole prázdná, zamčená podle pravidla. Formulář nemění, rozepsané odpovědi v něm zůstanou.
+ * Neustálená pravidla dostane server se stejnými odpověďmi jako stránka, aby došel ke stejnému výsledku.
  * @param {HTMLFormElement} form
  * @param {object|null} formMeta
  */
 export function readSubmitValues(form, formMeta) {
-  return resolveFormRules(form, formMeta).values;
+  const input = readRuleInput(form, formMeta);
+  const { settled, values } = resolveRules(...input);
+  return settled ? values : input[1];
 }
 
 /** Zapomene odpovědi schované za zamčenými poli (nová přihláška). */
@@ -103,7 +100,13 @@ function setControlValue(el, field, value) {
 
 function applyRules(form, formMeta, depth = 0) {
   const fields = formMeta?.fields || [];
-  const { hiddenFields, sets, discounts } = resolveFormRules(form, formMeta);
+  // Pole, které zamyká pravidlo závislé na něm samotném, se dál řídí vyplněnou hodnotou, jinak by se už neodemklo.
+  const [rules, , fieldGroups] = readRuleInput(form, formMeta);
+  for (const { key } of fields) {
+    const { dataset } = form.elements[key] || {};
+    if (dataset?.ruleOwnValue !== undefined && dependsOnItself(rules, key, fieldGroups)) delete dataset.ruleOwnValue;
+  }
+  const { hiddenFields, sets, discounts } = resolveRules(...readRuleInput(form, formMeta));
   ruleStateByForm.set(form, { sets, discounts });
   if (typeof form.querySelectorAll !== 'function') return;
 
@@ -111,7 +114,7 @@ function applyRules(form, formMeta, depth = 0) {
     item.classList.toggle(RULE_HIDDEN, hiddenFields.has(item.dataset.fieldKey));
   });
 
-  const accHidden = hiddenFields.has('accommodation_bed');
+  const accHidden = hiddenFields.has('accommodation_house') || hiddenFields.has('accommodation_bed');
   document.getElementById('accommodationPickerRoot')?.closest?.('.field-item')?.classList.toggle(RULE_HIDDEN, accHidden);
 
   let didPrefill = false;

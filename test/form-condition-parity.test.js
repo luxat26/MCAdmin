@@ -90,11 +90,12 @@ async function withPage({ slug, email }, fn) {
   globalThis.requestAnimationFrame = () => {};
   globalThis.fetch = async (url, opts = {}) => {
     const res = await realFetch(`${BASE}${url}`, { ...opts, headers: { ...opts.headers, 'X-Forwarded-For': nextIp() } });
+    const text = await res.text();
     if (opts.method === 'POST') {
       page.posts.push(JSON.parse(opts.body));
-      page.responses.push({ status: res.status, body: await res.clone().json() });
+      page.responses.push({ status: res.status, body: JSON.parse(text) });
     }
-    return res;
+    return new Response(text, { status: res.status });
   };
   page.el = (key) => page.form.elements[key];
   page.item = (key) => document.querySelector(`[data-field-key="${key}"]`);
@@ -145,22 +146,20 @@ async function withPage({ slug, email }, fn) {
   }
 }
 
-test('#375 L0: vestavěné podmínky se skládají s pravidly a chybějící otázka nechá závislá pole viditelná', () => {
-  const fields = [
-    { key: 'tshirt_wanted', type: 'select', options: ['Ano', 'Ne'] },
-    { key: 'participant_group', type: 'select', options: [FULL, SATURDAY] },
-    { key: 'sibling_discount', type: 'bool' },
-  ];
-  const hidden = (values, own = fields, rules = []) => [...resolveRules(withBuiltInRules(rules, own), values).hiddenFields].sort();
+test('#375 L0: vestavěné podmínky se skládají s pravidly a bez spouštěcí otázky závislá pole skryjí', () => {
+  const none = { tshirt_wanted: '', participant_group: '', sibling_discount: 'Ne', gender: '' };
+  const hidden = (values, rules = [], base = none) => {
+    const input = { ...base, ...values };
+    return [...resolveRules(withBuiltInRules(rules, input), input).hiddenFields].sort();
+  };
   const all = ['sibling_first_name', 'sibling_last_name', 'sobotar_meals', 'stay_afternoon_saturday', 'tshirt_color', 'tshirt_size'];
   assert.deepEqual(hidden({}), all, 'prázdná odpověď skrývá stejně jako „Ne“');
   assert.deepEqual(hidden({ tshirt_wanted: 'Ano', participant_group: SATURDAY.toUpperCase(), sibling_discount: 'Ano' }), []);
-  assert.deepEqual(hidden({}, []), ['sibling_first_name', 'sibling_last_name']);
-  assert.deepEqual(hidden({}, [{ key: 'tshirt_wanted', type: 'select', options: ['Mám zájem', 'Nemám'] }, { key: 'participant_group', type: 'select', options: [FULL] }]),
-    ['sibling_first_name', 'sibling_last_name'], 'bez možnosti, která by pole ukázala, zůstávají viditelná');
-  assert.ok(hidden({}, [{ key: 'tshirt_wanted', type: 'bool' }]).includes('tshirt_size'));
-  assert.ok(hidden({ tshirt_wanted: 'Ano' }, fields, [rule(when('gender', '', 'empty'), hide('tshirt_wanted'))]).includes('tshirt_size'), 'skrytá otázka na tričko skryje i velikost');
-  assert.ok(!hidden({ gender: 'Muž' }, fields, [rule(when('gender', 'Muž'), set('tshirt_wanted', 'Ano', true))]).includes('tshirt_size'), 'zamčené „Ano“ velikost ukáže');
+  assert.deepEqual(hidden({}, [], {}), all, 'chybějící otázka');
+  assert.deepEqual(hidden({ tshirt_wanted: 'Mám zájem', participant_group: FULL }), all, 'žádná možnost pole neukáže');
+  assert.ok(hidden({}, [rule(when('gender', '', 'empty'), set('tshirt_wanted', 'Ano', true))], {}).includes('tshirt_size'), 'chybějící otázku nenahradí ani pravidlo');
+  assert.ok(hidden({ tshirt_wanted: 'Ano' }, [rule(when('gender', '', 'empty'), hide('tshirt_wanted'))]).includes('tshirt_size'), 'skrytá otázka na tričko skryje i velikost');
+  assert.ok(!hidden({ gender: 'Muž' }, [rule(when('gender', 'Muž'), set('tshirt_wanted', 'Ano', true))]).includes('tshirt_size'), 'zamčené „Ano“ velikost ukáže');
   assert.equal(evaluateCondition({ field: 'x', op: 'not_contains', value: 'sobot' }, {}), true);
   assert.equal(RULE_OPS.includes('not_contains'), false, 'organizátorům se nové porovnání nenabízí');
 });
@@ -196,24 +195,26 @@ test('#375 server: povinné závislé pole se nevyžaduje, když je podmínka sk
   });
 });
 
-test('#375 server: ročník bez spouštěcí otázky nebo bez její možnosti hodnoty nezahodí a stránka pole ukáže', async (t) => {
-  const answers = { tshirt_size: 'L', sobotar_meals: 'Ano, oběd' };
+test('#375 ročník bez spouštěcí otázky nebo bez její možnosti: závislá pole jsou skrytá, nepovinná a neuloží se', async (t) => {
+  const answers = { tshirt_size: 'L', tshirt_color: 'Bílé', sobotar_meals: 'Ano, oběd', stay_afternoon_saturday: 'Ano' };
+  const keys = Object.keys(answers);
   const editions = {
     'vypnutá otázka': { tshirt_wanted: { enabled: false }, participant_group: { enabled: false } },
     'smazaná otázka': { tshirt_wanted: { deleted: true }, participant_group: { deleted: true } },
     'jiné možnosti': { tshirt_wanted: { options: ['Mám zájem', 'Nemám'] }, participant_group: { options: ['Celá akce', 'Jeden den'] } },
   };
-  for (const [label, fieldsConfig] of Object.entries(editions)) {
+  for (const [label, triggers] of Object.entries(editions)) {
     await t.test(label, async () => {
+      const fieldsConfig = { ...triggers, ...Object.fromEntries(keys.map((k) => [k, required])) };
       await withEdition({ fieldsConfig }, async (edition) => {
-        const res = await edition.post(answers);
-        assert.equal(res.status, 200);
-        assert.deepEqual([res.row.tshirt_size, res.row.sobotar_meals], ['L', 'Ano, oběd']);
+        const { status, row } = await edition.post(answers);
+        assert.equal(status, 200);
+        assert.deepEqual(keys.map((k) => row[k]), ['', '', '', '']);
         await withPage(edition, async (page) => {
-          assert.deepEqual([page.hidden('tshirt_size'), page.hidden('sobotar_meals')], [false, false]);
-          page.answer('tshirt_size', 'L');
-          page.answer('sobotar_meals', 'Ano, oběd');
-          assert.deepEqual([(await page.submit()).row.tshirt_size], ['L']);
+          assert.ok(keys.every((k) => page.hidden(k)));
+          const sent = await page.submit();
+          assert.equal(sent.status, 200, JSON.stringify(sent.body));
+          assert.deepEqual(keys.map((k) => sent.row[k]), ['', '', '', '']);
         });
       });
     });
@@ -362,6 +363,76 @@ test('#375 stránka: pravidlo vybere možnost bez ohledu na velikost písmen, ne
   });
 });
 
+/** What the visitor sees must be what is stored, including the price. */
+async function submitAsShown(page, key) {
+  const shown = [page.el(key).value, page.price()];
+  const { status, row, body } = await page.submit();
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.deepEqual([row[key], String(body.totalPrice)], shown);
+}
+
+test('#375 stránka: pravidlo závislé na poli, které samo zamyká, ho po další odpovědi zase uvolní', async (t) => {
+  const lockType = (value) => set('ticket_type', value, true);
+  const sale = { action: 'discount', amount: 100 };
+  const cases = {
+    'prázdné → Standard': { rules: [rule(when('ticket_type', '', 'empty'), lockType('Standard'))], first: '' },
+    'VIP → Standard': { rules: [rule(when('ticket_type', 'VIP'), lockType('Standard'))], first: 'VIP' },
+    'VIP → Standard se slevou': { rules: [rule(when('ticket_type', 'VIP'), lockType('Standard'), sale)], first: 'VIP' },
+    'přes druhé pravidlo': { rules: [rule(when('hall_donation', '200 Kč'), lockType('Standard')), rule(when('ticket_type', '', 'empty'), set('hall_donation', '200 Kč', true))], first: '' },
+    'přes skrytí sekce': { rules: [rule(when('ticket_type', 'VIP'), { action: 'hide_section', section: 'sec-catering' }), rule(when('diet', '', 'empty'), lockType('Standard'))], first: 'VIP', diet: 'Bezlepková' },
+  };
+  for (const [label, { rules, first, diet }] of Object.entries(cases)) {
+    await t.test(label, async () => {
+      await withEdition({ rules }, async (edition) => {
+        await withPage(edition, async (page) => {
+          if (diet) page.answer('diet', diet);
+          if (first) page.answer('ticket_type', first);
+          await submitAsShown(page, 'ticket_type');
+          page.answer('email', edition.email());
+          page.answer('city', 'Ostrava');
+          page.answer('hall_donation', '0 Kč');
+          page.answer('city', 'Brno');
+          assert.equal(page.el('ticket_type').disabled, false);
+          page.answer('ticket_type', 'Sobotár');
+          page.answer('city', 'Ostrava');
+          assert.deepEqual([page.el('ticket_type').value, page.el('ticket_type').disabled, page.price()], ['Sobotár', false, '350']);
+          await submitAsShown(page, 'ticket_type');
+        });
+      });
+    });
+  }
+});
+
+test('#375 ubytování zamčené pravidlem zůstane, i když jiná akce skryje lůžko', async () => {
+  const rules = [
+    rule(when('participant_group', SATURDAY), set('accommodation_house', NO_BED.accommodation_house, true), hide('accommodation_bed')),
+    rule(when('gender', 'Muž'), set('accommodation', 'Ano', true), hide('accommodation_house')),
+    rule(when('gender', 'Žena'), set('accommodation_house', 'Vlastní ubytování', true), hide('accommodation_bed')),
+  ];
+  const stored = (row) => [row.accommodation, row.accommodation_house, row.accommodation_bed];
+  await withEdition({ rules }, async (edition) => {
+    db.prepare("UPDATE catalog_rows SET data = json_set(data, '$.price_czk', 70) WHERE json_extract(data, '$.name') = 'Vlastní ubytování' AND catalog_id IN (SELECT id FROM catalogs WHERE form_id = ?)").run(edition.formId);
+    await withPage(edition, async (page) => {
+      const house = participantAccState.houses.find((h) => h.rooms.length >= 30);
+      selectBed(house.name, house.rooms[0].beds[0].bedLabel, 0, 0, '');
+      for (const [key, value, expected] of [
+        ['participant_group', SATURDAY, ['Ne', NO_BED.accommodation_house, '']],
+        ['gender', 'Muž', ['Ano', '', '']],
+        ['gender', 'Žena', ['Ne', 'Vlastní ubytování', '']],
+      ]) {
+        page.answer('participant_group', FULL);
+        page.answer('email', edition.email());
+        page.answer(key, value);
+        assert.ok(page.document.getElementById('accommodationPickerRoot').closest('.lg-rule-hidden'));
+        const { status, row, body } = await page.submit();
+        assert.equal(status, 200, JSON.stringify(body));
+        assert.deepEqual(stored(row), expected);
+        assert.equal(page.price(), String(body.totalPrice));
+      }
+    });
+  });
+});
+
 test('#375 stránka: pravidlo se starým názvem položky číselníku vybere novou', async () => {
   const wasLive = (await (await admin('GET', '/api/admin/catalogs/live')).json()).enabled;
   try {
@@ -369,13 +440,17 @@ test('#375 stránka: pravidlo se starým názvem položky číselníku vybere no
       const { formId } = edition;
       const diets = findCatalog('diets', { formId });
       const { id } = createRow(diets.id, { name: 'Bezlepková strava' }, 'Test', { formId });
-      createRow(diets.id, { name: 'Bez mléka' }, 'Test', { formId });
+      const milkFree = createRow(diets.id, { name: 'Bez mléka' }, 'Test', { formId });
+      tx(() => appendRowAliases(milkFree.id, 'name', ['Bez laktózy']));
       tx(() => appendRowAliases(id, 'name', ['Bez lepku']));
-      tx(() => saveFormRules(formId, [rule(when('gender', 'Muž'), set('diet', 'BEZ LEPKU', true))]));
+      tx(() => saveFormRules(formId, [
+        rule(when('gender', 'Muž'), set('diet', 'BEZ LEPKU', true)),
+        { ...rule(when('gender', 'Muž'), set('diet', 'Bez laktózy', true)), enabled: false },
+      ]));
       assert.equal((await admin('PUT', '/api/admin/catalogs/live', { enabled: true })).status, 200);
       await withPage(edition, async (page) => {
         const fields = getWizardState().formMeta.fields.filter((f) => f.optionAliases);
-        assert.deepEqual(fields.map((f) => [f.key, f.optionAliases]), [['diet', { 'bez lepku': 'Bezlepková strava' }]]);
+        assert.deepEqual(fields.map((f) => [f.key, f.optionAliases]), [['diet', { 'bez lepku': 'Bezlepková strava' }]], 'jen názvy ze zapnutých pravidel');
         page.answer('gender', 'Muž');
         assert.equal(page.el('diet').value, 'Bezlepková strava');
         assert.equal((await edition.post({ gender: 'Muž' })).row.diet, 'Bezlepková strava');
@@ -403,17 +478,25 @@ test('#375 parita ceny a skrytých polí: náhodné odpovědi, stránka == serve
     rule(when('country', 'SK'), set('accommodation_house', 'Vlastní ubytování', true), set('accommodation_bed', 'Vlastní ubytování', true), set('is_student', 'Ano', true)),
     rule(when('transport', 'Vlak'), hide('accommodation_house', 'meals')),
   ];
+  // Pravidla závislá na poli, které sama mění (přímo i přes jiné pravidlo), vč. těch, která se nikdy neustálí.
+  const looping = [
+    rule(when('ticket_type', 'VIP'), set('ticket_type', 'Standard', true), { action: 'discount', amount: 60 }),
+    rule(when('diet', '', 'empty'), set('hall_donation', '200 Kč', true)),
+    rule(when('hall_donation', '200 Kč'), set('diet', 'Bezlepková', true), { action: 'discount', amount: 70 }),
+    rule(when('team_role', 'Kapela (-50%)'), hide('team_role'), set('accommodation_house', 'Vlastní ubytování', true), hide('accommodation_bed')),
+    rule(when('first_time', 'Ano'), set('first_time', 'Ne', true), set('gender', 'Žena')),
+  ];
   const choices = {
-    participant_group: ['', FULL, SATURDAY], gender: ['', 'Muž', 'Žena'], ticket_type: ['', 'Standard', 'Student', 'Sobotár'],
+    participant_group: ['', FULL, SATURDAY], gender: ['', 'Muž', 'Žena'], ticket_type: ['', 'Standard', 'Student', 'Sobotár', 'VIP'],
     tshirt_wanted: ['', 'Ano', 'Ne'], tshirt_size: ['', 'L', 'XL'], sobotar_meals: ['', 'Ano, oběd'], country: ['', 'SK'], transport: ['', 'Vlak'],
     team_role: ['', 'Kapela (-50%)', 'Misijní tým (-200 Kč)'], hall_donation: ['', '200 Kč'], diet: ['', 'Bezlepková', 'Bez omezení'],
     is_student: ['Ano', 'Ne'], first_time: ['Ano', 'Ne'], sibling_discount: ['Ano', 'Ne', 'Ne'],
   };
   const conditional = ['tshirt_size', 'tshirt_color', 'sobotar_meals', 'stay_afternoon_saturday', 'sibling_first_name', 'tshirt_wanted', 'meals'];
 
-  for (const prices of [null, PRICES]) {
-    await t.test(prices ? 's ceníkem' : 'bez ceníku', async () => {
-      await withEdition({ fieldsConfig, rules, prices }, async (edition) => {
+  for (const [label, prices, editionRules] of [['bez ceníku', null, rules], ['s ceníkem', PRICES, rules], ['pravidla závislá na vlastním poli', PRICES, looping]]) {
+    await t.test(label, async () => {
+      await withEdition({ fieldsConfig, rules: editionRules, prices }, async (edition) => {
         assert.equal((await edition.post({ first_name: 'Anna', last_name: 'Vzorová', tshirt_wanted: 'Ne' })).status, 200);
         await withPage(edition, async (page) => {
           const random = randomizer(375);
@@ -429,10 +512,12 @@ test('#375 parita ceny a skrytých polí: náhodné odpovědi, stránka == serve
             const inHotel = random.chance(0.5);
             selectBed(inHotel ? hotel.name : NO_BED.accommodation_house, inHotel ? hotel.rooms[i].beds[0].bedLabel : NO_BED.accommodation_bed, 0, 0, '');
             const context = `kolo ${i}`;
+            const shown = [...Object.keys(choices), 'meals'].filter((key) => page.el(key).type !== 'checkbox' && !page.hidden(key)).map((key) => [key, page.el(key).value]);
             const { status, body, row, sent } = await page.submit();
             assert.equal(status, 200, `${context}: ${JSON.stringify(body)} ${JSON.stringify(sent)}`);
             assert.equal(page.price(), String(body.totalPrice), `${context}: ${JSON.stringify(sent)}`);
-            for (const key of conditional) if (page.hidden(key)) assert.deepEqual([sent[key], row[key]], ['', ''], `${context}: ${key}`);
+            assert.deepEqual(shown.map(([key]) => [key, row[key]]), shown, context);
+            for (const key of conditional) if (page.hidden(key)) assert.deepEqual([editionRules === looping ? '' : sent[key], row[key]], ['', ''], `${context}: ${key}`); // neustálená pravidla vyprázdní až server
           }
         });
       });

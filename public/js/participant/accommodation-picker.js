@@ -344,12 +344,8 @@ export function updateLivePriceTally({ discounts } = {}) {
   if (!form) return;
 
   const accHidden = !!document.getElementById('accommodationPickerRoot')?.closest?.('.field-item')?.classList?.contains?.('lg-rule-hidden');
-  const accommodationHouse = accHidden
-    ? ''
-    : (getLockedRuleValue(form, 'accommodation_house') ?? form.elements?.accommodation_house?.value ?? document.getElementById('f_accommodation_house')?.value ?? '');
-  const accommodationBed = accHidden
-    ? ''
-    : (getLockedRuleValue(form, 'accommodation_bed') ?? form.elements?.accommodation_bed?.value ?? document.getElementById('f_accommodation_bed')?.value ?? '');
+  const readBedField = (key) => getLockedRuleValue(form, key)
+    ?? (accHidden ? '' : form.elements?.[key]?.value ?? document.getElementById(`f_${key}`)?.value ?? '');
   const activeDiscounts = Array.isArray(discounts) ? discounts : getActiveRuleDiscounts(form);
 
   const pricing = participantAccState.pricing || {};
@@ -358,8 +354,8 @@ export function updateLivePriceTally({ discounts } = {}) {
     tshirt_wanted: readVisibleControlValue(form, 'tshirt_wanted'),
     team_role: readVisibleControlValue(form, 'team_role'),
     hall_donation: readVisibleControlValue(form, 'hall_donation'),
-    accommodation_house: accommodationHouse,
-    accommodation_bed: accommodationBed,
+    accommodation_house: readBedField('accommodation_house'),
+    accommodation_bed: readBedField('accommodation_bed'),
     meals: readVisibleControlValue(form, 'meals'),
     diet: readVisibleControlValue(form, 'diet'),
     is_student: readVisibleCheckbox(form, 'is_student'),

@@ -54,9 +54,10 @@ test('#200 L0: ověření sourozence a upozornění pro admin', () => {
   assert.match(siblingWarning({ ...me, id: 1 }, rows), /už v tomto ročníku není/, 'registrace se nemůže odkázat sama na sebe');
   assert.equal(siblingWarning({ ...me, sibling_discount: 'Ne' }, []), '');
 
-  const hidden = resolveRules(withBuiltInRules([]), { sibling_discount: 'Ne', sibling_first_name: 'X' }).hiddenFields;
+  const hidden = resolveRules(withBuiltInRules([], { sibling_discount: 'Ne' }), { sibling_discount: 'Ne', sibling_first_name: 'X' }).hiddenFields;
   assert.ok(hidden.has('sibling_first_name') && hidden.has('sibling_last_name'));
-  assert.equal(resolveRules(withBuiltInRules([]), { sibling_discount: 'Ano' }).hiddenFields.size, 0);
+  const shown = { tshirt_wanted: 'Ano', participant_group: 'sobota', sibling_discount: 'Ano' };
+  assert.equal(resolveRules(withBuiltInRules([], shown), shown).hiddenFields.size, 0);
 });
 
 test('#200 pole sourozenecké slevy jsou ve výchozím stavu vypnutá', () => {
