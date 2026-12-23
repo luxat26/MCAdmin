@@ -35,7 +35,7 @@ import { syncRouter } from './admin/sync.routes.js';
 import { catalogsRouter } from './admin/catalogs.routes.js';
 import { lecturerPortalAdminRouter } from './admin/lecturer-portal.routes.js';
 import { paymentsRouter } from './admin/payments.routes.js';
-import { recomputeRegistrationPayment } from '../services/payments.service.js';
+import { recomputeAfterEdit } from '../services/payments.service.js';
 import { getPaymentSettings } from '../db/repos/payments.repo.js';
 import { getViewOwnerId } from '../db/repos/views.repo.js';
 import { hasForbiddenFilter, restrictViewFilters } from '../domain/view-permissions.js';
@@ -368,11 +368,9 @@ adminRouter.patch('/registrations/:id', (req, res) => {
         note: 'Interní poznámka (lokální, nesynchronizuje se do Sheets)',
       });
     }
+    recomputeAfterEdit(id, Object.keys(normalized).filter((k) => normalized[k] !== rec[k]), actorOf(req.user));
   });
 
-  if ('total_price' in normalized && normalized.total_price !== rec.total_price) {
-    recomputeRegistrationPayment(id, { actor: actorOf(req.user) });
-  }
   if (syncedFieldChanged) {
     requestSync();
   }

@@ -2,7 +2,7 @@
 //  Win98 Admin Module: Platby – dialog „Přiřadit platbu“ (výběr registrací a rozdělení částky)
 // =============================================================================
 
-import { apiFetch, escapeHtml, adminState, openModal, closeModal } from '../core/index.js';
+import { apiFetch, escapeHtml, openModal, closeModal } from '../core/index.js';
 import { formatCzk, splitAmount } from '/js/shared/payment-matching.js';
 
 const MODAL_ID = 'paymentAssignModalBackdrop';
@@ -10,6 +10,7 @@ const SEARCH_DEBOUNCE_MS = 250;
 
 const ctx = {
   amount: 0,
+  formId: null,
   candidates: [],
   results: [],
   selected: new Map(),
@@ -94,7 +95,7 @@ async function runSearch(query) {
     return;
   }
   const params = new URLSearchParams({ q });
-  if (adminState.currentFormId) params.set('formId', String(adminState.currentFormId));
+  if (ctx.formId) params.set('formId', String(ctx.formId));
   try {
     const res = await apiFetch(`/api/admin/payments/registrations?${params}`);
     const data = await res.json().catch(() => ({}));
@@ -155,13 +156,14 @@ function wire() {
 
 /**
  * Opens the assign dialog.
- * @param {{ text: string, amount: number, candidates?: Array<{id:number,name:string,price:number|null,paid:number}> }} payment
+ * @param {{ text: string, amount: number, formId?: number|null, candidates?: Array<{id:number,name:string,price:number|null,paid:number}> }} payment
  * @returns {Promise<Array<{registrationId:number, amount:number}>|null>} allocations, or null when cancelled
  */
-export function openPaymentAssignModal({ text, amount, candidates = [] }) {
+export function openPaymentAssignModal({ text, amount, candidates = [], formId = null }) {
   wire();
   if (ctx.resolve) ctx.resolve(null);
   ctx.amount = Number(amount) || 0;
+  ctx.formId = formId;
   ctx.candidates = Array.isArray(candidates) ? candidates : [];
   ctx.results = [];
   ctx.selected = new Map();
