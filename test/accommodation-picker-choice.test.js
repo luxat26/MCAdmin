@@ -266,6 +266,66 @@ test('#376 jen objekt: vybírá se bez lůžek a karta, výběr, živá cena, sh
   }
 });
 
+test('#376 jen objekt: zámek, který závisí na výběru ubytování, nechá účastníka volbu změnit', async (t) => {
+  const GYM = { name: 'Tělocvična', price_czk: 150, price_eur: 6, unlimited: true };
+  const lockGym = (...when) => ({ when: when.length > 1 ? { any: when } : when[0], then: [{ action: 'set', field: 'accommodation_house', value: GYM.name, lock: true }] });
+  const is = (field, value) => ({ field, op: 'eq', value });
+  const wantsStay = is('accommodation', 'Ano');
+  const isHotel = is('accommodation_house', 'Hotel');
+  // [rules, house charged when nothing is chosen, house stored after choosing Hotel]
+  const cases = {
+    'objekt prázdný': [[lockGym({ field: 'accommodation_house', op: 'empty' })], GYM.name, HOTEL.name],
+    'zájem o ubytování': [[lockGym(wantsStay)], '', GYM.name],
+    'zvolený objekt': [[lockGym(isHotel)], '', GYM.name],
+    'zájem i zvolený objekt': [[lockGym(wantsStay), lockGym(isHotel)], '', GYM.name],
+    'skupina podmínek': [[lockGym(is('gender', 'Žena'), isHotel)], '', GYM.name],
+    'přes jiné pravidlo': [[{ when: { field: 'accommodation_house', op: 'not_empty' }, then: [{ action: 'set', field: 'referral', value: 'Web', lock: true }] }, lockGym(is('referral', 'Web'))], '', GYM.name, GYM.name],
+    'nezávislý zámek a sleva podle zájmu': [[lockGym(is('gender', 'Muž')), { when: wantsStay, then: [{ action: 'discount', label: 'Sleva', amount: 40 }] }], GYM.name, GYM.name, GYM.name, 40],
+  };
+  const price = { '': 0, [HOTEL.name]: 500, [GYM.name]: 150, [NONE.name]: 0 };
+  for (const [label, [rules, empty, afterHotel, afterNone = NONE.name, discount = 0]] of Object.entries(cases)) {
+    await t.test(label, async () => {
+      await withHouses({ houses: [HOTEL, GYM, NONE], fieldsConfig: { accommodation_bed: off }, rules }, async ({ open, email }) => {
+        await open(async (page) => {
+          page.answer('gender', 'Muž');
+          const check = (house) => {
+            assert.ok(!page.root.closest('.lg-rule-hidden'), 'výběr zůstává vidět');
+            assert.equal(page.accRow(), `${price[house]} Kč`);
+          };
+          check(empty);
+          page.click('own:0');
+          check(afterHotel);
+          const first = await submitShown(page);
+          assert.deepEqual([first.row.accommodation, first.row.accommodation_house, first.body.totalPrice], ['Ano', afterHotel, 1100 + price[afterHotel] - discount]);
+          page.click('house:2');
+          page.click('own:2');
+          check(afterNone);
+          page.answer('email', email());
+          const second = await submitShown(page);
+          assert.deepEqual([second.row.accommodation, second.row.accommodation_house, second.body.totalPrice], ['Ne', afterNone, 1100 + price[afterNone]]);
+          page.click('clear');
+          check(empty);
+        });
+      });
+    });
+  }
+});
+
+test('#376 jen objekt: povinný zájem o ubytování platí, jen když na něj účastník může odpovědět', async () => {
+  const fieldsConfig = { accommodation: { required: true }, accommodation_bed: off };
+  const rules = [{ when: { field: 'gender', op: 'eq', value: 'Muž' }, then: [{ action: 'set', field: 'accommodation_house', value: NONE.name, lock: true }] }];
+  await withHouses({ houses: [HOTEL, NONE], fieldsConfig, rules }, async ({ open, post }) => {
+    await open(async (page) => {
+      page.answer('gender', 'Muž');
+      assert.ok(page.root.closest('.lg-rule-hidden'));
+      const { row } = await submitShown(page);
+      assert.deepEqual([row.accommodation, row.accommodation_house], ['Ne', NONE.name]);
+    });
+    const unanswered = await post({ gender: 'Žena', accommodation: 'Ne', accommodation_house: 'Hotel' });
+    assert.deepEqual([unanswered.status, Object.keys(unanswered.body.errors)], [400, ['accommodation']]);
+  });
+});
+
 test('#376 jen objekt: přejmenované „Nepotřebuji ubytování“ zůstává bez ceny a bez zájmu o ubytování', async () => {
   await withHouses({ houses: [NONE, HOTEL], fieldsConfig: { accommodation_bed: off } }, async ({ formId, houseIds, open }) => {
     const catalog = findCatalog('houses', { formId });

@@ -234,9 +234,6 @@ function applyOnce(rules, values, fieldGroups) {
   return { hiddenFields, sets, discounts };
 }
 
-/** Určuje objekt pravidlo v ročníku, kde se vybírá jen objekt bez lůžka? Pak není z čeho vybírat. `input` jsou odpovědi před pravidly. */
-export const isHouseLockedAlone = (sets, input) => !!sets.accommodation_house?.lock && !('accommodation_bed' in (input || {}));
-
 const conditionFields = (cond) => (cond?.all || cond?.any)?.flatMap(conditionFields) ?? [cond?.field];
 
 /** Je pole v podmínce pravidla (vč. skupin all/any)? */
@@ -263,12 +260,19 @@ export function dependsOnItself(rules, key, fieldGroups) {
 }
 
 /**
+ * Určuje objekt pravidlo v ročníku, kde se vybírá jen objekt bez lůžka? Pak není z čeho vybírat (#376).
+ * Závisí-li zámek na výběru ubytování nebo jiné pravidlo na zájmu o ně, účastník volí dál.
+ */
+const isHouseLockedAlone = (rules, input, sets, fieldGroups) => !!sets.accommodation_house?.lock && !('accommodation_bed' in input)
+  && !rules.some((r) => r.enabled !== false && dependsOnField(r, 'accommodation')) && !dependsOnItself(rules, 'accommodation_house', fieldGroups);
+
+/**
  * Vyhodnotí pravidla až do ustálení (skryté pole se vyprázdní, zamčené „vyplň“ se propíše,
  * což může zapnout/vypnout další pravidla). Skrytí má přednost před vyplněním.
  * @param {Array<object>} rules znormalizovaná pravidla
  * @param {Record<string, unknown>} input odpovědi účastníka vč. skrytých polí; stránka i server vyhodnocují tytéž (#375)
  * @param {Record<string, string>} fieldGroups z buildFieldGroups()
- * @returns {{ hiddenFields: Set<string>, sets: Record<string, { value: string, lock: boolean }>, discounts: Array<{ label: string, amount?: number, percent?: number }>, values: Record<string, unknown> }}
+ * @returns {{ hiddenFields: Set<string>, sets: Record<string, { value: string, lock: boolean }>, discounts: Array<{ label: string, amount?: number, percent?: number }>, values: Record<string, unknown>, houseLockedAlone: boolean }} `houseLockedAlone` = výběr ubytování se neukazuje, platí zamčený objekt
  */
 export function resolveRules(rules, input, fieldGroups = {}) {
   let values = { ...(input || {}) };
@@ -288,8 +292,9 @@ export function resolveRules(rules, input, fieldGroups = {}) {
   }
   for (const k of state.hiddenFields) delete state.sets[k];
   // Zamčený objekt bez otázky na lůžko nemá účastník kde vybrat, zájem o ubytování proto plyne z objektu (#376).
-  if (isHouseLockedAlone(state.sets, input) && !state.hiddenFields.has('accommodation') && !state.sets.accommodation?.lock) {
+  const houseLockedAlone = isHouseLockedAlone(rules || [], input || {}, state.sets, fieldGroups);
+  if (houseLockedAlone && !state.hiddenFields.has('accommodation') && !state.sets.accommodation?.lock) {
     values.accommodation = ['', 'nepotřebuji ubytování'].includes(low(values.accommodation_house)) ? 'Ne' : 'Ano';
   }
-  return { ...state, values };
+  return { ...state, values, houseLockedAlone };
 }

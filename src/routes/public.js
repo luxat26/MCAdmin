@@ -242,8 +242,8 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
   }
   const v = validateRegistration(ruled.values, form.fieldsConfig, { hiddenKeys, catalogState, enforceRequiredBools: true });
   const errors = { ...v.errors };
-  // „Mám zájem o ubytování“ se zaškrtává výběrem lůžka; skryje-li ho pravidlo, nejde ho splnit.
-  const bedHidden = hiddenKeys.has('accommodation_house') || hiddenKeys.has('accommodation_bed');
+  // „Mám zájem o ubytování“ se zaškrtává výběrem lůžka; skryje-li ho pravidlo nebo určí-li objekt, nejde ho splnit.
+  const bedHidden = ruled.houseLockedAlone || hiddenKeys.has('accommodation_house') || hiddenKeys.has('accommodation_bed');
   if (bedHidden && v.data.accommodation === 'Ne') delete errors.accommodation;
   if (body.gdpr_consent !== true && body.gdpr_consent !== 'Ano') {
     errors.gdpr_consent = 'Bez souhlasu se zpracováním osobních údajů se nelze registrovat.';
