@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PID = process.pid;
@@ -201,9 +201,11 @@ async function main() {
   await cleanupDbFiles(DB_PATH);
 
   let serverProc = null;
+  let testProc = null;
   let exitCode = 1;
 
   const onSignal = () => {
+    stopProcess(testProc);
     stopProcess(serverProc);
     cleanupDbFiles(DB_PATH).finally(() => {
       try { fs.rmSync(BACKUP_DIR, { recursive: true, force: true }); } catch {}
@@ -279,13 +281,16 @@ async function main() {
       ...targetFiles,
     ];
 
-    const result = spawnSync(process.execPath, testArgs, {
+    // Must stay async: a blocked event loop stops draining the server's output pipe and the server hangs once it fills up.
+    testProc = spawn(process.execPath, testArgs, {
       cwd: ROOT,
       env: testEnv,
       stdio: 'inherit',
     });
-
-    exitCode = result.status ?? (result.error ? 1 : 0);
+    exitCode = await new Promise((resolve, reject) => {
+      testProc.on('error', reject);
+      testProc.on('exit', (code) => resolve(code ?? 1));
+    });
   } catch (err) {
     console.error('Chyba testovacího runneru:', err.message);
     exitCode = 1;
