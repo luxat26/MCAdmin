@@ -285,19 +285,13 @@ function revalidateEditedField(target) {
     if (counter) { counter.textContent = t(portalState.lang, 'wsWordCounter', { count: words, max }); counter.classList.toggle('is-over-limit', words > max); }
   }
   const overWords = Boolean(max && words > max);
-  if (!(errKey in portalState.fieldErrors) && !overWords) return;
-  const msg = wsIndex !== null && field.key === 'name'
-    ? workshopNameError(wsIndex, field)
-    : validateFieldValue(field, values[field.key], portalState.lang);
-  applyFieldErrorDom(errKey, msg, { target, domId });
-  if (wsIndex !== null && field.key === 'name') {
-    portalState.workshops.forEach((_, idx) => {
-      const otherKey = `ws.${idx}.name`;
-      if (idx !== wsIndex && otherKey in portalState.fieldErrors) {
-        applyFieldErrorDom(otherKey, workshopNameError(idx, field), { domId: fieldDomId(idx, 'name') });
-      }
-    });
-  }
+  const isWsName = wsIndex !== null && field.key === 'name';
+  // A new title can also resolve the duplicate reported on another workshop (#390).
+  const otherNameErrors = isWsName ? portalState.workshops.map((_, idx) => idx).filter((idx) => idx !== wsIndex && `ws.${idx}.name` in portalState.fieldErrors) : [];
+  const recheckEdited = errKey in portalState.fieldErrors || overWords;
+  if (!recheckEdited && !otherNameErrors.length) return;
+  if (recheckEdited) applyFieldErrorDom(errKey, isWsName ? workshopNameError(wsIndex, field) : validateFieldValue(field, values[field.key], portalState.lang), { target, domId });
+  for (const idx of otherNameErrors) applyFieldErrorDom(`ws.${idx}.name`, workshopNameError(idx, field), { domId: fieldDomId(idx, 'name') });
   syncErrorBanner();
 }
 

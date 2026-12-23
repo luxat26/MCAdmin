@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../src/db.js';
-import { COLUMN_KEYS } from '../src/fields.js';
+import { COLUMN_KEYS, COLUMNS } from '../src/fields.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 const OWN_COLUMNS = ['first_name', 'last_name', 'email'];
@@ -129,7 +129,7 @@ test('#347: /approve odmítne vlastní účet i účet, který nečeká na schv�
   });
 });
 
-test('#347: schválení s columns: [] dá 0 sloupců, bez columns zůstává výchozí sada', async () => {
+test('#347: schválení s columns: [] dá 0 sloupců, bez columns dává výchozí necitlivou sadu', async () => {
   await withServiceUser(async ({ addUser, svc }) => {
     const id = addUser('zero', { status: 'pending', columns: '[]' });
     const approved = await call(svc, 'POST', `/${id}/approve`, { ...NO_DEFAULTS, accessStudio: false, columns: [] });
@@ -142,8 +142,11 @@ test('#347: schválení s columns: [] dá 0 sloupců, bez columns zůstává vý
     const superCookie = await devLogin('superadmin@test.local');
     const all = await call(superCookie, 'POST', `/${defaultId}/approve`, {});
     assert.equal(all.status, 200);
-    assert.ok(all.body.permissions.columns.includes('birth_date'));
-    assert.ok(COLUMN_KEYS.every((k) => all.body.permissions.columns.includes(k)));
+    const nonSensitive = COLUMNS.filter((c) => !c.sensitive).map((c) => c.key);
+    const sensitive = COLUMNS.filter((c) => c.sensitive).map((c) => c.key);
+    assert.ok(sensitive.every((k) => !all.body.permissions.columns.includes(k)));
+    assert.ok(nonSensitive.every((k) => all.body.permissions.columns.includes(k)));
+    assert.equal(COLUMN_KEYS.length, nonSensitive.length + sensitive.length);
   });
 });
 
