@@ -4,6 +4,7 @@
 
 import { computePrice, pragueToday, resolveAccommodationPrice } from '../shared/pricing.js';
 import { getActiveRuleDiscounts, getLockedRuleValue } from './form-rules-ui.js';
+import { clearSingleFieldError } from './wizard-ui.js';
 
 /**
  * Shared state for the interactive accommodation picker.
@@ -42,6 +43,7 @@ let escapeHtml = (str) => String(str ?? '')
   .replace(/'/g, '&#39;');
 
 let latestLoad = 0;
+let loadedSlug = '';
 
 /** Forgets the chosen place and the loaded occupancy; an overview still on its way is ignored (#383). */
 export function resetAccommodation() {
@@ -49,22 +51,33 @@ export function resetAccommodation() {
   Object.assign(participantAccState, { houses: [], selectedHouseId: null, selectedBed: null, status: 'loading' });
 }
 
+/** Does the loaded overview still offer the chosen place (#384)? */
+function isChoiceOffered({ houseName, bedLabel }) {
+  const { houses, bedOffered } = participantAccState;
+  const house = houses.find((h) => h.name === houseName);
+  if (!house || !bedOffered || house.unlimited) return !!house;
+  const room = (house.rooms || []).find((r) => (r.beds || []).some((b) => b.bedLabel === bedLabel && !b.isOccupied));
+  return !!room && !roomRestrictionFor(room);
+}
+
 /**
- * Fetches live accommodation houses, rooms, and bed occupancy for a form slug.
+ * Fetches live accommodation houses, rooms, and bed occupancy for a form slug. A choice that is no longer offered is dropped.
  * @param {string} slug
  * @param {Function} [escapeHtmlFn]
- * @returns {Promise<void>}
+ * @param {{ isRefused?: boolean }} [opts] the server refused the accommodation: the old overview is not kept when loading fails
+ * @returns {Promise<boolean>} was a choice dropped?
  */
-export async function loadAccommodationData(slug, escapeHtmlFn) {
+export async function loadAccommodationData(slug, escapeHtmlFn, { isRefused = false } = {}) {
   if (typeof escapeHtmlFn === 'function') {
     escapeHtml = escapeHtmlFn;
   }
+  loadedSlug = slug;
   const load = (latestLoad += 1);
   try {
     const res = await fetch(`/api/forms/${encodeURIComponent(slug)}/rooms?_t=${Date.now()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    if (load !== latestLoad) return;
+    if (load !== latestLoad) return false;
     if (!Array.isArray(data.houses)) throw new Error('Neplatná odpověď serveru');
     participantAccState.houses = data.houses;
     participantAccState.status = 'ready';
@@ -72,13 +85,25 @@ export async function loadAccommodationData(slug, escapeHtmlFn) {
       participantAccState.selectedHouseId = participantAccState.houses[0].id;
     }
   } catch (err) {
-    if (load !== latestLoad) return;
+    if (load !== latestLoad) return false;
     console.warn('Chyba při stahování obsazenosti pokojů:', err);
+    if (isRefused) participantAccState.houses = [];
     if (!participantAccState.houses.length) participantAccState.status = 'error';
   }
-  // An overview that became empty offers no way to cancel an earlier choice, so it is dropped here.
-  if (isAccommodationEmpty() && participantAccState.selectedBed) clearSelectedBed();
+  const { selectedBed } = participantAccState;
+  const isDropped = !!selectedBed && !isChoiceOffered(selectedBed);
+  if (isDropped) clearSelectedBed();
   else renderAccommodationPicker();
+  return isDropped;
+}
+
+/** Another attempt after the overview failed to load, the answers in the form stay. */
+async function reloadAccommodation() {
+  participantAccState.status = 'loading';
+  renderAccommodationPicker();
+  await loadAccommodationData(loadedSlug);
+  if (isAccommodationEmpty()) clearSingleFieldError(accChoiceKey());
+  updateLivePriceTally();
 }
 
 /**
@@ -113,18 +138,10 @@ export function selectBed(houseName, bedLabel) {
   const accCb = document.getElementById('f_accommodation');
 
   if (houseInput) houseInput.value = houseName;
-  if (bedInput) {
-    bedInput.value = storedBed;
-    bedInput.classList.remove('has-error');
-  }
+  if (bedInput) bedInput.value = storedBed;
   if (accCb) accCb.checked = (houseName !== 'Nepotřebuji ubytování' && bedLabel !== 'Bez ubytování');
 
-  const errEl = document.getElementById(`err-${accChoiceKey()}`);
-  if (errEl) {
-    errEl.textContent = '';
-    errEl.classList.remove('visible');
-  }
-
+  clearSingleFieldError(accChoiceKey());
   renderAccommodationPicker();
   updateLivePriceTally();
   houseInput?.dispatchEvent?.(new Event('change', { bubbles: true }));
@@ -192,6 +209,10 @@ function onPickerClick(e) {
   if (!key) return;
   const root = document.getElementById('accommodationPickerRoot');
   const hadFocus = root.contains(document.activeElement);
+  if (key === 'reload') {
+    reloadAccommodation().then(() => { if (hadFocus) root.querySelector('[data-acc]')?.focus(); });
+    return;
+  }
   const [type, houseIdx, roomIdx, bedIdx] = key.split(':');
   const { houses, selectedBed } = participantAccState;
   const house = houses[houseIdx];
@@ -306,10 +327,11 @@ export function renderAccommodationPicker() {
   if (!houses.length) {
     const message = {
       loading: 'Načítám přehled ubytovacích kapacit a volných lůžek…',
-      error: 'Přehled ubytování se nepodařilo načíst. Zkuste prosím obnovit stránku.',
+      error: 'Přehled ubytování se nepodařilo načíst.',
       ready: 'Ubytování zatím není k dispozici.',
     }[status] || '';
-    root.innerHTML = `<div class="acc-loading-state">${escapeHtml(message)}</div>`;
+    const retryHtml = status === 'error' ? '<p><button type="button" class="btn btn-secondary" data-acc="reload">Načíst znovu</button></p>' : '';
+    root.innerHTML = `<div class="acc-loading-state">${escapeHtml(message)}${retryHtml}</div>`;
     return;
   }
 
