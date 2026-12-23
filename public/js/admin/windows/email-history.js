@@ -4,21 +4,26 @@
 
 import { apiFetch, escapeHtml, showActionToast, adminState } from '../core/index.js';
 
+function isLecturerCampaign(campaign) {
+  return String(campaign?.kind || '').startsWith('lecturer_');
+}
+
 function campaignTitle(c) {
   if (c?.subject) return c.subject;
   if (c?.template_name) return c.template_name;
   if (c?.kind === 'autoconfirm') return 'Automatické potvrzení';
-  if (c?.kind === 'lecturer_auto') return 'E-mail lektorovi';
+  if (isLecturerCampaign(c)) return 'E-mail lektorovi';
   return 'Rozesílka';
 }
 
-function visibleRecipientColumns(recipients = []) {
+function visibleRecipientColumns(recipients = [], campaign = null) {
   const perms = adminState?.currentUser?.permissions;
   const cols = new Set(perms?.columns || []);
   const isSuper = Boolean(perms?.superadmin);
-  const showName = isSuper || cols.has('first_name') || cols.has('last_name')
+  const canSeeLecturer = !isLecturerCampaign(campaign) || isSuper || Boolean(perms?.canCatalogs);
+  const showName = (canSeeLecturer && (isSuper || cols.has('first_name') || cols.has('last_name')))
     || recipients.some((r) => 'recipient_name' in r);
-  const showEmail = isSuper || cols.has('email')
+  const showEmail = (canSeeLecturer && (isSuper || cols.has('email')))
     || recipients.some((r) => 'recipient_email' in r);
   return { showName, showEmail };
 }
@@ -84,7 +89,7 @@ function renderEmailHistoryCampaignsList() {
 
   listEl.innerHTML = emailHistoryState.campaigns.map((c) => {
     const isActive = Number(c.id) === Number(emailHistoryState.selectedCampaignId);
-    const kindIcon = c.kind === 'autoconfirm' ? '🤖' : (c.kind === 'lecturer_auto' ? '🎤' : '📨');
+    const kindIcon = c.kind === 'autoconfirm' ? '🤖' : (isLecturerCampaign(c) ? '🎤' : '📨');
     const simBadge = c.simulated
       ? '<span class="email-history-sim-badge" title="Odesláno v režimu simulace">🧪 Simulace</span>'
       : '';
@@ -148,7 +153,12 @@ function renderEmailHistoryDetailPane() {
   const simBadge = c.simulated
     ? '<span class="email-history-sim-badge">🧪 Simulace</span>'
     : '<span class="badge-tag badge-green">📡 Ostrý SMTP</span>';
-  const { showName, showEmail } = visibleRecipientColumns(detail.recipients);
+  const kindLabel = c.kind === 'autoconfirm'
+    ? '🤖 Automatické potvrzení'
+    : (String(c.kind || '').startsWith('lecturer_reminder')
+        ? '🎤 Upomínka lektorům'
+        : (c.kind === 'lecturer_auto' || isLecturerCampaign(c) ? '🎤 Automatický e-mail lektorovi' : '📨 Hromadná pošta'));
+  const { showName, showEmail } = visibleRecipientColumns(detail.recipients, c);
   const searchPlaceholder = showName || showEmail
     ? 'Filtrovat podle jména nebo e-mailu...'
     : 'Filtrovat podle ID...';
@@ -162,8 +172,8 @@ function renderEmailHistoryDetailPane() {
             <div style="font-size: 11px; color: #333; margin-top: 3px;">
               <b>Kdy:</b> ${escapeHtml(c.created_at || '—')} &nbsp;|&nbsp;
               <b>Odeslal:</b> ${escapeHtml(c.actor || '—')} &nbsp;|&nbsp;
-              <b>Typ:</b> ${c.kind === 'autoconfirm' ? '🤖 Automatické potvrzení' : (c.kind === 'lecturer_auto' ? '🎤 Automatický e-mail lektorovi' : '📨 Hromadná pošta')}
-              ${c.template_name ? ` &nbsp;|&nbsp; <b>Šablona:</b> ${escapeHtml(c.template_name)}` : ''}
+              <b>Typ:</b> ${kindLabel}
+              ${c.subject && c.template_name ? ` &nbsp;|&nbsp; <b>Šablona:</b> ${escapeHtml(c.template_name)}` : ''}
             </div>
             <div style="font-size: 11px; margin-top: 4px; display: flex; gap: 8px; align-items: center;">
               ${simBadge}
@@ -221,7 +231,7 @@ function renderEmailHistoryRecipientsTbody() {
   const recipients = emailHistoryState.campaignDetail?.recipients || [];
   if (!tbody) return;
 
-  const { showName, showEmail } = visibleRecipientColumns(recipients);
+  const { showName, showEmail } = visibleRecipientColumns(recipients, emailHistoryState.campaignDetail?.campaign);
   const colSpan = 3 + (showName ? 1 : 0) + (showEmail ? 1 : 0);
 
   const needle = emailHistoryState.recipientFilter.trim().toLowerCase();

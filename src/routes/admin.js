@@ -259,7 +259,8 @@ adminRouter.get('/registrations/:id', (req, res) => {
     projected.payment_color = visiblePaymentColor(rec, req.perms.columns, Date.now(), getPaymentSettings().dueDays);
   }
   if (req.perms.canEmail || req.perms.superadmin) {
-    projected.email_history = getRegistrationEmailHistory(rec.id).map((r) => sanitizeEmailLogRow(r, r.kind, req.perms, rec));
+    projected.email_history = getRegistrationEmailHistory(rec.id)
+      .map((r) => sanitizeEmailLogRow(r, { kind: r.kind, perms: req.perms, reg: rec }));
   }
   if (req.perms.canLiveMail || req.perms.superadmin) {
     projected.live_mail_history = getRegistrationLiveMailHistory(rec.id);

@@ -128,6 +128,29 @@ test('#478: historie e-mailů respektuje oprávnění ke sloupcům (ADR-003)', a
   });
   campIds.push(lecCamp.campaignId);
 
+  const lecRemEmail = `lektor-rem-${RUN}@test.local`;
+  const lecRemName = `LektorRem${RUN}`;
+  const lecRemCamp = recordEmailCampaign({
+    kind: 'lecturer_reminder:1',
+    templateKey: 'lecturer_reminder_cs',
+    templateName: 'Lektor upomínka',
+    subject: `LektorRemSubject-${RUN}`,
+    body: `LektorRemBody-${RUN} ${lecRemName}`,
+    actor: 'Systém (Lektorský portál)',
+    simulated: true,
+    items: [{
+      registrationId: null,
+      recipientEmail: lecRemEmail,
+      recipientName: lecRemName,
+      subject: `LektorRemSubject-${RUN}`,
+      body: `LektorRemBody-${RUN} ${lecRemName}`,
+      templateKey: 'lecturer_reminder_cs',
+      status: 'sent',
+      simulated: true,
+    }],
+  });
+  campIds.push(lecRemCamp.campaignId);
+
   const noMailCookie = await devLogin(addAdmin('nomail', ['first_name', 'last_name', 'email'], { canEmail: 0 }));
   const emptyColsCookie = await devLogin(addAdmin('empty', []));
   const firstOnlyCookie = await devLogin(addAdmin('first', ['first_name']));
@@ -187,12 +210,22 @@ test('#478: historie e-mailů respektuje oprávnění ke sloupcům (ADR-003)', a
     assert.equal(colVals.status, 200);
     assert.equal(colVals.data._email_history.some((o) => o.value.startsWith('subj:')), false);
 
-    const forbiddenFilter = encodeURIComponent(JSON.stringify({ _email_history: { mode: 'sent', values: [`subj:${bulkSubject}`] } }));
-    const filtered = await getJson(emptyColsCookie, `/api/admin/registrations?ids=${regId}&filters=${forbiddenFilter}`);
-    assert.deepEqual(filtered.data.rows, [], 'filtr podle skrytého předmětu nesmí vrátit nic');
+    for (const mode of ['sent', 'not_sent']) {
+      const forbiddenFilter = encodeURIComponent(JSON.stringify({ _email_history: { mode, values: [`subj:${bulkSubject}`] } }));
+      const filtered = await getJson(emptyColsCookie, `/api/admin/registrations?ids=${regId}&filters=${forbiddenFilter}`);
+      assert.deepEqual(filtered.data.rows, [], `filtr podle skrytého předmětu (${mode}) nesmí vrátit nic`);
+
+      const mixedFilter = encodeURIComponent(JSON.stringify({ _email_history: { mode, values: [`subj:${bulkSubject}`, 'tpl:registration_confirm'] } }));
+      const mixed = await getJson(emptyColsCookie, `/api/admin/registrations?ids=${regId}&filters=${mixedFilter}`);
+      assert.deepEqual(mixed.data.rows, [], `smíšený filtr (${mode}) musí selhat bezpečně`);
+    }
+
+    const nonStringFilter = encodeURIComponent(JSON.stringify({ _email_history: { mode: 'sent', values: [null, 123, '__any__'] } }));
+    const nonStrRes = await getJson(emptyColsCookie, `/api/admin/registrations?ids=${regId}&filters=${nonStringFilter}`);
+    assert.equal(nonStrRes.status, 200);
 
     const allBlob = JSON.stringify([hist.data, detail.data, autoDetail.data, regDetail.data, regList.data, colVals.data]);
-    for (const secret of [first, last, emailAddr, price, bulkSubject, bulkBody, autoSubject, autoBody, lecName, lecEmail, `LektorSubject-${RUN}`]) {
+    for (const secret of [first, last, emailAddr, price, bulkSubject, bulkBody, autoSubject, autoBody, lecName, lecEmail, `LektorSubject-${RUN}`, lecRemName, lecRemEmail, `LektorRemSubject-${RUN}`]) {
       assert.equal(allBlob.includes(secret), false, `unikl údaj: ${secret}`);
     }
   });
@@ -223,12 +256,22 @@ test('#478: historie e-mailů respektuje oprávnění ke sloupcům (ADR-003)', a
     assert.equal(JSON.stringify(detail.data).includes(price), false);
   });
 
-  await t.test('admin se všemi sloupci, ale bez canCatalogs, nevidí text lektorské kampaně', async () => {
-    const lecDetail = await getJson(allColsNoCatCookie, `/api/admin/email/history/${lecCamp.campaignId}`);
-    assert.equal(lecDetail.status, 200);
-    assert.equal('subject' in lecDetail.data.campaign, false);
-    assert.equal('body' in lecDetail.data.campaign, false);
-    assert.equal(JSON.stringify(lecDetail.data).includes(`LektorSubject-${RUN}`), false);
+  await t.test('admin se všemi sloupci, ale bez canCatalogs, nevidí text ani identitu lektorských kampaní', async () => {
+    for (const [cid, secrets] of [
+      [lecCamp.campaignId, [lecName, lecEmail, `LektorSubject-${RUN}`, `LektorBody-${RUN}`]],
+      [lecRemCamp.campaignId, [lecRemName, lecRemEmail, `LektorRemSubject-${RUN}`, `LektorRemBody-${RUN}`]],
+    ]) {
+      const lecDetail = await getJson(allColsNoCatCookie, `/api/admin/email/history/${cid}`);
+      assert.equal(lecDetail.status, 200);
+      assert.equal('subject' in lecDetail.data.campaign, false);
+      assert.equal('body' in lecDetail.data.campaign, false);
+      assert.equal('recipient_name' in lecDetail.data.recipients[0], false);
+      assert.equal('recipient_email' in lecDetail.data.recipients[0], false);
+      const blob = JSON.stringify(lecDetail.data);
+      for (const secret of secrets) {
+        assert.equal(blob.includes(secret), false, `unikl údaj lektora: ${secret}`);
+      }
+    }
   });
 
   await t.test('superadmin vidí plnou historii beze změny', async () => {
@@ -253,6 +296,7 @@ test('#478: frontend historie pošty a tooltip vykreslí metadata i bez textů/p
   const prevDoc = globalThis.document;
   const prevFetch = globalThis.fetch;
   const prevUser = adminState.currentUser;
+  const prevCampaigns = emailHistoryState.campaigns;
   const prevDetail = emailHistoryState.campaignDetail;
   const prevSelected = emailHistoryState.selectedCampaignId;
 
@@ -282,6 +326,7 @@ test('#478: frontend historie pošty a tooltip vykreslí metadata i bez textů/p
     globalThis.document = prevDoc;
     globalThis.fetch = prevFetch;
     adminState.currentUser = prevUser;
+    emailHistoryState.campaigns = prevCampaigns;
     emailHistoryState.campaignDetail = prevDetail;
     emailHistoryState.selectedCampaignId = prevSelected;
   });
@@ -293,6 +338,18 @@ test('#478: frontend historie pošty a tooltip vykreslí metadata i bez textů/p
   assert.equal(elements.emailHistoryDetailPane.innerHTML.includes('<th>Příjemce</th>'), false);
   assert.equal(elements.emailHistoryDetailPane.innerHTML.includes('<th>E-mail</th>'), false);
   assert.ok(elements.emailHistoryRecipientsTbody.innerHTML.includes('openParticipantMailHistoryTab(7)'));
+
+  // Lektorská kampaň bez canCatalogs skryje sloupce Příjemce a E-mail i při právech na sloupce registrací
+  adminState.currentUser = { permissions: { canEmail: true, canCatalogs: false, superadmin: false, columns: ['first_name', 'last_name', 'email'] } };
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    ok: true,
+    campaign: { id: 56, kind: 'lecturer_reminder:1', template_name: 'Upomínka', created_at: '2026-12-01 10:00', actor: 'Super', sent_count: 1, failed_count: 0, simulated: true },
+    recipients: [{ id: 2, registration_id: null, status: 'sent', simulated: true, sent_at: '2026-12-01 10:00' }],
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  await selectEmailHistoryCampaign(56);
+  assert.equal(elements.emailHistoryDetailPane.innerHTML.includes('<th>Příjemce</th>'), false);
+  assert.equal(elements.emailHistoryDetailPane.innerHTML.includes('<th>E-mail</th>'), false);
+  assert.ok(elements.emailHistoryDetailPane.innerHTML.includes('Upomínka lektorům'));
 
   renderParticipantEmailHistory([{ kind: 'autoconfirm', template_name: 'Potvrzení', sent_at: '2026-12-01', status: 'sent', simulated: true }], true);
   assert.ok(elements.participantEmailHistoryList.innerHTML.includes('Potvrzení'));

@@ -54,17 +54,21 @@ export function sanitizeCampaign(campaign, perms) {
 
 /**
  * Projects recipient identity fields strictly within `perms.columns` (ADR-003).
+ * Lecturer campaigns additionally require `canCatalogs`.
  * @param {object} row
  * @param {object | null | undefined} perms
- * @param {object | null} [reg=null]
+ * @param {{ kind?: string, reg?: object | null }} [options={}]
  * @returns {object}
  */
-export function projectRecipientIdentity(row, perms, reg = null) {
+export function projectRecipientIdentity(row, { perms = null, kind = '', reg = null } = {}) {
   if (perms?.superadmin) {
     return {
       recipient_name: row.recipient_name,
       recipient_email: row.recipient_email,
     };
+  }
+  if (isLecturerKind(kind) && !perms?.canCatalogs) {
+    return {};
   }
   const allowed = new Set(perms?.columns || []);
   const out = {};
@@ -88,15 +92,14 @@ export function projectRecipientIdentity(row, perms, reg = null) {
  * Filters a single email log row for campaign detail or participant email history.
  * Always removes temporary SQL join columns (`reg_first_name`, `reg_last_name`).
  * @param {object} row
- * @param {string} kind
- * @param {object | null | undefined} perms
- * @param {object | null} [reg=null]
+ * @param {{ kind?: string, perms?: object | null, reg?: object | null }} [options={}]
  * @returns {object}
  */
-export function sanitizeEmailLogRow(row, kind, perms, reg = null) {
+export function sanitizeEmailLogRow(row, { kind = '', perms = null, reg = null } = {}) {
   const { reg_first_name: _rf, reg_last_name: _rl, ...cleanRow } = row || {};
   if (perms?.superadmin) return cleanRow;
 
+  const effectiveKind = kind || cleanRow.kind || '';
   const out = {
     id: cleanRow.id,
     campaign_id: cleanRow.campaign_id,
@@ -111,9 +114,9 @@ export function sanitizeEmailLogRow(row, kind, perms, reg = null) {
   if ('template_name' in cleanRow) out.template_name = cleanRow.template_name;
   if ('actor' in cleanRow) out.actor = cleanRow.actor;
 
-  Object.assign(out, projectRecipientIdentity(row, perms, reg));
+  Object.assign(out, projectRecipientIdentity(row, { perms, kind: effectiveKind, reg }));
 
-  if (canSeeCampaignText(perms, kind ?? cleanRow.kind)) {
+  if (canSeeCampaignText(perms, effectiveKind)) {
     out.subject = cleanRow.subject;
     out.body = cleanRow.body;
     out.error = cleanRow.error;
@@ -130,7 +133,7 @@ export function sanitizeEmailLogRow(row, kind, perms, reg = null) {
 export function sanitizeCampaignDetail(detail, perms) {
   return {
     campaign: sanitizeCampaign(detail.campaign, perms),
-    recipients: (detail.recipients || []).map((r) => sanitizeEmailLogRow(r, detail.campaign?.kind, perms)),
+    recipients: (detail.recipients || []).map((r) => sanitizeEmailLogRow(r, { kind: detail.campaign?.kind, perms })),
   };
 }
 

@@ -356,10 +356,12 @@ export function getEmailHistoryFilterOptions(allTemplates = [], { includeSubject
  * @returns {Array<object>}
  */
 export function filterRowsByEmailHistory(rows, filterObj, { allowSubjectFilter = true } = {}) {
-  const rawValues = Array.isArray(filterObj?.values) ? filterObj.values.filter(Boolean) : [];
+  const rawValues = Array.isArray(filterObj?.values)
+    ? filterObj.values.filter((target) => typeof target === 'string' && target)
+    : [];
   if (!rawValues.length) return rows;
-  const values = allowSubjectFilter ? rawValues : rawValues.filter((target) => !target.startsWith('subj:'));
-  if (!values.length) return [];
+  if (!allowSubjectFilter && rawValues.some((target) => target.startsWith('subj:'))) return [];
+  const values = rawValues;
   const mode = filterObj?.mode === 'sent' ? 'sent' : 'not_sent';
 
   const matchedIds = new Set();
