@@ -6,6 +6,7 @@
 
 import { db, tx, audit } from '../../db.js';
 import { nowLocal } from '../../validate.js';
+import { checkSystemValue } from '../../domain/catalog-values.js';
 import { auditCatalogChange, findCatalog, listColumns } from './catalogs.repo.js';
 import { findFormById, updateForm } from './forms.repo.js';
 import { getFormRules, saveFormRules } from './form-rules.repo.js';
@@ -81,7 +82,9 @@ function copyCatalogGroup(slugs, sourceFormId, targetFormId, actor) {
           // Povinný odkaz na nepřevzatý (např. archivovaný) řádek → řádek nekopírovat, aby nevznikl sirotek.
           if (col.required && !col.multi && data[col.key] === null) orphaned = true;
         } else {
-          data[col.key] = srcData[col.key];
+          const checked = checkSystemValue(col, srcData[col.key]);
+          if (!checked.ok) throw new EditionImportError(`${source.name} – „${srcData.name || `#${r.id}`}“ ve zdrojovém ročníku: ${checked.error}`);
+          data[col.key] = checked.value;
         }
       }
       if (orphaned) continue;

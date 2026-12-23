@@ -164,7 +164,7 @@ app.get('/js/shared/lecturer-stay.js', (_req, res) => res.type('application/java
 app.get('/js/shared/workshop-planner.js', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'src', 'domain', 'workshop-planner.js'), SHARED_MODULE_SEND));
 // Párování plateb (L0, bez závislostí) sdílené s prohlížečem – formátování a rozdělení částek (issue #190).
 app.get('/js/shared/payment-matching.js', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'src', 'domain', 'payment-matching.js'), SHARED_MODULE_SEND));
-// Výdej jídla (L0, bez závislostí) – výchozí den a jídlo podle času zařízení (issue #224).
+// Výdej jídla (L0, importuje jen pricing.js) – výchozí den a jídlo podle času zařízení (issue #224).
 app.get('/js/shared/kiosk-meals.js', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'src', 'domain', 'kiosk-meals.js'), SHARED_MODULE_SEND));
 app.use(express.static(pub, { index: false, extensions: ['html'] }));
 

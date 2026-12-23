@@ -25,6 +25,7 @@ import { syncRegistrationColumns } from '../../db/migrations.js';
 import { listViews, saveView, deleteView } from '../../db/repos/views.repo.js';
 import { getFormRules, saveFormRules } from '../../db/repos/form-rules.repo.js';
 import { normalizeRules, RuleError } from '../../domain/form-rules.js';
+import { CatalogError } from '../../domain/catalog-values.js';
 import { canSyncViews, restrictViewConfig } from '../../domain/view-permissions.js';
 import { importFromEdition, EditionImportError } from '../../db/repos/edition-import.repo.js';
 
@@ -56,16 +57,22 @@ formsRouter.post('/forms', async (req, res) => {
   const fieldsConfig = req.body?.fieldsConfig || {};
   const cloneCatalogsFrom = req.body?.cloneCatalogsFrom ?? null;
 
-  const formId = createForm({
-    slug,
-    title,
-    description,
-    sheetTab,
-    layoutMode,
-    fieldsConfig,
-    cloneCatalogsFrom,
-    actor: actorOf(req.user),
-  });
+  let formId;
+  try {
+    formId = createForm({
+      slug,
+      title,
+      description,
+      sheetTab,
+      layoutMode,
+      fieldsConfig,
+      cloneCatalogsFrom,
+      actor: actorOf(req.user),
+    });
+  } catch (e) {
+    if (e instanceof CatalogError) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
   const created = getForm(formId);
   audit({ actor: actorOf(req.user), action: 'form_create', note: `Nový formulář #${formId}: ${created.title} (List: ${created.sheet_tab})` });
   // List v Google Sheets nezakládáme – nový ročník se syncuje až s vlastní tabulkou (#230).
