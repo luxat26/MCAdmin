@@ -3,7 +3,7 @@
 //  Theme, DOM Control Rendering, Wizard View & Error/Confirmation States
 // ==========================================================================
 
-import { selectOptionsHtml } from './catalog-options.js';
+import { SELECT_PLACEHOLDER, selectOptionsHtml } from './catalog-options.js';
 import { syncLiquidControlError } from './liquid-controls.js';
 import { updateLivePriceTally } from './accommodation-picker.js';
 
@@ -102,7 +102,7 @@ export function renderFieldControl(f) {
   let controlHtml = '';
   if (f.type === 'select') {
     const opts = selectOptionsHtml(f, escapeHtml);
-    controlHtml = `<select class="field-select" id="f_${k}" name="${k}" ${f.required ? 'required' : ''}><option value="" disabled selected>Vyberte možnost…</option>${opts}</select>`;
+    controlHtml = `<select class="field-select" id="f_${k}" name="${k}" ${f.required ? 'required' : ''}>${SELECT_PLACEHOLDER}${opts}</select>`;
   } else if (f.type === 'textarea') {
     controlHtml = `<textarea class="field-textarea" id="f_${k}" name="${k}" ${f.max ? `maxlength="${f.max}"` : ''} ${f.required ? 'required' : ''} placeholder="${escapeHtml(f.placeholder || '')}"></textarea>`;
   } else {
@@ -188,14 +188,16 @@ export function clearAllErrors() {
 }
 
 /**
- * Clears the validation error message and styling for a single field key.
+ * Clears the validation error message and styling for a single field key; the last corrected error takes the banner along.
  * @param {string} key
  */
 export function clearSingleFieldError(key) {
   const errEl = document.getElementById(`err-${key}`);
+  const hadError = !!errEl?.classList.contains('visible');
   if (errEl) { errEl.textContent = ''; errEl.classList.remove('visible'); }
   const inputEl = document.getElementById(`f_${key}`) || document.getElementById(key);
   if (inputEl) { inputEl.classList.remove('has-error'); syncLiquidControlError(inputEl, false); }
+  if (hadError && !document.querySelector('.field-error-msg.visible')) hideErrorBanner();
 }
 
 /**
@@ -211,6 +213,16 @@ export function setFieldError(key, msg) {
 }
 
 /**
+ * Can the visitor read an error at this field? Not when the form does not have it or a rule hides it.
+ * @param {string} key
+ * @returns {boolean}
+ */
+export function isFieldErrorVisible(key) {
+  const errEl = document.getElementById(`err-${key}`);
+  return !!errEl && !errEl.closest?.('.lg-rule-hidden');
+}
+
+/**
  * Shows the top non-blocking Czech error banner.
  * @param {string} msg
  */
@@ -218,6 +230,17 @@ export function showErrorBanner(msg) {
   const banner = document.getElementById('errorBanner');
   banner.textContent = msg;
   banner.className = 'alert-banner error';
+}
+
+/**
+ * Brings the visitor to the shown error banner: the window scrolls there and the keyboard focus moves along (#384).
+ */
+export function revealErrorBanner() {
+  const banner = document.getElementById('errorBanner');
+  banner.setAttribute?.('tabindex', '-1');
+  banner.focus?.({ preventScroll: true });
+  const top = (banner.getBoundingClientRect?.().top ?? 0) + (window.scrollY || 0) - 16;
+  window.scrollTo?.({ top: Math.max(0, top), behavior: 'smooth' });
 }
 
 /**

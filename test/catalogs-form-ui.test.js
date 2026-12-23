@@ -86,7 +86,7 @@ test('PR3 – napojená pole v fields.js a moduly do 600 řádků bez confirm()'
   assert.match(studioHtml, /name="editFieldSource" value="catalog" onchange="onEditFieldSourceChange\(\)"/);
   assert.match(studioHtml, /id="editFieldFullMode"/);
   assert.match(read('public/js/form.js'), /window\.onEditFieldSourceChange = onEditFieldSourceChange;/);
-  assert.match(read('public/js/participant.js'), /res\.status === 409 && !result\.errors/);
+  assert.match(read('public/js/participant.js'), /status === 409 && !Object\.keys\(errors\)\.length/);
 });
 
 test('PR3 – vlastní pole s číselníkem: resolveStudioFieldOptions 1:1 & UI prvky (#148)', () => {
