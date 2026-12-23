@@ -61,10 +61,14 @@ export function getEmailConfig(overrides = {}) {
  * @returns {object}
  */
 export function saveEmailConfig(cfg) {
+  const stored = kvGet('email_config', {});
   const current = getEmailConfig();
   const next = {
     ...current,
     ...cfg,
+    ...(cfg.simulationMode === undefined && stored.simulationMode !== undefined
+      ? { simulationMode: stored.simulationMode }
+      : {}),
     ticketPricing: {
       ...current.ticketPricing,
       ...(cfg.ticketPricing || {})

@@ -56,15 +56,22 @@ export function loadEmailSettingsForm() {
   f('cfgPriceStudent', prices.Student ?? 500);
   f('cfgPriceVip', prices.VIP ?? 1500);
 
+  const isSuper = Boolean(adminState.currentUser?.permissions?.superadmin);
   const autoConf = document.getElementById('cfgAutoConfirm');
-  if (autoConf) autoConf.checked = emailSettingsState.config.autoConfirmEnabled !== false;
+  if (autoConf) {
+    autoConf.checked = emailSettingsState.config.autoConfirmEnabled !== false;
+    autoConf.disabled = !isSuper;
+  }
 
   const simMode = document.getElementById('cfgSimulationMode');
-  if (simMode) simMode.checked = !!emailSettingsState.config.simulationMode;
+  if (simMode) {
+    simMode.checked = !!emailSettingsState.config.simulationMode;
+    simMode.disabled = !isSuper;
+  }
 
   // Spojení smí ověřit jen superadmin (server ostatním vrací 403).
   const testBtn = document.getElementById('btnTestSmtp');
-  if (testBtn) testBtn.style.display = adminState.currentUser?.permissions?.superadmin ? '' : 'none';
+  if (testBtn) testBtn.style.display = isSuper ? '' : 'none';
 
   loadSendMethodForm(emailSettingsState.config);
 }
@@ -142,12 +149,9 @@ export async function copySmtpPassword() {
 
 export async function saveEmailSettingsForm(e) {
   if (e) e.preventDefault();
+  const isSuper = Boolean(adminState.currentUser?.permissions?.superadmin);
   const passVal = document.getElementById('cfgSmtpPass')?.value;
   const body = {
-    smtpHost: document.getElementById('cfgSmtpHost')?.value.trim(),
-    smtpPort: Number(document.getElementById('cfgSmtpPort')?.value) || 465,
-    smtpUser: document.getElementById('cfgSmtpUser')?.value.trim(),
-    smtpPass: passVal,
     senderName: document.getElementById('cfgSenderName')?.value.trim(),
     senderEmail: document.getElementById('cfgSenderEmail')?.value.trim(),
     bankAccount: document.getElementById('cfgBankAccount')?.value.trim(),
@@ -157,9 +161,15 @@ export async function saveEmailSettingsForm(e) {
       Student: Number(document.getElementById('cfgPriceStudent')?.value) || 500,
       VIP: Number(document.getElementById('cfgPriceVip')?.value) || 1500
     },
-    autoConfirmEnabled: document.getElementById('cfgAutoConfirm')?.checked ?? true,
-    simulationMode: document.getElementById('cfgSimulationMode')?.checked ?? true,
-    ...collectSendMethodSettings()
+    ...(isSuper ? {
+      smtpHost: document.getElementById('cfgSmtpHost')?.value.trim(),
+      smtpPort: Number(document.getElementById('cfgSmtpPort')?.value) || 465,
+      smtpUser: document.getElementById('cfgSmtpUser')?.value.trim(),
+      smtpPass: passVal,
+      autoConfirmEnabled: document.getElementById('cfgAutoConfirm')?.checked ?? true,
+      simulationMode: document.getElementById('cfgSimulationMode')?.checked ?? true,
+      ...collectSendMethodSettings()
+    } : {})
   };
 
   try {
