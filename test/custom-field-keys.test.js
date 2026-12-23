@@ -95,7 +95,7 @@ async function withFakeSheets(fn) {
   try {
     return await fn(async (sv) => {
       sent = [];
-      await writeToExportedViewSheet({ sv: { ...sv, spreadsheetId: 'test-357' }, actualTabName: sv.tabName, currentSheetRows: [] });
+      await writeToExportedViewSheet({ sv: { ...sv, spreadsheetId: 'test-357' }, actualTabName: sv.tabName, grid: { sheetId: 1 }, currentSheetRows: [] });
       return sent.find((w) => w.data?.values)?.data.values ?? null;
     });
   } finally {

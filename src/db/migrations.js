@@ -4,7 +4,7 @@
 
 import { nowLocal } from '../validate.js';
 import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
-import { migrateCatalogs, migrateCatalogAliases, migrateCatalogsPerForm, migrateLockDefaultCatalogColumns, migratePricingCatalog } from './migrations-catalogs.js';
+import { migrateCatalogs, migrateCatalogAliases, migrateCatalogsPerForm, migrateLockDefaultCatalogColumns, migratePricingCatalog, migrateSharedRoomColumn } from './migrations-catalogs.js';
 import { migrateLecturerEquipmentOptions, migrateLecturerPortal, migrateLecturerStayPlan, migrateLecturerTokensAndStayCols, seedLecturerPortalSchema, seedLecturerReminderTemplates, seedLecturerAutoEmailTemplates, stripLecturerPortalHelp } from './migrations-lecturer.js';
 import { migratePayments, seedPaymentTemplates } from './migrations-payments.js';
 import { WEEKDAYS } from '../domain/edition-days.js';
@@ -170,6 +170,11 @@ export const MIGRATIONS = [
       const cols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
       if (!cols.has('can_print')) db.exec('ALTER TABLE users ADD COLUMN can_print INTEGER NOT NULL DEFAULT 0');
     }
+  },
+  {
+    // Pokoje: společná místnost s kapacitou bez výběru lůžka (#477)
+    name: '033_shared_room_column',
+    up: migrateSharedRoomColumn
   }
 ];
 

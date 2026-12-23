@@ -35,6 +35,6 @@ export function checkRoomAudience(houseConfigs, houseName, bedLabel, gender) {
   const who = audience === 'Jen ženy' ? 'jen pro ženy' : 'jen pro muže';
   return {
     ok: false,
-    error: `Pokoj „${room.name}“ je určen ${who}. Zkontrolujte prosím pohlaví, nebo vyberte jiné lůžko.`,
+    error: `Pokoj „${room.name}“ je určen ${who}. Zkontrolujte prosím pohlaví, nebo vyberte ${room.shared ? 'jinou místnost' : 'jiné lůžko'}.`,
   };
 }

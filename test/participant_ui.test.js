@@ -73,7 +73,7 @@ describe('Issue #38: Participant Accommodation Picker & Live Price Tally (accomm
       {
         id: 'rada',
         name: 'Hotel <script>alert(1)</script> Rada',
-        shortName: 'Hotel Rada',
+        shortName: 'Hotel <script>alert(1)</script> Rada',
         subtitle: 'Komfortní pokoje',
         priceCzk: 600,
         priceEur: 25,
@@ -482,7 +482,7 @@ describe('Issue #133 Blok 3: wizard-ui.js exports & < 500 line cap', () => {
     }
 
     const participantHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'participant.html'), 'utf8');
-    assert.match(participantHtml, /\/js\/participant\.js\?v=8/);
+    assert.match(participantHtml, /\/js\/participant\.js\?v=11/);
   });
 
   it('renderSuccessConfirmation formats numeric total_price including 0 with Kč without doubling', () => {

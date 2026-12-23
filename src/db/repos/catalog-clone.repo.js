@@ -6,7 +6,8 @@
 import { db, tx, audit, kvGet, kvSet } from '../../db.js';
 import { BASE_FIELDS } from '../../fields.js';
 import { nowLocal } from '../../validate.js';
-import { buildSystemCatalogSeed, parseBlockLabel } from '../../domain/catalog-seed.js';
+import { PRICING_CATALOG, buildSystemCatalogSeed, parseBlockLabel } from '../../domain/catalog-seed.js';
+import { CatalogError, checkSystemValue } from '../../domain/catalog-values.js';
 import { buildDefaultLecturerPortalSchema, validateLecturerPortalSchema } from '../../domain/lecturer-portal-schema.js';
 import { seedFormCatalogStructureOnDb } from '../migrations-catalogs.js';
 
@@ -28,6 +29,17 @@ function insertFallbackBlocks(targetBlocksCatalogId, now) {
     const data = { ...parseBlockLabel(f.label), time: '' };
     insertRow.run(targetBlocksCatalogId, JSON.stringify(data), (i + 1) * 10, now, now);
   });
+}
+
+/** Zkontroluje řádek Ceníku zdrojového ročníku, aby se chybná částka nebo datum nepřenesly do nového. */
+function checkedPricingData(rawData) {
+  const data = JSON.parse(rawData || '{}');
+  for (const col of PRICING_CATALOG.columns) {
+    const checked = checkSystemValue(col, data[col.key]);
+    if (!checked.ok) throw new CatalogError(`${PRICING_CATALOG.name} – „${data.name || data.code}“ ve zdrojovém ročníku: ${checked.error}`);
+    if (col.key in data) data[col.key] = checked.value;
+  }
+  return JSON.stringify(data);
 }
 
 /**
@@ -169,7 +181,7 @@ export function cloneCatalogStructure({ sourceFormId, targetFormId, actor = 'Sys
     const sourcePricing = sourceCatalogs.find((c) => c.slug === 'pricing');
     if (sourcePricing) {
       const pricingRows = db.prepare("SELECT data, sort_order FROM catalog_rows WHERE catalog_id = ? AND archived_at = '' ORDER BY sort_order, id").all(sourcePricing.id);
-      for (const r of pricingRows) insertRowStmt.run(idMap.get(sourcePricing.id), r.data, r.sort_order, now, now);
+      for (const r of pricingRows) insertRowStmt.run(idMap.get(sourcePricing.id), checkedPricingData(r.data), r.sort_order, now, now);
     }
 
     const rawSourceSchema = kvGet(`lecturer_portal_schema:${numSource}`, null);

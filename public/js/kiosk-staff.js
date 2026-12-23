@@ -71,7 +71,7 @@ function renderStaffBar() {
       .map((m) => {
         const slugEsc = escapeHtml(m.slug);
         const active = staffActiveSlug === m.slug;
-        return `<button type="button" class="lg-btn kiosk-staff-chip ${active ? 'lg-btn-primary' : ''}" onclick="selectKioskStaffMode('${slugEsc}')">${escapeHtml(m.icon || '📌')} ${escapeHtml(m.name)}</button>`;
+        return `<button type="button" class="lg-btn kiosk-staff-chip ${active ? 'lg-btn-primary' : ''}" data-mode-slug="${slugEsc}" onclick="selectKioskStaffMode(this.dataset.modeSlug)">${escapeHtml(m.icon || '📌')} ${escapeHtml(m.name)}</button>`;
       })
       .join('');
   }

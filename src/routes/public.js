@@ -6,10 +6,10 @@ import { markLiveMessagesReadByUid } from '../db/repos/live-mail.repo.js';
 import { registerPublicCardSseClient, broadcastLiveMailChange } from '../services/kiosk-events.service.js';
 import { insertServiceLog } from '../db/repos/service-log.repo.js';
 import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, buildEffectiveField } from '../fields.js';
-import { validateRegistration, normalizeFormInput, nowLocal } from '../validate.js';
-import { resolveRules, buildFieldGroups } from '../domain/form-rules.js';
-import { computePrice, normalizeMealsForPlan } from '../domain/pricing.js';
-import { withSiblingRule, checkSiblingReference, SIBLING_NAME_FIELDS } from '../domain/sibling-discount.js';
+import { validateRegistration, normalizeFormInput } from '../validate.js';
+import { resolveRules, buildFieldGroups, withBuiltInRules, INTERNAL_FIELD_KEYS } from '../domain/form-rules.js';
+import { computePrice, normalizeMealsForPlan, pragueToday } from '../domain/pricing.js';
+import { checkSiblingReference, SIBLING_NAME_FIELDS } from '../domain/sibling-discount.js';
 import { getFormRules } from '../db/repos/form-rules.repo.js';
 import {
   getCatalogState, getFieldOptionsMeta, checkRegistrationLimits, checkAccommodationChoice, getAccommodationHouses, getAccommodationPricingHouses,
@@ -131,6 +131,8 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
   const cfg = f.fieldsConfig || {};
   const isOrganizer = req.user?.status === 'active';
   const catalogState = getCatalogState(f.id, cfg);
+  const rules = getFormRules(f.id);
+  const setValues = new Set(rules.filter((r) => r.enabled !== false).flatMap((r) => r.then).filter((a) => a.action === 'set').map((a) => a.value.toLowerCase()));
   const resolvedFields = FIELDS.map((field) => {
     const ov = cfg[field.key] || {};
     const deleted = !!ov.deleted;
@@ -145,6 +147,8 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
     const group = ov.group && String(ov.group).trim() ? String(ov.group).trim() : field.group;
     const type = eff.type;
     const options = eff.options;
+    // Staré názvy položek číselníku, na které odkazují pravidla: stránka je vyplní stejně jako server (#375).
+    const optionAliases = Object.entries(eff.optionAliases || {}).filter(([alias]) => setValues.has(alias));
     const optionsMeta = type === 'select' ? getFieldOptionsMeta(f.id, eff, ov, catalogState) : null;
     return {
       key: field.key,
@@ -154,6 +158,7 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
       group,
       options,
       ...(isOrganizer ? { optionsFromCatalog: eff.optionsFromCatalog } : {}),
+      ...(optionAliases.length ? { optionAliases: Object.fromEntries(optionAliases) } : {}),
       ...(optionsMeta ? { optionsMeta, fullMode: ov.fullMode === 'hide' ? 'hide' : 'disable' } : {}),
       max: field.max,
       placeholder,
@@ -165,7 +170,6 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
   });
 
   // Veřejný endpoint pro účastníky nevrací interní detaily (jako sheet_tab nebo sensitive příznaky)
-  const rules = getFormRules(f.id);
   res.json({
     id: f.id,
     slug: f.slug,
@@ -183,6 +187,8 @@ publicRouter.get('/api/forms/:slug', (req, res) => {
     rules: isOrganizer ? rules : rules.filter((r) => r.enabled !== false),
     // Ceník ročníku (#243) pro živý rozpis ceny a výběr jídel; null = výpočet jako dřív.
     pricing: getFormPricing(f.id),
+    // Datum serveru pro cenovou vlnu v živém rozpisu ceny (#376).
+    today: pragueToday(),
   });
 });
 
@@ -197,9 +203,6 @@ publicRouter.get('/api/forms/:slug/rooms', (req, res) => {
   const liveHouses = getAccommodationHouses(f.id, f.fieldsConfig);
   res.json({ ok: true, formId: f.id, houses: liveHouses });
 });
-
-// Pole, která smí vyplnit jen server nebo organizátor; hodnota z veřejného formuláře se zahodí.
-const INTERNAL_FIELD_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol']);
 
 /**
  * Cílový ročník veřejné registrace: podle slugu, jinak podle ID (otevřená stránka tak přežije změnu slugu).
@@ -226,12 +229,11 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
   }
 
   // Podmíněná logika (issue #121): skrytá pole se vyprázdní a nejsou povinná, zamčené „vyplň“ vynutí server.
-  const formRules = withSiblingRule(getFormRules(form.id));
-  const fieldGroups = buildFieldGroups(FIELDS, form.fieldsConfig);
   const catalogState = getCatalogState(form.id, form.fieldsConfig);
-  // Skrytí, vyplnění i slevy vycházejí z jednoho vyhodnocení nad stejnými hodnotami, jaké vidí stránka (#351).
+  // Skrytí, vyplnění i slevy vycházejí z jednoho vyhodnocení nad stejnými odpověďmi, jaké vyhodnotila stránka (#351, #375).
   const input = normalizeFormInput(body, form.fieldsConfig, { catalogState, excludeKeys: INTERNAL_FIELD_KEYS });
-  const ruled = resolveRules(formRules, input, fieldGroups);
+  const fieldGroups = buildFieldGroups(FIELDS.filter((f) => f.key in input), form.fieldsConfig);
+  const ruled = resolveRules(withBuiltInRules(getFormRules(form.id), input), input, fieldGroups);
   const hiddenKeys = new Set([...ruled.hiddenFields, ...INTERNAL_FIELD_KEYS]);
   // Ročník bez ubytovacích objektů (#457): není z čeho vybrat, prázdná pole ubytování proto nejsou povinná.
   // Vyplněný objekt (stránka otevřená před archivací) dál odmítne checkAccommodationChoice().
@@ -240,8 +242,8 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
   }
   const v = validateRegistration(ruled.values, form.fieldsConfig, { hiddenKeys, catalogState, enforceRequiredBools: true });
   const errors = { ...v.errors };
-  // „Mám zájem o ubytování“ se zaškrtává výběrem lůžka; skryje-li ho pravidlo, nejde ho splnit.
-  const bedHidden = hiddenKeys.has('accommodation_house') || hiddenKeys.has('accommodation_bed');
+  // „Mám zájem o ubytování“ se zaškrtává výběrem lůžka; skryje-li ho pravidlo nebo určí-li objekt, nejde ho splnit.
+  const bedHidden = ruled.houseLockedAlone || hiddenKeys.has('accommodation_house') || hiddenKeys.has('accommodation_bed');
   if (bedHidden && v.data.accommodation === 'Ne') delete errors.accommodation;
   if (body.gdpr_consent !== true && body.gdpr_consent !== 'Ano') {
     errors.gdpr_consent = 'Bez souhlasu se zpracováním osobních údajů se nelze registrovat.';
@@ -282,8 +284,9 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
       accommodationHouses: getAccommodationPricingHouses(form.id, form.fieldsConfig),
       discounts: ruled.discounts,
       priceList,
-      today: nowLocal().slice(0, 10),
+      today: pragueToday(),
       specialDiets,
+      bedOffered: 'accommodation_bed' in input,
     });
     v.data.total_price = String(priceResult.total);
 

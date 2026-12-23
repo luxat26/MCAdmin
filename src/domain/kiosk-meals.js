@@ -5,6 +5,8 @@
 //  /js/shared/kiosk-meals.js (výchozí den a jídlo podle času zařízení).
 // =============================================================================
 
+import { readSaturdayMeals } from './pricing.js';
+
 export const MEAL_TYPES = [
   { key: 'S', label: 'Snídaně', icon: '🥐' },
   { key: 'O', label: 'Oběd', icon: '🍲' },
@@ -51,8 +53,10 @@ export function parseMealEntitlements(row = {}) {
   }
 
   const sob = fold(row.sobotar_meals);
-  let sobotarReadable = false;
-  if (sob) {
+  const saturday = readSaturdayMeals(sob);
+  let sobotarReadable = saturday.readable;
+  for (const type of saturday.types) add('Sobota', type);
+  if (sob && !saturday.readable) { // nejednoznačný text: vydá se vše, co zmiňuje
     if (sob === 'ne' || sob.startsWith('ne,') || sob.startsWith('ne ')) {
       sobotarReadable = true;
     } else {

@@ -327,11 +327,13 @@ test('#352 každá hodnota, kterou umí vybrat mapa lůžek, je pro server platn
       participantAccState.selectedHouseId = house.id;
       participantAccState.selectedBed = null;
       renderAccommodationPicker();
-      const calls = [...inputs.accommodationPickerRoot.innerHTML.matchAll(/selectBed\('([^']*)', '([^']*)'/g)];
+      const html = inputs.accommodationPickerRoot.innerHTML;
+      const calls = [...html.matchAll(/data-acc="bed:\d+:(\d+):(\d+)"/g)].map(([, r, b]) => house.rooms[r].beds[b].bedLabel);
+      if (html.includes('data-acc="own:')) calls.push(house.id === 'nepotrebuji' ? NO_BED : OWN);
       const restricted = inputs.accommodationPickerRoot.innerHTML.includes('is-restricted');
       assert.ok(calls.length || restricted, house.name);
-      for (const [, name, bed] of calls) {
-        selectBed(name, bed, 0, 0, '');
+      for (const bed of calls) {
+        selectBed(house.name, bed);
         const choice = checkAccommodationBedChoice(ACCOMMODATION_CONFIG, inputs.f_accommodation_house.value, inputs.f_accommodation_bed.value);
         assert.deepEqual([choice.ok, choice.bedLabel], [true, bed]);
       }

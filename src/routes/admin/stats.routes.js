@@ -1,5 +1,6 @@
 import express from 'express';
 import { allRegistrations, allForms } from '../../db.js';
+import { withPublicBedLabels } from '../../db/repos/catalog-usage.repo.js';
 import { computeStats } from '../../stats.js';
 import { getCatalogStatsMeta } from '../../services/catalog-options.service.js';
 import { requirePermission } from './middleware.js';
@@ -15,7 +16,7 @@ statsRouter.get('/stats', requirePermission('canStats', 'Nemáte oprávnění k 
   const records = formId ? allRegistrations(formId) : allRegistrations();
 
   const stats = computeStats({
-    records,
+    records: withPublicBedLabels(records), // společná místnost je ve statistice jedna položka (#477)
     allowedColumns: req.perms.columns,
     catalogMeta: getCatalogStatsMeta(formId),
     customQuery: {

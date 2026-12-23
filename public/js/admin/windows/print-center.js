@@ -79,7 +79,7 @@ export function availableReports(columns, permissions) {
  * @param {{ columns?: string[], filters?: object, sortBy?: string, sortDir?: string, q?: string }} [viewConfig]
  */
 export function peopleUrl(reportId, formId, viewConfig = {}) {
-  const params = new URLSearchParams({ pageSize: 'all', formId: String(formId) });
+  const params = new URLSearchParams({ pageSize: 'all', formId: String(formId), print: '1' });
   if (REPORT_COLUMNS[reportId]) {
     params.set('columns', REPORT_COLUMNS[reportId].join(','));
     params.set('sort', 'last_name');

@@ -19,7 +19,8 @@ export function escapeHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /**
@@ -247,7 +248,7 @@ export function renderSuccessConfirmation({ regId, payload = {}, formTitle = '' 
     summaryRows.push({ label: 'Jméno a příjmení', val: `${payload.first_name || ''} ${payload.last_name || ''}`.trim() });
   }
   if (payload.email) summaryRows.push({ label: 'E-mail', val: payload.email });
-  if (payload.accommodation_house) summaryRows.push({ label: 'Ubytování', val: `${payload.accommodation_house} (${payload.accommodation_bed || ''})` });
+  if (payload.accommodation_house) summaryRows.push({ label: 'Ubytování', val: payload.accommodation_house + (payload.accommodation_bed ? ` (${payload.accommodation_bed})` : '') });
   const rawPrice = String(payload.total_price ?? '').trim();
   if (rawPrice) {
     summaryRows.push({ label: 'Předběžná částka', val: /kč/i.test(rawPrice) ? rawPrice : `${rawPrice} Kč` });

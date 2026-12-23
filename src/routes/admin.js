@@ -40,6 +40,8 @@ import { getPaymentSettings } from '../db/repos/payments.repo.js';
 import { getViewOwnerId } from '../db/repos/views.repo.js';
 import { restrictViewFilters } from '../domain/view-permissions.js';
 import { findCapacityWarnings, getCatalogState } from '../services/catalog-options.service.js';
+import { assignSharedPlace } from '../services/shared-room.service.js';
+import { withPublicBedLabels } from '../db/repos/catalog-usage.repo.js';
 import { queryRegistrations, projectRegistrations } from '../services/registrations-query.service.js';
 import { broadcastPublicCardUpdate } from '../services/kiosk-events.service.js';
 
@@ -60,9 +62,9 @@ adminRouter.use(
   requirePermission('accessAdmin', 'Nemáte oprávnění k modulu Administrativa.')
 );
 
-adminRouter.get('/registrations', async (req, res) => {
+adminRouter.get('/registrations', (req, res) => {
   if (req.query.sync === '1') {
-    await runSync({ force: false }).catch(() => {});
+    runSync({ force: false }).catch(() => {}); // sync nemění DB, seznam na frontu běhů nečeká (#370)
   }
   const { cols, rows } = queryRegistrations(req.perms, req.query);
   const rawPageSize = String(req.query.pageSize || '').trim().toLowerCase();
@@ -76,6 +78,7 @@ adminRouter.get('/registrations', async (req, res) => {
   const grandTotal = formId && formId !== 'all'
     ? db.prepare('SELECT COUNT(*) AS n FROM registrations WHERE form_id = ?').get(Number(formId)).n
     : db.prepare('SELECT COUNT(*) AS n FROM registrations').get().n;
+  const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   res.json({
     columns: cols,
     total: rows.length,
@@ -83,7 +86,7 @@ adminRouter.get('/registrations', async (req, res) => {
     page,
     pages,
     pageSize,
-    rows: projectRegistrations(rows.slice((page - 1) * pageSize, page * pageSize), cols, req.perms),
+    rows: projectRegistrations(req.query.print === '1' ? withPublicBedLabels(pageRows) : pageRows, cols, req.perms),
   });
 });
 
@@ -269,6 +272,7 @@ adminRouter.post('/registrations', (req, res) => {
   if (!v.ok) return res.status(400).json({ error: 'Formulář obsahuje chyby', errors: v.errors });
   const warnings = findCapacityWarnings(form.id, v.data, null, form.fieldsConfig);
   const { id, reg, seqId } = tx(() => {
+    warnings.push(...assignSharedPlace(form.id, v.data, null, form.fieldsConfig));
     const newId = insertRegistration(v.data, { gdpr: 'Ano', formId: form.id });
     if (typeof input.internal_note === 'string' && input.internal_note.trim()) {
       const cleanNote = input.internal_note.trim().slice(0, 2000);
@@ -340,6 +344,7 @@ adminRouter.patch('/registrations/:id', (req, res) => {
 
   let syncedFieldChanged = false;
   tx(() => {
+    if (req.perms.columns.includes('accommodation_bed')) warnings.push(...assignSharedPlace(formId, normalized, rec, fCfg));
     for (const [k, v] of Object.entries(normalized)) {
       if (v !== rec[k]) {
         updateRegistrationField(id, k, v);

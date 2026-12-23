@@ -29,6 +29,32 @@ export function parseMealEntitlements({ meals } = {}) {
   return { byDay };
 }
 
+/** Slova, kterým čtení sobotních jídel rozumí: y = ano, n = ne, j = jen, čárka = oddělovač. */
+const SATURDAY_WORDS = new Map(Object.entries({
+  snidane: 'S', snidani: 'S', obed: 'O', obedy: 'O', vecere: 'V', veceri: 'V',
+  ano: 'y', ne: 'n', nechci: 'n', nepotrebuji: 'n', jen: 'j', pouze: 'j', a: ',', i: ',', dekuji: ',', prosim: ',',
+}));
+
+/**
+ * Přečte sobotní jídla z odpovědi `sobotar_meals` (volný text, #377). Rozumí jen „Ne“, výčtu jídel
+ * („Ano, oběd i večeře“, „Jen oběd“) a jídlům, z nichž každé má vlastní ano/ne („Oběd ano, večeři ne“).
+ * Cokoli jiného je nejednoznačné: neúčtuje se a kiosek si text vyloží sám.
+ * @param {unknown} raw
+ * @returns {{ readable: boolean, types: string[] }}
+ */
+export function readSaturdayMeals(raw) {
+  const code = foldDay(raw)
+    .replace(/\(\d+ kc\)/g, '')
+    .replace(/[a-z]+/g, (word) => SATURDAY_WORDS.get(word) ?? '?')
+    .replace(/[\n.;+&]/g, ',').replace(/[-–—]/g, '/').replace(/\s/g, '')
+    .replace(/^[,/]+|[,/]+$/g, '');
+  const parts = code.split(/[,/]+/);
+  const readable = code === 'n' || /^(y[,/]*)?j?[SOV](,+[SOV])*$/.test(code)
+    || (parts.every((p) => /^([SOV][yn]|[yn][SOV])$/.test(p)) && !/([SOV]).*\1/.test(code));
+  const wanted = parts.filter((p) => !p.includes('n')).join('');
+  return { readable, types: readable ? ['S', 'O', 'V'].filter((type) => wanted.includes(type)) : [] };
+}
+
 /**
  * Výchozí ceníkové položky Mission Campu (Kč) pro ročník bez vyplněného ceníku.
  */
@@ -57,8 +83,18 @@ export const PRICE_LIST_ROWS = Object.freeze([
 ]);
 
 const MEAL_PRICE_CODES = { S: 'meal_breakfast', O: 'meal_lunch', V: 'meal_dinner' };
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const isoDate = (v) => (ISO_DATE_RE.test(String(v ?? '').trim()) ? String(v).trim() : '');
+
+/**
+ * Převede datum „RRRR-MM-DD“ nebo „31. 1. 2027“ na `RRRR-MM-DD`; nečitelný text na ''.
+ * @param {unknown} v
+ * @returns {string}
+ */
+export function isoDate(v) {
+  const text = String(v ?? '').trim();
+  const [, y, m, d] = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text) || [];
+  const [, czD = d, czM = m, czY = y] = /^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/.exec(text) || [];
+  return czY ? `${czY}-${czM.padStart(2, '0')}-${czD.padStart(2, '0')}` : '';
+}
 
 /**
  * Sestaví ceník ročníku z řádků číselníku `pricing`.
@@ -118,6 +154,18 @@ export function buildLecturerOffer(rows = []) {
   };
 }
 
+const PRAGUE_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/**
+ * Datum v Praze (`RRRR-MM-DD`) bez ohledu na časové pásmo serveru nebo prohlížeče; podle něj platí cenové vlny (#376).
+ * @param {Date} [now=new Date()]
+ * @returns {string}
+ */
+export function pragueToday(now = new Date()) {
+  const parts = Object.fromEntries(PRAGUE_DATE.formatToParts(now).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
 /**
  * Cenová vlna přihlášky podle data odeslání (`today` = `RRRR-MM-DD`, „Platí do“ včetně).
  * @param {{ fees: Array<{ key: string, label: string, amount: number|null, until: string }> }} priceList
@@ -150,23 +198,60 @@ export function normalizeMealsForPlan(mealsText, mealPlan = {}) {
     .join(', ');
 }
 
-function cleanRoomName(name) {
+/** Sestaví normalizovaný název pokoje pro popisek lůžka („Pokoj - 01“ → „Pokoj 01“). */
+export function cleanRoomName(name) {
   return String(name ?? '').trim().replace(/^Pokoj\s*-\s*/i, 'Pokoj ');
 }
 
+/** Text lůžka pro porovnání: bez ohledu na velikost písmen a počet mezer. */
+export const bedKey = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** Počet lůžek pokoje (nejméně 1). */
+export const bedsCountOf = (room) => Math.max(1, Math.floor(Number(room?.bedsCount) || 1));
+
+/**
+ * Najde pokoj a lůžko podle libovolného zápisu („Pokoj 01 / Lůžko 1“, „Pokoj - 01 / Lůžko 1“, jen „Pokoj 01“).
+ * Přesný název pokoje má přednost před zkráceným, aby se dva různé pokoje nespletly.
+ * Jediné místo, kde se text lůžka vykládá: obsazenost, kolize, určení pokoje i cena tak vidí totéž.
+ * U společné místnosti (`shared`, #477) je číslo jen pořadí přihlášky, platí proto i nad kapacitou.
+ * @param {{ rooms?: Array<object> }} house
+ * @param {unknown} bedLabel
+ * @returns {{ room: object, bedIndex: number|null } | null} `bedIndex: null` = celý pokoj (zápis bez lůžka)
+ */
+export function findRoomBed(house, bedLabel) {
+  const full = bedKey(bedLabel);
+  if (!full) return null;
+  const rooms = house?.rooms || [];
+  const findRoom = (name) => rooms.find((r) => bedKey(r.name) === name)
+    || rooms.find((r) => bedKey(cleanRoomName(r.name)) === bedKey(cleanRoomName(name)));
+
+  const [, name, index] = /^(.+) \/ lůžko ([1-9]\d*)$/.exec(full) || [];
+  const room = name ? findRoom(name) : null;
+  if (room && (room.shared || Number(index) <= bedsCountOf(room))) return { room, bedIndex: Number(index) };
+  const wholeRoom = findRoom(full);
+  return wholeRoom ? { room: wholeRoom, bedIndex: null } : null;
+}
+
+const NO_LODGING_NAME = 'nepotřebuji ubytování';
+
+/** Objekt pro účastníky bez noclehu; přejmenovaný se pozná podle id. */
+export const isNoLodgingHouse = (house) => house?.id === 'nepotrebuji' || bedKey(house?.name) === NO_LODGING_NAME;
+
+/** Cena z ceníku nebo číselníku: prázdná a nečíselná = null, záporná (starší chybný záznam) = 0. */
 function toFinitePrice(value) {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
-  return Number.isFinite(n) ? n : null;
+  return Number.isFinite(n) ? Math.max(0, n) : null;
 }
 
 /**
  * Určí cenu ubytování podle vybraného objektu a pokoje/lůžka.
  * @param {Record<string, unknown>} values
- * @param {Array<{ name?: string, priceCzk?: number, unlimited?: boolean, rooms?: Array<{ name?: string, priceCzk?: number, beds?: Array<{ bedLabel?: string }> }> }>} [accommodationHouses=[]]
+ * @param {Array<{ id?: string, name?: string, priceCzk?: number, unlimited?: boolean, rooms?: Array<{ name?: string, bedsCount?: number, priceCzk?: number }> }>} [accommodationHouses=[]]
  * @returns {{ amount: number, houseName: string, bedLabel: string }}
+ * @param {{ bedOffered?: boolean }} [options] `bedOffered: false` = ročník nemá otázku na lůžko, platí cena objektu (#376)
  */
-export function resolveAccommodationPrice(values, accommodationHouses = []) {
+export function resolveAccommodationPrice(values, accommodationHouses = [], { bedOffered = true } = {}) {
   const houseName = String(values?.accommodation_house ?? '').trim();
   const bedLabel = String(values?.accommodation_bed ?? '').trim();
   if (!houseName) return { amount: 0, houseName: '', bedLabel: '' };
@@ -176,35 +261,21 @@ export function resolveAccommodationPrice(values, accommodationHouses = []) {
     (h) => String(h?.name ?? '').trim().toLowerCase() === houseLower,
   );
   if (!house) return { amount: 0, houseName, bedLabel };
-
-  if (bedLabel === 'Bez ubytování' || String(house.name ?? '').trim().toLowerCase() === 'nepotřebuji ubytování') {
-    return { amount: 0, houseName: house.name, bedLabel };
+  if (!bedOffered) {
+    // Objekt bez noclehu je zdarma i přejmenovaný; bez „Neomezeno“ je z něj skutečný dům a platí se.
+    const isFree = isNoLodgingHouse(house) && (house.unlimited || bedKey(house.name) === NO_LODGING_NAME);
+    return { amount: isFree ? 0 : toFinitePrice(house.priceCzk) ?? 0, houseName: house.name, bedLabel: '' };
   }
 
-  let matchedRoom = null;
-  if (bedLabel) {
-    const bedLower = bedLabel.toLowerCase();
-    const bedRoomPart = bedLabel.split('/')[0].trim();
-    const bedRoomPartLower = bedRoomPart.toLowerCase();
-    const cleanBedRoomLower = cleanRoomName(bedRoomPart).toLowerCase();
-    matchedRoom = (house.rooms || []).find((room) => {
-      if ((room.beds || []).some((b) => String(b?.bedLabel ?? '').trim().toLowerCase() === bedLower)) {
-        return true;
-      }
-      const roomNameTrimLower = String(room.name ?? '').trim().toLowerCase();
-      return cleanRoomName(room.name).toLowerCase() === cleanBedRoomLower || roomNameTrimLower === bedRoomPartLower;
-    }) || null;
-  }
+  // Objekt bez noclehu přejmenovaný na skutečný dům: jeho lůžka se platí.
+  const withoutBed = ['', 'bez ubytování'].includes(bedKey(bedLabel));
+  if (isNoLodgingHouse(house) && (withoutBed || bedKey(house.name) === NO_LODGING_NAME)) return { amount: 0, houseName: house.name, bedLabel };
+  if (!bedLabel && !house.unlimited) return { amount: 0, houseName: house.name, bedLabel: '' };
 
-  const housePrice = toFinitePrice(house.priceCzk) ?? 0;
-  if (house.unlimited) {
-    const roomPrice = matchedRoom ? toFinitePrice(matchedRoom.priceCzk) : null;
-    return { amount: Math.max(0, roomPrice ?? housePrice), houseName: house.name, bedLabel };
-  }
-
-  if (!bedLabel) return { amount: 0, houseName: house.name, bedLabel: '' };
-  const roomPrice = matchedRoom ? toFinitePrice(matchedRoom.priceCzk) : null;
-  return { amount: Math.max(0, roomPrice ?? housePrice), houseName: house.name, bedLabel };
+  // Neznámé lůžko známého pokoje („Pokoj 01 / Přistýlka“) stojí jako pokoj.
+  const roomPart = bedLabel.slice(0, Math.max(0, bedLabel.lastIndexOf(' / ')));
+  const { room } = findRoomBed(house, bedLabel) || findRoomBed(house, roomPart) || {};
+  return { amount: toFinitePrice(room?.priceCzk) ?? toFinitePrice(house.priceCzk) ?? 0, houseName: house.name, bedLabel };
 }
 
 /**
@@ -231,6 +302,8 @@ const isYes = (v) => v === true || String(v ?? '').trim() === 'Ano';
  */
 function mealItems(values, priceList, specialDiets) {
   const chosen = parseMealEntitlements({ meals: normalizeMealsForPlan(values?.meals, priceList.mealPlan) }).byDay;
+  const saturday = readSaturdayMeals(values?.sobotar_meals).types.filter((type) => (priceList.mealPlan.Sobota || []).includes(type));
+  chosen.Sobota = [...new Set([...(chosen.Sobota || []), ...saturday])]; // jídlo z obou otázek se platí jednou
   const items = [];
   let count = 0;
   for (const type of MEAL_TYPES) {
@@ -251,10 +324,10 @@ function mealItems(values, priceList, specialDiets) {
  * Spočítá celkovou cenu registrace a rozpis položek (v Kč, nikdy záporná).
  * Bez `priceList` (ročník nemá vyplněný ceník) počítá podle `PRICING_DEFAULTS`.
  * @param {Record<string, unknown>} [values={}]
- * @param {{ accommodationHouses?: Array<object>, discounts?: Array<{ label?: string, amount?: number, percent?: number }>, priceList?: ReturnType<typeof buildPriceList>, today?: string, specialDiets?: string[] }} [options={}]
+ * @param {{ accommodationHouses?: Array<object>, discounts?: Array<{ label?: string, amount?: number, percent?: number }>, priceList?: ReturnType<typeof buildPriceList>, today?: string, specialDiets?: string[], bedOffered?: boolean }} [options={}]
  * @returns {{ total: number, items: Array<{ kind: string, label: string, amount: number, ticketType?: string, discountLabel?: string, houseName?: string }> }}
  */
-export function computePrice(values = {}, { accommodationHouses = [], discounts = [], priceList = null, today = '', specialDiets = [] } = {}) {
+export function computePrice(values = {}, { accommodationHouses = [], discounts = [], priceList = null, today = '', specialDiets = [], bedOffered = true } = {}) {
   const ticketType = String(values?.ticket_type ?? '').trim() || 'Standard';
   const isSaturday = ticketType.toLowerCase().includes('sobot');
   let baseFee;
@@ -293,7 +366,7 @@ export function computePrice(values = {}, { accommodationHouses = [], discounts 
     }
   }
 
-  const acc = resolveAccommodationPrice(values, accommodationHouses);
+  const acc = resolveAccommodationPrice(values, accommodationHouses, { bedOffered });
   items.push({
     kind: 'accommodation',
     label: `Ubytování (${acc.houseName || 'Zatím nevybráno'})`,

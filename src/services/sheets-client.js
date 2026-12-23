@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import { GoogleAuth } from 'google-auth-library';
 import { config } from '../config.js';
-import { gridColumnExpansion } from '../domain/sheet-targets.js';
+import { DEFAULT_GRID_COLUMNS, DEFAULT_GRID_ROWS, gridColumnExpansion, gridRowExpansion } from '../domain/sheet-targets.js';
 
 export const ACTOR = 'Google Sheets';
 export const API = 'https://sheets.googleapis.com/v4/spreadsheets';
@@ -29,7 +29,23 @@ export const colLetter = (i) => {
 
 export const enc = encodeURIComponent;
 
+/** Nejdelší čekání na jednu odpověď Googlu; bez limitu by visící požadavek zablokoval frontu běhů (#370). */
+export const SHEETS_REQUEST_TIMEOUT_MS = 60_000;
+
 let authClient = null;
+let lastJob = Promise.resolve();
+
+/**
+ * Runs jobs writing to Google Sheets strictly one after another (#370). A failed job does not stop the next ones.
+ * @template T
+ * @param {() => T | Promise<T>} job
+ * @returns {Promise<T>} result of this very job
+ */
+export function enqueueSheetsJob(job) {
+  const result = lastJob.then(job);
+  lastJob = result.catch(() => {});
+  return result;
+}
 
 const TRANSIENT_SAFE_STATUSES = new Set([429, 500, 502, 503, 504]);
 const TRANSIENT_SAFE_API_STATUSES = new Set(['UNAVAILABLE', 'RESOURCE_EXHAUSTED', 'INTERNAL', 'DEADLINE_EXCEEDED']);
@@ -64,6 +80,28 @@ export function parseServiceAccountCredentials() {
 }
 
 /**
+ * Checks that usable service account credentials exist (inline JSON or key file) without exposing their content.
+ * @returns {{ ok: boolean, reason: string | null }}
+ */
+export function checkServiceAccount() {
+  if (config.serviceAccountJson) {
+    return parseServiceAccountCredentials()
+      ? { ok: true, reason: null }
+      : { ok: false, reason: 'Neplatný JSON v GOOGLE_SERVICE_ACCOUNT_JSON' };
+  }
+  if (!fs.existsSync(config.serviceAccountFile)) {
+    return { ok: false, reason: `Chybí JSON klíč service accountu (${config.serviceAccountFile})` };
+  }
+  try {
+    JSON.parse(fs.readFileSync(config.serviceAccountFile, 'utf8'));
+    return { ok: true, reason: null };
+  } catch {
+    // The parser error quotes a piece of the key file, so it must not reach messages or logs.
+    return { ok: false, reason: `Neplatný JSON klíč service accountu (${config.serviceAccountFile})` };
+  }
+}
+
+/**
  * Checks whether Google Sheets synchronization is enabled and properly configured.
  * @returns {{ ok: boolean, reason: string | null }}
  */
@@ -78,15 +116,7 @@ export function checkSheetsConfig() {
     };
   }
   // GOOGLE_SHEET_ID už není povinné: každý ročník má vlastní tabulku (#230).
-  if (config.serviceAccountJson) {
-    return parseServiceAccountCredentials()
-      ? { ok: true, reason: null }
-      : { ok: false, reason: 'Neplatný JSON v GOOGLE_SERVICE_ACCOUNT_JSON' };
-  }
-  if (!fs.existsSync(config.serviceAccountFile)) {
-    return { ok: false, reason: `Chybí JSON klíč service accountu (${config.serviceAccountFile})` };
-  }
-  return { ok: true, reason: null };
+  return checkServiceAccount();
 }
 
 /**
@@ -177,15 +207,33 @@ export async function executeWithSheetsRetry(
   }
 }
 
+/** One attempt with a deadline that also covers fetching the access token; the late request is aborted. */
+async function sendWithDeadline(c, request) {
+  const controller = new AbortController();
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const error = Object.assign(new Error('Google včas neodpověděl'), { code: 'ETIMEDOUT' });
+      authClient = null; // the client may be stuck waiting for its token
+      controller.abort(error);
+      reject(error);
+    }, SHEETS_REQUEST_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([c.request({ ...request, signal: controller.signal }), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Sends an authenticated request to the Google Sheets API with transient-error retries.
  * @param {{ method?: string, url: string, data?: unknown }} [options={}]
  * @returns {Promise<any>}
  */
 export async function requestSheetsApi({ method = 'GET', url, data } = {}) {
-  const c = await client();
   try {
-    const res = await executeWithSheetsRetry(() => c.request({ method, url, data }), { method });
+    const res = await executeWithSheetsRetry(async () => sendWithDeadline(await client(), { method, url, data }), { method });
     return res.data;
   } catch (e) {
     const msg = e?.response?.data?.error?.message || e.message;
@@ -197,15 +245,24 @@ export async function requestSheetsApi({ method = 'GET', url, data } = {}) {
 }
 
 /**
+ * Extracts the grid of a tab from its `sheets.properties` metadata.
+ * @param {Record<string, any>} properties
+ * @returns {{ sheetId: number, columnCount?: number, rowCount?: number }}
+ */
+export const gridOf = ({ sheetId, gridProperties } = {}) => ({
+  sheetId, columnCount: gridProperties?.columnCount, rowCount: gridProperties?.rowCount,
+});
+
+/**
  * Ensures a tab with the given title exists in the given spreadsheet and returns its grid (#230).
  * @param {string} spreadsheetId
  * @param {string} tabTitle
- * @returns {Promise<{ sheetId: number, columnCount: number }>}
+ * @returns {Promise<{ sheetId: number, columnCount?: number, rowCount?: number }>}
  */
 export async function ensureTabByName(spreadsheetId, tabTitle) {
   const meta = await requestSheetsApi({ method: 'GET', url: `${API}/${spreadsheetId}?fields=sheets.properties` });
   const found = meta.sheets?.find((s) => s.properties.title === tabTitle);
-  if (found) return { sheetId: found.properties.sheetId, columnCount: found.properties.gridProperties?.columnCount };
+  if (found) return gridOf(found.properties);
   const r = await requestSheetsApi({
     method: 'POST',
     url: `${API}/${spreadsheetId}:batchUpdate`,
@@ -213,22 +270,48 @@ export async function ensureTabByName(spreadsheetId, tabTitle) {
       requests: [{ addSheet: { properties: { title: tabTitle, gridProperties: { frozenRowCount: 1 } } } }],
     },
   });
-  const props = r.replies[0].addSheet.properties;
-  return { sheetId: props.sheetId, columnCount: props.gridProperties?.columnCount };
+  return gridOf(r.replies[0].addSheet.properties);
 }
 
 /**
- * Rozšíří mřížku listu, aby šlo zapsat `neededColumns` sloupců (jinak „exceeds grid limits“, #230).
+ * Rozšíří mřížku listu, aby šlo zapsat `neededColumns` sloupců a `neededRows` řádků (jinak „exceeds grid limits“, #230).
  * @param {string} spreadsheetId
- * @param {{ sheetId: number, columnCount?: number }} grid
+ * @param {{ sheetId: number, columnCount?: number, rowCount?: number }} grid
  * @param {number} neededColumns
+ * @param {number} [neededRows=0]
  * @returns {Promise<void>}
  */
-export async function ensureGridColumns(spreadsheetId, grid, neededColumns) {
-  const request = gridColumnExpansion(grid, neededColumns);
-  if (!request) return;
-  await requestSheetsApi({ method: 'POST', url: `${API}/${spreadsheetId}:batchUpdate`, data: { requests: [request] } });
-  grid.columnCount = neededColumns;
+export async function ensureGridColumns(spreadsheetId, grid, neededColumns, neededRows = 0) {
+  const columns = gridColumnExpansion(grid, neededColumns);
+  const rows = gridRowExpansion(grid, neededRows);
+  if (!columns && !rows) return;
+  await requestSheetsApi({ method: 'POST', url: `${API}/${spreadsheetId}:batchUpdate`, data: { requests: [columns, rows].filter(Boolean) } });
+  if (columns) grid.columnCount = neededColumns;
+  if (rows) grid.rowCount = neededRows;
+}
+
+/**
+ * Replaces the whole content of a tab. Old cells are cleared only after the new values are written,
+ * so a failed write never leaves the tab empty (#369).
+ * @param {{ spreadsheetId: string, tabName: string, grid: { sheetId: number, columnCount?: number, rowCount?: number }, values: any[][] }} options
+ * @returns {Promise<void>}
+ */
+export async function replaceTabValues({ spreadsheetId, tabName, grid, values }) {
+  const width = values[0].length;
+  await ensureGridColumns(spreadsheetId, grid, width, values.length);
+  await requestSheetsApi({
+    method: 'PUT',
+    url: `${API}/${spreadsheetId}/values/${enc(q(tabName) + '!A1')}?valueInputOption=RAW`,
+    data: { values },
+  });
+  const columnCount = grid.columnCount || DEFAULT_GRID_COLUMNS;
+  const lastColumn = colLetter(columnCount - 1);
+  const ranges = [];
+  if ((grid.rowCount || DEFAULT_GRID_ROWS) > values.length) ranges.push(`${q(tabName)}!A${values.length + 1}:${lastColumn}`);
+  if (columnCount > width) ranges.push(`${q(tabName)}!${colLetter(width)}1:${lastColumn}`);
+  if (ranges.length) {
+    await requestSheetsApi({ method: 'POST', url: `${API}/${spreadsheetId}/values:batchClear`, data: { ranges } });
+  }
 }
 
 /**
@@ -239,6 +322,6 @@ export function getExportSheetDefaults() {
   return {
     defaultSheetUrl: config.sheetId ? `https://docs.google.com/spreadsheets/d/${config.sheetId}/edit` : '',
     serviceAccountEmail: serviceAccountEmail(),
-    configured: fs.existsSync(config.serviceAccountFile),
+    configured: checkServiceAccount().ok,
   };
 }

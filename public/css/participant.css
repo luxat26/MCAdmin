@@ -286,12 +286,12 @@ html, body {
 .fields-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 20px; }
 .field-item { display: flex; flex-direction: column; min-width: 0; }
 .field-item.full-width { grid-column: 1 / -1; }
-.lg-field-hidden { display: none !important; }
 /* Podmíněná logika formuláře (issue #121): skryto pravidlem / vyplněno a zamčeno pravidlem */
 .lg-rule-hidden { display: none !important; }
 .lg-rule-locked .field-input,
 .lg-rule-locked .field-textarea,
 .lg-rule-locked .lg-select-wrap,
+.lg-rule-locked .meal-picker-all,
 .lg-rule-locked .checkbox-card { opacity: 0.7; pointer-events: none; }
 .lg-rule-locked .field-label { pointer-events: none; }
 .lg-rule-locked .field-label::after { content: " 🔒"; font-size: 12px; }
@@ -725,6 +725,9 @@ html, body {
   flex-direction: column;
   justify-content: space-between;
 }
+button.acc-house-tile, button.acc-bed-item { font: inherit; color: inherit; }
+button.acc-bed-item { background: none; border: 0; padding: 0; cursor: pointer; }
+button.acc-house-tile:focus-visible, button.acc-bed-item:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .acc-house-tile:hover { transform: translateY(-2px); background: var(--glass-bg-strong); border-color: var(--accent); }
 .acc-house-tile.active {
   border-color: var(--accent);

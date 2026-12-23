@@ -3,9 +3,9 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, selectHouse, selectBed, clearSelectedBed, updateLivePriceTally, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
+import { loadAccommodationData, hasSharedRoom, setServerToday, clearSelectedBed, updateLivePriceTally, accChoiceKey, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
 import { enhanceMealPicker } from './participant/meal-picker.js';
-import { updateConditionalFields, isFieldInDiscountRule } from './participant/form-rules-ui.js';
+import { updateConditionalFields, isFieldInDiscountRule, readSubmission, forgetOwnValues } from './participant/form-rules-ui.js';
 import { enhanceLiquidControls, syncLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
 import { enhanceWorkshopCards, syncWorkshopCards, resetWorkshopCards } from './participant/workshop-cards.js';
 import {
@@ -85,6 +85,8 @@ export async function initParticipantForm() {
     }
 
     participantAccState.pricing = formMeta.pricing || null;
+    participantAccState.bedOffered = (formMeta.fields || []).some((f) => f.key === 'accommodation_bed');
+    setServerToday(formMeta.today);
     renderFormFields(formMeta.fields || []);
     setupLayoutMode(formMeta.layout_mode || 'steps');
 
@@ -92,7 +94,7 @@ export async function initParticipantForm() {
     activeView.style.display = 'block';
 
     await loadAccommodationData(slug, escapeHtml);
-    if (isAccommodationEmpty()) clearSingleFieldError('accommodation_bed');
+    if (isAccommodationEmpty()) clearSingleFieldError(accChoiceKey());
     updateLivePriceTally();
   } catch {
     loadingCard.style.display = 'none';
@@ -139,7 +141,7 @@ function renderFormFields(fields) {
           <input type="hidden" id="f_accommodation_bed" name="accommodation_bed" value="">
           <input type="checkbox" id="f_accommodation" name="accommodation" value="Ano" style="display: none;">
           <div id="accommodationPickerRoot" class="acc-container"></div>
-          <div class="field-error-msg" id="err-accommodation_bed"></div>
+          <div class="field-error-msg" id="err-${accChoiceKey()}"></div>
         </div>${nonBedFields.length ? `<div class="fields-grid" style="margin-top: 14px;">${nonBedFields.map(renderFieldControl).join('')}</div>` : ''}`;
       container.appendChild(sectionEl);
       wizardSteps.push({ id: sec.id, title: sec.title, element: sectionEl, fields: secFields, isAccommodation: true });
@@ -197,14 +199,14 @@ function setupLayoutMode(mode) {
   });
 }
 
-/** Must the visitor pick a bed? Not when the picker is hidden by a rule or the edition has no house (#457). */
+/** Must the visitor pick a bed (or just a house)? Not when the picker is hidden by a rule or the edition has no house (#457). */
 function isBedChoiceRequired() {
   return !isAccommodationEmpty() && !document.getElementById('accommodationPickerRoot')?.closest?.('.lg-rule-hidden');
 }
 
 /** Fields the visitor cannot fill in: missing, hidden, or set by the bed picker that has nothing to offer. */
 function isFieldSkipped(key, el) {
-  return !el || !!el.closest?.('.lg-field-hidden, .lg-rule-hidden') || (BED_PICKER_KEYS.has(key) && isAccommodationEmpty());
+  return !el || !!el.closest?.('.lg-rule-hidden') || (BED_PICKER_KEYS.has(key) && isAccommodationEmpty());
 }
 
 /**
@@ -217,7 +219,7 @@ export function isStepComplete(stepIndex) {
   if (!step || typeof document === 'undefined') return false;
   const form = document.getElementById('participantForm');
   if (!form) return false;
-  if (step.isAccommodation && isBedChoiceRequired() && !document.getElementById('f_accommodation_bed')?.value) return false;
+  if (step.isAccommodation && isBedChoiceRequired() && !document.getElementById(`f_${accChoiceKey()}`)?.value) return false;
 
   let hasReq = !!step.isAccommodation;
   let hasAny = false;
@@ -245,9 +247,11 @@ function validateStepFields(stepIndex) {
   const form = document.getElementById('participantForm');
 
   if (step.isAccommodation && isBedChoiceRequired()) {
-    const bedVal = document.getElementById('f_accommodation_bed')?.value;
-    if (!bedVal) {
-      setFieldError('accommodation_bed', 'Vyberte si prosím konkrétní lůžko nebo zvolte možnost Vlastní / Bez ubytování.');
+    const key = accChoiceKey();
+    if (!document.getElementById(`f_${key}`)?.value) {
+      setFieldError(key, participantAccState.bedOffered
+        ? `Vyberte si prosím ${hasSharedRoom() ? 'lůžko nebo místo ve společné místnosti,' : 'konkrétní lůžko'} nebo zvolte možnost Vlastní / Bez ubytování.`
+        : 'Vyberte si prosím ubytovací objekt.');
       valid = false;
     }
   }
@@ -342,21 +346,14 @@ export async function onSubmitParticipantForm(e) {
   }
 
   const form = document.getElementById('participantForm');
+  const { answers, stored } = readSubmission(form, formMeta);
   const payload = {
     form_id: formMeta.id,
     slug: formMeta.slug,
     website: form.elements.website?.value || '',
     gdpr_consent: !!document.getElementById('gdpr_consent')?.checked,
-    accommodation_house: form.elements.accommodation_house?.value || '',
-    accommodation_bed: form.elements.accommodation_bed?.value || '',
-    accommodation: form.elements.accommodation?.checked ? 'Ano' : 'Ne',
+    ...answers,
   };
-
-  for (const f of formMeta.fields || []) {
-    const el = form.elements[f.key];
-    if (!el) continue;
-    payload[f.key] = f.type === 'bool' ? (el.checked ? 'Ano' : 'Ne') : String(el.value ?? '').trim();
-  }
 
   const btnSingle = document.getElementById('submitBtnSingle');
   const btnSteps = document.getElementById('submitBtnSteps');
@@ -374,6 +371,7 @@ export async function onSubmitParticipantForm(e) {
     if (res.status === 409 && !result.errors) {
       showErrorBanner(result.error || 'Vybrané lůžko bylo právě obsazeno. Vyberte si prosím jiné volné lůžko.');
       await loadAccommodationData(formMeta.slug, escapeHtml);
+      updateLivePriceTally();
       const accStepIdx = wizardSteps.findIndex((s) => s.isAccommodation);
       if (accStepIdx >= 0) {
         const dir = accStepIdx < currentStepIndex ? -1 : 1;
@@ -405,8 +403,7 @@ export async function onSubmitParticipantForm(e) {
       return;
     }
 
-    const confirmedPrice = result.totalPrice !== undefined ? String(result.totalPrice) : payload.total_price;
-    renderSuccessConfirmation({ regId: result.id, payload: { ...payload, total_price: confirmedPrice }, formTitle: formMeta.title });
+    renderSuccessConfirmation({ regId: result.id, payload: { ...stored, total_price: result.totalPrice }, formTitle: formMeta.title });
   } catch {
     showErrorBanner('Nepodařilo se odeslat přihlášku. Zkontrolujte prosím připojení k internetu.');
   } finally {
@@ -421,7 +418,7 @@ export async function onSubmitParticipantForm(e) {
 export function resetForAnotherRegistration() {
   closeAllLiquidPopovers();
   const form = document.getElementById('participantForm');
-  if (form) { form.reset(); syncLiquidControls(form); }
+  if (form) { form.reset(); forgetOwnValues(form, formMeta); syncLiquidControls(form); }
   updateConditionalFields(formMeta);
   resetWorkshopCards(form, formMeta?.fields || []);
   clearSelectedBed();
@@ -437,6 +434,6 @@ export function resetForAnotherRegistration() {
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   applyParticipantTheme(getSavedTheme());
-  Object.assign(window, { changeWizardStep, jumpToWizardStep, onSubmitParticipantForm, resetForAnotherRegistration, selectHouse, selectBed, clearSelectedBed, toggleParticipantTheme });
+  Object.assign(window, { changeWizardStep, jumpToWizardStep, onSubmitParticipantForm, resetForAnotherRegistration, toggleParticipantTheme });
   window.addEventListener('DOMContentLoaded', initParticipantForm);
 }

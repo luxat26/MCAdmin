@@ -1,4 +1,5 @@
 import { FIELDS, SYSTEM_COLUMNS, COLUMN_BY_KEY, buildEffectiveField, isCustomFieldHiddenInForm } from './fields.js';
+import { matchOption } from './domain/form-rules.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const TRUE_SET = new Set(['ano', 'a', 'yes', 'y', 'true', '1', 'x', '✓', '✔', 'pravda']);
@@ -146,8 +147,7 @@ export function normalizeValue(col, raw) {
       const opts = Array.isArray(col.options) ? col.options : [];
       if (!opts.length) return { ok: true, value: v };
       // Starý název položky číselníku (alias, epic #102 PR4) se přeloží na aktuální.
-      const wanted = col.optionAliases?.[v.toLowerCase()] ?? v;
-      const hit = opts.find((o) => o.toLowerCase() === v.toLowerCase()) || opts.find((o) => o.toLowerCase() === wanted.toLowerCase());
+      const hit = matchOption(opts, v, col.optionAliases);
       if (!hit) return { ok: false, error: `Povolené hodnoty: ${opts.join(', ')}.` };
       return { ok: true, value: hit };
     }

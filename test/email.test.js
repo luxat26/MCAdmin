@@ -215,8 +215,9 @@ test('Email Modul: Kompilace šablon a proměnných', async (t) => {
       config: pricingCfg,
       allowedColumns: ['first_name']
     });
-    assert.equal(compiled.amount, 500);
-    assert.ok(!compiled.spayd.includes('9999') && compiled.spayd.includes('*AM:500.00*'));
+    assert.equal(compiled.amount, null);
+    assert.equal(compiled.spayd, '');
+    assert.ok(compiled.text.includes('částka {{amount}} Kč') && !compiled.text.includes('500'));
     assert.ok(!compiled.text.includes('9999') && !compiled.html.includes('9999'));
   });
 });

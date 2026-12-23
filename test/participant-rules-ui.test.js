@@ -95,13 +95,14 @@ describe('Issue #121 PR2: pravidla ve veřejném formuláři (form-rules-ui.js)'
     assert.equal(form.elements.ticket_type.disabled, false);
   });
 
-  it('readFormValues čte bool jako Ano/Ne a přidá ubytování', () => {
+  it('readFormValues čte bool jako Ano/Ne; vynechá pole mimo ročník a interní, nezobrazené je prázdné', () => {
     const f = buildForm({ photo: '' });
     f.elements.photo.checked = true;
     f.elements.accommodation_house = { value: 'Hotel Rada' };
-    const v = readFormValues(f, [{ key: 'photo', type: 'bool' }]);
-    assert.equal(v.photo, 'Ano');
-    assert.equal(v.accommodation_house, 'Hotel Rada');
+    f.elements.total_price = { value: '900' };
+    const photo = { key: 'photo', type: 'bool' };
+    assert.deepEqual(readFormValues(f, [photo, { key: 'total_price' }, { key: 'referral' }, { key: 'extra', type: 'bool' }]), { photo: 'Ano', referral: '', extra: 'Ne' });
+    assert.equal(readFormValues(f, [photo, { key: 'accommodation_house' }]).accommodation_house, 'Hotel Rada');
   });
 
   it('ukládá getActiveRuleDiscounts(form) pro slevová pravidla (vč. all/any) a po zrušení podmínky slevu vymaže', () => {
@@ -192,10 +193,10 @@ describe('Issue #121 PR2: lůžka podle pohlaví (accommodation-picker.js)', () 
     renderAccommodationPicker();
     const html = dom.get('accommodationPickerRoot').innerHTML;
     assert.match(html, /is-restricted/);
-    assert.doesNotMatch(html, /onclick="selectBed\('Sbory - ženy'/);
+    assert.doesNotMatch(html, /data-acc="bed:/);
     gender = 'Žena';
     renderAccommodationPicker();
-    assert.match(dom.get('accommodationPickerRoot').innerHTML, /onclick="selectBed\('Sbory - ženy'/);
+    assert.match(dom.get('accommodationPickerRoot').innerHTML, /data-acc="bed:0:0:0"/);
   });
 
   it('změna pohlaví uvolní vybrané lůžko v nevhodném pokoji', () => {
@@ -212,7 +213,7 @@ describe('Issue #121 PR2: lůžka podle pohlaví (accommodation-picker.js)', () 
 describe('Issue #121 PR2: napojení v participant.js', () => {
   const src = fs.readFileSync(new URL('../public/js/participant.js', import.meta.url), 'utf8');
   it('validace kroků přeskakuje pole skrytá pravidly a skrytý výběr ubytování', () => {
-    assert.match(src, /function isFieldSkipped\(key, el\) \{\s*return !el \|\| !!el\.closest\?\.\('\.lg-field-hidden, \.lg-rule-hidden'\)/);
+    assert.match(src, /function isFieldSkipped\(key, el\) \{\s*return !el \|\| !!el\.closest\?\.\('\.lg-rule-hidden'\)/);
     assert.equal((src.match(/if \(isFieldSkipped\(f\.key, el\)\) continue;/g) || []).length, 2);
     assert.match(src, /accommodationPickerRoot'\)\?\.closest\?\.\('\.lg-rule-hidden'\)/);
   });

@@ -171,6 +171,12 @@ function buildProgramCatalogs() {
 /** Sloupec Stravy: dieta s příplatkem „Speciální strava“ z ceníku (#243). */
 export const DIET_SURCHARGE_COLUMN = col('surcharge', 'Příplatek speciální strava', 'bool');
 
+/**
+ * Společná místnost (#477): účastník si nevybírá lůžko, kapacitu dál určuje „Lůžek“ (SSOT pro seed i migraci 033).
+ * Klíč vlastního sloupce je vždy malými písmeny (`makeColumnKey`), s tímto se proto nikdy nepotká.
+ */
+export const SHARED_ROOM_COLUMN = col('noBedChoice', 'Bez výběru lůžka', 'bool');
+
 /** Ceník ročníku (#243): pevné kódy položek, částky a data doplní organizátor. */
 export const PRICING_CATALOG = Object.freeze({
   slug: 'pricing', name: 'Ceník', group: 'Služby', uniqueKeys: [['code']],
@@ -261,6 +267,7 @@ function buildAccommodationCatalogs() {
         col('badge', 'Štítek', 'text'),
         col('badge_color', 'Barva štítku', 'text'),
         col('audience', 'Pro koho', 'select', { options: ROOM_AUDIENCE_OPTIONS }),
+        SHARED_ROOM_COLUMN,
       ],
       rows: rooms,
     },
