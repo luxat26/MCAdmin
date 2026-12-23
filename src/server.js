@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { config, googleLoginConfigured, resolveTrustProxy, ROOT } from './config.js';
+import { config, googleLoginConfigured, isProductionEnvironment, resolveTrustProxy, ROOT } from './config.js';
 import { DB_FILE, db, getCurrentEditionFormId } from './db.js';
 import { authRouter, loadUser, permissions } from './auth.js';
 import { publicRouter } from './routes/public.js';
@@ -11,6 +11,7 @@ import { adminRouter } from './routes/admin.js';
 import { seedDemoParticipantsIfEmpty } from './db/repos/kiosk.repo.js';
 import { pruneStagedCatalogAttachments } from './db/repos/lecturer-portal.repo.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
+import { pruneExpiredSessions } from './db/repos/users.repo.js';
 import { seedParticipants } from './services/seed.service.js';
 import { closeAllSseClients } from './services/kiosk-events.service.js';
 import { startSyncScheduler, stopSyncScheduler, sheetsStatus, requestSync } from './sheets.js';
@@ -186,18 +187,26 @@ app.use((err, req, res, _next) => {
 });
 
 const server = app.listen(config.port, '0.0.0.0', () => {
-  if (config.autoSeedMinCount > 0 && process.env.NODE_ENV !== 'test') {
-    const row = db.prepare('SELECT COUNT(*) AS n FROM registrations').get();
-    const existingCount = Number(row?.n || 0);
-    if (existingCount < 50) {
-      const seedRes = seedParticipants({ count: config.autoSeedMinCount, mode: 'replace', actor: 'Cloud Seed' });
-      requestSync(2000);
-      console.log(`  Cloud Auto-Seed: vloženo ${seedRes.count} účastníků (původně ${existingCount})`);
-    }
-  } else if (config.seedDemoIfEmpty) {
-    const seedRes = seedDemoParticipantsIfEmpty();
-    if (seedRes.seeded) {
-      console.log(`  Cloud Demo Seed: vloženi ${seedRes.count} demo účastníci (NFC: MC-A1B2C3D4, MC-DEMO2026)`);
+  const prodEnv = isProductionEnvironment();
+  const rawSeedRequested = Number(String(process.env.AUTO_SEED_MIN_COUNT || '').trim()) > 0
+    || String(process.env.SEED_DEMO_IF_EMPTY || '').trim() === '1';
+  if (prodEnv && rawSeedRequested) {
+    console.warn('[server] AUTO_SEED_MIN_COUNT / SEED_DEMO_IF_EMPTY je v produkčním prostředí zablokován – data zůstávají beze změny.');
+  }
+  if (!prodEnv && process.env.NODE_ENV !== 'test') {
+    if (config.autoSeedMinCount > 0) {
+      const row = db.prepare('SELECT COUNT(*) AS n FROM registrations').get();
+      const existingCount = Number(row?.n || 0);
+      if (existingCount < 50) {
+        const seedRes = seedParticipants({ count: config.autoSeedMinCount, mode: 'replace', actor: 'Cloud Seed' });
+        requestSync(2000);
+        console.log(`  Cloud Auto-Seed: vloženo ${seedRes.count} účastníků (původně ${existingCount})`);
+      }
+    } else if (config.seedDemoIfEmpty) {
+      const seedRes = seedDemoParticipantsIfEmpty();
+      if (seedRes.seeded) {
+        console.log(`  Cloud Demo Seed: vloženi ${seedRes.count} demo účastníci (NFC: MC-A1B2C3D4, MC-DEMO2026)`);
+      }
     }
   }
   const s = sheetsStatus();
@@ -217,7 +226,11 @@ const server = app.listen(config.port, '0.0.0.0', () => {
   startSyncScheduler();
   if (process.env.NODE_ENV !== 'test') {
     pruneStagedCatalogAttachments();
-    setInterval(() => { try { pruneStagedCatalogAttachments(); } catch {} }, 6 * 3600_000).unref?.();
+    pruneExpiredSessions();
+    setInterval(() => {
+      try { pruneStagedCatalogAttachments(); } catch {}
+      try { pruneExpiredSessions(); } catch {}
+    }, 6 * 3600_000).unref?.();
   }
 });
 
