@@ -60,13 +60,16 @@ const RULES = Object.freeze({
   simulationMode: [parseFlag, 'Režim simulace'],
 });
 
+const GUARDED_SWITCH_KEYS = Object.freeze(['simulationMode', 'autoConfirmEnabled']);
+
 /**
  * Picks and validates the settings that the given role may change.
  * @param {unknown} body
  * @param {boolean} superadmin
+ * @param {object | null} [currentConfig=null]
  * @returns {{ update: object } | { status: number, error: string }}
  */
-export function parseEmailConfigUpdate(body, superadmin) {
+export function parseEmailConfigUpdate(body, superadmin, currentConfig = null) {
   const input = isObject(body) ? body : {};
   if (!superadmin && SENDING_KEYS.some((key) => input[key] !== undefined)) {
     return { status: 403, error: 'Pouze superadmin smí měnit způsob odesílání, SMTP a Apps Script.' };
@@ -77,6 +80,15 @@ export function parseEmailConfigUpdate(body, superadmin) {
     const value = parse(input[key]);
     if (value === undefined) return { status: 400, error: `${label}: neplatná hodnota nebo nepovolené znaky.` };
     update[key] = value;
+  }
+  if (!superadmin && currentConfig) {
+    for (const key of GUARDED_SWITCH_KEYS) {
+      if (update[key] === undefined) continue;
+      if (update[key] !== Boolean(currentConfig[key])) {
+        return { status: 403, error: 'Pouze superadmin smí měnit režim simulace a automatická potvrzení.' };
+      }
+      delete update[key];
+    }
   }
   return { update };
 }
