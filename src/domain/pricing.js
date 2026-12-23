@@ -29,20 +29,30 @@ export function parseMealEntitlements({ meals } = {}) {
   return { byDay };
 }
 
+/** Slova, kterým čtení sobotních jídel rozumí: y = ano, n = ne, j = jen, čárka = oddělovač. */
+const SATURDAY_WORDS = new Map(Object.entries({
+  snidane: 'S', snidani: 'S', obed: 'O', obedy: 'O', vecere: 'V', veceri: 'V',
+  ano: 'y', ne: 'n', nechci: 'n', nepotrebuji: 'n', jen: 'j', pouze: 'j', a: ',', i: ',', dekuji: ',', prosim: ',',
+}));
+
 /**
- * Přečte sobotní jídla z odpovědi `sobotar_meals` („Ano, oběd i večeře“, „Jen oběd“, „Ne“).
- * Jediný výklad pro kiosk, kuchyň i cenu (#377); odmítnuté jídlo („večeři ne“, „bez snídaně“) se nepočítá.
+ * Přečte sobotní jídla z odpovědi `sobotar_meals` (volný text, #377). Rozumí jen „Ne“, výčtu jídel
+ * („Ano, oběd i večeře“, „Jen oběd“) a jídlům, z nichž každé má vlastní ano/ne („Oběd ano, večeři ne“).
+ * Cokoli jiného je nejednoznačné: neúčtuje se a kiosek si text vyloží sám.
  * @param {unknown} raw
- * @returns {{ readable: boolean, types: string[] }} `readable: false` = z textu nejde poznat, co si účastník objednal
+ * @returns {{ readable: boolean, types: string[] }}
  */
 export function readSaturdayMeals(raw) {
-  const text = foldDay(raw).trim();
-  if (/^ne\b/.test(text)) return { readable: true, types: [] };
-  const parts = text.split(/[,;()]/).map((p) => p.trim());
-  const accepted = parts.filter((p) => !/^(nechci|nemam|bez)\b|\bne$/.test(p));
-  const wanted = accepted.join(' ').replace(/\bbez \S+/g, '');
-  const types = [['S', /snidan/], ['O', /obed|oboj/], ['V', /vecer|oboj/]].filter(([, re]) => re.test(wanted)).map(([type]) => type);
-  return { readable: types.length > 0 || accepted.length < parts.length, types };
+  const code = foldDay(raw)
+    .replace(/\(\d+ kc\)/g, '')
+    .replace(/[a-z]+/g, (word) => SATURDAY_WORDS.get(word) ?? '?')
+    .replace(/[\n.;+&]/g, ',').replace(/[-–—]/g, '/').replace(/\s/g, '')
+    .replace(/^[,/]+|[,/]+$/g, '');
+  const parts = code.split(/[,/]+/);
+  const readable = code === 'n' || /^(y[,/]*)?j?[SOV](,+[SOV])*$/.test(code)
+    || (parts.every((p) => /^([SOV][yn]|[yn][SOV])$/.test(p)) && !/([SOV]).*\1/.test(code));
+  const wanted = parts.filter((p) => !p.includes('n')).join('');
+  return { readable, types: readable ? ['S', 'O', 'V'].filter((type) => wanted.includes(type)) : [] };
 }
 
 /**
@@ -209,8 +219,10 @@ export function findRoomBed(house, bedLabel) {
   return wholeRoom ? { room: wholeRoom, bedIndex: null } : null;
 }
 
+const NO_LODGING_NAME = 'nepotřebuji ubytování';
+
 /** Objekt pro účastníky bez noclehu; přejmenovaný se pozná podle id. */
-export const isNoLodgingHouse = (house) => house?.id === 'nepotrebuji' || bedKey(house?.name) === 'nepotřebuji ubytování';
+export const isNoLodgingHouse = (house) => house?.id === 'nepotrebuji' || bedKey(house?.name) === NO_LODGING_NAME;
 
 /** Cena z ceníku nebo číselníku: prázdná a nečíselná = null, záporná (starší chybný záznam) = 0. */
 function toFinitePrice(value) {
@@ -236,7 +248,9 @@ export function resolveAccommodationPrice(values, accommodationHouses = []) {
   );
   if (!house) return { amount: 0, houseName, bedLabel };
 
-  if (isNoLodgingHouse(house)) return { amount: 0, houseName: house.name, bedLabel };
+  // Objekt bez noclehu přejmenovaný na skutečný dům: jeho lůžka se platí.
+  const withoutBed = ['', 'bez ubytování'].includes(bedKey(bedLabel));
+  if (isNoLodgingHouse(house) && (withoutBed || bedKey(house.name) === NO_LODGING_NAME)) return { amount: 0, houseName: house.name, bedLabel };
   if (!bedLabel && !house.unlimited) return { amount: 0, houseName: house.name, bedLabel: '' };
 
   // Neznámé lůžko známého pokoje („Pokoj 01 / Přistýlka“) stojí jako pokoj.

@@ -27,36 +27,94 @@ const priceList = ({ plan = MEAL_PLAN, extra = [] } = {}) => buildPriceList([
 const saturdayPrice = (values, options = {}) => computePrice({ ticket_type: 'Sobotár', ...values }, { priceList: priceList(), specialDiets: ['Bezlepková'], ...options });
 const sumOf = (price) => price.items.reduce((sum, i) => sum + i.amount, 0);
 
-const OPTION_TEXTS = [
-  ['Ano, oběd (150 Kč)', ['O']],
-  ['Ano, večeře (150 Kč)', ['V']],
-  ['Ano, oběd i večeře', ['O', 'V']],
-  ['Ne', []],
-  ['Ne, děkuji', []],
-  ['NE', []],
-  ['Jen oběd', ['O']],
-  ['Pouze večeři', ['V']],
-  ['Oběd + večeře', ['O', 'V']],
-  ['Ano, obojí', ['O', 'V']],
-  ['Snídaně, oběd a večeře', ['S', 'O', 'V']],
-  ['Oběd ano, večeři ne', ['O']],
-  ['Oběd bez večeře', ['O']],
-  ['Nechci oběd ani večeři', []],
-  ['Bez jídla', []],
-  ['Nemám zájem o oběd', []],
+// [answer, meals charged, meals the kiosk hands out, what the kiosk did before #377 when it differs]
+// Kiosk: 'OV' = hands these out and refuses the rest, '?' = cannot read the answer (hands out with a warning).
+const SATURDAY_ANSWERS = [
+  // Options shipped with the project and their obvious variants
+  ['Ano, oběd (150 Kč)', 'O', 'O'],
+  ['Ano, večeře (150 Kč)', 'V', 'V'],
+  ['Ano, oběd i večeře', 'OV', 'OV'],
+  ['Ne', '', ''],
+  ['Ne, děkuji', '', ''],
+  ['NE', '', ''],
+  ['Jen oběd', 'O', 'O'],
+  ['Pouze večeři', 'V', 'V'],
+  ['Ano, jen oběd', 'O', 'O'],
+  ['ano obed', 'O', 'O'],
+  ['OBĚD, VEČEŘE', 'OV', 'OV'],
+  ['Oběd + večeře', 'OV', 'OV'],
+  ['Oběd\nVečeře', 'OV', 'OV'],
+  ['Snídaně, oběd a večeře', 'SOV', 'SOV'],
+  ['Oběd, prosím', 'O', 'O'],
+  ['Ano, prosím oběd', 'O', 'O'],
+  // One meal with its own yes or no
+  ['Oběd ano - večeře ne', 'O', 'O', 'OV'],
+  ['Oběd ano / večeře ne', 'O', 'O', 'OV'],
+  ['Oběd ano a večeře ne', 'O', 'O', 'OV'],
+  ['Oběd ano, večeři ne', 'O', 'O', 'OV'],
+  ['Oběd ano. Večeři ne.', 'O', 'O', 'OV'],
+  ['Oběd ano\r\nVečeře ne', 'O', 'O', 'OV'],
+  ['Oběd nechci, večeři ano', 'V', 'V', 'OV'],
+  ['Ano oběd, ne večeři', 'O', 'O', 'OV'],
+  ['Ne oběd, ano večeři', 'V', 'V', ''],
+  // Clear refusal
+  ['Oběd nechci', '', '', 'O'],
+  ['OBED NECHCI', '', '', 'O'],
+  ['Nepotřebuji oběd', '', '', 'O'],
+  ['Oběd ne, večeři ne', '', '', 'OV'],
+  ['Nechci', '', '', '?'],
+  // Ambiguous: nothing charged, the kiosk behaves as before
+  ['Bez masa oběd i večeře', '', 'OV'],
+  ['bez lepku oběd', '', 'O'],
+  ['Oběd i večeře - ryby ne', '', 'OV'],
+  ['Oběd (alergie na ořechy)', '', 'O'],
+  ['Nechci večeři jen oběd', '', 'OV'],
+  ['Oběd, ne večeři', '', 'OV'],
+  ['Nechci večeři, jen oběd', '', 'OV'],
+  ['Nechci oběd ani večeři', '', 'OV'],
+  ['Nebudu obědvat', '', 'O'],
+  ['Žádný oběd', '', 'O'],
+  ['Ani oběd ani večeři', '', 'OV'],
+  ['Oběd bez večeře', '', 'OV'],
+  ['Nemám zájem o oběd', '', 'O'],
+  ['Oběd, večeři ne', '', 'OV'],
+  ['Oběd ne, večeři', '', 'OV'],
+  ['Oběd ne večeři ano', '', 'OV'],
+  ['Oběd nebo večeře', '', 'OV'],
+  ['Oběd / večeře', '', 'OV'],
+  ['Jen oběd ne', '', 'O'],
+  ['Nechci jen oběd', '', 'O'],
+  ['Jen oběd, večeři ano', '', 'OV'],
+  ['Ano, oběd ne', '', 'O'],
+  ['Oběd ano, oběd ne', '', 'O'],
+  ['Oběd?', '', 'O'],
+  ['Přijedu večer', '', 'V'],
+  ['Ne, jen oběd', '', ''],
+  ['Nechci, děkuji, oběd', '', 'O'],
+  ['Nechci děkuji oběd', '', 'O'],
+  ['Ne (dorazím po obědě)', '', ''],
+  ['Ano, obojí', '', '?'],
+  ['Bez jídla', '', '?'],
+  ['Ano', '', '?'],
+  ['Ještě nevím', '', '?'],
 ];
 
-test('#377 sobotní jídla: kiosk i cena čtou stejně všechny texty možností', () => {
+test('#377 sobotní jídla: účtuje se jen jednoznačná odpověď, kiosek nikomu jídlo neubere', () => {
   const amounts = { S: 80, O: 150, V: 140 };
-  for (const [text, types] of OPTION_TEXTS) {
-    assert.deepEqual(readSaturdayMeals(text), { readable: true, types }, text);
-    assert.deepEqual(parseMealEntitlements({ sobotar_meals: text }), { known: true, byDay: types.length ? { Sobota: types } : {} }, text);
+  const kiosk = (sobotar_meals) => {
+    const { known, byDay } = parseMealEntitlements({ sobotar_meals });
+    return known ? ['S', 'O', 'V'].filter((type) => (byDay.Sobota || []).includes(type)).join('') : '?';
+  };
+  for (const [text, charged, handedOut] of SATURDAY_ANSWERS) {
+    assert.equal(readSaturdayMeals(text).types.join(''), charged, text);
+    assert.equal(kiosk(text), handedOut, text);
     const price = saturdayPrice({ sobotar_meals: text });
-    assert.equal(price.total, 350 + types.reduce((sum, t) => sum + amounts[t], 0), text);
+    assert.equal(price.total, 350 + [...charged].reduce((sum, type) => sum + amounts[type], 0), text);
     assert.equal(sumOf(price), price.total, text);
   }
-  for (const text of ['', undefined, null, 'Ano', 'Ještě nevím']) {
+  for (const text of ['', undefined, null]) {
     assert.deepEqual(readSaturdayMeals(text), { readable: false, types: [] });
+    assert.equal(kiosk(text), '?');
     assert.equal(saturdayPrice({ sobotar_meals: text }).total, 350);
   }
 });
@@ -69,6 +127,7 @@ test('#377 sobotní jídla: dieta, žádné dvojí účtování, nabídka a roč
   assert.equal(saturdayPrice({ sobotar_meals: 'Ne', diet: 'Bezlepková' }).total, 350, 'bez jídla není příplatek');
 
   assert.equal(saturdayPrice({ sobotar_meals: both, meals: 'Sobota (O)' }).total, 350 + 150 + 140, 'oběd v obou otázkách se platí jednou');
+  assert.equal(saturdayPrice({ sobotar_meals: 'Ano, oběd', meals: 'Sobota (V)' }).total, 350 + 150 + 140, 'jídla z obou otázek se sečtou');
   assert.equal(saturdayPrice({ sobotar_meals: 'Ano, oběd', meals: 'Pátek (O)' }).total, 350 + 300);
 
   assert.equal(saturdayPrice({ sobotar_meals: both }, { priceList: priceList({ plan: 'Pátek (O), Sobota (O)' }) }).total, 350 + 150, 'večeře není v nabídce');
@@ -125,6 +184,12 @@ test('#377 „Bez ubytování“ je zdarma jen u objektu bez noclehu', () => {
   }
 });
 
+test('#377 objekt bez noclehu přejmenovaný na skutečný dům účtuje svá lůžka', () => {
+  const houses = [{ id: 'nepotrebuji', name: 'Hotel Rada', priceCzk: 1700, rooms: [{ name: 'Pokoj 01', bedsCount: 2, priceCzk: 1500 }, { name: 'Pokoj 02', bedsCount: 1 }] }];
+  const amount = (bed) => resolveAccommodationPrice({ accommodation_house: 'Hotel Rada', accommodation_bed: bed }, houses).amount;
+  assert.deepEqual(['Pokoj 01 / Lůžko 1', 'Pokoj 02 / Lůžko 1', 'Bez ubytování', ''].map(amount), [1500, 1700, 0, 0]);
+});
+
 test('#377 lomítko v názvu pokoje: cena pokoje stejně na serveru i na stránce', () => {
   const configs = [{
     id: 'dum', name: 'Dům', priceCzk: 1000,
@@ -139,7 +204,7 @@ test('#377 lomítko v názvu pokoje: cena pokoje stejně na serveru i na stránc
   const expected = {
     'Pokoj 1 / Lůžko 1': 100, 'Pokoj 1/2 / Lůžko 1': 200, 'pokoj 1/2 / lůžko 2': 200, 'Pokoj 1 / 3 / Lůžko 1': 300, 'Pokoj - 1 / 3 / Lůžko 1': 300,
     'Pokoj 1/2': 200, 'Pokoj 1 / 3': 300, 'Pokoj - 05 / Lůžko 1': 400, 'Pokoj 05 / Lůžko 1': 500,
-    'Pokoj 1/2 / Přistýlka': 200, 'Pokoj 1/2 / Lůžko 9': 200, 'Lůžko 1': 1000, 'Pokoj 9 / Lůžko 1': 1000,
+    'Pokoj 1/2 / Přistýlka': 200, 'Pokoj 1/2 / Lůžko 9': 200, 'Pokoj - 1 / 3 / Přistýlka': 300, 'Lůžko 1': 1000, 'Pokoj 9 / Lůžko 1': 1000,
   };
   const { houses: live } = buildLiveAccommodationHouses(configs, []);
   for (const [bed, amount] of Object.entries(expected)) {
