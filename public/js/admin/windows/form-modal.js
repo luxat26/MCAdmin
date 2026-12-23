@@ -6,7 +6,7 @@ import { apiFetch, showActionToast, openModal, closeModal, hideWinHoverTooltip, 
 import { loadFormFieldOptions } from './forms-manager.js';
 import { renderParticipantEmailHistory } from './email-history.js';
 import { renderParticipantLiveMailHistory } from './live-mail-history.js';
-import { renderRecordForm, diffRecordValues, recordInputId } from './record-form-builder.js';
+import { renderRecordForm, diffRecordValues, recordInputId, recordInputError } from './record-form-builder.js';
 
 function getCurrentAdminFormObj() {
   const forms = adminState.adminForms || [];
@@ -16,6 +16,7 @@ function getCurrentAdminFormObj() {
 /** Values of the rendered field inputs right after opening; saving sends only what differs. */
 let initialFieldValues = {};
 let renderedFieldKeys = [];
+let renderedFormId = null;
 
 function readFieldValues() {
   const values = {};
@@ -40,6 +41,8 @@ function renderRecordFields(record, { canEdit, formId = adminState.currentFormId
   document.getElementById('modalTabNotesMail')?.insertAdjacentHTML('beforebegin', tabsHtml);
   document.getElementById('modal-sec-notes-mail')?.insertAdjacentHTML('beforebegin', panelsHtml);
   renderedFieldKeys = fieldKeys;
+  renderedFormId = formId;
+  setFormError('');
   initialFieldValues = readFieldValues();
 }
 
@@ -144,17 +147,58 @@ function showSavedToast(text, warnings) {
   else showActionToast(text);
 }
 
-/** Server field errors with field labels: the field may sit in a tab that is not visible. */
+/** Save error above the tab body: stays visible on every tab until the next save or open. */
+function setFormError(text) {
+  const box = document.getElementById('recordFormError');
+  if (box) box.textContent = text;
+}
+
+/** Fields the browser cannot read (`{ key: message }`, same shape as the server errors). */
+function readInputErrors() {
+  const errors = {};
+  for (const key of renderedFieldKeys) {
+    const message = recordInputError(document.getElementById(recordInputId(key)));
+    if (message) errors[key] = message;
+  }
+  return errors;
+}
+
+/** Shows field errors and opens the tab with the first of them. */
+function showFieldErrors(errors) {
+  setFormError(formatFieldErrors(errors));
+  const firstKey = renderedFieldKeys.find((key) => errors[key]);
+  const input = firstKey ? document.getElementById(recordInputId(firstKey)) : null;
+  const panel = input?.closest('.modal-form-tab-panel');
+  if (!panel) return;
+  switchModalTab(document.querySelector(`#modalFormTabs [data-modaltab="${panel.id}"]`));
+  input.focus({ preventScroll: true });
+  input.scrollIntoView({ block: 'center' }); // not under the sticky error box on a phone
+}
+
+/** Field errors with field labels: the field may sit in a tab that is not visible. */
 function formatFieldErrors(errors) {
-  const cols = getColumnsForForm(adminState.currentFormId);
+  const cols = getColumnsForForm(renderedFormId);
   const labelOf = (key) => cols.find((c) => c.key === key)?.label || key;
   return Object.entries(errors).map(([key, msg]) => `${labelOf(key)}: ${msg}`).join('\n');
+}
+
+async function showSaveError(res) {
+  const result = await res.json().catch(() => ({}));
+  if (result.errors) showFieldErrors(result.errors);
+  else setFormError(result.error || `Chyba při ukládání (${res.status}).`);
 }
 
 export async function saveRecordForm(e) {
   if (e) e.preventDefault();
   const recordId = document.getElementById('editRecordId').value;
   const isNew = !recordId;
+
+  setFormError('');
+  const inputErrors = readInputErrors();
+  if (Object.keys(inputErrors).length) {
+    showFieldErrors(inputErrors);
+    return;
+  }
 
   // New registration sends every field; an edit sends only the fields the admin changed.
   const values = readFieldValues();
@@ -171,24 +215,18 @@ export async function saveRecordForm(e) {
     if (isNew) {
       const res = await apiFetch('/api/admin/registrations', {
         method: 'POST',
-        body: JSON.stringify({ data, formId: adminState.currentFormId || 1 }),
+        body: JSON.stringify({ data, formId: renderedFormId }),
       });
+      if (!res.ok) return await showSaveError(res);
       const result = await res.json();
-      if (!res.ok) {
-        if (result.errors) throw new Error(formatFieldErrors(result.errors));
-        throw new Error(result.error || 'Chyba při vytváření');
-      }
       showSavedToast(`Registrace #${result.seq_id || result.id} vytvořena`, result.warnings);
     } else {
       const res = await apiFetch(`/api/admin/registrations/${recordId}`, {
         method: 'PATCH',
         body: JSON.stringify({ data }),
       });
+      if (!res.ok) return await showSaveError(res);
       const result = await res.json();
-      if (!res.ok) {
-        if (result.errors) throw new Error(formatFieldErrors(result.errors));
-        throw new Error(result.error || 'Chyba při ukládání');
-      }
       showSavedToast(`Registrace #${result.registration?.seq_id || recordId} uložena`, result.warnings);
     }
 
@@ -196,7 +234,7 @@ export async function saveRecordForm(e) {
     await window.loadAdminForms?.();
     await window.loadRegistrations?.();
   } catch (err) {
-    showActionToast('Chyba při ukládání: ' + err.message, 'error');
+    setFormError('Chyba při ukládání: ' + err.message);
   } finally {
     if (saveBtn) saveBtn.disabled = false;
   }
