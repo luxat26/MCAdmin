@@ -342,6 +342,23 @@ test('#376 jen objekt: přejmenované „Nepotřebuji ubytování“ zůstává 
   });
 });
 
+test('#376 jen objekt: „Nepotřebuji ubytování“ změněné na skutečný dům stojí jeho cenu', async () => {
+  await withHouses({ houses: [NONE, OWN], fieldsConfig: { accommodation_bed: off } }, async ({ formId, houseIds, open }) => {
+    updateRow(findCatalog('houses', { formId }).id, houseIds[0], { name: 'Fara', price_czk: 300, price_eur: 12, unlimited: false }, 'Test', { formId });
+    createRow('rooms_accommodation', { house: houseIds[0], name: 'Pokoj 1', beds: 4, audience: 'Kdokoli', price_czk: 700 }, 'Test', { formId });
+    tx(() => appendRowAliases(houseIds[0], 'name', [NONE.name]));
+    await open(async (page) => {
+      assert.equal(participantAccState.houses[0].id, 'nepotrebuji');
+      page.click('own:0');
+      assert.equal(page.control('house:0').querySelector('.acc-house-price').textContent, '300 Kč / 12 €');
+      assert.equal(page.banner(), '(300 Kč / 12 €)');
+      assert.equal(page.accRow(), '300 Kč');
+      const { row, body } = await submitShown(page);
+      assert.deepEqual([row.accommodation, row.accommodation_house, body.totalPrice], ['Ano', 'Fara', 1400]);
+    });
+  });
+});
+
 test('#376 jen objekt: chybějící výběr stránka ukáže a povinný objekt vynutí i server', async () => {
   const fieldsConfig = { accommodation_house: { required: true }, accommodation_bed: off };
   await withHouses({ houses: [HOTEL, OWN], fieldsConfig }, async ({ open, post }) => {

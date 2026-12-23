@@ -6,6 +6,7 @@
 
 import { splitWorkshopLabel } from './catalog-seed.js';
 import { roomAudience } from './room-audience.js';
+import { isNoLodgingHouse } from './pricing.js';
 import { formatRoomBedLabel, bedKey, bedsCountOf, findRoomBed, houseBedLabel } from './room-beds.js';
 
 export { cleanRoomName, formatRoomBedLabel } from './room-beds.js';
@@ -209,7 +210,7 @@ export function findShirtVariant(detail, size, color) {
 function numOr(value, fallback) {
   if (value === null || value === undefined || value === '') return fallback;
   const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
+  return Number.isFinite(n) ? Math.max(0, n) : fallback;
 }
 
 /**
@@ -356,8 +357,7 @@ export function checkAccommodationBedChoice(houseConfigs, houseName, bedLabel) {
 
   const target = bedKey(bedLabel);
   const withoutBed = target === 'bez ubytování';
-  // Přejmenovaný objekt pozná stránka podle id a posílá u něj také „Bez ubytování“.
-  const isNoLodging = house.id === 'nepotrebuji' || lower(house.name) === 'nepotřebuji ubytování';
+  const isNoLodging = isNoLodgingHouse(house); // stránka u něj posílá „Bez ubytování“, i když je přejmenovaný
   if (withoutBed || !target ? isNoLodging || (house.unlimited && !target) : house.unlimited) {
     return { ok: true, unlimited: true, bedLabel };
   }

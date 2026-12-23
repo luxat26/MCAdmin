@@ -158,7 +158,7 @@ export function clearSelectedBed() {
   houseInput?.dispatchEvent?.(new Event('change', { bubbles: true }));
 }
 
-const unlimitedBedLabel = (house) => (house.id === 'nepotrebuji' ? 'Bez ubytování' : 'Vlastní ubytování');
+const unlimitedBedLabel = (house) => (house.id === 'nepotrebuji' && house.unlimited ? 'Bez ubytování' : 'Vlastní ubytování');
 
 /** Price of a choice as the server charges it, in both currencies. */
 function choicePrice(houseName, bedLabel) {
@@ -399,6 +399,7 @@ export function updateLivePriceTally({ discounts } = {}) {
     accommodation_house: readBedField('accommodation_house'),
     accommodation_bed: readBedField('accommodation_bed'),
     meals: readVisibleControlValue(form, 'meals'),
+    sobotar_meals: readVisibleControlValue(form, 'sobotar_meals'),
     diet: readVisibleControlValue(form, 'diet'),
     is_student: readVisibleCheckbox(form, 'is_student'),
     sibling_discount: readVisibleCheckbox(form, 'sibling_discount'),
