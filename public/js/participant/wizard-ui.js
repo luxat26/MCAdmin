@@ -184,7 +184,7 @@ export function applyWizardLayoutMode({ mode, wizardSteps = [], onInitSteps } = 
 export function clearAllErrors() {
   hideErrorBanner();
   document.querySelectorAll('.field-error-msg').forEach((el) => { el.textContent = ''; el.classList.remove('visible'); });
-  document.querySelectorAll('.has-error').forEach((el) => { el.classList.remove('has-error'); });
+  document.querySelectorAll('.has-error').forEach((el) => { el.classList.remove('has-error'); syncLiquidControlError(el, false); });
 }
 
 /**

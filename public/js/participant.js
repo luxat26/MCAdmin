@@ -3,10 +3,10 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, hasSharedRoom, setServerToday, resetAccommodation, updateLivePriceTally, accChoiceKey, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
+import { loadAccommodationData, hasSharedRoom, setServerToday, resetAccommodation, updateLivePriceTally, accChoiceKey, isPlaceChosen, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
 import { enhanceMealPicker } from './participant/meal-picker.js';
 import { updateConditionalFields, isFieldInDiscountRule, readSubmission } from './participant/form-rules-ui.js';
-import { enhanceLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
+import { enhanceLiquidControls, closeAllLiquidPopovers, getLiquidControlError } from './participant/liquid-controls.js';
 import { enhanceWorkshopCards, syncWorkshopCards } from './participant/workshop-cards.js';
 import { refreshSelectOptions } from './participant/catalog-options.js';
 import {
@@ -172,6 +172,7 @@ function renderFormFields(fields) {
   form.addEventListener('input', onFormInput);
   form.addEventListener('change', onFormChange);
   enhanceMealPicker(form, formMeta?.pricing?.priceList?.mealPlan, escapeHtml);
+  if (formMeta.today) form.elements.birth_date?.setAttribute?.('max', formMeta.today);
   enhanceLiquidControls(form);
   updateConditionalFields(formMeta);
   enhanceWorkshopCards(form, mainFields);
@@ -227,13 +228,14 @@ export function isStepComplete(stepIndex) {
   if (!step || typeof document === 'undefined') return false;
   const form = document.getElementById('participantForm');
   if (!form) return false;
-  if (step.isAccommodation && isBedChoiceRequired() && !document.getElementById(`f_${accChoiceKey()}`)?.value) return false;
+  if (step.isAccommodation && isBedChoiceRequired() && !isPlaceChosen()) return false;
 
   let hasReq = !!step.isAccommodation;
   let hasAny = false;
   for (const f of step.fields || []) {
     const el = form.elements?.[f.key];
     if (isFieldSkipped(f.key, el)) continue;
+    if (getLiquidControlError(el)) return false;
     const filled = f.type === 'bool' ? !!el.checked : !!String(el.value || '').trim();
     if (filled) hasAny = true;
     if (f.required) {
@@ -256,7 +258,7 @@ function validateStepFields(stepIndex) {
 
   if (step.isAccommodation && isBedChoiceRequired()) {
     const key = accChoiceKey();
-    if (!document.getElementById(`f_${key}`)?.value) {
+    if (!isPlaceChosen()) {
       setFieldError(key, participantAccState.bedOffered
         ? `Vyberte si prosím ${hasSharedRoom() ? 'lůžko nebo místo ve společné místnosti,' : 'konkrétní lůžko'} nebo zvolte možnost Vlastní / Bez ubytování.`
         : 'Vyberte si prosím ubytovací objekt.');
@@ -265,10 +267,14 @@ function validateStepFields(stepIndex) {
   }
 
   for (const f of step.fields) {
-    if (!f.required) continue;
     const el = form.elements[f.key];
     if (isFieldSkipped(f.key, el)) continue;
-    if (f.type === 'bool') {
+    const typedError = getLiquidControlError(el);
+    if (typedError) {
+      setFieldError(f.key, typedError);
+      valid = false;
+    } else if (!f.required) continue;
+    else if (f.type === 'bool') {
       if (!el.checked) {
         setFieldError(f.key, 'Toto potvrzení je povinné.');
         valid = false;
@@ -409,7 +415,7 @@ export async function onSubmitParticipantForm(e) {
     }
     if (firstInvalidStep !== null) {
       goToStep(firstInvalidStep);
-      showErrorBanner('Před odesláním přihlášky prosím doplňte povinná pole ve zvýrazněné fázi.');
+      showErrorBanner('Před odesláním přihlášky prosím doplňte povinná pole a opravte zvýrazněné chyby.');
       revealErrorBanner();
       return;
     }
