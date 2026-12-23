@@ -31,6 +31,42 @@ const str = (v) => {
 };
 const low = (v) => str(v).toLowerCase();
 
+/** Pole, která vyplňuje jen server nebo organizátor: z veřejného formuláře se neberou a pravidla je vidí prázdná. */
+export const INTERNAL_FIELD_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol']);
+
+/**
+ * Vestavěné podmínky platné i bez uložených pravidel – jediná definice pro prohlížeč i server (#375).
+ * Prázdná spouštěcí otázka závislá pole skryje.
+ */
+const BUILT_IN_RULES = [
+  { id: '_tshirt', when: { field: 'tshirt_wanted', op: 'neq', value: 'Ano' }, then: [{ action: 'hide', fields: ['tshirt_size', 'tshirt_color'] }] },
+  { id: '_saturday', when: { field: 'participant_group', op: 'not_contains', value: 'sobot' }, then: [{ action: 'hide', fields: ['sobotar_meals', 'stay_afternoon_saturday'] }] },
+  { id: '_sibling_names', when: { field: 'sibling_discount', op: 'neq', value: 'Ano' }, then: [{ action: 'hide', fields: ['sibling_first_name', 'sibling_last_name'] }] },
+];
+
+/**
+ * Přidá k pravidlům formuláře vestavěné podmínky (tričko, sobotář, sourozenec).
+ * Není-li spouštěcí otázka v ročníku, zůstanou závislá pole skrytá.
+ * @param {Array<object>|null|undefined} rules
+ * @param {Record<string, unknown>} values odpovědi; klíč má každá otázka, která v ročníku je
+ */
+export function withBuiltInRules(rules, values) {
+  return [...(rules || []), ...BUILT_IN_RULES.map((r) => (r.when.field in values ? r : { ...r, when: { all: [] } }))];
+}
+
+/**
+ * Najde možnost výběru: přesná shoda, pak bez ohledu na velikost písmen, pak starý název položky číselníku.
+ * @param {string[]} options
+ * @param {unknown} value
+ * @param {Record<string, string>|null} [aliases] starý název (malými písmeny) → aktuální hodnota
+ * @returns {string|undefined}
+ */
+export function matchOption(options, value, aliases = null) {
+  const text = str(value);
+  const byText = (wanted) => options.find((o) => low(o) === low(wanted));
+  return options.find((o) => o === text) ?? byText(text) ?? byText(aliases?.[low(text)] ?? text);
+}
+
 function cleanText(value, what) {
   const text = str(value);
   if (text.length > MAX_TEXT) throw new RuleError(`${what}: hodnota je delší než ${MAX_TEXT} znaků.`);
@@ -151,6 +187,7 @@ export function evaluateCondition(cond, values) {
     case 'neq': return actual !== low(cond.value);
     case 'in': return (Array.isArray(cond.value) ? cond.value : []).some((v) => low(v) === actual);
     case 'contains': return actual.includes(low(cond.value));
+    case 'not_contains': return !actual.includes(low(cond.value)); // jen vestavěné podmínky
     case 'empty': return actual === '';
     case 'not_empty': return actual !== '';
     default: return false;
@@ -163,6 +200,8 @@ export function buildFieldGroups(fields, fieldsConfig = {}) {
   for (const f of fields || []) out[f.key] = str(fieldsConfig?.[f.key]?.group) || f.group || 'other';
   return out;
 }
+
+const BED_FIELDS = ['accommodation_house', 'accommodation_bed'];
 
 function applyOnce(rules, values, fieldGroups) {
   const hiddenFields = new Set();
@@ -183,14 +222,41 @@ function applyOnce(rules, values, fieldGroups) {
       }
     }
   }
+  // Objekt a lůžko se vybírají společně, skrytí jednoho skryje celý výběr; hodnota zamčená pravidlem zůstane.
+  if (BED_FIELDS.some((k) => hiddenFields.has(k))) BED_FIELDS.filter((k) => !sets[k]?.lock).forEach((k) => hiddenFields.add(k));
   return { hiddenFields, sets, discounts };
+}
+
+const conditionFields = (cond) => (cond?.all || cond?.any)?.flatMap(conditionFields) ?? [cond?.field];
+
+/** Je pole v podmínce pravidla (vč. skupin all/any)? */
+export const dependsOnField = (rule, key) => conditionFields(rule?.when).includes(key);
+
+/**
+ * Rozhoduje odpověď na otázku (i přes další pravidla) o tom, co pravidla udělají s ní samotnou?
+ * @param {Array<object>} rules
+ * @param {string} key
+ * @param {Record<string, string>} fieldGroups z buildFieldGroups()
+ */
+export function dependsOnItself(rules, key, fieldGroups) {
+  const sources = new Set([key]); // roste během průchodu
+  for (const source of sources) {
+    for (const rule of rules) {
+      if (rule.enabled === false || !dependsOnField(rule, source)) continue;
+      const { hiddenFields, sets } = applyOnce([{ ...rule, when: { all: [] } }], {}, fieldGroups);
+      if (hiddenFields.has(key) || sets[key]) return true;
+      [...hiddenFields, ...Object.keys(sets)].forEach((k) => sources.add(k));
+      if (BED_FIELDS.some((k) => hiddenFields.has(k))) sources.add('accommodation');
+    }
+  }
+  return false;
 }
 
 /**
  * Vyhodnotí pravidla až do ustálení (skryté pole se vyprázdní, zamčené „vyplň“ se propíše,
  * což může zapnout/vypnout další pravidla). Skrytí má přednost před vyplněním.
  * @param {Array<object>} rules znormalizovaná pravidla
- * @param {Record<string, unknown>} input odeslané hodnoty
+ * @param {Record<string, unknown>} input odpovědi účastníka vč. skrytých polí; stránka i server vyhodnocují tytéž (#375)
  * @param {Record<string, string>} fieldGroups z buildFieldGroups()
  * @returns {{ hiddenFields: Set<string>, sets: Record<string, { value: string, lock: boolean }>, discounts: Array<{ label: string, amount?: number, percent?: number }>, values: Record<string, unknown> }}
  */
@@ -202,6 +268,8 @@ export function resolveRules(rules, input, fieldGroups = {}) {
     state = applyOnce(rules || [], values, fieldGroups);
     const next = { ...(input || {}) };
     for (const [k, s] of Object.entries(state.sets)) if (s.lock) next[k] = s.value;
+    // „Mám zájem o ubytování“ zaškrtává výběr lůžka, bez něj neplatí.
+    if (BED_FIELDS.some((k) => state.hiddenFields.has(k)) && !state.sets.accommodation?.lock && low(next.accommodation) === 'ano') next.accommodation = 'Ne';
     for (const k of state.hiddenFields) next[k] = '';
     values = next;
     const key = JSON.stringify([[...state.hiddenFields].sort(), state.sets, state.discounts]);

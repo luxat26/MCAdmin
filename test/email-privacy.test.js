@@ -11,7 +11,8 @@ import { deleteEmailCampaign } from '../src/db/repos/email-history.repo.js';
 import * as payments from '../src/db/repos/payments.repo.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
-const RUN = `${process.pid}${Date.now()}`;
+// Letters only: digits of the run id could contain one of the amounts searched for in the e-mails.
+const RUN = `${process.pid}${Date.now()}`.replace(/\d/g, (d) => 'abcdefghij'[d]);
 const PERSON = { first_name: 'Hynekxq', last_name: 'Vilemxq', email: `hidden-${RUN}@test.local` };
 const PRICING = { Standard: 811, Student: 522, VIP: 1533 };
 const TEMPLATE = {

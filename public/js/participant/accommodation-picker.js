@@ -3,7 +3,7 @@
 // ==========================================================================
 
 import { computePrice } from '../shared/pricing.js';
-import { getActiveRuleDiscounts } from './form-rules-ui.js';
+import { getActiveRuleDiscounts, getLockedRuleValue } from './form-rules-ui.js';
 
 /**
  * Shared state for the interactive accommodation picker.
@@ -322,13 +322,15 @@ export function renderAccommodationPicker() {
 
 function readVisibleControlValue(form, key) {
   const el = form.elements?.[key];
-  if (!el || el.closest?.('.lg-field-hidden, .lg-rule-hidden')) return '';
+  if (!el || el.closest?.('.lg-rule-hidden')) return '';
+  if (el.type === 'checkbox') return el.checked ? 'Ano' : ''; // otázka přepnutá ve Studiu na zaškrtávátko
   return String(el.value ?? '').trim();
 }
 
 function readVisibleCheckbox(form, key) {
   const el = form.elements?.[key];
-  if (!el || el.closest?.('.lg-field-hidden, .lg-rule-hidden')) return '';
+  if (!el || el.closest?.('.lg-rule-hidden')) return '';
+  if (el.type && el.type !== 'checkbox') return String(el.value ?? '').trim();
   return el.checked ? 'Ano' : '';
 }
 
@@ -342,12 +344,8 @@ export function updateLivePriceTally({ discounts } = {}) {
   if (!form) return;
 
   const accHidden = !!document.getElementById('accommodationPickerRoot')?.closest?.('.field-item')?.classList?.contains?.('lg-rule-hidden');
-  const accommodationHouse = accHidden
-    ? ''
-    : (form.elements?.accommodation_house?.value ?? document.getElementById('f_accommodation_house')?.value ?? '');
-  const accommodationBed = accHidden
-    ? ''
-    : (form.elements?.accommodation_bed?.value ?? document.getElementById('f_accommodation_bed')?.value ?? '');
+  const readBedField = (key) => getLockedRuleValue(form, key)
+    ?? (accHidden ? '' : form.elements?.[key]?.value ?? document.getElementById(`f_${key}`)?.value ?? '');
   const activeDiscounts = Array.isArray(discounts) ? discounts : getActiveRuleDiscounts(form);
 
   const pricing = participantAccState.pricing || {};
@@ -356,8 +354,8 @@ export function updateLivePriceTally({ discounts } = {}) {
     tshirt_wanted: readVisibleControlValue(form, 'tshirt_wanted'),
     team_role: readVisibleControlValue(form, 'team_role'),
     hall_donation: readVisibleControlValue(form, 'hall_donation'),
-    accommodation_house: accommodationHouse,
-    accommodation_bed: accommodationBed,
+    accommodation_house: readBedField('accommodation_house'),
+    accommodation_bed: readBedField('accommodation_bed'),
     meals: readVisibleControlValue(form, 'meals'),
     diet: readVisibleControlValue(form, 'diet'),
     is_student: readVisibleCheckbox(form, 'is_student'),

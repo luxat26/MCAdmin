@@ -5,7 +5,7 @@
 //  („Pátek (S, O, V), Pondělí (S)“).
 // ==========================================================================
 
-import { MEAL_TYPES, normalizeMealsForPlan } from '../shared/pricing.js';
+import { MEAL_TYPES, normalizeMealsForPlan, parseMealEntitlements } from '../shared/pricing.js';
 
 /**
  * Nahradí textové pole `meals` mřížkou zaškrtávátek podle nabídky jídel.
@@ -42,12 +42,23 @@ export function enhanceMealPicker(form, mealPlan, escapeHtml) {
     const text = Object.entries(byDay).map(([day, types]) => `${day} (${types.join(', ')})`).join(', ');
     input.value = normalizeMealsForPlan(text, mealPlan);
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
   };
+  const allBtn = wrap.querySelector('.meal-picker-all');
+  // Volá syncLiquidControls() po každém vyhodnocení pravidel: hodnota a zámek pole `meals` → zaškrtávátka (#375).
+  input._lgSync = () => {
+    const { byDay } = parseMealEntitlements({ meals: input.value });
+    for (const b of boxes) {
+      b.checked = !!byDay[b.dataset.mealDay]?.includes(b.dataset.mealType);
+      b.disabled = input.disabled;
+    }
+    allBtn.disabled = input.disabled;
+  };
+  input.dataset.lgEnhanced = '1';
   wrap.addEventListener('change', write);
-  wrap.querySelector('.meal-picker-all').addEventListener('click', () => {
+  allBtn.addEventListener('click', () => {
     const all = boxes.some((b) => !b.checked);
     for (const b of boxes) b.checked = all;
     write();
-    input.dispatchEvent(new Event('change', { bubbles: true }));
   });
 }
