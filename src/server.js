@@ -170,6 +170,13 @@ app.get('/js/shared/kiosk-meals.js', (_req, res) => res.type('application/javasc
 app.use(express.static(pub, { index: false, extensions: ['html'] }));
 
 app.use((err, req, res, _next) => {
+  if (res.headersSent) return _next(err);
+  if (err?.status === 413 || err?.statusCode === 413 || err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Požadavek je příliš velký.' });
+  }
+  if (err instanceof URIError || err?.type === 'entity.parse.failed' || err?.status === 400 || err?.statusCode === 400) {
+    return res.status(400).json({ error: err instanceof URIError ? 'Neplatná URL adresa.' : 'Neplatný JSON v těle požadavku.' });
+  }
   console.error(err);
   res.locals.serviceLogged = true;
   const actor = req.user ? `${req.user.name || req.user.email} <${req.user.email}>` : '';

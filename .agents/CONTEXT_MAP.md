@@ -9,7 +9,7 @@
 - **L1 Data (`src/db`):** `src/db.js`, `src/db/{migrations-catalogs.js, migrations-lecturer.js, migrations-payments.js, migrations-v1.js, migrations.js}`
 - **L1 Repos (`src/db/repos`):** `src/db/repos/{audit.repo.js, catalog-clone.repo.js, catalog-migration.repo.js, catalog-rows.repo.js, catalog-usage.repo.js, catalogs.repo.js, custom-fields.repo.js, edition-import.repo.js, email-history.repo.js, email-templates.repo.js, feedback.repo.js, form-rules.repo.js, forms.repo.js, kiosk-links.repo.js, kiosk-meals.repo.js, kiosk-modes.repo.js, kiosk.repo.js, lecturer-portal-schema.repo.js, lecturer-portal.repo.js, lecturer-reminder.repo.js, live-mail.repo.js, payments.repo.js, registrations.repo.js, service-log.repo.js, users.repo.js, variable-symbol.repo.js, views.repo.js}`
 - **L2 Services:** `src/{auth.js, backup.js, email.js, exporters.js, sheets.js}`, `src/services/{catalog-migration.service.js, catalog-options.service.js, drive-backup.service.js, drive-oauth-state.js, email-relay.js, kiosk-events.service.js, lecturer-delete.service.js, lecturer-email.service.js, lecturer-reminder.service.js, live-mail.service.js, payments-overview.service.js, payments.service.js, registrations-query.service.js, seed.service.js, shared-room.service.js, sheets-client.js, sheets-views.js, workshop-detail.service.js, workshop-plan.service.js}`
-- **L3 Routes & Server:** `src/routes/{admin.js, lecturer.js, program.js, public.js}`, `src/routes/admin/{catalogs.routes.js, email.routes.js, feedback.routes.js, forms.routes.js, kiosk.routes.js, lecturer-portal.routes.js, live-mail.routes.js, middleware.js, payments.routes.js, stats.routes.js, sync.routes.js, system.routes.js, users.routes.js}`, `src/server.js`
+- **L3 Routes & Server:** `src/routes/{admin.js, json-body.js, lecturer.js, program.js, public.js}`, `src/routes/admin/{catalogs.routes.js, email.routes.js, feedback.routes.js, forms.routes.js, kiosk.routes.js, lecturer-portal.routes.js, live-mail.routes.js, middleware.js, payments.routes.js, stats.routes.js, sync.routes.js, system.routes.js, users.routes.js}`, `src/server.js`
 
 ## 2. Frontend (`public/` – ADR-005)
 
@@ -29,5 +29,5 @@
 ## 4. Rychlé vyhledávání & Testy (`test/`)
 
 - **Hledání symbolů:** `npm run find -- <dotaz>` (`--dir src|public|test`, `--exports`, `--limit 40`)
-- **Testovací sady:** celkem **171** sad v `test/*.test.js` · cíleně `npm test -- test/<soubor>.test.js`
+- **Testovací sady:** celkem **172** sad v `test/*.test.js` · cíleně `npm test -- test/<soubor>.test.js`
 - **Plná verifikace:** `npm run check && npm test` (Windows PowerShell: `npm.cmd`)

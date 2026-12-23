@@ -255,6 +255,9 @@ authRouter.get('/auth/dev/users', (req, res) => {
 
 function handleDevLogin(req, res) {
   if (!devLoginEnabled(req)) return res.status(403).json({ error: 'Nedostupné' });
+  if (req.body !== undefined && (req.body === null || typeof req.body !== 'object' || Array.isArray(req.body))) {
+    return res.status(400).json({ error: 'Tělo požadavku musí být JSON objekt.' });
+  }
   const user = findUserByIdOrEmail(req.body ?? {});
   if (!user) return res.status(404).json({ error: 'Uživatel nenalezen.' });
   createSession(res, user.id, req);
