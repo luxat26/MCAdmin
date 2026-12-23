@@ -8,7 +8,9 @@
 // =============================================================================
 
 import { apiFetch, escapeHtml, showActionToast, adminState, openModal, closeModal } from '../core/index.js';
-import { loadAdminForms, loadFormFieldOptions, syncFormSelectors } from './forms-manager.js';
+import { loadAdminForms, loadFormFieldOptions, syncFormSelectors, switchActiveForm } from './forms-manager.js';
+import { isAdminWorkspaceLoaded } from './auth-session.js';
+import { loadRegistrations } from './registrations-grid.js';
 import {
   NO_ROOM, canSeeRoster, filterSchedule, groupSchedule, renderScheduleHtml, renderDoorCardsHtml, renderRosterHtml
 } from './workshop-logistics.js';
@@ -308,11 +310,12 @@ export function closePrintCenter() {
  */
 export async function onPrintFormChange(formId) {
   const nextId = Number(formId) || adminState.currentEditionFormId || 1;
-  adminState.currentFormId = nextId;
+  switchActiveForm(nextId);
   adminState.currentPage = 1;
   syncFormSelectors();
   await loadFormFieldOptions(nextId);
   await refreshPrintCenter();
+  if (isAdminWorkspaceLoaded()) await loadRegistrations();
 }
 
 export async function setPrintReport(reportId) {
