@@ -16,11 +16,15 @@ function matchesName(row, first, last) {
   return normName(row?.first_name) === normName(first) && normName(row?.last_name) === normName(last);
 }
 
+/** Slova celého jména bez ohledu na pořadí, diakritiku, velikost písmen a mezery („Novák Jan“ = „jan novak“). */
+const nameKey = (first, last) => normName(fullName(first, last)).split(/[^\p{L}\p{N}]+/u).filter(Boolean).sort().join(' ');
+
 /**
  * Ověří odkaz na sourozence při veřejné registraci (volat v tx() před zápisem).
+ * Vlastní jméno projde jen jako jmenovec s jiným datem narození (#378); chybí-li některé z dat, odmítne se.
  * @param {Record<string, string>} data validovaná data nové registrace
- * @param {Array<{ first_name?: string, last_name?: string }>} formRows registrace téhož ročníku
- * @param {{ namesEnabled?: boolean }} [opts] jsou pole pro jméno sourozence ve formuláři zapnutá?
+ * @param {Array<{ first_name?: string, last_name?: string, birth_date?: string }>} formRows registrace téhož ročníku
+ * @param {{ namesEnabled?: boolean }} [opts] má účastník ve formuláři pole pro jméno sourozence?
  * @returns {Record<string, string>} chyby u polí (prázdné = v pořádku nebo bez slevy)
  */
 export function checkSiblingReference(data, formRows, { namesEnabled = true } = {}) {
@@ -34,7 +38,13 @@ export function checkSiblingReference(data, formRows, { namesEnabled = true } = 
   if (!first) errors.sibling_first_name = 'Vyplňte jméno sourozence.';
   if (!last) errors.sibling_last_name = 'Vyplňte příjmení sourozence.';
   if (Object.keys(errors).length) return errors;
-  if (!(formRows || []).some((r) => matchesName(r, first, last))) {
+  const matches = (formRows || []).filter((r) => matchesName(r, first, last));
+  if (nameKey(first, last) === nameKey(data.first_name, data.last_name)) {
+    // Stejná odpověď, ať je jméno přihlášené nebo ne: neprozradí cizí přihlášku ani datum narození.
+    const hasNamesake = matches.some((r) => r.birth_date && data.birth_date && r.birth_date !== data.birth_date);
+    return hasNamesake ? {} : { sibling_first_name: 'Jako sourozence nelze uvést sebe. Zadejte jméno sourozence, nebo slevu odškrtněte.' };
+  }
+  if (!matches.length) {
     errors.sibling_last_name = `Sourozence „${fullName(first, last)}“ jsme mezi přihlášenými v tomto ročníku nenašli. `
       + 'Zkontrolujte jméno, nebo slevu odškrtněte – první přihlášený sourozenec slevu nemá.';
   }

@@ -4,6 +4,7 @@ import { db, createForm, deleteForm, deleteRegistration } from '../src/db.js';
 import { checkSiblingReference, siblingWarning } from '../src/domain/sibling-discount.js';
 import { resolveRules, withBuiltInRules } from '../src/domain/form-rules.js';
 import { validateRegistration } from '../src/validate.js';
+import { withEdition, withPage } from './helpers/participant-page.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
@@ -165,4 +166,102 @@ test('#200 API: registrace se sourozeneckou slevou a upozornění v adminu', asy
     try { deleteForm(formId); } catch {}
     try { deleteForm(otherFormId); } catch {}
   }
+});
+
+test('#378 L0: vlastní jméno není sourozenec, skutečný sourozenec, dvojče a jmenovec ano', () => {
+  const rows = [
+    { first_name: 'Jan', last_name: 'Novák', birth_date: '2000-01-01' },
+    { first_name: 'Eva Marie', last_name: 'Nováková-Malá', birth_date: '' },
+  ];
+  const check = (me, first, last) => checkSiblingReference({ sibling_discount: 'Ano', sibling_first_name: first, sibling_last_name: last, ...me }, rows);
+  const jan = { first_name: 'Jan', last_name: 'Novák', birth_date: '2000-01-01' };
+  const eva = { first_name: 'Eva Marie', last_name: 'Nováková-Malá', birth_date: '1999-01-01' };
+  const refused = check(jan, 'Jan', 'Novák');
+  assert.deepEqual(Object.keys(refused), ['sibling_first_name']);
+  for (const [label, me, first, last] of [
+    ['diakritika a velikost písmen', jan, 'JAN', 'novak'],
+    ['mezery', jan, '  jan ', ' novák  '],
+    ['prohozené jméno sourozence', jan, 'Novák', 'Jan'],
+    ['prohozené vlastní jméno', { ...jan, first_name: 'Novák', last_name: 'Jan' }, 'Jan', 'Novák'],
+    ['bez data narození', { ...jan, birth_date: '' }, 'Jan', 'Novák'],
+    ['přihlášený bez data narození', eva, 'Eva Marie', 'Nováková-Malá'],
+    ['jinak rozdělené jméno', { ...eva, first_name: 'Eva', last_name: 'Marie Nováková Malá' }, 'Eva Marie', 'Nováková-Malá'],
+    ['nepřihlášené jméno: stejná odpověď', { first_name: 'Petr', last_name: 'Malý', birth_date: '2001-01-01' }, 'Petr', 'Malý'],
+  ]) assert.deepEqual(check(me, first, last), refused, label);
+
+  assert.deepEqual(check({ ...jan, first_name: 'Petr', birth_date: '2003-01-01' }, 'Jan', 'Novák'), {}, 'sourozenec se stejným příjmením');
+  assert.deepEqual(check({ ...jan, first_name: 'Petr' }, 'Jan', 'Novák'), {}, 'dvojče');
+  assert.deepEqual(check({ first_name: 'Petr', last_name: 'Novák' }, 'Jan', 'Novák'), {}, 'sourozenec bez data narození');
+  assert.deepEqual(check({ ...jan, birth_date: '2005-05-05' }, 'Jan', 'Novák'), {}, 'jmenovec s jiným datem narození');
+});
+
+const SIBLING_ON = Object.fromEntries(['sibling_discount', 'sibling_first_name', 'sibling_last_name'].map((k) => [k, { enabled: true }]));
+const JAN = { first_name: 'Jan', last_name: 'Novák', birth_date: '2000-01-01' };
+const CLAIM_JAN = { sibling_discount: 'Ano', sibling_first_name: 'Jan', sibling_last_name: 'Novák' };
+
+test('#378 API: slevu na vlastní jméno server odmítne u pole a nic neuloží', async () => {
+  await withEdition({ fieldsConfig: SIBLING_ON }, async ({ formId, post }) => {
+    const count = () => db.prepare('SELECT COUNT(*) AS n FROM registrations WHERE form_id = ?').get(formId).n;
+    const unknown = await post({ ...JAN, ...CLAIM_JAN });
+    assert.equal(unknown.status, 409);
+    assert.equal((await post(JAN)).status, 200);
+    for (const me of [JAN, { ...JAN, birth_date: '' }, { ...JAN, first_name: 'novak', last_name: 'JAN' }]) {
+      const res = await post({ ...me, ...CLAIM_JAN });
+      assert.equal(res.status, 409);
+      assert.deepEqual(res.body, unknown.body, 'odpověď neprozradí, zda je jméno přihlášené');
+    }
+    assert.equal(count(), 1);
+    assert.equal((await post({ ...JAN, first_name: 'Petr', ...CLAIM_JAN })).status, 200, 'dvojče');
+    assert.equal((await post({ ...JAN, birth_date: '2005-05-05', ...CLAIM_JAN })).status, 200, 'jmenovec s jiným datem narození');
+  });
+});
+
+test('#378 API: datum narození vypnuté v ročníku nebo skryté pravidlem vlastní jméno neodemkne', async (t) => {
+  const hideDate = [{ when: { field: 'gender', op: 'eq', value: 'Muž' }, then: [{ action: 'hide', fields: ['birth_date'] }] }];
+  for (const [label, edition] of [
+    ['vypnuté', { fieldsConfig: { ...SIBLING_ON, birth_date: { enabled: false } } }],
+    ['skryté', { fieldsConfig: SIBLING_ON, rules: hideDate }],
+  ]) {
+    await t.test(label, async () => {
+      await withEdition(edition, async ({ post }) => {
+        assert.equal((await post(JAN)).status, 200);
+        const res = await post({ ...JAN, ...CLAIM_JAN, gender: 'Muž', birth_date: '2005-05-05' });
+        assert.deepEqual([res.status, Object.keys(res.body.errors || {})], [409, ['sibling_first_name']]);
+        assert.equal((await post({ first_name: 'Petr', last_name: 'Novák', gender: 'Muž', ...CLAIM_JAN })).status, 200);
+      });
+    });
+  }
+});
+
+test('#378 API: pole pro jméno sourozence vypnuté, smazané nebo skryté pravidlem → chyba u slevy', async (t) => {
+  const hideName = [{ when: { field: 'gender', op: 'eq', value: 'Muž' }, then: [{ action: 'hide', fields: ['sibling_first_name'] }] }];
+  for (const [label, edition] of [
+    ['bez nastavení (výchozí vypnuté)', { fieldsConfig: { ...SIBLING_ON, sibling_first_name: { required: true } } }],
+    ['smazané', { fieldsConfig: { ...SIBLING_ON, sibling_last_name: { enabled: true, deleted: true } } }],
+    ['skryté pravidlem', { fieldsConfig: SIBLING_ON, rules: hideName }],
+  ]) {
+    await t.test(label, async () => {
+      await withEdition(edition, async ({ post }) => {
+        assert.equal((await post(JAN)).status, 200);
+        const res = await post({ first_name: 'Petr', last_name: 'Novák', gender: 'Muž', ...CLAIM_JAN });
+        assert.deepEqual([res.status, Object.keys(res.body.errors || {})], [409, ['sibling_discount']]);
+      });
+    });
+  }
+});
+
+test('#378 stránka: chyba se ukáže u jména sourozence a po opravě přihláška projde', async () => {
+  await withEdition({ fieldsConfig: SIBLING_ON }, async (edition) => {
+    assert.equal((await edition.post(JAN)).status, 200);
+    await withPage(edition, async (page) => {
+      for (const [key, value] of Object.entries({ first_name: 'Novák', last_name: 'Jan', ...CLAIM_JAN })) page.answer(key, value);
+      assert.equal((await page.submit()).status, 409);
+      const error = page.document.getElementById('err-sibling_first_name');
+      assert.match(error.textContent, /nelze uvést sebe/);
+      assert.ok(error.classList.contains('visible'));
+      page.answer('first_name', 'Petr');
+      page.answer('last_name', 'Novák');
+      assert.equal((await page.submit()).status, 200);
+    });
+  });
 });
