@@ -1,6 +1,7 @@
 // #480: simulationMode a autoConfirmEnabled smí přepnout jen superadmin; změna je v audit logu.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isRealEmailAllowed } from '../src/config.js';
 import { db, kvGet, kvSet, saveEmailConfig } from '../src/db.js';
 import { adminState } from '../public/js/admin/core/index.js';
 import { emailSettingsState, loadEmailSettingsForm, saveEmailSettingsForm } from '../public/js/admin/windows/email-settings.js';
@@ -114,6 +115,18 @@ test('#480: simulationMode a autoConfirmEnabled smí měnit jen superadmin + aud
     assert.equal(r1.status, 200);
     assert.equal(kvGet('email_config', {}).simulationMode, false);
     assert.equal(kvGet('email_config', {}).senderName, 'AfterAdmin');
+
+    if (!isRealEmailAllowed()) {
+      const rEff = await postConfig(adminCookie, { senderName: 'AfterAdminEff', simulationMode: true });
+      assert.equal(rEff.status, 200);
+      assert.equal(kvGet('email_config', {}).simulationMode, false);
+      assert.equal(kvGet('email_config', {}).senderName, 'AfterAdminEff');
+
+      const rRaw = await postConfig(adminCookie, { senderName: 'BlockedRaw', simulationMode: false });
+      assert.equal(rRaw.status, 403);
+      assert.equal(kvGet('email_config', {}).simulationMode, false);
+      assert.equal(kvGet('email_config', {}).senderName, 'AfterAdminEff');
+    }
   });
 
   await t.test('superadmin změní simulationMode i autoConfirmEnabled a změna je v audit_log', async () => {
@@ -131,12 +144,34 @@ test('#480: simulationMode a autoConfirmEnabled smí měnit jen superadmin + aud
     assert.match(log.note, /potvrzení/i);
     assert.match(log.note, /zapnuto → vypnuto/);
 
-    const rBack = await postConfig(superCookie, { simulationMode: true });
+    const rAdminAutoOn = await postConfig(adminCookie, { senderName: 'BlockedAutoOn', autoConfirmEnabled: true });
+    assert.equal(rAdminAutoOn.status, 403);
+    assert.equal(kvGet('email_config', {}).autoConfirmEnabled, false);
+
+    const rBack = await postConfig(superCookie, { simulationMode: true, autoConfirmEnabled: true });
     assert.equal(rBack.status, 200);
     assert.equal(kvGet('email_config', {}).simulationMode, true);
+    assert.equal(kvGet('email_config', {}).autoConfirmEnabled, true);
     const logBack = db.prepare('SELECT note FROM audit_log WHERE id > ? AND action = ? ORDER BY id DESC LIMIT 1')
       .get(auditMarker, 'email_config_update');
     assert.match(logBack.note, /Režim simulace: vypnuto → zapnuto/);
+    assert.match(logBack.note, /Automatické potvrzení: vypnuto → zapnuto/);
+  });
+
+  await t.test('ENV_VALUE_REFUSED vrátí 400 bez změny nastavení a bez záznamu v audit_log', async () => {
+    saveEmailConfig({ simulationMode: true, autoConfirmEnabled: true, senderName: 'BeforeRefused' });
+    const beforeCfg = kvGet('email_config', {});
+    const beforeAudits = db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE id > ? AND action = ?').get(auditMarker, 'email_config_update').n;
+
+    const r = await postConfig(superCookie, {
+      senderName: 'ShouldRollback',
+      simulationMode: false,
+      smtpPass: 'hidden-value"\'`#x"',
+    });
+    assert.equal(r.status, 400);
+    assert.deepEqual(kvGet('email_config', {}), beforeCfg);
+    const afterAudits = db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE id > ? AND action = ?').get(auditMarker, 'email_config_update').n;
+    assert.equal(afterAudits, beforeAudits);
   });
 });
 
