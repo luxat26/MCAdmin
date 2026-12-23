@@ -324,7 +324,7 @@ test('#457 vypnutá nebo pravidlem skrytá pole ubytování v ročníku bez obje
           page.form.querySelector = () => null;
           page.fill(`acc457.${stamp}@test.local`);
           updateConditionalFields(getWizardState().formMeta);
-          assert.equal(section.classList.contains('lg-rule-hidden'), Boolean(edition.rules), 'the rule hides the accommodation section');
+          assert.equal(section.classList.contains('lg-rule-hidden'), true, 'the accommodation section is hidden');
           await page.submit();
           assert.equal(page.responses[0]?.status, 200, JSON.stringify(page.responses));
           assertStoredWithoutAccommodation(rows()[0]);

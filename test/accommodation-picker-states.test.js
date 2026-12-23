@@ -51,13 +51,13 @@ describe('Mapa lůžek na přihlášce – stavy načítání (#23) a zrušení 
     assert.match(root.innerHTML, /nepodařilo načíst/);
   });
 
-  it('vybrané lůžko ✓ má kliknutí na zrušení výběru', () => {
+  it('vybrané lůžko ✓ je stisknuté tlačítko, které má kliknutí na zrušení výběru', () => {
     Object.assign(participantAccState, {
       houses: [HOUSE], selectedHouseId: 'house_1', status: 'ready',
       selectedBed: { houseName: 'Fara', bedLabel: 'P1 / Lůžko 1', roomName: 'P1', priceCzk: 500, priceEur: 20 },
     });
     renderAccommodationPicker();
-    assert.match(root.innerHTML, /<div class="acc-bed-item" onclick="clearSelectedBed\(\)"/);
+    assert.match(root.innerHTML, /<button type="button" class="acc-bed-item" data-acc="bed:0:0:0" aria-pressed="true"/);
   });
 
   it('vybraná karta Vlastní ubytování výběr po kliknutí zruší', () => {
@@ -66,7 +66,6 @@ describe('Mapa lůžek na přihlášce – stavy načítání (#23) a zrušení 
       selectedBed: { houseName: 'Vlastní ubytování', bedLabel: 'Vlastní ubytování', priceCzk: 0, priceEur: 0 },
     });
     renderAccommodationPicker();
-    assert.match(root.innerHTML, /onclick="clearSelectedBed\(\)"/);
-    assert.doesNotMatch(root.innerHTML, /onclick="selectBed\(/);
+    assert.match(root.innerHTML, /data-acc="own:0">\s*✓ Vybráno \(kliknutím zrušit\)/);
   });
 });

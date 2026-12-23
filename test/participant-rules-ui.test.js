@@ -193,10 +193,10 @@ describe('Issue #121 PR2: lůžka podle pohlaví (accommodation-picker.js)', () 
     renderAccommodationPicker();
     const html = dom.get('accommodationPickerRoot').innerHTML;
     assert.match(html, /is-restricted/);
-    assert.doesNotMatch(html, /onclick="selectBed\('Sbory - ženy'/);
+    assert.doesNotMatch(html, /data-acc="bed:/);
     gender = 'Žena';
     renderAccommodationPicker();
-    assert.match(dom.get('accommodationPickerRoot').innerHTML, /onclick="selectBed\('Sbory - ženy'/);
+    assert.match(dom.get('accommodationPickerRoot').innerHTML, /data-acc="bed:0:0:0"/);
   });
 
   it('změna pohlaví uvolní vybrané lůžko v nevhodném pokoji', () => {

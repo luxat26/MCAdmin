@@ -3,12 +3,14 @@
 import fs from 'node:fs';
 
 const VOID_TAGS = new Set(['input', 'meta', 'link', 'img', 'br', 'hr', 'path', 'rect']);
-const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' };
-const unescapeHtml = (s) => s.replace(/&(amp|lt|gt|quot);/g, (m) => ENTITIES[m]);
+const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
+const unescapeHtml = (s) => s.replace(/&(amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m]);
 const camel = (s) => s.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 
 /** Grows with every change of the tree, so that lookups by name can be cached. */
 let revision = 0;
+let parsesPicker = false;
+let focused = null;
 
 /** Compiles a selector list (tag, .class, #id, [attr], [attr="value"]; no combinators). */
 const compiled = new Map();
@@ -56,8 +58,8 @@ class MiniElement {
     this.html = html;
     this.nodes = [];
     revision += 1;
-    // The bed map has hundreds of nodes, no form controls, and is redrawn all the time: tests read its markup only.
-    if (this.id !== 'accommodationPickerRoot') parseInto(this, html);
+    // The default bed map has hundreds of nodes and is redrawn all the time: only tests that click in it parse it.
+    if (parsesPicker || this.id !== 'accommodationPickerRoot') parseInto(this, html);
   }
 
   get options() { return this.tagName === 'SELECT' ? this.descendants().filter((e) => e.tagName === 'OPTION') : undefined; }
@@ -138,7 +140,7 @@ class MiniElement {
     revision += 1;
   }
 
-  focus() {}
+  focus() { focused = this; }
   scrollIntoView() {}
   contains(el) { return el === this || this.descendants().includes(el); }
 
@@ -149,7 +151,8 @@ class MiniElement {
   querySelectorAll(selector) { return this.descendants().filter((e) => e.matches(selector)); }
   querySelector(selector) { return this.find((e) => e.matches(selector)) || null; }
   closest(selector) { return this.matches(selector) ? this : this.parentNode?.closest(selector) || null; }
-  addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  // Like a browser: the same listener is registered only once.
+  addEventListener(type, fn) { if (!(this.listeners[type] ||= []).includes(fn)) this.listeners[type].push(fn); }
   removeEventListener(type, fn) { this.listeners[type] = (this.listeners[type] || []).filter((x) => x !== fn); }
 
   dispatchEvent({ type, bubbles }) {
@@ -187,11 +190,14 @@ function parseInto(root, html) {
   }
 }
 
-/** Builds a document from the real participant.html. */
-export function createParticipantDocument() {
+/** Builds a document from the real participant.html; `parsePicker` also builds the controls of the bed map. */
+export function createParticipantDocument({ parsePicker = false } = {}) {
+  parsesPicker = parsePicker;
+  focused = null;
   const root = new MiniElement('document');
   parseInto(root, fs.readFileSync(new URL('../../public/participant.html', import.meta.url), 'utf8'));
   return {
+    get activeElement() { return focused; },
     documentElement: root.querySelector('html'),
     body: root.querySelector('body'),
     createElement: (tag) => new MiniElement(tag),

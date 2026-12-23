@@ -1,6 +1,6 @@
 // Runs the real public form page modules against the test server, on a temporary edition (#375).
 import assert from 'node:assert/strict';
-import { db, tx, createForm, deleteForm, getForm, getRegistration } from '../../src/db.js';
+import { db, tx, createForm, deleteForm, getForm, getRegistration, kvGet, kvSet } from '../../src/db.js';
 import { findCatalog } from '../../src/db/repos/catalogs.repo.js';
 import { updateRow } from '../../src/db/repos/catalog-rows.repo.js';
 import { saveFormRules } from '../../src/db/repos/form-rules.repo.js';
@@ -35,6 +35,9 @@ export async function withEdition({ fieldsConfig = {}, rules = [], prices = null
   const formId = createForm({ slug: `cond-375-${stamp}`, title: `Podmínky ${stamp}`, fieldsConfig });
   const { slug } = getForm(formId);
   let counter = 0;
+  // No simulated confirmations: the runner does not read the server's log while tests run, a full pipe would stop the server.
+  const emailConfig = kvGet('email_config', {});
+  kvSet('email_config', { ...emailConfig, autoConfirmEnabled: false });
   try {
     if (rules.length) tx(() => saveFormRules(formId, rules));
     if (prices) {
@@ -56,21 +59,23 @@ export async function withEdition({ fieldsConfig = {}, rules = [], prices = null
     };
     await fn({ formId, slug, email, post });
   } finally {
+    kvSet('email_config', emailConfig);
     deleteForm(formId);
   }
 }
 
 /** Opens the real page modules over the real participant.html; requests go to the test server. */
-export async function withPage({ slug, email }, fn) {
+export async function withPage({ slug, email }, fn, { parsePicker = false, onForm = (meta) => meta } = {}) {
   const original = { document: globalThis.document, window: globalThis.window, raf: globalThis.requestAnimationFrame, acc: { ...participantAccState } };
-  const document = createParticipantDocument();
+  const document = createParticipantDocument({ parsePicker });
   const page = { document, posts: [], responses: [], form: document.getElementById('participantForm') };
   globalThis.document = document;
   globalThis.window = { location: { pathname: `/f/${slug}`, search: '' }, scrollTo() {}, addEventListener() {} };
   globalThis.requestAnimationFrame = () => {};
   globalThis.fetch = async (url, opts = {}) => {
     const res = await realFetch(`${BASE}${url}`, { ...opts, headers: { ...opts.headers, 'X-Forwarded-For': nextIp() } });
-    const text = await res.text();
+    let text = await res.text();
+    if (/^\/api\/forms\/[^/]+\?/.test(url)) text = JSON.stringify(onForm(JSON.parse(text)));
     if (opts.method === 'POST') {
       page.posts.push(JSON.parse(opts.body));
       page.responses.push({ status: res.status, body: JSON.parse(text) });
@@ -111,10 +116,10 @@ export async function withPage({ slug, email }, fn) {
     return { ...res, row: res.status === 200 ? getRegistration(res.body.internalId) : null, sent: page.posts.at(-1) };
   };
   try {
-    Object.assign(participantAccState, { houses: [], selectedHouseId: null, selectedBed: null, status: 'loading', pricing: null });
+    Object.assign(participantAccState, { houses: [], selectedHouseId: null, selectedBed: null, status: 'loading', pricing: null, bedOffered: true, dayShiftMs: 0 });
     await initParticipantForm();
     page.fillBasics();
-    selectBed(NO_BED.accommodation_house, NO_BED.accommodation_bed, 0, 0, '');
+    selectBed(NO_BED.accommodation_house, NO_BED.accommodation_bed);
     await fn(page);
   } finally {
     setWizardStateForTest({ steps: [], stepIndex: 0, meta: null });

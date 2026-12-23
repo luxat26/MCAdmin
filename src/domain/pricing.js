@@ -154,6 +154,18 @@ export function buildLecturerOffer(rows = []) {
   };
 }
 
+const PRAGUE_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/**
+ * Datum v Praze (`RRRR-MM-DD`) bez ohledu na časové pásmo serveru nebo prohlížeče; podle něj platí cenové vlny (#376).
+ * @param {Date} [now=new Date()]
+ * @returns {string}
+ */
+export function pragueToday(now = new Date()) {
+  const parts = Object.fromEntries(PRAGUE_DATE.formatToParts(now).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
 /**
  * Cenová vlna přihlášky podle data odeslání (`today` = `RRRR-MM-DD`, „Platí do“ včetně).
  * @param {{ fees: Array<{ key: string, label: string, amount: number|null, until: string }> }} priceList
@@ -236,8 +248,9 @@ function toFinitePrice(value) {
  * @param {Record<string, unknown>} values
  * @param {Array<{ id?: string, name?: string, priceCzk?: number, unlimited?: boolean, rooms?: Array<{ name?: string, bedsCount?: number, priceCzk?: number }> }>} [accommodationHouses=[]]
  * @returns {{ amount: number, houseName: string, bedLabel: string }}
+ * @param {{ bedOffered?: boolean }} [options] `bedOffered: false` = ročník nemá otázku na lůžko, platí cena objektu (#376)
  */
-export function resolveAccommodationPrice(values, accommodationHouses = []) {
+export function resolveAccommodationPrice(values, accommodationHouses = [], { bedOffered = true } = {}) {
   const houseName = String(values?.accommodation_house ?? '').trim();
   const bedLabel = String(values?.accommodation_bed ?? '').trim();
   if (!houseName) return { amount: 0, houseName: '', bedLabel: '' };
@@ -247,6 +260,11 @@ export function resolveAccommodationPrice(values, accommodationHouses = []) {
     (h) => String(h?.name ?? '').trim().toLowerCase() === houseLower,
   );
   if (!house) return { amount: 0, houseName, bedLabel };
+  if (!bedOffered) {
+    // Objekt bez noclehu je zdarma i přejmenovaný; bez „Neomezeno“ je z něj skutečný dům a platí se.
+    const isFree = isNoLodgingHouse(house) && (house.unlimited || bedKey(house.name) === NO_LODGING_NAME);
+    return { amount: isFree ? 0 : toFinitePrice(house.priceCzk) ?? 0, houseName: house.name, bedLabel: '' };
+  }
 
   // Objekt bez noclehu přejmenovaný na skutečný dům: jeho lůžka se platí.
   const withoutBed = ['', 'bez ubytování'].includes(bedKey(bedLabel));
@@ -305,10 +323,10 @@ function mealItems(values, priceList, specialDiets) {
  * Spočítá celkovou cenu registrace a rozpis položek (v Kč, nikdy záporná).
  * Bez `priceList` (ročník nemá vyplněný ceník) počítá podle `PRICING_DEFAULTS`.
  * @param {Record<string, unknown>} [values={}]
- * @param {{ accommodationHouses?: Array<object>, discounts?: Array<{ label?: string, amount?: number, percent?: number }>, priceList?: ReturnType<typeof buildPriceList>, today?: string, specialDiets?: string[] }} [options={}]
+ * @param {{ accommodationHouses?: Array<object>, discounts?: Array<{ label?: string, amount?: number, percent?: number }>, priceList?: ReturnType<typeof buildPriceList>, today?: string, specialDiets?: string[], bedOffered?: boolean }} [options={}]
  * @returns {{ total: number, items: Array<{ kind: string, label: string, amount: number, ticketType?: string, discountLabel?: string, houseName?: string }> }}
  */
-export function computePrice(values = {}, { accommodationHouses = [], discounts = [], priceList = null, today = '', specialDiets = [] } = {}) {
+export function computePrice(values = {}, { accommodationHouses = [], discounts = [], priceList = null, today = '', specialDiets = [], bedOffered = true } = {}) {
   const ticketType = String(values?.ticket_type ?? '').trim() || 'Standard';
   const isSaturday = ticketType.toLowerCase().includes('sobot');
   let baseFee;
@@ -347,7 +365,7 @@ export function computePrice(values = {}, { accommodationHouses = [], discounts 
     }
   }
 
-  const acc = resolveAccommodationPrice(values, accommodationHouses);
+  const acc = resolveAccommodationPrice(values, accommodationHouses, { bedOffered });
   items.push({
     kind: 'accommodation',
     label: `Ubytování (${acc.houseName || 'Zatím nevybráno'})`,

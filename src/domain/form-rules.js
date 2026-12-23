@@ -31,6 +31,9 @@ const str = (v) => {
 };
 const low = (v) => str(v).toLowerCase();
 
+/** Výběr lůžka: objekt a lůžko patří k sobě. */
+const BED_FIELDS = ['accommodation_house', 'accommodation_bed'];
+
 /** Pole, která vyplňuje jen server nebo organizátor: z veřejného formuláře se neberou a pravidla je vidí prázdná. */
 export const INTERNAL_FIELD_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol']);
 
@@ -46,12 +49,18 @@ const BUILT_IN_RULES = [
 
 /**
  * Přidá k pravidlům formuláře vestavěné podmínky (tričko, sobotář, sourozenec).
- * Není-li spouštěcí otázka v ročníku, zůstanou závislá pole skrytá.
+ * Není-li spouštěcí otázka v ročníku, zůstanou závislá pole skrytá. Není-li v něm objekt, platí totéž
+ * pro celý výběr ubytování; bez otázky na lůžko se vybírá jen objekt (#376).
  * @param {Array<object>|null|undefined} rules
  * @param {Record<string, unknown>} values odpovědi; klíč má každá otázka, která v ročníku je
  */
 export function withBuiltInRules(rules, values) {
-  return [...(rules || []), ...BUILT_IN_RULES.map((r) => (r.when.field in values ? r : { ...r, when: { all: [] } }))];
+  const always = { all: [] };
+  return [
+    ...(rules || []),
+    ...BUILT_IN_RULES.map((r) => (r.when.field in values ? r : { ...r, when: always })),
+    ...('accommodation_house' in values ? [] : [{ id: '_bed_fields', when: always, then: [{ action: 'hide', fields: ['accommodation_house'] }] }]),
+  ];
 }
 
 /**
@@ -201,8 +210,6 @@ export function buildFieldGroups(fields, fieldsConfig = {}) {
   return out;
 }
 
-const BED_FIELDS = ['accommodation_house', 'accommodation_bed'];
-
 function applyOnce(rules, values, fieldGroups) {
   const hiddenFields = new Set();
   const sets = {};
@@ -253,12 +260,19 @@ export function dependsOnItself(rules, key, fieldGroups) {
 }
 
 /**
+ * Určuje objekt pravidlo v ročníku, kde se vybírá jen objekt bez lůžka? Pak není z čeho vybírat (#376).
+ * Závisí-li zámek na výběru ubytování nebo jiné pravidlo na zájmu o ně, účastník volí dál.
+ */
+const isHouseLockedAlone = (rules, input, sets, fieldGroups) => !!sets.accommodation_house?.lock && !('accommodation_bed' in input)
+  && !rules.some((r) => r.enabled !== false && dependsOnField(r, 'accommodation')) && !dependsOnItself(rules, 'accommodation_house', fieldGroups);
+
+/**
  * Vyhodnotí pravidla až do ustálení (skryté pole se vyprázdní, zamčené „vyplň“ se propíše,
  * což může zapnout/vypnout další pravidla). Skrytí má přednost před vyplněním.
  * @param {Array<object>} rules znormalizovaná pravidla
  * @param {Record<string, unknown>} input odpovědi účastníka vč. skrytých polí; stránka i server vyhodnocují tytéž (#375)
  * @param {Record<string, string>} fieldGroups z buildFieldGroups()
- * @returns {{ hiddenFields: Set<string>, sets: Record<string, { value: string, lock: boolean }>, discounts: Array<{ label: string, amount?: number, percent?: number }>, values: Record<string, unknown> }}
+ * @returns {{ hiddenFields: Set<string>, sets: Record<string, { value: string, lock: boolean }>, discounts: Array<{ label: string, amount?: number, percent?: number }>, values: Record<string, unknown>, houseLockedAlone: boolean }} `houseLockedAlone` = výběr ubytování se neukazuje, platí zamčený objekt
  */
 export function resolveRules(rules, input, fieldGroups = {}) {
   let values = { ...(input || {}) };
@@ -277,5 +291,10 @@ export function resolveRules(rules, input, fieldGroups = {}) {
     prevKey = key;
   }
   for (const k of state.hiddenFields) delete state.sets[k];
-  return { ...state, values };
+  // Zamčený objekt bez otázky na lůžko nemá účastník kde vybrat, zájem o ubytování proto plyne z objektu (#376).
+  const houseLockedAlone = isHouseLockedAlone(rules || [], input || {}, state.sets, fieldGroups);
+  if (houseLockedAlone && !state.hiddenFields.has('accommodation') && !state.sets.accommodation?.lock) {
+    values.accommodation = ['', 'nepotřebuji ubytování'].includes(low(values.accommodation_house)) ? 'Ne' : 'Ano';
+  }
+  return { ...state, values, houseLockedAlone };
 }

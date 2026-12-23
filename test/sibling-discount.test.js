@@ -56,7 +56,7 @@ test('#200 L0: ověření sourozence a upozornění pro admin', () => {
 
   const hidden = resolveRules(withBuiltInRules([], { sibling_discount: 'Ne' }), { sibling_discount: 'Ne', sibling_first_name: 'X' }).hiddenFields;
   assert.ok(hidden.has('sibling_first_name') && hidden.has('sibling_last_name'));
-  const shown = { tshirt_wanted: 'Ano', participant_group: 'sobota', sibling_discount: 'Ano' };
+  const shown = { tshirt_wanted: 'Ano', participant_group: 'sobota', sibling_discount: 'Ano', accommodation_house: '', accommodation_bed: '' };
   assert.equal(resolveRules(withBuiltInRules([], shown), shown).hiddenFields.size, 0);
 });
 

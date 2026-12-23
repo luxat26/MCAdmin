@@ -21,15 +21,19 @@ export function getActiveRuleDiscounts(form = typeof document !== 'undefined' ? 
   return (form && ruleStateByForm.get(form)?.discounts) || [];
 }
 
+/** Hodnota pole, jak ji uloží server: starý název položky číselníku přeloží na aktuální. */
+function toStoredValue(field, value) {
+  return field.type === 'select' ? matchOption(field.options || [], value, field.optionAliases) ?? value : value;
+}
+
 /**
- * Hodnota, kterou pravidlo poli vnucuje (server ji použije místo hodnoty ze stránky).
+ * Hodnota, kterou pravidlo poli vnucuje (server ji použije místo hodnoty ze stránky). Pole vypnuté v ročníku žádnou nemá.
  * @param {HTMLFormElement} form
  * @param {string} key
  * @returns {string|undefined}
  */
 export function getLockedRuleValue(form, key) {
-  const set = ruleStateByForm.get(form)?.sets[key];
-  return set?.lock ? set.value : undefined;
+  return ruleStateByForm.get(form)?.locked[key];
 }
 
 /**
@@ -80,7 +84,8 @@ function readRuleInput(form, formMeta) {
  */
 export function readSubmission(form, formMeta) {
   const input = readRuleInput(form, formMeta);
-  return { answers: input[1], stored: resolveRules(...input).values };
+  const { values } = resolveRules(...input);
+  return { answers: input[1], stored: Object.fromEntries((formMeta?.fields || []).map((f) => [f.key, toStoredValue(f, values[f.key])])) };
 }
 
 /** Zapomene odpovědi schované za zamčenými poli (nová přihláška). */
@@ -104,15 +109,17 @@ function applyRules(form, formMeta, depth = 0) {
     const { dataset } = form.elements[key] || {};
     if (dataset?.ruleOwnValue !== undefined && dependsOnItself(rules, key, fieldGroups)) delete dataset.ruleOwnValue;
   }
-  const { hiddenFields, sets, discounts } = resolveRules(...readRuleInput(form, formMeta));
-  ruleStateByForm.set(form, { sets, discounts });
+  const input = readRuleInput(form, formMeta);
+  const { hiddenFields, sets, discounts, houseLockedAlone } = resolveRules(...input);
+  const locked = Object.fromEntries(fields.filter((f) => sets[f.key]?.lock).map((f) => [f.key, toStoredValue(f, sets[f.key].value)]));
+  ruleStateByForm.set(form, { locked, discounts });
   if (typeof form.querySelectorAll !== 'function') return;
 
   form.querySelectorAll('[data-field-key]').forEach((item) => {
     item.classList.toggle(RULE_HIDDEN, hiddenFields.has(item.dataset.fieldKey));
   });
 
-  const accHidden = hiddenFields.has('accommodation_house') || hiddenFields.has('accommodation_bed');
+  const accHidden = hiddenFields.has('accommodation_house') || hiddenFields.has('accommodation_bed') || houseLockedAlone;
   document.getElementById('accommodationPickerRoot')?.closest?.('.field-item')?.classList.toggle(RULE_HIDDEN, accHidden);
 
   let didPrefill = false;
