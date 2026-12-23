@@ -20,6 +20,7 @@ import {
   resolveWorkshopBlockDetails, buildCatalogStatsMeta,
 } from '../domain/catalog-options.js';
 import { checkRoomAudience } from '../domain/room-audience.js';
+import { findSharedPlace } from '../domain/shared-room.js';
 import { buildLecturerOffer, buildPriceList } from '../domain/pricing.js';
 
 const CATALOGS_LIVE_KEY = 'catalogs_live';
@@ -324,7 +325,15 @@ export function checkAccommodationChoice(formId, data, fieldsConfig = {}, { hidd
   const choice = checkAccommodationBedChoice(configs, houseName, bed);
   if (!choice.ok || choice.unlimited) return choice;
 
-  const { houses } = buildLiveAccommodationHouses(configs, listOccupiedBeds(formId));
+  const occupied = listOccupiedBeds(formId);
+  if (choice.sharedRoom) {
+    const place = findSharedPlace(configs, houseName, choice.bedLabel, occupied);
+    if (place.isFull) {
+      return { ok: false, reason: 'taken', error: `Místnost „${choice.bedLabel}“ v objektu „${houseName}“ je už plně obsazená. Vyberte si prosím jiné ubytování.` };
+    }
+    choice.bedLabel = place.freeLabel;
+  }
+  const { houses } = buildLiveAccommodationHouses(configs, occupied);
   const house = houses.find((h) => h.name.toLowerCase() === houseName.toLowerCase());
   if (house.rooms.some((r) => r.beds.some((b) => b.isOccupied && b.bedLabel === choice.bedLabel))) {
     return { ok: false, reason: 'taken', error: `Lůžko „${choice.bedLabel}“ v objektu „${houseName}“ již bylo obsazeno jiným účastníkem. Vyberte si prosím jiné volné lůžko.` };
@@ -463,7 +472,7 @@ export function getProgramRoster(formId, allowedColumns = []) {
 }
 
 /** Konfigurace ubytování pro daný formulář (číselník při catalogs_live, jinak ruční). */
-function getAccommodationConfigs(formId, fieldsConfig = {}, catalogState = null) {
+export function getAccommodationConfigs(formId, fieldsConfig = {}, catalogState = null) {
   const state = catalogState || getCatalogState(formId, fieldsConfig);
   const houseField = FIELDS.find((f) => f.key === 'accommodation_house');
   return usesCatalog(state, houseField, fieldsConfig?.accommodation_house)

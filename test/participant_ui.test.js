@@ -482,7 +482,7 @@ describe('Issue #133 Blok 3: wizard-ui.js exports & < 500 line cap', () => {
     }
 
     const participantHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'participant.html'), 'utf8');
-    assert.match(participantHtml, /\/js\/participant\.js\?v=10/);
+    assert.match(participantHtml, /\/js\/participant\.js\?v=11/);
   });
 
   it('renderSuccessConfirmation formats numeric total_price including 0 with Kč without doubling', () => {

@@ -7,6 +7,7 @@ import {
   recordLiveMailCampaign,
   getAlreadySentLiveRegistrationIds
 } from '../db/repos/live-mail.repo.js';
+import { withPublicBedLabels } from '../db/repos/catalog-usage.repo.js';
 import { interpolateTemplate } from '../domain/template-vars.js';
 import { getWorkshopTemplateVars } from './catalog-options.service.js';
 import { broadcastKioskChange, broadcastPublicCardUpdate, broadcastLiveMailChange } from './kiosk-events.service.js';
@@ -27,7 +28,7 @@ import { broadcastKioskChange, broadcastPublicCardUpdate, broadcastLiveMailChang
  * }}
  */
 export function compileLiveMessage({ template = {}, registration = {}, allowedColumns = null } = {}) {
-  const reg = registration && typeof registration === 'object' ? registration : {};
+  const [reg] = withPublicBedLabels([registration && typeof registration === 'object' ? registration : {}]);
   const extraVars = {
     id: String(reg.id || ''),
     seq_id: String(reg.seq_id || reg.id || ''),

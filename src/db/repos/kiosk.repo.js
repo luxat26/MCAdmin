@@ -8,7 +8,7 @@ import { db, tx, audit, insertRegistration, kvGet } from '../../db.js';
 import { FIELDS } from '../../fields.js';
 import { buildFieldOptionSets, findWorkshopItem, resolveWorkshopBlockDetails } from '../../domain/catalog-options.js';
 import { findCatalogAttachmentById, listSharedWorkshopMaterials } from './lecturer-portal.repo.js';
-import { loadProgramCatalogs } from './catalog-usage.repo.js';
+import { loadProgramCatalogs, withPublicBedLabels } from './catalog-usage.repo.js';
 import { eventDays } from '../../domain/edition-days.js';
 import { getKioskLinks } from './kiosk-links.repo.js';
 import { findFormById, getCurrentEditionFormId } from './forms.repo.js';
@@ -141,9 +141,11 @@ export function findParticipantCardByUid(uid) {
   if (!row) return null;
 
   const card = {};
+  const [{ accommodation_bed: publicBed }] = withPublicBedLabels([row]);
   for (const key of KIOSK_PUBLIC_FIELDS) {
     card[key] = row[key] ?? '';
   }
+  card.accommodation_bed = publicBed ?? '';
   card.form_title = row.form_title || '';
   card.is_checked_in = Boolean(row.checked_in_at);
   card.tshirt_picked_up = Boolean(String(row.tshirt_picked_up_at ?? '').trim());

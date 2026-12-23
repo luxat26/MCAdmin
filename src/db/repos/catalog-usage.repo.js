@@ -4,10 +4,12 @@
 //  listParticipantNamesByFieldValue pro jmenný rozpis – volající hlídá práva ke sloupcům.
 // =============================================================================
 
-import { db } from '../../db.js';
+import { db, kvGet } from '../../db.js';
 import { COLUMN_KEYS } from '../../fields.js';
-import { shirtKey } from '../../domain/catalog-options.js';
+import { shirtKey, buildCatalogAccommodationConfig } from '../../domain/catalog-options.js';
+import { publicBedLabel } from '../../domain/room-beds.js';
 import { findCatalog, listRows } from './catalogs.repo.js';
+import { findFormById } from './forms.repo.js';
 
 function addCount(map, key, n) {
   map.set(key, (map.get(key) || 0) + Number(n || 0));
@@ -105,4 +107,31 @@ export function loadProgramCatalogs(formId) {
     if (cat) catalogs[slug] = { ...cat, rows: listRows(cat.id) };
   }
   return catalogs;
+}
+
+/** Objekty a pokoje ročníku včetně archivovaných pro výklad uložených hodnot; bez číselníku prázdné. */
+function loadStoredHouses(formId) {
+  if (kvGet('catalogs_live', false) !== true) return [];
+  if (findFormById(formId)?.fieldsConfig?.accommodation_house?.optionsSource === 'manual') return [];
+  const [houses, rooms] = ['houses', 'rooms_accommodation'].map((slug) => findCatalog(slug, { formId }));
+  if (!houses || !rooms) return [];
+  return buildCatalogAccommodationConfig({ rows: listRows(houses.id) }, { rows: listRows(rooms.id) }, [], { withArchived: true });
+}
+
+/**
+ * Kopie registrací s popiskem lůžka, jaký smí vidět účastník a tisk: u společné místnosti bez čísla místa (#477).
+ * @template {Record<string, unknown>} T
+ * @param {T[]} registrations
+ * @returns {T[]}
+ */
+export function withPublicBedLabels(registrations) {
+  const housesByForm = new Map();
+  return registrations.map((reg) => {
+    if (!reg?.accommodation_house || !reg.accommodation_bed) return reg;
+    const formId = Number(reg.form_id) || 1;
+    if (!housesByForm.has(formId)) housesByForm.set(formId, loadStoredHouses(formId));
+    const name = String(reg.accommodation_house).trim().toLowerCase();
+    const house = housesByForm.get(formId).find((h) => h.name.toLowerCase() === name);
+    return { ...reg, accommodation_bed: publicBedLabel(house, reg.accommodation_bed) };
+  });
 }

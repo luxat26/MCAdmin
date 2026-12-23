@@ -73,7 +73,7 @@ export function selectInternalBed(houseName, bedLabel, priceCzk, priceEur, roomN
   renderInternalAccommodationPicker('builderAccommodationPickerRoot', true);
 
   if (isBuilderMode) {
-    showActionToast(`Lůžko ${bedLabel} vybráno (${houseName})`);
+    showActionToast(`Vybráno: ${bedLabel} (${houseName})`);
   }
 }
 
@@ -122,7 +122,7 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
         <div class="acc-selection-info" style="font-size: 11px;">
           <span style="font-size: 16px;">🛏️</span>
           <div>
-            <strong>${isBuilderMode ? 'Vyzkoušené lůžko:' : 'Vybráno:'}</strong> ${escapeHtml(selectedInternalBed.houseName)} &bull; ${escapeHtml(selectedInternalBed.bedLabel)}
+            <strong>${isBuilderMode ? 'Vyzkoušený výběr:' : 'Vybráno:'}</strong> ${escapeHtml(selectedInternalBed.houseName)} &bull; ${escapeHtml(selectedInternalBed.bedLabel)}
             <span style="margin-left: 6px; font-weight: bold; color: #000080;">(${selectedInternalBed.priceCzk} Kč / ${selectedInternalBed.priceEur} €)</span>
           </div>
         </div>
@@ -209,6 +209,7 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
       }
 
       const bedsHtml = (r.beds || []).map((b) => {
+        const bedText = r.shared ? `Místo (volno ${r.freeCount})` : `Lůžko ${b.bedIndex}`; // společná místnost má jedinou volbu (#477)
         const isThisSelected = selectedInternalBed &&
           (selectedInternalBed.houseName === curHouse.name || selectedInternalBed.houseName === curHouse.shortName) &&
           (selectedInternalBed.bedLabel && selectedInternalBed.bedLabel.toLowerCase() === b.bedLabel.toLowerCase());
@@ -219,7 +220,7 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
               <div class="acc-bed-arch selected selected-red" title="Kliknutím výběr zrušíte">
                 <span class="acc-bed-check">✓</span>
               </div>
-              <span class="acc-bed-label" style="font-weight: bold; color: #b30000;">Lůžko ${b.bedIndex}</span>
+              <span class="acc-bed-label" style="font-weight: bold; color: #b30000;">${bedText}</span>
             </div>
           `;
         }
@@ -240,7 +241,7 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
             <div class="acc-bed-arch available" title="Kliknutím vybrat lůžko">
               <span class="acc-bed-plus">+</span>
             </div>
-            <span class="acc-bed-label">Lůžko ${b.bedIndex}</span>
+            <span class="acc-bed-label">${bedText}</span>
           </div>
         `;
       }).join('');

@@ -14,6 +14,7 @@ import {
   distinctFieldValues, rewriteFieldValue, appendRowAliases, rewriteRoomBedValues, listRegistrationFormIds,
 } from '../db/repos/catalog-migration.repo.js';
 import { isCatalogsLive, getCatalogState, invalidateCatalogState } from './catalog-options.service.js';
+import { resettleSharedPlaces } from './shared-room.service.js';
 
 const lower = (v) => String(v ?? '').trim().toLowerCase();
 
@@ -142,6 +143,7 @@ export function revertAuditWithCatalogs(auditId, actor) {
   return tx(() => {
     const result = revertAuditAction(auditId, actor);
     canonicalizeAliasedValues(actor, `Vrácení auditu #${auditId}`, [result?.id]);
+    resettleSharedPlaces([result?.id], actor);
     return result;
   });
 }
@@ -151,6 +153,7 @@ export function rollbackAuditWithCatalogs(targetAuditId, actor) {
   return tx(() => {
     const result = rollbackAuditTo(targetAuditId, actor);
     canonicalizeAliasedValues(actor, `Návrat v čase k auditu #${targetAuditId}`, result.results.map((r) => r.id));
+    resettleSharedPlaces(result.results.map((r) => r.id), actor);
     return result;
   });
 }
