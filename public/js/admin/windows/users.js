@@ -213,16 +213,17 @@ export async function openUserPermModal(userId, isApproving = false) {
 
     const rawCols = new Set(u.rawColumns || []);
     const grid = document.getElementById('permUserColsGrid');
-    grid.innerHTML = adminState.allMetaColumns.map((c) => `
+    grid.innerHTML = adminState.allMetaColumns.map((c) => {
+      const checked = isApproving
+        ? (!c.sensitive && (!rawCols.size || rawCols.has(c.key)))
+        : rawCols.has(c.key);
+      return `
       <label class="win-checkbox-label" style="font-size: 11px;">
-        <input type="checkbox" class="win-checkbox user-perm-col-check" value="${c.key}" ${rawCols.has(c.key) ? 'checked' : ''}>
+        <input type="checkbox" class="win-checkbox user-perm-col-check" value="${escapeHtml(c.key)}" ${checked ? 'checked' : ''}>
         <span>${escapeHtml(c.label)} ${c.sensitive ? '<span style="color:#b56500;">⚠</span>' : ''}</span>
       </label>
-    `).join('');
-
-    if (isApproving && !rawCols.size) {
-      setUserColsPreset('all', true);
-    }
+    `;
+    }).join('');
 
     onModulePermToggle();
     openModal('userPermModalBackdrop');
