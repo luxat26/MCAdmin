@@ -41,6 +41,14 @@ let escapeHtml = (str) => String(str ?? '')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;');
 
+let latestLoad = 0;
+
+/** Forgets the chosen place and the loaded occupancy; an overview still on its way is ignored (#383). */
+export function resetAccommodation() {
+  latestLoad += 1;
+  Object.assign(participantAccState, { houses: [], selectedHouseId: null, selectedBed: null, status: 'loading' });
+}
+
 /**
  * Fetches live accommodation houses, rooms, and bed occupancy for a form slug.
  * @param {string} slug
@@ -51,10 +59,12 @@ export async function loadAccommodationData(slug, escapeHtmlFn) {
   if (typeof escapeHtmlFn === 'function') {
     escapeHtml = escapeHtmlFn;
   }
+  const load = (latestLoad += 1);
   try {
     const res = await fetch(`/api/forms/${encodeURIComponent(slug)}/rooms?_t=${Date.now()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+    if (load !== latestLoad) return;
     if (!Array.isArray(data.houses)) throw new Error('Neplatná odpověď serveru');
     participantAccState.houses = data.houses;
     participantAccState.status = 'ready';
@@ -62,6 +72,7 @@ export async function loadAccommodationData(slug, escapeHtmlFn) {
       participantAccState.selectedHouseId = participantAccState.houses[0].id;
     }
   } catch (err) {
+    if (load !== latestLoad) return;
     console.warn('Chyba při stahování obsazenosti pokojů:', err);
     if (!participantAccState.houses.length) participantAccState.status = 'error';
   }

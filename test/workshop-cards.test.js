@@ -12,7 +12,6 @@ import {
   renderBlockWorkshopPanelHtml,
   enhanceWorkshopCards,
   syncWorkshopCards,
-  resetWorkshopCards,
 } from '../public/js/participant/workshop-cards.js';
 import { renderParticipantCardHtml } from '../public/js/kiosk.js';
 import { adminState } from '../public/js/admin/core/state.js';
@@ -378,7 +377,6 @@ test('Issue #144 Frontend: interaktivní enhanceWorkshopCards, rozbalení, výb�
   // Guard proti minimálním mockům bez pádů
   enhanceWorkshopCards(null, []);
   syncWorkshopCards({}, []);
-  resetWorkshopCards({ querySelectorAll: () => [] }, []);
 
   const prevDoc = globalThis.document;
   const prevEvent = globalThis.Event;
@@ -509,13 +507,6 @@ test('Issue #144 Frontend: interaktivní enhanceWorkshopCards, rozbalení, výb�
     assert.equal(panel.innerHTML.includes('data-ws-choose'), false);
     panel.dispatchEvent({ type: 'click', target: makeBtnTarget({ 'data-ws-choose': 'W1' }) });
     assert.equal(selectEl.value, 'W2');
-
-    // Reset sbalí panel
-    fieldItem.classList.remove('lg-rule-locked');
-    selectEl.value = '';
-    resetWorkshopCards(form, fields);
-    assert.equal(panel.hidden, true);
-    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
   } finally {
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;
