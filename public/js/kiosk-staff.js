@@ -2,7 +2,7 @@
 //  Public /kiosk iPhone & Safari Staff Scan Mode (runs only for logged-in staff)
 // =============================================================================
 
-import { escapeHtml, lookupParticipantByUid, resetKioskToWelcome, stopKioskCountdown } from './kiosk.js';
+import { escapeHtml, lookupParticipantByUid, openPersonalKioskCard, resetKioskToWelcome, setKioskIdleMode, stopKioskCountdown } from './kiosk.js';
 import { isKioskGuestUid } from './kiosk-guest.js';
 
 export const STAFF_MODE_STORAGE_KEY = 'mc_kiosk_staff_mode';
@@ -12,6 +12,8 @@ let staffActiveSlug = '';
 let staffAuthorized = false;
 let lastStaffIneligibleUid = '';
 let lastStaffScannedUid = '';
+
+const isDenied = (res) => res.status === 401 || res.status === 403;
 
 function getSavedStaffMode() {
   try {
@@ -93,6 +95,7 @@ function renderStaffScanResult(data) {
   setVisible('kioskErrorBox', 'none');
   setVisible('kioskTopStatusBar', 'none');
   setVisible('kioskDayModeToggleBtn', 'none');
+  setVisible('kioskTitleResetBtn', 'none');
   view.style.display = 'flex';
 
   const dueText = Number(data.amountDue) > 0
@@ -109,21 +112,33 @@ function renderStaffScanResult(data) {
     : '';
   const nextBtn = `<button type="button" class="lg-btn lg-btn-primary" onclick="dismissStaffScanResult()">🔄 Další</button>`;
 
+  const timeBadge = (icon = '') => (data.scannedAt ? `<span class="kiosk-badge">${icon}${escapeHtml(data.scannedAt)}</span>` : '');
+
   if (data.status === 'ok') {
     card.className = 'lg-glass-card kiosk-staff-result is-ok';
-    card.innerHTML = `<div class="kiosk-staff-emoji">✅</div><h2 class="kiosk-staff-name">${escapeHtml(data.fullName)}</h2>${tshirt}<div class="kiosk-staff-msg">${escapeHtml(data.message)}</div><div class="kiosk-staff-badges">${paidBadge}<span class="kiosk-badge">${escapeHtml(data.scannedAt || '')}</span></div><div class="kiosk-staff-actions">${showCardBtn}${nextBtn}</div>`;
+    card.innerHTML = `<div class="kiosk-staff-emoji">✅</div><h2 class="kiosk-staff-name">${escapeHtml(data.fullName)}</h2>${tshirt}<div class="kiosk-staff-msg">${escapeHtml(data.message)}</div><div class="kiosk-staff-badges">${paidBadge}${timeBadge()}</div><div class="kiosk-staff-actions">${showCardBtn}${nextBtn}</div>`;
   } else if (data.status === 'already_done') {
     card.className = 'lg-glass-card kiosk-staff-result is-warn';
-    card.innerHTML = `<div class="kiosk-staff-emoji">⚠️</div><h2 class="kiosk-staff-name">${escapeHtml(data.fullName)}</h2>${tshirt}<div class="kiosk-staff-msg">${escapeHtml(data.message)}</div><div class="kiosk-staff-badges">${paidBadge}<span class="kiosk-badge">🕒 ${escapeHtml(data.scannedAt || '')}</span></div><div class="kiosk-staff-actions">${showCardBtn}${nextBtn}</div>`;
+    card.innerHTML = `<div class="kiosk-staff-emoji">⚠️</div><h2 class="kiosk-staff-name">${escapeHtml(data.fullName)}</h2>${tshirt}<div class="kiosk-staff-msg">${escapeHtml(data.message)}</div><div class="kiosk-staff-badges">${paidBadge}${timeBadge('🕒 ')}</div><div class="kiosk-staff-actions">${showCardBtn}${nextBtn}</div>`;
   } else if (data.status === 'ineligible') {
     card.className = 'lg-glass-card kiosk-staff-result is-error';
     card.innerHTML = `<div class="kiosk-staff-emoji">⛔</div><h2 class="kiosk-staff-name">${escapeHtml(data.fullName)}</h2><div class="kiosk-staff-msg">${escapeHtml(data.reason || data.message)}</div><div class="kiosk-staff-badges">${paidBadge}</div><div class="kiosk-staff-actions"><button type="button" class="lg-btn lg-btn-primary" onclick="forceKioskStaffScan()">⚠️ Přesto vydat</button>${showCardBtn}${nextBtn}</div>`;
+  } else if (data.status === 'error') {
+    card.className = 'lg-glass-card kiosk-staff-result is-error';
+    card.innerHTML = `<div class="kiosk-staff-emoji">❌</div><h2 class="kiosk-staff-name">Sken se nezdařil</h2><div class="kiosk-staff-msg">${escapeHtml(data.message)}</div><div class="kiosk-staff-actions">${showCardBtn}${nextBtn}</div>`;
   } else {
     card.className = 'lg-glass-card kiosk-staff-result is-error';
     card.innerHTML = `<div class="kiosk-staff-emoji">❓</div><h2 class="kiosk-staff-name">Neznámá karta</h2><div class="kiosk-staff-msg">${escapeHtml(data.message || 'Visačka není spárována.')}</div><div class="kiosk-staff-actions">${nextBtn}</div>`;
   }
 }
 
+function showStaffScanError(message) {
+  lastStaffIneligibleUid = '';
+  renderStaffScanResult({ status: 'error', message });
+  return true;
+}
+
+/** @returns {Promise<boolean>} true when the scan was handled here (result or error is on the screen) */
 async function runKioskStaffScan(uid, force = false) {
   const cleanUid = String(uid || '').trim();
   const slug = staffActiveSlug || getSavedStaffMode();
@@ -136,12 +151,9 @@ async function runKioskStaffScan(uid, force = false) {
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
       body: JSON.stringify({ nfcUid: cleanUid, force })
     });
-    if (res.status === 401 || res.status === 403) {
-      setSavedStaffMode('');
-      return false;
-    }
-    const data = await res.json();
-    if (!res.ok) return false;
+    if (isDenied(res)) setSavedStaffMode('');
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data) return showStaffScanError(data?.error || `Chyba serveru (HTTP ${res.status}).`);
     lastStaffIneligibleUid = data.status === 'ineligible' ? cleanUid : '';
     try {
       if (typeof navigator?.vibrate === 'function') {
@@ -150,8 +162,8 @@ async function runKioskStaffScan(uid, force = false) {
     } catch {}
     renderStaffScanResult(data);
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    return showStaffScanError(`Chyba komunikace se serverem: ${err.message}`);
   }
 }
 
@@ -165,7 +177,6 @@ export function disableKioskStaffMode() {
 }
 
 export function dismissStaffScanResult() {
-  setVisible('kioskStaffResultView', 'none');
   resetKioskToWelcome();
 }
 
@@ -175,22 +186,31 @@ export async function forceKioskStaffScan() {
 }
 
 export async function openPublicCardFromStaff() {
-  setVisible('kioskStaffResultView', 'none');
   if (lastStaffScannedUid) {
-    await lookupParticipantByUid(lastStaffScannedUid, { updateHistory: false, directPass: true, skipStaff: true, preview: true });
+    await lookupParticipantByUid(lastStaffScannedUid, { updateHistory: false, skipStaff: true, preview: true, fromStaff: true });
   }
+}
+
+/** The saved staff mode cannot be used: show the page as to any other visitor (own card, or the welcome screen). */
+async function leaveStaffMode(initialUid, { forget }) {
+  staffAuthorized = false;
+  if (forget) setSavedStaffMode('');
+  const uid = String(initialUid || '').trim();
+  if (!uid) setKioskIdleMode(true);
+  else if (!isKioskGuestUid(uid)) await openPersonalKioskCard(uid); // the guest card is opened by kiosk.js
 }
 
 export async function initKioskStaffSupport() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const params = new URLSearchParams(window.location.search || '');
   if (params.get('preview') === '1' || params.get('preview') === 'true') return;
+  const initialUid = params.get('uid');
   staffActiveSlug = getSavedStaffMode();
 
   try {
     const res = await fetch(`/api/me?_t=${Date.now()}`, { headers: { 'X-Requested-With': 'fetch' } });
     if (!res.ok) {
-      if (staffActiveSlug) setSavedStaffMode('');
+      if (staffActiveSlug) await leaveStaffMode(initialUid, { forget: isDenied(res) });
       return;
     }
     const me = await res.json();
@@ -199,7 +219,7 @@ export async function initKioskStaffSupport() {
     const perms = me?.user?.permissions || {};
     staffAuthorized = Boolean(me?.user && me.user.status === 'active' && (perms.superadmin || perms.canEditKiosk));
     if (!staffAuthorized) {
-      if (staffActiveSlug) setSavedStaffMode('');
+      await leaveStaffMode(initialUid, { forget: true });
       return;
     }
 
@@ -208,14 +228,19 @@ export async function initKioskStaffSupport() {
       const mData = await modesRes.json();
       staffModes = Array.isArray(mData.modes) ? mData.modes : [];
     }
+    if (isDenied(modesRes) || (staffModes.length && !staffModes.some((m) => m.slug === staffActiveSlug))) {
+      await leaveStaffMode(initialUid, { forget: true });
+      return;
+    }
 
     renderStaffBar();
 
-    const initialUid = params.get('uid');
-    if (staffActiveSlug && initialUid && initialUid.trim() && !isKioskGuestUid(initialUid)) {
+    if (initialUid && initialUid.trim() && !isKioskGuestUid(initialUid)) {
       await runKioskStaffScan(initialUid.trim(), false);
     }
-  } catch {}
+  } catch {
+    if (staffActiveSlug) await leaveStaffMode(initialUid, { forget: false });
+  }
 }
 
 if (typeof window !== 'undefined') {
