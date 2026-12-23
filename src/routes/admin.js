@@ -21,6 +21,7 @@ import { toCSV, toXLSX } from '../exporters.js';
 import { requestSync, runSync, exportViewToSheet, getExportSheetDefaults } from '../sheets.js';
 import { createTransporter } from '../email.js';
 import { getRegistrationEmailHistory, getEmailHistoryFilterOptions } from '../db/repos/email-history.repo.js';
+import { canSeeAllRegistrationColumns, sanitizeEmailLogRow } from '../domain/email-history-visibility.js';
 import { allLiveMailTemplates, getRegistrationLiveMailHistory, getLiveMailFilterOptions } from '../db/repos/live-mail.repo.js';
 import { requireAuth, requireFeedbackAuth, requirePermission } from './admin/middleware.js';
 import { systemRouter } from './admin/system.routes.js';
@@ -172,7 +173,9 @@ adminRouter.get('/column-values', (req, res) => {
   }
 
   if (req.perms.canEmail || req.perms.superadmin) {
-    result._email_history = getEmailHistoryFilterOptions(allEmailTemplates());
+    result._email_history = getEmailHistoryFilterOptions(allEmailTemplates(), {
+      includeSubjects: canSeeAllRegistrationColumns(req.perms),
+    });
   }
 
   if (req.perms.canLiveMail || req.perms.superadmin) {
@@ -256,7 +259,8 @@ adminRouter.get('/registrations/:id', (req, res) => {
     projected.payment_color = visiblePaymentColor(rec, req.perms.columns, Date.now(), getPaymentSettings().dueDays);
   }
   if (req.perms.canEmail || req.perms.superadmin) {
-    projected.email_history = getRegistrationEmailHistory(rec.id);
+    projected.email_history = getRegistrationEmailHistory(rec.id)
+      .map((r) => sanitizeEmailLogRow(r, { kind: r.kind, perms: req.perms, reg: rec }));
   }
   if (req.perms.canLiveMail || req.perms.superadmin) {
     projected.live_mail_history = getRegistrationLiveMailHistory(rec.id);

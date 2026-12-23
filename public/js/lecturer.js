@@ -10,10 +10,10 @@ import { clearDraft, readDraft, restoreDraft, sessionSignature } from './lecture
 import { computeScaledDimensions, compressImageFile } from './lecturer/image-utils.js';
 import {
   portalState, resetPortalStateForTest, portalFetch, persistDraft, PHOTO_KEY, ATT_KEY, valuesFor, createEmptyLecturer, createEmptyWorkshop,
-  fieldsOf, shownLecturerFields, fieldDomId, fieldErrKey, byId,
+  fieldsOf, shownLecturerFields, fieldDomId, fieldErrKey, byId, isUploadingFile,
 } from './lecturer/state.js';
 import { uploadAttachmentFile } from './lecturer/upload.js';
-import { renderCurrentView, renderFormSections, renderProfileSection, renderWorkshopsSection } from './lecturer/render.js';
+import { renderCurrentView, renderFormSections, renderProfileSection, renderUploadField, renderWorkshopsSection } from './lecturer/render.js';
 
 export { escapeHtml, computeScaledDimensions, compressImageFile, portalState, resetPortalStateForTest, portalFetch, persistDraft, uploadAttachmentFile, renderCurrentView };
 
@@ -300,7 +300,7 @@ const toPayload = (fields, values) => Object.fromEntries(fields.map((f) => [f.ke
 /** Validates and submits POST /submit or PUT /session, then opens confirmation summary. @param {Event} [event] */
 export async function handlePortalSubmit(event) {
   event?.preventDefault?.();
-  if (portalState.isSubmitting) return;
+  if (portalState.isSubmitting || isUploadingFile()) return; // a file still on its way would be left out
   syncDomToState();
   if (!validatePortalForm()) { renderFormSections(); if (typeof window !== 'undefined') window.scrollTo?.({ top: 0, behavior: 'smooth' }); return; }
   portalState.isSubmitting = true; renderFormSections();
@@ -386,21 +386,23 @@ function bindDomEvents() {
       return;
     }
     const slug = el.getAttribute?.('data-upload'), files = [...(el.files || [])];
-    if (!slug || !files.length) return;
+    if (!slug || !files.length || portalState.isSubmitting) return;
     syncDomToState();
     if (slug === 'lecturers') {
       const errKey = fieldErrKey(null, PHOTO_KEY);
-      portalState.isUploadingPhoto = true; delete portalState.fieldErrors[errKey]; renderProfileSection();
+      portalState.isUploadingPhoto = true; delete portalState.fieldErrors[errKey]; renderUploadField();
       try { await uploadAttachmentFile(files[0], { ownerSlug: 'lecturers' }); }
       catch (err) { portalState.fieldErrors[errKey] = err.message; }
-      finally { portalState.isUploadingPhoto = false; renderProfileSection(); }
+      finally { portalState.isUploadingPhoto = false; renderUploadField(); }
       return;
     }
-    const idx = Number(el.getAttribute('data-ws')), errKey = fieldErrKey(idx, ATT_KEY);
-    portalState.uploadingWsIndex = idx; delete portalState.fieldErrors[errKey]; renderFormSections();
-    try { for (const f of files) await uploadAttachmentFile(f, { ownerSlug: 'workshops', wsIndex: idx }); }
-    catch (err) { portalState.fieldErrors[errKey] = err.message; }
-    finally { portalState.uploadingWsIndex = null; renderFormSections(); }
+    const ws = portalState.workshops[Number(el.getAttribute('data-ws'))];
+    if (!ws) return;
+    const wsIndex = () => portalState.workshops.indexOf(ws); // cards may be removed during the upload; -1 = this one was
+    ws.isUploading = true; delete portalState.fieldErrors[fieldErrKey(wsIndex(), ATT_KEY)]; renderUploadField(ws);
+    try { for (const f of files) if (wsIndex() >= 0) await uploadAttachmentFile(f, { ownerSlug: 'workshops', wsIndex: wsIndex() }); }
+    catch (err) { if (wsIndex() >= 0) portalState.fieldErrors[fieldErrKey(wsIndex(), ATT_KEY)] = err.message; }
+    finally { ws.isUploading = false; renderUploadField(ws); }
   };
   for (const box of [byId('lecProfileContainer'), byId('lecWorkshopsContainer')]) {
     box?.addEventListener('input', onInput);
