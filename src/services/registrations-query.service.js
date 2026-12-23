@@ -7,6 +7,7 @@ import { COLUMN_BY_KEY, isCustomFieldHiddenInForm } from '../fields.js';
 import { computePaymentColor } from '../domain/payment-status.js';
 import { getPaymentSettings } from '../db/repos/payments.repo.js';
 import { matchesColumnFilter } from '../domain/column-filters.js';
+import { hasForbiddenFilter } from '../domain/view-permissions.js';
 import { fold } from '../validate.js';
 import { getRegistrationEmailSummaries, filterRowsByEmailHistory } from '../db/repos/email-history.repo.js';
 import { getRegistrationLiveMailSummaries, filterRowsByLiveMailHistory } from '../db/repos/live-mail.repo.js';
@@ -14,7 +15,8 @@ import { siblingWarning } from '../domain/sibling-discount.js';
 
 /**
  * Vrátí registrace omezené na sloupce, které uživatel smí vidět.
- * Filtry/hledání/řazení nad nepovolenými sloupci se tiše ignorují.
+ * Hledání čte jen povolené sloupce a řazení podle nepovoleného se ignoruje. Aktivní filtr, který uživatel
+ * nesmí vyhodnotit, nevrátí nic: zahozený filtr by rozšířil seznam i poštu, export a tisk z něj (#344).
  * Vyhledávání je inteligentně váhováno, aby shody ve jméně a e-mailu měly přednost.
  */
 export function queryRegistrations(perms, params) {
@@ -42,6 +44,8 @@ export function queryRegistrations(perms, params) {
       rows = rows.filter((r) => idSet.has(Number(r.id)));
     }
   }
+
+  if (hasForbiddenFilter(filters, perms)) rows = [];
 
   for (const [key, f] of Object.entries(filters)) {
     if (!f) continue;
@@ -81,6 +85,7 @@ export function queryRegistrations(perms, params) {
   const qtext = String(params.q ?? '').trim();
   if (qtext) {
     const needle = fold(qtext);
+    const searchable = (r, key) => (allowed.has(key) ? fold(r[key] || '') : '');
     const scored = [];
 
     for (const r of rows) {
@@ -88,11 +93,11 @@ export function queryRegistrations(perms, params) {
       if (String(r.seq_id || r.id) === qtext || String(r.id) === qtext) {
         score = 1000;
       } else {
-        const fn = fold(r.first_name || '');
-        const ln = fold(r.last_name || '');
-        const em = fold(r.email || '');
-        const ph = fold(r.phone || '');
-        const ci = fold(r.city || '');
+        const fn = searchable(r, 'first_name');
+        const ln = searchable(r, 'last_name');
+        const em = searchable(r, 'email');
+        const ph = searchable(r, 'phone');
+        const ci = searchable(r, 'city');
 
         // Priorita 1: Jméno a příjmení
         if (fn === needle || ln === needle) score = Math.max(score, 600);

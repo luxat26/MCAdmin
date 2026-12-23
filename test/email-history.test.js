@@ -350,7 +350,7 @@ test('API: Email History endpoints, ADR-003 permissions, /email/test exclusion &
     const pepikBypassAttempt = await (await fetch(`${BASE}/api/admin/registrations?ids=${rA},${rB}&filters=${filterSentAny}`, {
       headers: { Cookie: pepikCookie },
     })).json();
-    assert.deepEqual(pepikBypassAttempt.rows.map((x) => x.id), [rA, rB]);
+    assert.deepEqual(pepikBypassAttempt.rows, [], 'filtr bez oprávnění nerozšíří seznam (#344)');
   });
 
   await t.test('Admin with canEmail (non-superadmin) gets 200 OK & clear-simulated cleans simulated only with audit_log', async () => {
