@@ -3,7 +3,7 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, setServerToday, clearSelectedBed, updateLivePriceTally, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
+import { loadAccommodationData, setServerToday, clearSelectedBed, updateLivePriceTally, accChoiceKey, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
 import { enhanceMealPicker } from './participant/meal-picker.js';
 import { updateConditionalFields, isFieldInDiscountRule, readSubmission, forgetOwnValues } from './participant/form-rules-ui.js';
 import { enhanceLiquidControls, syncLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
@@ -85,6 +85,7 @@ export async function initParticipantForm() {
     }
 
     participantAccState.pricing = formMeta.pricing || null;
+    participantAccState.bedOffered = (formMeta.fields || []).some((f) => f.key === 'accommodation_bed');
     setServerToday(formMeta.today);
     renderFormFields(formMeta.fields || []);
     setupLayoutMode(formMeta.layout_mode || 'steps');
@@ -93,7 +94,7 @@ export async function initParticipantForm() {
     activeView.style.display = 'block';
 
     await loadAccommodationData(slug, escapeHtml);
-    if (isAccommodationEmpty()) clearSingleFieldError('accommodation_bed');
+    if (isAccommodationEmpty()) clearSingleFieldError(accChoiceKey());
     updateLivePriceTally();
   } catch {
     loadingCard.style.display = 'none';
@@ -140,7 +141,7 @@ function renderFormFields(fields) {
           <input type="hidden" id="f_accommodation_bed" name="accommodation_bed" value="">
           <input type="checkbox" id="f_accommodation" name="accommodation" value="Ano" style="display: none;">
           <div id="accommodationPickerRoot" class="acc-container"></div>
-          <div class="field-error-msg" id="err-accommodation_bed"></div>
+          <div class="field-error-msg" id="err-${accChoiceKey()}"></div>
         </div>${nonBedFields.length ? `<div class="fields-grid" style="margin-top: 14px;">${nonBedFields.map(renderFieldControl).join('')}</div>` : ''}`;
       container.appendChild(sectionEl);
       wizardSteps.push({ id: sec.id, title: sec.title, element: sectionEl, fields: secFields, isAccommodation: true });
@@ -198,7 +199,7 @@ function setupLayoutMode(mode) {
   });
 }
 
-/** Must the visitor pick a bed? Not when the picker is hidden by a rule or the edition has no house (#457). */
+/** Must the visitor pick a bed (or just a house)? Not when the picker is hidden by a rule or the edition has no house (#457). */
 function isBedChoiceRequired() {
   return !isAccommodationEmpty() && !document.getElementById('accommodationPickerRoot')?.closest?.('.lg-rule-hidden');
 }
@@ -218,7 +219,7 @@ export function isStepComplete(stepIndex) {
   if (!step || typeof document === 'undefined') return false;
   const form = document.getElementById('participantForm');
   if (!form) return false;
-  if (step.isAccommodation && isBedChoiceRequired() && !document.getElementById('f_accommodation_bed')?.value) return false;
+  if (step.isAccommodation && isBedChoiceRequired() && !document.getElementById(`f_${accChoiceKey()}`)?.value) return false;
 
   let hasReq = !!step.isAccommodation;
   let hasAny = false;
@@ -246,9 +247,11 @@ function validateStepFields(stepIndex) {
   const form = document.getElementById('participantForm');
 
   if (step.isAccommodation && isBedChoiceRequired()) {
-    const bedVal = document.getElementById('f_accommodation_bed')?.value;
-    if (!bedVal) {
-      setFieldError('accommodation_bed', 'Vyberte si prosím konkrétní lůžko nebo zvolte možnost Vlastní / Bez ubytování.');
+    const key = accChoiceKey();
+    if (!document.getElementById(`f_${key}`)?.value) {
+      setFieldError(key, participantAccState.bedOffered
+        ? 'Vyberte si prosím konkrétní lůžko nebo zvolte možnost Vlastní / Bez ubytování.'
+        : 'Vyberte si prosím ubytovací objekt.');
       valid = false;
     }
   }

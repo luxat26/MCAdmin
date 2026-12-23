@@ -3,14 +3,15 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { db, tx, createForm, deleteForm, getForm, getRegistration } from '../src/db.js';
+import { db, tx, createForm, deleteForm, getRegistration } from '../src/db.js';
 import { findCatalog } from '../src/db/repos/catalogs.repo.js';
 import { createRow, updateRow } from '../src/db/repos/catalog-rows.repo.js';
 import { appendRowAliases } from '../src/db/repos/catalog-migration.repo.js';
 import { pragueToday } from '../src/domain/pricing.js';
 import { publicRouter } from '../src/routes/public.js';
 import { escapeHtml } from '../public/js/participant/wizard-ui.js';
-import { participantAccState, selectBed, renderAccommodationPicker, setServerToday, updateLivePriceTally } from '../public/js/participant/accommodation-picker.js';
+import { participantAccState, selectBed, clearSelectedBed, renderAccommodationPicker, setServerToday, updateLivePriceTally } from '../public/js/participant/accommodation-picker.js';
+import { isStepComplete, resetForAnotherRegistration } from '../public/js/participant.js';
 import { selectKioskStaffMode } from '../public/js/kiosk-staff.js';
 import { admin, withEdition, withPage } from './helpers/participant-page.js';
 
@@ -21,6 +22,7 @@ const NAMES = [
 const OWN = { name: 'Vlastní nocleh', price_czk: 200, price_eur: 8, unlimited: true };
 const FREE = { name: 'Dojíždím', price_czk: 0, price_eur: 0, unlimited: true };
 const HOTEL = { name: 'Hotel', price_czk: 500, price_eur: 20, rooms: [{ name: 'Pokoj 1', beds: 3 }, { name: 'Pokoj 2', beds: 3, price_czk: 700, price_eur: 28 }] };
+const NONE = { name: 'Nepotřebuji ubytování', price_czk: 90, price_eur: 4, unlimited: true };
 const off = { enabled: false };
 const DAY = 86400000;
 
@@ -45,7 +47,7 @@ async function withHouses({ houses, ...edition }, fn) {
         page.click = (key) => page.control(key).dispatchEvent({ type: 'click', bubbles: true });
         page.banner = () => page.root.querySelector('.acc-selection-price')?.textContent;
         page.accRow = () => page.document.getElementById('livePriceBreakdownRoot').textContent.match(/Ubytování \([^]*?\):\s*(\d+ Kč)/)?.[1];
-        page.click('clear');
+        if (houses.length) page.click('clear');
         await run(page);
       }, { parsePicker: true, ...opts }) });
     });
@@ -79,8 +81,11 @@ test('#376 názvy domů, pokojů a lůžek se zvláštními znaky jdou vybrat a 
         page.click(`house:${i}`);
         assert.equal(page.control(`house:${i}`).getAttribute('aria-pressed'), 'true');
         const key = unlimited ? `own:${i}` : `bed:${i}:0:1`;
-        page.click(key);
         const bed = unlimited ? 'Vlastní ubytování' : `${name} / Lůžko 2`;
+        const label = () => page.control(key).getAttribute('aria-label');
+        if (!unlimited) assert.equal(label(), bed, 'popisek volného lůžka');
+        page.click(key);
+        if (!unlimited) assert.equal(label(), bed, 'popisek vybraného lůžka');
         assert.deepEqual([page.el('accommodation_house').value, page.el('accommodation_bed').value], [name, bed]);
         const elements = page.root.descendants();
         assert.ok(elements.every((e) => Object.keys(e.attrs).every((a) => !a.startsWith('on'))), 'no inline handler');
@@ -129,7 +134,7 @@ test('#376 neomezený objekt: karta, výběr, živá cena, shrnutí i uložená 
     OWN, FREE,
     { name: 'Tělocvična', price_czk: 150, price_eur: 6, unlimited: true, rooms: [{ name: 'Karimatky', beds: 50, price_czk: 999 }] },
     { name: 'Chata', price_czk: 300, price_eur: 12, unlimited: true, rooms: [{ name: 'Vlastní ubytování', beds: 50, price_czk: 120, price_eur: 5 }] },
-    { name: 'Nepotřebuji ubytování', price_czk: 90, price_eur: 4, unlimited: true },
+    NONE,
     HOTEL,
   ];
   const expected = [['own:0', 200, 8], ['own:1', 0, 0], ['own:2', 150, 6], ['own:3', 120, 5], ['own:4', 0, 0], ['bed:5:0:0', 500, 20], ['bed:5:1:0', 700, 28]];
@@ -163,41 +168,181 @@ test('#376 neomezený objekt: karta, výběr, živá cena, shrnutí i uložená 
   }
 });
 
-test('#376 vypnutý objekt nebo lůžko: mapa není vidět, nic se nepočítá ani neuloží', async (t) => {
+test('#376 vypnutý, skrytý nebo zamčený objekt: mapa není vidět, počítá se jen zamčený objekt', async (t) => {
   const when = { field: 'gender', op: 'eq', value: 'Muž' };
   const lock = (field, value) => ({ when, then: [{ action: 'set', field, value, lock: true }] });
   const cases = {
     'jen objekt': { fieldsConfig: { accommodation_house: off } },
-    'jen lůžko': { fieldsConfig: { accommodation_bed: off } },
     'objekt i lůžko': { fieldsConfig: { accommodation_house: off, accommodation_bed: off } },
-    'smazané lůžko': { fieldsConfig: { accommodation_bed: { deleted: true } } },
-    'povinný objekt bez lůžka': { fieldsConfig: { accommodation: { required: true }, accommodation_house: { required: true }, accommodation_bed: off } },
+    'smazaný objekt': { fieldsConfig: { accommodation_house: { deleted: true } } },
+    'povinný vypnutý objekt': { fieldsConfig: { accommodation: { required: true }, accommodation_house: { enabled: false, required: true } } },
     'pravidlo zamyká vypnutý objekt': { fieldsConfig: { accommodation_house: off }, rules: [lock('accommodation_house', OWN.name)] },
-    'pravidlo zamyká vypnuté lůžko': { fieldsConfig: { accommodation_bed: off }, rules: [lock('accommodation_bed', 'Pokoj 1 / Lůžko 1')] },
     'pravidlo skrývá druhé pole': { fieldsConfig: { accommodation_bed: off }, rules: [{ when, then: [{ action: 'hide', fields: ['accommodation_house'] }] }] },
     'pravidlo zamyká zapnutý placený objekt': { fieldsConfig: { accommodation_bed: off }, rules: [lock('accommodation_house', OWN.name)], house: OWN.name, price: 200 },
-    'pravidlo zamyká zapnutý objekt s lůžky': { fieldsConfig: { accommodation_bed: off }, rules: [lock('accommodation_house', 'Hotel')], house: 'Hotel', price: 0 },
+    'pravidlo zamyká zapnutý objekt s lůžky': { fieldsConfig: { accommodation_bed: off }, rules: [lock('accommodation_house', 'Hotel')], house: 'Hotel', price: 500 },
+    'pravidlo zamyká objekt při povinném zájmu o ubytování': { fieldsConfig: { accommodation: { required: true }, accommodation_bed: off }, rules: [lock('accommodation_house', 'Hotel')], house: 'Hotel', price: 500 },
+    'pravidla zamykají objekt i vypnuté lůžko': { fieldsConfig: { accommodation_bed: off }, rules: [lock('accommodation_house', 'Hotel'), lock('accommodation_bed', 'Pokoj 1 / Lůžko 1')], house: 'Hotel', price: 500 },
+    'pravidlo zamyká „Nepotřebuji ubytování“': { fieldsConfig: { accommodation_bed: off }, rules: [lock('accommodation_house', NONE.name)], house: NONE.name, wants: 'Ne' },
   };
-  for (const [label, { house = '', price = 0, ...edition }] of Object.entries(cases)) {
+  for (const [label, { house = '', price = 0, wants = house ? 'Ano' : 'Ne', ...edition }] of Object.entries(cases)) {
     await t.test(label, async () => {
-      await withHouses({ houses: [HOTEL, OWN], ...edition }, async ({ formId, open, post }) => {
+      await withHouses({ houses: [HOTEL, OWN, NONE], ...edition }, async ({ open, post }) => {
         await open(async (page) => {
           page.answer('gender', 'Muž');
           assert.ok(page.root.closest('.lg-rule-hidden'));
+          assert.equal(page.accRow(), `${price} Kč`);
+          assert.equal((await submitShown(page)).row.accommodation, wants);
+        });
+        await open(async (page) => {
+          page.answer('gender', 'Muž');
           selectBed('Hotel', 'Pokoj 1 / Lůžko 1'); // a choice left over from anywhere must not count either
           assert.equal(page.accRow(), `${price} Kč`);
           const { row } = await submitShown(page);
-          assert.deepEqual([row.accommodation, row.accommodation_house], ['Ne', house]);
+          assert.deepEqual([row.accommodation, row.accommodation_house, row.accommodation_bed], [wants, house, '']);
           assert.equal(page.summary().includes('Ubytování'), !!house, page.summary());
         });
         // A page opened before this fix sends the whole choice.
         const stale = await post({ gender: 'Muž', accommodation: 'Ano', accommodation_house: 'Hotel', accommodation_bed: 'Pokoj 1 / Lůžko 1' });
         assert.equal(stale.status, 200, JSON.stringify(stale.body));
         assert.deepEqual([stale.row.accommodation_house, stale.body.totalPrice], [house, 1100 + price]);
-        assert.equal(getForm(formId).fieldsConfig.accommodation_bed?.enabled ?? true, edition.fieldsConfig.accommodation_bed?.enabled ?? true);
       });
     });
   }
+});
+
+const HOUSE_ERROR = /Vyberte si prosím ubytovací objekt|povinné/;
+const houseError = (page) => page.document.getElementById('err-accommodation_house');
+
+test('#376 jen objekt: vybírá se bez lůžek a karta, výběr, živá cena, shrnutí i uložená cena se shodují', async (t) => {
+  const FULL = { name: 'Plný dům', price_czk: 250, price_eur: 10, rooms: [{ name: 'Pokoj 9', beds: 1, price_czk: 990 }] };
+  const WOMEN = { name: 'Dívčí dům', price_czk: 300, price_eur: 12, rooms: [{ name: 'Pokoj 8', beds: 2, audience: 'Jen ženy' }] };
+  const EMPTY = { name: "Dům bez pokojů d'Arc", price_czk: 100, price_eur: 4 };
+  const GYM = { name: 'Tělocvična', price_czk: 150, price_eur: 6, unlimited: true, rooms: [{ name: 'Vlastní ubytování', beds: 50, price_czk: 999 }] };
+  const houses = [HOTEL, OWN, FREE, NONE, FULL, WOMEN, EMPTY, GYM];
+  const lockBed = [{ when: { field: 'gender', op: 'eq', value: 'Muž' }, then: [{ action: 'set', field: 'accommodation_bed', value: 'Pokoj 2 / Lůžko 1', lock: true }] }];
+  const cases = {
+    'vypnuté lůžko': { fieldsConfig: { accommodation_bed: off } },
+    'smazané lůžko': { fieldsConfig: { accommodation_bed: { deleted: true } } },
+    'povinný objekt': { fieldsConfig: { accommodation_house: { required: true }, accommodation_bed: { enabled: false, required: true } } },
+    'pravidlo zamyká vypnuté lůžko': { fieldsConfig: { accommodation_bed: off }, rules: lockBed },
+  };
+  for (const [label, edition] of Object.entries(cases)) {
+    await t.test(label, async () => {
+      await withHouses({ houses, ...edition }, async ({ formId, open, email, post }) => {
+        db.prepare("INSERT INTO registrations (form_id, first_name, accommodation_house, accommodation_bed, created_at, updated_at) VALUES (?, 'Test', 'Plný dům', 'Pokoj 9 / Lůžko 1', '2027-01-01', '2027-01-01')").run(formId);
+        await open(async (page) => {
+          page.answer('gender', 'Muž');
+          assert.equal(participantAccState.houses[4].freeBeds, 0);
+          assert.ok(!page.root.closest('.lg-rule-hidden'));
+          for (const [i, { name, price_czk: czk, price_eur: eur }] of houses.entries()) {
+            const [priceCzk, priceEur] = name === NONE.name ? [0, 0] : [czk, eur];
+            page.click(`house:${i}`);
+            const tile = page.control(`house:${i}`);
+            assert.equal(tile.querySelector('.acc-house-price').textContent, priceCzk ? `${priceCzk} Kč / ${priceEur} €` : 'Zdarma', name);
+            assert.equal(tile.querySelector('.acc-house-cap').textContent, houses[i].unlimited ? 'Neomezeno' : '', name);
+            assert.equal(page.root.querySelectorAll('.acc-bed-item').length, 0);
+            assert.equal(page.root.querySelectorAll('.acc-rooms-canvas').length, 1);
+            assert.equal(page.root.querySelectorAll('[data-acc]').filter((c) => !/^(house:|clear)/.test(c.dataset.acc)).length, 1);
+            assert.doesNotMatch(page.root.querySelector('.acc-rooms-canvas').textContent, /nocleh sami/);
+            page.click(`own:${i}`);
+            assert.deepEqual([page.el('accommodation_house').value, page.el('accommodation_bed').value, page.el('accommodation').checked], [name, '', name !== NONE.name]);
+            assert.equal(page.banner(), `(${priceCzk} Kč / ${priceEur} €)`, name);
+            assert.doesNotMatch(page.root.querySelector('.acc-selection-info').textContent, /•|lůžko|Vlastní ubytování/);
+            assert.equal(page.accRow(), `${priceCzk} Kč`);
+            assert.equal(page.price(), String(1100 + priceCzk));
+            page.answer('email', email());
+            const { sent, row } = await submitShown(page);
+            assert.equal('accommodation_bed' in sent, false);
+            assert.deepEqual([row.accommodation, row.accommodation_house, row.accommodation_bed], [name === NONE.name ? 'Ne' : 'Ano', name, '']);
+            assert.match(page.summary(), new RegExp(`Ubytování${name}Předběžná částka${1100 + priceCzk} Kč`));
+          }
+        });
+        // A page opened before this change may still send a bed.
+        const stale = await post({ gender: 'Muž', accommodation: 'Ano', accommodation_house: 'Hotel', accommodation_bed: 'Pokoj 2 / Lůžko 1' });
+        assert.equal(stale.status, 200, JSON.stringify(stale.body));
+        assert.deepEqual([stale.row.accommodation_house, stale.row.accommodation_bed, stale.body.totalPrice], ['Hotel', '', 1600]);
+      });
+    });
+  }
+});
+
+test('#376 jen objekt: přejmenované „Nepotřebuji ubytování“ zůstává bez ceny a bez zájmu o ubytování', async () => {
+  await withHouses({ houses: [NONE, HOTEL], fieldsConfig: { accommodation_bed: off } }, async ({ formId, houseIds, open }) => {
+    const catalog = findCatalog('houses', { formId });
+    updateRow(catalog.id, houseIds[0], { name: 'Bydlím doma' }, 'Test', { formId });
+    tx(() => appendRowAliases(houseIds[0], 'name', [NONE.name]));
+    assert.equal((await admin('PUT', '/api/admin/catalogs/live', { enabled: true })).status, 200);
+    await open(async (page) => {
+      assert.equal(participantAccState.houses[0].id, 'nepotrebuji');
+      page.click('own:0');
+      assert.equal(page.banner(), '(0 Kč / 0 €)');
+      const { row } = await submitShown(page);
+      assert.deepEqual([row.accommodation, row.accommodation_house], ['Ne', 'Bydlím doma']);
+    });
+  });
+});
+
+test('#376 jen objekt: chybějící výběr stránka ukáže a povinný objekt vynutí i server', async () => {
+  const fieldsConfig = { accommodation_house: { required: true }, accommodation_bed: off };
+  await withHouses({ houses: [HOTEL, OWN], fieldsConfig }, async ({ open, post }) => {
+    await open(async (page) => {
+      const accStep = 1;
+      assert.equal(isStepComplete(accStep), false);
+      await assert.rejects(page.submit(), /not sent/);
+      assert.match(houseError(page).textContent, HOUSE_ERROR);
+      assert.ok(houseError(page).classList.contains('visible'));
+      page.click('own:0');
+      assert.equal(houseError(page).textContent, '');
+      assert.equal(isStepComplete(accStep), true);
+      page.click('own:0');
+      assert.equal(page.el('accommodation_house').value, '', 'druhé kliknutí výběr zruší');
+      assert.equal(page.accRow(), '0 Kč');
+      page.click('own:0');
+      await submitShown(page);
+      resetForAnotherRegistration();
+      assert.equal(isStepComplete(accStep), false);
+    });
+    const missing = await post({});
+    assert.equal(missing.status, 400);
+    assert.deepEqual(Object.keys(missing.body.errors), ['accommodation_house']);
+  });
+});
+
+test('#376 jen objekt: ročník bez objektů a objekt archivovaný během vyplňování', async () => {
+  const fieldsConfig = { accommodation_house: { required: true }, accommodation_bed: off };
+  await withHouses({ houses: [], fieldsConfig }, async ({ open }) => {
+    await open(async (page) => {
+      clearSelectedBed();
+      const { row } = await submitShown(page);
+      assert.deepEqual([row.accommodation, row.accommodation_house], ['Ne', '']);
+    });
+  });
+  await withHouses({ houses: [HOTEL, OWN], fieldsConfig }, async ({ formId, houseIds, open }) => {
+    await open(async (page) => {
+      page.click('own:0');
+      assert.equal((await admin('POST', `/api/admin/catalogs/houses/rows/${houseIds[0]}/archive?formId=${formId}`, { archived: true })).status, 200);
+      const res = await page.submit();
+      assert.ok(res.status === 400 || res.status === 409, JSON.stringify(res));
+      assert.ok(houseError(page).textContent, 'chyba je u výběru vidět');
+      page.click('house:1');
+      page.click('own:1');
+      assert.equal(houseError(page).textContent, '');
+      assert.equal((await submitShown(page)).row.accommodation_house, OWN.name);
+    });
+  });
+});
+
+test('#376 objekt i lůžko zapnuté: bez lůžka se limitovaný objekt neuloží', async () => {
+  await withHouses({ houses: [HOTEL, OWN] }, async ({ open, post }) => {
+    await open(async (page) => {
+      page.click('house:0');
+      assert.ok(!page.control('own:0'));
+      assert.equal(page.root.querySelectorAll('.acc-bed-item').length, 6);
+      assert.equal(page.control('house:0').querySelector('.acc-house-cap').textContent, '6 volných');
+    });
+    const res = await post({ accommodation: 'Ano', accommodation_house: 'Hotel' });
+    assert.deepEqual([res.status, Object.keys(res.body.errors)], [400, ['accommodation_bed']]);
+  });
 });
 
 test('#376 pravidlo zamyká objekt starým názvem: stránka počítá a ukazuje nový jako server', async () => {

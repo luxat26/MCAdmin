@@ -116,7 +116,7 @@ export async function withPage({ slug, email }, fn, { parsePicker = false, onFor
     return { ...res, row: res.status === 200 ? getRegistration(res.body.internalId) : null, sent: page.posts.at(-1) };
   };
   try {
-    Object.assign(participantAccState, { houses: [], selectedHouseId: null, selectedBed: null, status: 'loading', pricing: null, dayShiftMs: 0 });
+    Object.assign(participantAccState, { houses: [], selectedHouseId: null, selectedBed: null, status: 'loading', pricing: null, bedOffered: true, dayShiftMs: 0 });
     await initParticipantForm();
     page.fillBasics();
     selectBed(NO_BED.accommodation_house, NO_BED.accommodation_bed);

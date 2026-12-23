@@ -4,7 +4,7 @@
 //  tady je jen napojení na DOM: skrytí polí/sekcí, vyplnění a zámek.
 // ==========================================================================
 
-import { resolveRules, buildFieldGroups, withBuiltInRules, matchOption, dependsOnField, dependsOnItself, INTERNAL_FIELD_KEYS } from '../shared/form-rules.js';
+import { resolveRules, buildFieldGroups, withBuiltInRules, matchOption, dependsOnField, dependsOnItself, isHouseLockedAlone, INTERNAL_FIELD_KEYS } from '../shared/form-rules.js';
 import { syncLiquidControls } from './liquid-controls.js';
 
 const RULE_HIDDEN = 'lg-rule-hidden';
@@ -109,7 +109,8 @@ function applyRules(form, formMeta, depth = 0) {
     const { dataset } = form.elements[key] || {};
     if (dataset?.ruleOwnValue !== undefined && dependsOnItself(rules, key, fieldGroups)) delete dataset.ruleOwnValue;
   }
-  const { hiddenFields, sets, discounts } = resolveRules(...readRuleInput(form, formMeta));
+  const input = readRuleInput(form, formMeta);
+  const { hiddenFields, sets, discounts } = resolveRules(...input);
   const locked = Object.fromEntries(fields.filter((f) => sets[f.key]?.lock).map((f) => [f.key, toStoredValue(f, sets[f.key].value)]));
   ruleStateByForm.set(form, { locked, discounts });
   if (typeof form.querySelectorAll !== 'function') return;
@@ -118,7 +119,7 @@ function applyRules(form, formMeta, depth = 0) {
     item.classList.toggle(RULE_HIDDEN, hiddenFields.has(item.dataset.fieldKey));
   });
 
-  const accHidden = hiddenFields.has('accommodation_house') || hiddenFields.has('accommodation_bed');
+  const accHidden = hiddenFields.has('accommodation_house') || hiddenFields.has('accommodation_bed') || isHouseLockedAlone(sets, input[1]);
   document.getElementById('accommodationPickerRoot')?.closest?.('.field-item')?.classList.toggle(RULE_HIDDEN, accHidden);
 
   let didPrefill = false;

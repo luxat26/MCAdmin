@@ -177,8 +177,9 @@ function toFinitePrice(value) {
  * @param {Record<string, unknown>} values
  * @param {Array<{ name?: string, priceCzk?: number, unlimited?: boolean, rooms?: Array<{ name?: string, priceCzk?: number, beds?: Array<{ bedLabel?: string }> }> }>} [accommodationHouses=[]]
  * @returns {{ amount: number, houseName: string, bedLabel: string }}
+ * @param {{ bedOffered?: boolean }} [options] `bedOffered: false` = ročník nemá otázku na lůžko, platí cena objektu (#376)
  */
-export function resolveAccommodationPrice(values, accommodationHouses = []) {
+export function resolveAccommodationPrice(values, accommodationHouses = [], { bedOffered = true } = {}) {
   const houseName = String(values?.accommodation_house ?? '').trim();
   const bedLabel = String(values?.accommodation_bed ?? '').trim();
   if (!houseName) return { amount: 0, houseName: '', bedLabel: '' };
@@ -188,6 +189,10 @@ export function resolveAccommodationPrice(values, accommodationHouses = []) {
     (h) => String(h?.name ?? '').trim().toLowerCase() === houseLower,
   );
   if (!house) return { amount: 0, houseName, bedLabel };
+  if (!bedOffered) {
+    const choice = { accommodation_house: house.name, accommodation_bed: house.id === 'nepotrebuji' ? 'Bez ubytování' : '' };
+    return { ...resolveAccommodationPrice(choice, [{ ...house, unlimited: true }]), bedLabel: '' };
+  }
 
   if (bedLabel === 'Bez ubytování' || String(house.name ?? '').trim().toLowerCase() === 'nepotřebuji ubytování') {
     return { amount: 0, houseName: house.name, bedLabel };
@@ -263,10 +268,10 @@ function mealItems(values, priceList, specialDiets) {
  * Spočítá celkovou cenu registrace a rozpis položek (v Kč, nikdy záporná).
  * Bez `priceList` (ročník nemá vyplněný ceník) počítá podle `PRICING_DEFAULTS`.
  * @param {Record<string, unknown>} [values={}]
- * @param {{ accommodationHouses?: Array<object>, discounts?: Array<{ label?: string, amount?: number, percent?: number }>, priceList?: ReturnType<typeof buildPriceList>, today?: string, specialDiets?: string[] }} [options={}]
+ * @param {{ accommodationHouses?: Array<object>, discounts?: Array<{ label?: string, amount?: number, percent?: number }>, priceList?: ReturnType<typeof buildPriceList>, today?: string, specialDiets?: string[], bedOffered?: boolean }} [options={}]
  * @returns {{ total: number, items: Array<{ kind: string, label: string, amount: number, ticketType?: string, discountLabel?: string, houseName?: string }> }}
  */
-export function computePrice(values = {}, { accommodationHouses = [], discounts = [], priceList = null, today = '', specialDiets = [] } = {}) {
+export function computePrice(values = {}, { accommodationHouses = [], discounts = [], priceList = null, today = '', specialDiets = [], bedOffered = true } = {}) {
   const ticketType = String(values?.ticket_type ?? '').trim() || 'Standard';
   const isSaturday = ticketType.toLowerCase().includes('sobot');
   let baseFee;
@@ -305,7 +310,7 @@ export function computePrice(values = {}, { accommodationHouses = [], discounts 
     }
   }
 
-  const acc = resolveAccommodationPrice(values, accommodationHouses);
+  const acc = resolveAccommodationPrice(values, accommodationHouses, { bedOffered });
   items.push({
     kind: 'accommodation',
     label: `Ubytování (${acc.houseName || 'Zatím nevybráno'})`,

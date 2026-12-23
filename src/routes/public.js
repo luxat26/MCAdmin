@@ -286,6 +286,7 @@ publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) =
       priceList,
       today: pragueToday(),
       specialDiets,
+      bedOffered: 'accommodation_bed' in input,
     });
     v.data.total_price = String(priceResult.total);
 

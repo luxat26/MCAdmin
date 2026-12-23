@@ -476,3 +476,17 @@ test('#121 PR4 parita: slevová pravidla, all/any, řetězení set→discount, X
     deleteForm(formId);
   }
 });
+
+test('resolveAccommodationPrice: bez otázky na lůžko platí cena objektu, chybějící lůžko jinak 0 (#376)', () => {
+  const houses = [
+    { id: 'house_1', name: 'Hotel', priceCzk: 500, rooms: [{ name: 'Pokoj 1', priceCzk: 700, beds: [{ bedLabel: 'Pokoj 1 / Lůžko 1' }] }] },
+    { id: 'house_2', name: 'Tělocvična', priceCzk: 150, unlimited: true },
+    { id: 'nepotrebuji', name: 'Bydlím doma', priceCzk: 90, unlimited: true },
+  ];
+  const price = (house, bed, opts) => resolveAccommodationPrice({ accommodation_house: house, accommodation_bed: bed }, houses, opts).amount;
+  assert.deepEqual([price('Hotel', ''), price('Hotel', '', { bedOffered: true }), price('Hotel', 'Pokoj 1 / Lůžko 1')], [0, 0, 700]);
+  const only = { bedOffered: false };
+  assert.deepEqual([price('hotel', '', only), price('Hotel', 'Pokoj 1 / Lůžko 1', only), price('Tělocvična', '', only)], [500, 500, 150]);
+  assert.deepEqual([price('Bydlím doma', '', only), price('Neznámý', '', only), price('', '', only)], [0, 0, 0]);
+  assert.equal(computePrice({ accommodation_house: 'Hotel' }, { accommodationHouses: houses, bedOffered: false }).total, 1600);
+});

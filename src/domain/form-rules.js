@@ -49,18 +49,17 @@ const BUILT_IN_RULES = [
 
 /**
  * Přidá k pravidlům formuláře vestavěné podmínky (tričko, sobotář, sourozenec).
- * Není-li spouštěcí otázka v ročníku, zůstanou závislá pole skrytá. Není-li v něm objekt nebo lůžko,
- * platí totéž pro celý výběr ubytování (#376).
+ * Není-li spouštěcí otázka v ročníku, zůstanou závislá pole skrytá. Není-li v něm objekt, platí totéž
+ * pro celý výběr ubytování; bez otázky na lůžko se vybírá jen objekt (#376).
  * @param {Array<object>|null|undefined} rules
  * @param {Record<string, unknown>} values odpovědi; klíč má každá otázka, která v ročníku je
  */
 export function withBuiltInRules(rules, values) {
   const always = { all: [] };
-  const missingBedFields = BED_FIELDS.filter((k) => !(k in values));
   return [
     ...(rules || []),
     ...BUILT_IN_RULES.map((r) => (r.when.field in values ? r : { ...r, when: always })),
-    ...(missingBedFields.length ? [{ id: '_bed_fields', when: always, then: [{ action: 'hide', fields: missingBedFields }] }] : []),
+    ...('accommodation_house' in values ? [] : [{ id: '_bed_fields', when: always, then: [{ action: 'hide', fields: ['accommodation_house'] }] }]),
   ];
 }
 
@@ -235,6 +234,9 @@ function applyOnce(rules, values, fieldGroups) {
   return { hiddenFields, sets, discounts };
 }
 
+/** Určuje objekt pravidlo v ročníku, kde se vybírá jen objekt bez lůžka? Pak není z čeho vybírat. `input` jsou odpovědi před pravidly. */
+export const isHouseLockedAlone = (sets, input) => !!sets.accommodation_house?.lock && !('accommodation_bed' in (input || {}));
+
 const conditionFields = (cond) => (cond?.all || cond?.any)?.flatMap(conditionFields) ?? [cond?.field];
 
 /** Je pole v podmínce pravidla (vč. skupin all/any)? */
@@ -285,5 +287,9 @@ export function resolveRules(rules, input, fieldGroups = {}) {
     prevKey = key;
   }
   for (const k of state.hiddenFields) delete state.sets[k];
+  // Zamčený objekt bez otázky na lůžko nemá účastník kde vybrat, zájem o ubytování proto plyne z objektu (#376).
+  if (isHouseLockedAlone(state.sets, input) && !state.hiddenFields.has('accommodation') && !state.sets.accommodation?.lock) {
+    values.accommodation = ['', 'nepotřebuji ubytování'].includes(low(values.accommodation_house)) ? 'Ne' : 'Ano';
+  }
   return { ...state, values };
 }
