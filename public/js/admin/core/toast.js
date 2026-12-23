@@ -107,7 +107,7 @@ export function buildEmailHoverTooltipHtml(row) {
       const simBadge = item.simulated ? '<span class="win-hover-tooltip-sim">Simulace</span>' : '';
       return `
         <div class="win-hover-tooltip-mail-row">
-          <div class="win-hover-tooltip-mail-subj">${escapeHtml(item.subject || '(Bez předmětu)')} ${simBadge}</div>
+          <div class="win-hover-tooltip-mail-subj">${escapeHtml(item.subject || item.template_name || 'Odeslaný e-mail')} ${simBadge}</div>
           <div class="win-hover-tooltip-mail-meta">🕒 ${escapeHtml(item.sent_at || '')}</div>
         </div>
       `;
