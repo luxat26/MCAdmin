@@ -143,11 +143,11 @@ export function editionFingerprint(fingerprint, formId) {
 /**
  * Stored records of one statement row, seen from the given edition.
  * `own` = the edition already works with it, `counted` = it pays for an existing registration.
- * @returns {Array<{ state: string, own: number, counted: number, edition_title: string|null }>}
+ * @returns {Array<{ state: string, amount: number, currency: string, own: number, counted: number, edition_title: string|null }>}
  */
 export function listRowRecords(fingerprint, formId) {
   return db.prepare(`
-    SELECT p.state, f.title AS edition_title, ${IS_COUNTED} AS counted,
+    SELECT p.state, p.amount, p.currency, f.title AS edition_title, ${IS_COUNTED} AS counted,
       (i.form_id IS NULL OR i.form_id = ? OR (f.id IS NULL AND p.state <> 'matched') OR ${HAS_REGISTRATION_IN_EDITION}) AS own
     FROM payments p JOIN payment_imports i ON i.id = p.import_id LEFT JOIN forms f ON f.id = i.form_id
     WHERE ${SAME_ROW}

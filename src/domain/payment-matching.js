@@ -240,13 +240,113 @@ function cellText(cell) {
   return String(v).trim();
 }
 
-function parseAmount(cell) {
+const CURRENCY_ALIASES = { '': 'CZK', KČ: 'CZK', KC: 'CZK', '€': 'EUR', EURO: 'EUR', $: 'USD', '£': 'GBP', ZŁ: 'PLN' };
+const CURRENCY_TOKEN = /(?:euro|zł|[€$£]|kč|kc(?![a-z])|[a-z]{3})\.?/gi;
+const HEADER_CURRENCY = /€|£|(?<![a-z])(eur|euro|usd|gbp|pln|chf|huf)(?![a-z])/i;
+
+/**
+ * Currency as an ISO-like code; empty and "Kč" mean CZK.
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function normalizeCurrency(value) {
+  const code = String(value ?? '').normalize('NFC').replace(/[\s.]+/g, '').toUpperCase();
+  return Object.hasOwn(CURRENCY_ALIASES, code) ? CURRENCY_ALIASES[code] : code;
+}
+
+/**
+ * True for a payment that may be counted for a registration: crowns above zero.
+ * @param {{ amount: number, currency: string }} payment
+ * @returns {boolean}
+ */
+export function isCountablePayment({ amount, currency }) {
+  return normalizeCurrency(currency) === 'CZK' && Number(amount) > 0;
+}
+
+/** Digits with separators ("1.700,00", "1 700,5", "1,234,567") -> number or null. */
+function parseDigits(body) {
+  const marks = body.replace(/[^.,]/g, '');
+  const last = marks.slice(-1);
+  let decimalAt = -1;
+  if (last && marks.indexOf(last) === marks.length - 1) {
+    const at = body.lastIndexOf(last);
+    // Jediný oddělovač před trojicí číslic odděluje tisíce ("1,700"), pokud to jde ("0,500" ne).
+    const isThousands = marks.length === 1 && /^[1-9]\d{0,2}[.,]\d{3}$/.test(body);
+    if (!isThousands) decimalAt = at;
+  }
+  const whole = decimalAt < 0 ? body : body.slice(0, decimalAt);
+  const decimals = decimalAt < 0 ? '' : body.slice(decimalAt + 1);
+  if (!/^\d+$/.test(whole) && !/^[1-9]\d{0,2}([ '.,])\d{3}(\1\d{3})*$/.test(whole)) return null;
+  if (decimalAt >= 0 && !/^\d+$/.test(decimals)) return null;
+  return Number(`${whole.replace(/\D/g, '')}.${decimals || 0}`);
+}
+
+/** Text amount -> { amount, currency } (currency '' when not written), or null when unreadable. */
+function parseAmountText(text) {
+  const s = text.normalize('NFC').replace(/\s+/g, ' ').replace(/[\u2018\u2019\u02BC\u2032\u00B4`]/g, "'").replace(/[\u2010-\u2015\u2212]/g, '-').trim();
+  const parts = /^(\D*)(\d(?:.*\d)?)(\D*)$/.exec(s);
+  if (!parts) return null;
+  const codes = new Set();
+  const stripCurrency = (part) => part.replace(CURRENCY_TOKEN, (m) => { codes.add(normalizeCurrency(m)); return ''; }).replace(/ /g, '');
+  const before = stripCurrency(parts[1]);
+  const after = stripCurrency(parts[3]).replace(/^[.,]-{1,2}(?=\)?$)/, '');
+  if (codes.size > 1 || !['|', '+|', '-|', '|+', '|-', '(|)'].includes(`${before}|${after}`)) return null;
+  const amount = parseDigits(parts[2]);
+  if (amount === null) return null;
+  const isNegative = before === '-' || before === '(' || after === '-';
+  return { amount: isNegative && amount ? -amount : amount, currency: [...codes][0] || '' };
+}
+
+/** Amount cell -> { amount, currency }, or null when it cannot be read. */
+function parseAmountCell(cell) {
+  const v = cellValue(cell);
+  if (typeof v === 'string') return parseAmountText(v);
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  // Měna čísla je jen ve formátu buňky; samotné "$" je vestavěný formát podle jazyka Excelu, ne dolary.
+  const format = String(cell?.numFmt ?? '');
+  const sign = /\[\$([^\]-]+)(?:-[^\]]*)?\]/.exec(format)?.[1] ?? HEADER_CURRENCY.exec(format)?.[0] ?? '';
+  return { amount: v, currency: sign.trim() ? normalizeCurrency(sign) : '' };
+}
+
+/** Column with the currency of the payment ("Změna" and "Kurz měny" are something else). */
+function findCurrencyColumn(header) {
+  const names = header.map((t) => t.replace(/[^a-z]+/g, ' ').trim());
+  const isOther = (t) => /castka|kurz|protiuct|datum/.test(t);
+  for (const pattern of [/^(mena|currency)$/, /^(mena|currency|ccy)\b/, /\b(mena|currency|ccy)\b|^(kod|iso) meny\b/]) {
+    const i = names.findIndex((t) => pattern.test(t) && !isOther(t));
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
+const TOTAL_WORDS = new Set(['celkem', 'suma', 'soucet', 'mezisoucet', 'total', 'sum']);
+const TOTAL_FILLERS = new Set([
+  'za', 'obdobi', 'mesic', 'rok', 'vypis', 'vypisu', 'doklad', 'dokladu', 'plateb', 'platby', 'polozek', 'radku', 'castka', 'castek',
+  'kc', 'czk', 'eur', 'obrat', 'prijmy', 'kontrolni', 'grand',
+]);
+
+/** "Celkem", "Součet za období"… but not a person ("Mission Camp, Suma Jan"). */
+function isTotalLabel(text) {
+  const words = foldText(text).replace(/[^a-z]+/g, ' ').trim().split(' ');
+  return words.some((w) => TOTAL_WORDS.has(w)) && words.every((w) => TOTAL_WORDS.has(w) || TOTAL_FILLERS.has(w));
+}
+
+const isBlankCell = (cell) => cell === null || cell === undefined || (typeof cell === 'string' && cell.trim() === '');
+
+/** Sum row under the table: nothing (or only "Celkem") where a payment has its date, document and text. */
+function isTotalRow(row, idx) {
+  const cells = [row[idx.bookingDate], row[idx.docNumber], row[idx.text]].filter((c) => !isBlankCell(c));
+  if (cells.every((c) => isTotalLabel(cellText(c)))) return true;
+  return /^\s*(sum|subtotal)\s*\(/i.test(row[idx.amount]?.formula ?? '') && isTotalLabel(cellText(row[idx.text]));
+}
+
+/** Amount as read before #380; only to recognize rows imported back then. */
+function legacyAmount(cell) {
   const v = cellValue(cell);
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v !== 'string') return null;
-  const cleaned = v.replace(/[\s ]+/g, '').replace(/kč|czk/gi, '').replace(',', '.');
-  if (!/^[+-]?\d+(\.\d+)?$/.test(cleaned)) return null;
-  return Number(cleaned);
+  const cleaned = v.replace(/\s+/g, '').replace(/kč|czk/gi, '').replace(',', '.');
+  return /^[+-]?\d+(\.\d+)?$/.test(cleaned) ? Number(cleaned) : null;
 }
 
 /**
@@ -261,16 +361,18 @@ export function rowFingerprint({ bookingDate, docNumber, payerKey, amount, curre
 
 /**
  * Parses a 2D spreadsheet array (accountant bank statement) into normalized rows.
+ * `errors` make the file unusable, `problems` name rows left out because of an unreadable amount.
+ * `legacyFingerprint` is present when the row had another fingerprint before #380.
  * @param {unknown[][]} rows
- * @returns {{ docNumber: string, statementDate: string, rows: Array<{ rowNumber: number, bookingDate: string, docNumber: string, text: string, payerKey: string, amount: number, currency: string, fingerprint: string }>, errors: string[] }}
+ * @returns {{ docNumber: string, statementDate: string, rows: Array<{ rowNumber: number, bookingDate: string, docNumber: string, text: string, payerKey: string, amount: number, currency: string, fingerprint: string, legacyFingerprint?: string }>, errors: string[], problems: string[] }}
  */
 export function parseStatementSheet(rows) {
   const sheet = Array.isArray(rows) ? rows : [];
-  const result = { docNumber: '', statementDate: '', rows: [], errors: [] };
+  const result = { docNumber: '', statementDate: '', rows: [], errors: [], problems: [] };
 
   let headerIdx = -1;
   for (let i = 0; i < sheet.length; i += 1) {
-    const folded = (Array.isArray(sheet[i]) ? sheet[i] : []).map((c) => foldText(cellText(c)));
+    const folded = Array.from(Array.isArray(sheet[i]) ? sheet[i] : [], (c) => foldText(cellText(c)));
     if (folded.some((t) => t.includes('castka')) && folded.some((t) => t.includes('text'))) {
       headerIdx = i;
       break;
@@ -281,35 +383,57 @@ export function parseStatementSheet(rows) {
     return result;
   }
 
-  const header = sheet[headerIdx].map((c) => foldText(cellText(c)));
+  const header = Array.from(sheet[headerIdx], (c) => foldText(cellText(c)));
   const col = (needle) => header.findIndex((t) => t.includes(needle));
   const idx = {
     bookingDate: col('datum'),
     docNumber: col('doklad'),
     text: col('text'),
     amount: col('castka'),
-    currency: col('mena'),
+    currency: findCurrencyColumn(header),
   };
+  const legacyCurrencyIdx = col('mena');
+  const headerCurrency = normalizeCurrency(HEADER_CURRENCY.exec(header[idx.amount])?.[0]);
   const at = (row, i) => (i >= 0 ? row[i] : null);
 
   const seen = new Map();
+  const legacySeen = new Map();
+  const nextFingerprint = (counts, parts) => {
+    const base = rowFingerprint(parts, 0);
+    counts.set(base, (counts.get(base) || 0) + 1);
+    return rowFingerprint(parts, counts.get(base));
+  };
   const docCounts = new Map();
   let statementDate = '';
 
   for (let i = headerIdx + 1; i < sheet.length; i += 1) {
     const row = Array.isArray(sheet[i]) ? sheet[i] : [];
-    const amount = parseAmount(at(row, idx.amount));
-    if (amount === null) continue;
-
+    const amountCell = at(row, idx.amount);
     const bookingDate = toIsoDate(cellValue(at(row, idx.bookingDate)));
     const docNumber = cellText(at(row, idx.docNumber));
     const text = cellText(at(row, idx.text));
-    const currency = cellText(at(row, idx.currency)).toUpperCase() || 'CZK';
     const payerKey = normalizePayerText(text);
 
-    const base = `${bookingDate}|${docNumber}|${payerKey}|${amount.toFixed(2)}|${currency}`;
-    const occurrence = (seen.get(base) || 0) + 1;
-    seen.set(base, occurrence);
+    const oldAmount = legacyAmount(amountCell);
+    const legacyFingerprint = oldAmount === null ? '' : nextFingerprint(legacySeen, {
+      bookingDate, docNumber, payerKey, amount: oldAmount, currency: cellText(at(row, legacyCurrencyIdx)).toUpperCase() || 'CZK',
+    });
+
+    if (isTotalRow(row, idx)) continue;
+    const parsed = parseAmountCell(amountCell);
+    if (!parsed) {
+      const isPayment = isBlankCell(amountCell) ? text && (bookingDate || docNumber) : foldText(cellText(amountCell)) !== header[idx.amount];
+      const shown = cellText(amountCell);
+      if (isPayment) result.problems.push(`Řádek ${i + 1}${text ? ` (${text})` : ''}: částku${shown ? ` „${shown}“` : ''} nejde přečíst, řádek se nenahraje.`);
+      continue;
+    }
+    const { amount } = parsed;
+    const columnText = cellText(at(row, idx.currency));
+    const columnCurrency = columnText ? normalizeCurrency(columnText) : '';
+    // Cizí měna napsaná přímo u částky platí i proti sloupci s CZK.
+    const isWritten = typeof cellValue(amountCell) === 'string' && parsed.currency;
+    const currency = (isWritten && (!columnCurrency || columnCurrency === 'CZK') ? parsed.currency : columnCurrency) || parsed.currency || headerCurrency;
+    const fingerprint = nextFingerprint(seen, { bookingDate, docNumber, payerKey, amount, currency });
 
     result.rows.push({
       rowNumber: i + 1,
@@ -319,7 +443,8 @@ export function parseStatementSheet(rows) {
       payerKey,
       amount,
       currency,
-      fingerprint: rowFingerprint({ bookingDate, docNumber, payerKey, amount, currency }, occurrence),
+      fingerprint,
+      ...(legacyFingerprint && legacyFingerprint !== fingerprint ? { legacyFingerprint } : {}),
     });
 
     if (docNumber) docCounts.set(docNumber, (docCounts.get(docNumber) || 0) + 1);
@@ -352,6 +477,20 @@ export function formatCzk(amount) {
   const rounded = Math.round(Number(amount) || 0);
   const digits = String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   return `${rounded < 0 ? '-' : ''}${digits} Kč`;
+}
+
+/**
+ * Formats an amount in its own currency; crowns as formatCzk().
+ * @param {number} amount
+ * @param {string} [currency]
+ * @returns {string}
+ */
+export function formatMoney(amount, currency = 'CZK') {
+  const code = normalizeCurrency(currency);
+  if (code === 'CZK') return formatCzk(amount);
+  const [whole, decimals] = Math.abs(Number(amount) || 0).toFixed(2).split('.');
+  const digits = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return `${Number(amount) < 0 ? '-' : ''}${digits}${decimals === '00' ? '' : `,${decimals}`} ${code}`;
 }
 
 /**

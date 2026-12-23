@@ -55,7 +55,7 @@ paymentsRouter.post('/preview', handle((req) => {
 
 paymentsRouter.post('/apply', handle((req) => {
   const file = decodeFile(req.body);
-  return applyStatementImport({ ...file, formId: req.body?.formId, decisions: req.body?.decisions, actor: actorOf(req.user) });
+  return applyStatementImport({ ...file, formId: req.body?.formId, decisions: req.body?.decisions, stateHash: req.body?.stateHash, actor: actorOf(req.user) });
 }));
 
 paymentsRouter.post('/recheck', handle((req) => recheckAll({ formId: req.body?.formId, actor: actorOf(req.user) })));

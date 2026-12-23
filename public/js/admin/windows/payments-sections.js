@@ -3,7 +3,7 @@
 // =============================================================================
 
 import { apiFetch, escapeHtml, showActionToast, adminState } from '../core/index.js';
-import { formatCzk, formatCzDate, formatClipboardReport } from '/js/shared/payment-matching.js';
+import { formatCzk, formatCzDate, formatMoney, formatClipboardReport, isCountablePayment, normalizeCurrency } from '/js/shared/payment-matching.js';
 import { updateManualSelectionUI, openMailForSelected } from './registrations-selection.js';
 import { preselectEmailTemplateByKey } from './email.js';
 import { openPaymentAssignModal } from './payments-assign.js';
@@ -64,16 +64,21 @@ function renderPersonSection(key) {
     </fieldset>`;
 }
 
+function unmatchedState(p) {
+  if (isCountablePayment(p)) return p.state;
+  return normalizeCurrency(p.currency) !== 'CZK' ? 'jiná měna' : 'záporná nebo nulová částka';
+}
+
 function renderUnmatched(list) {
   const rows = list.map((p) => `
     <tr>
       <td>${escapeHtml(formatCzDate(p.bookingDate))}</td>
       <td class="pay-wrap">${escapeHtml(p.text)}</td>
-      <td class="pay-num">${escapeHtml(formatCzk(p.amount))}${p.currency && p.currency !== 'CZK' ? ` ${escapeHtml(p.currency)}` : ''}</td>
-      <td class="pay-wrap">${p.countedIn ? `započteno v jiném ročníku <span class="badge-tag">${escapeHtml(p.countedIn)}</span>` : escapeHtml(p.state)}</td>
+      <td class="pay-num">${escapeHtml(formatMoney(p.amount, p.currency))}</td>
+      <td class="pay-wrap">${p.countedIn ? `započteno v jiném ročníku <span class="badge-tag">${escapeHtml(p.countedIn)}</span>` : escapeHtml(unmatchedState(p))}</td>
       <td class="pay-wrap">${escapeHtml((p.candidates || []).map((c) => c.name).join(', '))}</td>
       <td class="pay-nowrap">
-        ${p.countedIn ? '' : `<button class="win-btn" type="button" data-pay-action="assign" data-id="${escapeHtml(p.id)}">Přiřadit…</button>`}
+        ${p.countedIn || !isCountablePayment(p) ? '' : `<button class="win-btn" type="button" data-pay-action="assign" data-id="${escapeHtml(p.id)}">Přiřadit…</button>`}
         <button class="win-btn" type="button" data-pay-action="ignore" data-id="${escapeHtml(p.id)}">Nepatří k MC</button>
       </td>
     </tr>`).join('');
