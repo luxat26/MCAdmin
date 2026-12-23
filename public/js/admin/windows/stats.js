@@ -48,6 +48,9 @@ export async function loadStats(isManual = false) {
   }
 }
 
+/** Částka v Kč; „—“, když ji uživatel nesmí vidět (server vrací null). */
+const formatCzk = (amount) => (amount == null ? '—' : `${Number(amount).toLocaleString('cs-CZ')} Kč`);
+
 function renderBarListHtml(items, emptyMsg = 'Žádná data k zobrazení', teal = false) {
   if (!items || !items.length) {
     return `<div style="color: #666; font-size: 11px; padding: 6px; text-align: center;">${emptyMsg}</div>`;
@@ -105,22 +108,22 @@ function renderStatsUI(data) {
   if (totalEl) totalEl.textContent = Number(stats.totalCount || 0).toLocaleString('cs-CZ');
 
   const expEl = document.getElementById('kpiExpectedFinance');
-  if (expEl) expEl.textContent = stats.mc_finance ? `${Number(stats.mc_finance.totalExpected || 0).toLocaleString('cs-CZ')} Kč` : '—';
+  if (expEl) expEl.textContent = formatCzk(stats.mc_finance?.totalExpected);
 
   const paidEl = document.getElementById('kpiPaidFinance');
   const paidSubEl = document.getElementById('kpiPaidSub');
-  if (paidEl) paidEl.textContent = stats.mc_finance ? `${Number(stats.mc_finance.totalPaid || 0).toLocaleString('cs-CZ')} Kč` : '—';
-  if (paidSubEl && stats.mc_finance && stats.mc_finance.totalExpected > 0) {
+  if (paidEl) paidEl.textContent = formatCzk(stats.mc_finance?.totalPaid);
+  if (paidSubEl && stats.mc_finance?.totalPaid != null && stats.mc_finance.totalExpected > 0) {
     paidSubEl.textContent = `${Math.round((stats.mc_finance.totalPaid / stats.mc_finance.totalExpected) * 100)} % uhrazeno`;
   }
 
   const pendEl = document.getElementById('kpiPendingFinance');
-  if (pendEl) pendEl.textContent = stats.mc_finance ? `${Number(stats.mc_finance.totalPending || 0).toLocaleString('cs-CZ')} Kč` : '—';
+  if (pendEl) pendEl.textContent = formatCzk(stats.mc_finance?.totalPending);
 
   const hallEl = document.getElementById('kpiHallDonations');
   const hallSubEl = document.getElementById('kpiHallDonationsSub');
-  if (hallEl) hallEl.textContent = stats.mc_finance ? `${Number(stats.mc_finance.hallDonationsTotal || 0).toLocaleString('cs-CZ')} Kč` : '—';
-  if (hallSubEl && stats.mc_finance) hallSubEl.textContent = `${stats.mc_finance.hallDonorsCount} štědrých dárců`;
+  if (hallEl) hallEl.textContent = formatCzk(stats.mc_finance?.hallDonationsTotal);
+  if (hallSubEl && stats.mc_finance?.hallDonorsCount != null) hallSubEl.textContent = `${stats.mc_finance.hallDonorsCount} štědrých dárců`;
 
   // Fallbacky pro staré KPI elementy
   const avgAgeEl = document.getElementById('kpiAvgAge');
@@ -208,6 +211,13 @@ function renderStatsUI(data) {
     customGroupSelect.innerHTML = stats.availableColumns.map((col) => `
       <option value="${col.key}" ${col.key === currentSel ? 'selected' : ''}>${escapeHtml(col.label)}</option>
     `).join('');
+  }
+
+  // Filtr nad sloupcem bez práva server ignoruje, proto se nenabízí.
+  const availableKeys = new Set((stats.availableColumns || []).map((col) => col.key));
+  for (const [id, key] of [['customStatsAgeMin', 'birth_date'], ['customStatsAgeMax', 'birth_date'], ['customStatsGender', 'gender']]) {
+    const field = document.getElementById(id)?.parentElement;
+    if (field) field.style.display = availableKeys.has(key) ? '' : 'none';
   }
 
   const customResultArea = document.getElementById('customStatsResultArea');

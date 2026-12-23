@@ -386,14 +386,17 @@ test('API: Interní poznámky & barevné rozlišení plateb', async (t) => {
     const goData = await goRes.json();
     assert.deepEqual(goData.rows.map((r) => r.id).sort((a, b) => a - b), [paidId, orangeId].sort((a, b) => a - b));
 
-    // Restricted admin without payment_status cannot filter by _payment_color (silently ignored per ADR-003)
+    // Restricted admin without payment_status cannot filter by _payment_color (no result instead of a wider list, #344)
     const pepikFilterRes = await fetch(`${BASE}/api/admin/registrations?ids=${idsParam}&filters=${filtersRed}`, {
       headers: { Cookie: pepikCookie },
     });
     assert.equal(pepikFilterRes.status, 200);
     const pepikFilterData = await pepikFilterRes.json();
-    assert.equal(pepikFilterData.rows.length, 3);
-    assert.ok(pepikFilterData.rows.every((r) => r.payment_color === undefined));
+    assert.deepEqual(pepikFilterData.rows, []);
+    const pepikPlainRes = await fetch(`${BASE}/api/admin/registrations?ids=${idsParam}`, { headers: { Cookie: pepikCookie } });
+    const pepikPlainData = await pepikPlainRes.json();
+    assert.equal(pepikPlainData.rows.length, 3);
+    assert.ok(pepikPlainData.rows.every((r) => r.payment_color === undefined));
 
     // column-values exposes _payment_color for superadmin, hides it for pepik
     const superValsRes = await fetch(`${BASE}/api/admin/column-values`, { headers: { Cookie: superCookie } });

@@ -73,10 +73,12 @@ function aggregateField(records, fieldKey, total, customSortOrder = null, aliasT
 /**
  * Hlavní výpočetní engine statistik.
  * Plně respektuje seznam allowedColumns – nepovolená pole se vůbec nepočítají ani nevrací.
+ * Dílčí metrika je null, chybí-li právo na kterýkoli sloupec, ze kterého vychází (ADR-003).
  */
 export function computeStats({ records = [], allowedColumns = [], customQuery = {}, catalogMeta = null, now = new Date() }) {
   const total = records.length;
   const allowed = new Set(allowedColumns);
+  const can = (...keys) => keys.every((k) => allowed.has(k));
   const dietOrder = catalogMeta?.dietsOrder?.length ? catalogMeta.dietsOrder : null;
   const tshirtSizesOrder = catalogMeta?.tshirtSizesOrder?.length ? catalogMeta.tshirtSizesOrder : ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
   const tshirtColorsOrder = catalogMeta?.tshirtColorsOrder?.length ? catalogMeta.tshirtColorsOrder : ['Zelené', 'Bílé'];
@@ -266,14 +268,14 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
     }
 
     res.mc_finance = {
-      totalExpected,
-      totalPaid,
-      totalPending,
-      totalPartial,
+      totalExpected: can('total_price') ? totalExpected : null,
+      totalPaid: can('total_price', 'payment_status') ? totalPaid : null,
+      totalPending: can('total_price', 'payment_status') ? totalPending : null,
+      totalPartial: can('total_price', 'payment_status') ? totalPartial : null,
       paymentStatuses: allowed.has('payment_status') ? aggregateField(records, 'payment_status', total, ['Zaplaceno', 'Čeká na platbu', 'Nedoplatek', 'Přeplatek']) : null,
-      hallDonationsTotal,
-      hallDonorsCount,
-      sponsorsCount,
+      hallDonationsTotal: can('hall_donation') ? hallDonationsTotal : null,
+      hallDonorsCount: can('hall_donation') ? hallDonorsCount : null,
+      sponsorsCount: can('sponsor_support') ? sponsorsCount : null,
       teamDiscounts: allowed.has('team_role') ? aggregateField(records, 'team_role', total).filter((i) => i.label !== 'Žádný' && i.label !== 'Neuvedeno') : null,
     };
   }
@@ -301,8 +303,8 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
       lunchSunday: allowed.has('lunch_sunday') ? aggregateField(records, 'lunch_sunday', sunLunchCount).filter((i) => i.label !== 'Neuvedeno') : null,
       sobotarMeals: allowed.has('sobotar_meals') ? aggregateField(records, 'sobotar_meals', total).filter((i) => i.label !== 'Neuvedeno') : null,
       allergies: allowed.has('allergies') ? aggregateField(records, 'allergies', total).filter((i) => i.label !== 'Neuvedeno' && i.label !== '') : null,
-      fullBoardCount: totalFullBoard,
-      weekendMealsCount: totalWeekendMeals,
+      fullBoardCount: can('meals') ? totalFullBoard : null,
+      weekendMealsCount: can('meals') ? totalWeekendMeals : null,
     };
   }
 
@@ -319,13 +321,13 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
           'Nepotřebuji ubytování',
         ];
     res.mc_accommodation = {
-      houses: aggregateField(records, 'accommodation_house', total, housesOrder),
+      houses: can('accommodation_house') ? aggregateField(records, 'accommodation_house', total, housesOrder) : null,
       bedCounts: allowed.has('accommodation_bed') ? aggregateField(records, 'accommodation_bed', total).slice(0, 30) : null,
     };
   }
 
   // E. Workshopy (mc_workshops)
-  if (allowed.has('workshop_group') || allowed.has('ws_block1')) {
+  if (['workshop_group', 'stay_afternoon_saturday', ...Object.keys(WORKSHOPS)].some((k) => allowed.has(k))) {
     const blocksData = {};
     for (let i = 1; i <= 9; i++) {
       const key = `ws_block${i}`;
@@ -385,12 +387,14 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
 
+    // Bez práva na „zájem o tričko“ by jeho počet prozradil i jmenovatel procent.
+    const shirtTotal = can('tshirt_wanted') ? wantedCount : total;
     res.mc_merch = {
       wanted: allowed.has('tshirt_wanted') ? aggregateField(records, 'tshirt_wanted', total) : null,
-      wantedCount,
-      sizes: allowed.has('tshirt_size') ? aggregateField(records, 'tshirt_size', wantedCount, tshirtSizesOrder) : null,
-      colors: allowed.has('tshirt_color') ? aggregateField(records, 'tshirt_color', wantedCount, tshirtColorsOrder) : null,
-      matrix: matrixRows,
+      wantedCount: can('tshirt_wanted') ? wantedCount : null,
+      sizes: allowed.has('tshirt_size') ? aggregateField(records, 'tshirt_size', shirtTotal, tshirtSizesOrder) : null,
+      colors: allowed.has('tshirt_color') ? aggregateField(records, 'tshirt_color', shirtTotal, tshirtColorsOrder) : null,
+      matrix: can('tshirt_wanted', 'tshirt_size', 'tshirt_color') ? matrixRows : null,
     };
   }
 
@@ -409,7 +413,7 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
       .sort((a, b) => b.count - a.count);
 
     res.mc_volunteers = {
-      areas: volunteerAreasList,
+      areas: can('volunteer_areas') ? volunteerAreasList : null,
       smallGroupPref: allowed.has('small_group_pref') ? aggregateField(records, 'small_group_pref', total) : null,
       smallGroupLeaders: allowed.has('small_group_leader') ? aggregateField(records, 'small_group_leader', total) : null,
       sponsorSupport: allowed.has('sponsor_support') ? aggregateField(records, 'sponsor_support', total) : null,
@@ -420,10 +424,10 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
   // 9. Vlastní interaktivní analýza / graf s podmínkami
   const groupBy = customQuery.groupBy || (allowed.has('city') ? 'city' : (res.availableColumns[0]?.key || null));
   if (groupBy && allowed.has(groupBy)) {
-    const ageMin = Number(customQuery.ageMin) || null;
-    const ageMax = Number(customQuery.ageMax) || null;
-    const filterGender = (customQuery.gender || '').trim().toLowerCase();
-    const filterCity = (customQuery.city || '').trim().toLowerCase();
+    const ageMin = can('birth_date') ? Number(customQuery.ageMin) || null : null;
+    const ageMax = can('birth_date') ? Number(customQuery.ageMax) || null : null;
+    const filterGender = can('gender') ? (customQuery.gender || '').trim().toLowerCase() : '';
+    const filterCity = can('city') ? (customQuery.city || '').trim().toLowerCase() : '';
 
     const filtered = records.filter((r) => {
       if (filterGender && (r.gender || '').toLowerCase() !== filterGender) return false;

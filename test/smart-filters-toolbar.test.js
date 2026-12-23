@@ -344,7 +344,7 @@ test('Live HTTP API: /api/admin/column-values _meta (ADR-003) & /api/admin/regis
     assert.ok(pepikData._meta.email, 'Pepik has email permission so _meta.email is allowed');
   });
 
-  await t.test('registrations filters work over HTTP for multi-range dates, age, price, text modes, and ignore disallowed columns', async () => {
+  await t.test('registrations filters work over HTTP for multi-range dates, age, price, text modes, and return nothing for disallowed columns', async () => {
     const idParam = ids.join(',');
 
     const dateRangesFilter = encodeURIComponent(JSON.stringify({
@@ -375,7 +375,7 @@ test('Live HTTP API: /api/admin/column-values _meta (ADR-003) & /api/admin/regis
     const dPhone = await rPhone.json();
     assert.deepEqual(dPhone.rows.map((r) => r.id), [ids[0]]);
 
-    // Pepik cannot filter on disallowed total_price -> ignored silently (returns all 3 test ids)
+    // Pepik cannot filter on disallowed total_price -> no result instead of a wider list (#344)
     const disallowedFilter = encodeURIComponent(JSON.stringify({
       total_price: { ranges: [{ from: 0, to: 100 }] },
     }));
@@ -383,7 +383,7 @@ test('Live HTTP API: /api/admin/column-values _meta (ADR-003) & /api/admin/regis
       headers: { Cookie: pepikCookie },
     });
     const dPepik = await rPepik.json();
-    assert.equal(dPepik.rows.length, 3);
+    assert.equal(dPepik.rows.length, 0);
   });
 });
 
