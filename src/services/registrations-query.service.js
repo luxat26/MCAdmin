@@ -10,6 +10,7 @@ import { matchesColumnFilter } from '../domain/column-filters.js';
 import { hasForbiddenFilter } from '../domain/view-permissions.js';
 import { fold } from '../validate.js';
 import { getRegistrationEmailSummaries, filterRowsByEmailHistory } from '../db/repos/email-history.repo.js';
+import { canSeeAllRegistrationColumns, sanitizeEmailPreviewList } from '../domain/email-history-visibility.js';
 import { getRegistrationLiveMailSummaries, filterRowsByLiveMailHistory } from '../db/repos/live-mail.repo.js';
 import { siblingWarning } from '../domain/sibling-discount.js';
 
@@ -65,7 +66,9 @@ export function queryRegistrations(perms, params) {
       const mode = f.mode === 'sent' ? 'sent' : 'not_sent';
       const vals = Array.isArray(f) ? f : (Array.isArray(f.values) ? f.values : []);
       if (vals.length) {
-        rows = filterRowsByEmailHistory(rows, { mode, values: vals });
+        rows = filterRowsByEmailHistory(rows, { mode, values: vals }, {
+          allowSubjectFilter: canSeeAllRegistrationColumns(perms),
+        });
       }
       continue;
     }
@@ -246,7 +249,7 @@ export const projectRegistrations = (rows, cols, perms) => {
       ...(canSeePaymentColor ? [['payment_color', visiblePaymentColor(r, perms.columns, Date.now(), paymentDueDays)]] : []),
       ...(canSeeEmailHistory ? [
         ['email_count', emailInfo?.count || 0],
-        ['email_preview', emailInfo?.preview || []],
+        ['email_preview', sanitizeEmailPreviewList(emailInfo?.preview || [], perms)],
       ] : []),
       ...(canSeeLiveMail ? [
         ['live_mail_count', liveMailInfo?.count || 0],
