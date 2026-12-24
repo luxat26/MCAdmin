@@ -7,6 +7,7 @@ import { Buffer } from 'node:buffer';
 import express from 'express';
 import { tx } from '../db.js';
 import { requireAjax } from '../auth.js';
+import { jsonObject } from './json-body.js';
 import { CatalogError } from '../domain/catalog-values.js';
 import { listVisibleLecturerPortalFields, validateLecturerPortalAnswer } from '../domain/lecturer-portal-schema.js';
 import { findLecturerPortalSchema } from '../db/repos/lecturer-portal-schema.repo.js';
@@ -141,7 +142,7 @@ const readToken = (req, { fromBody = false } = {}) => {
 };
 
 const parseIdSet = (raw) => new Set(
-  String(raw ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0),
+  (typeof raw === 'string' || typeof raw === 'number' ? String(raw) : '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0),
 );
 
 // Sdílení příloh s účastníky v Kiosku (#322): ID sdílených příloh; bez pole (např. archivace) se sdílení nemění.
@@ -221,8 +222,16 @@ function validateWorkshopItem(item, ownWorkshopRowId, claims, index) {
   if (!Object.prototype.hasOwnProperty.call(copy, 'attachment_ids')) return copy;
 
   const raw = copy.attachment_ids;
+  if (raw !== null && raw !== undefined && !Array.isArray(raw) && typeof raw !== 'string' && typeof raw !== 'number') {
+    throw new CatalogError('Neplatné ID přílohy workshopu.', 400);
+  }
   const parts = Array.isArray(raw) ? raw : (raw === null || raw === undefined ? [] : String(raw).split(','));
-  const parsed = parts.map((p) => String(p ?? '').trim()).filter(Boolean).map((clean) => {
+  const parsed = parts.map((p) => {
+    if (p !== null && p !== undefined && typeof p !== 'string' && typeof p !== 'number') {
+      throw new CatalogError('Neplatné ID přílohy workshopu.', 400);
+    }
+    return String(p ?? '').trim();
+  }).filter(Boolean).map((clean) => {
     const id = Number(clean);
     if (!Number.isInteger(id) || id <= 0) throw new CatalogError('Neplatné ID přílohy workshopu.', 400);
     return id;
@@ -266,12 +275,12 @@ lecturerRouter.get('/api/lecturer-portal/schema', (req, res) => {
   res.json({ ok: true, isOpen: schema.isOpen !== false, fields, stayOffer });
 });
 
-lecturerRouter.post('/api/lecturer-portal/lookup', express.json({ limit: '16kb' }), async (req, res) => {
+lecturerRouter.post('/api/lecturer-portal/lookup', ...jsonObject({ limit: '16kb' }), async (req, res) => {
   const body = req.body ?? {};
   if (body.website) return res.json({ ok: true, exists: false });
   if (isLookupLimited(req.ip)) return res.status(429).json({ error: RATE_LIMIT_MSG });
 
-  const email = String(body.email ?? '').trim().toLowerCase();
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   if (!email || !EMAIL_RE.test(email)) return res.status(400).json({ error: 'Zadejte platný e-mail.' });
   const editionFormId = getCurrentEditionFormId();
   const account = findLecturerAccountByEmail(email, { formId: editionFormId });
@@ -302,7 +311,7 @@ lecturerRouter.get('/api/lecturer-portal/session', (req, res) => {
   return res.json({ ok: true, ...sessionPayload(session) });
 });
 
-lecturerRouter.post('/api/lecturer-portal/session/activate', express.json({ limit: '16kb' }), (req, res) => {
+lecturerRouter.post('/api/lecturer-portal/session/activate', ...jsonObject({ limit: '16kb' }), (req, res) => {
   const token = readToken(req, { fromBody: true });
   const session = findLecturerSessionByToken(token);
   if (!session) return res.status(401).json({ error: 'Neplatný nebo chybějící přístupový odkaz.' });
@@ -313,13 +322,13 @@ lecturerRouter.post('/api/lecturer-portal/session/activate', express.json({ limi
   return res.json({ ok: true, ...sessionPayload(session) });
 });
 
-lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb' }), async (req, res) => {
+lecturerRouter.post('/api/lecturer-portal/submit', ...jsonObject({ limit: '100kb' }), async (req, res) => {
   const body = req.body ?? {};
   if (body.website) return res.json({ ok: true, id: 0 });
   if (isSubmitLimited(req.ip)) return res.status(429).json({ error: RATE_LIMIT_MSG });
 
   try {
-    const email = String(body.email ?? '').trim().toLowerCase();
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     if (!email || !EMAIL_RE.test(email)) throw new CatalogError('Zadejte platný e-mail.', 400);
     if (!Array.isArray(body.workshops) || body.workshops.length < 1) throw new CatalogError('Přidejte alespoň jeden workshop.', 400);
 
@@ -351,7 +360,7 @@ lecturerRouter.post('/api/lecturer-portal/submit', express.json({ limit: '100kb'
   }
 });
 
-lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb' }), async (req, res) => {
+lecturerRouter.put('/api/lecturer-portal/session', ...jsonObject({ limit: '100kb' }), async (req, res) => {
   const token = readToken(req, { fromBody: true });
   const session = findLecturerSessionByToken(token);
   if (!session) return res.status(401).json({ error: 'Neplatný nebo chybějící přístupový odkaz.' });
@@ -436,22 +445,22 @@ lecturerRouter.put('/api/lecturer-portal/session', express.json({ limit: '100kb'
   }
 });
 
-lecturerRouter.post('/api/lecturer-portal/attachments', express.json({ limit: '4mb' }), (req, res) => {
+lecturerRouter.post('/api/lecturer-portal/attachments', ...jsonObject({ limit: '4mb' }), (req, res) => {
   const body = req.body ?? {};
   if (body.website) return res.json({ ok: true, attachment: null });
   if (isAttachmentLimited(req.ip)) return res.status(429).json({ error: RATE_LIMIT_MSG });
 
-  const ownerSlug = String(body.ownerSlug ?? '').trim();
+  const ownerSlug = typeof body.ownerSlug === 'string' ? body.ownerSlug.trim() : '';
   if (ownerSlug !== 'lecturers' && ownerSlug !== 'workshops') return res.status(400).json({ error: 'Neplatný cíl přílohy.' });
-  const filename = String(body.filename ?? '').trim();
+  const filename = typeof body.filename === 'string' ? body.filename.trim() : '';
   if (!filename) return res.status(400).json({ error: 'Chybí název souboru přílohy.' });
 
-  const mimeType = String(body.mimeType ?? '').trim().toLowerCase();
+  const mimeType = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
   const allowedMimes = ownerSlug === 'lecturers' ? LECTURER_PHOTO_MIMES : WORKSHOP_UPLOAD_MIMES;
   const mimeError = ownerSlug === 'lecturers' ? 'Fotka lektora musí být obrázek (WEBP, JPEG nebo PNG).' : 'Přílohy workshopu musí být ve formátu PDF.';
   if (!allowedMimes.has(mimeType)) return res.status(400).json({ error: mimeError });
 
-  let rawBase64 = String(body.dataBase64 ?? '').trim();
+  let rawBase64 = typeof body.dataBase64 === 'string' ? body.dataBase64.trim() : '';
   const prefixMatch = /^data:[^;,]+(?:;[^;,]+)*;base64,(.*)$/is.exec(rawBase64);
   if (prefixMatch) rawBase64 = prefixMatch[1].trim();
   const cleanBase64 = rawBase64.replace(/\s+/g, '');

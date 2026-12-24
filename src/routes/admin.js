@@ -46,9 +46,10 @@ import { assignSharedPlace } from '../services/shared-room.service.js';
 import { withPublicBedLabels } from '../db/repos/catalog-usage.repo.js';
 import { queryRegistrations, projectRegistrations } from '../services/registrations-query.service.js';
 import { broadcastPublicCardUpdate } from '../services/kiosk-events.service.js';
+import { jsonObject } from './json-body.js';
 
 export const adminRouter = express.Router();
-adminRouter.use('/feedback', requireFeedbackAuth, express.json({ limit: '6mb' }));
+adminRouter.use('/feedback', requireFeedbackAuth, ...jsonObject({ limit: '6mb' }));
 adminRouter.use('/', (req, res, next) => {
   if (req.path === '/feedback' || req.path.startsWith('/feedback/')) {
     return feedbackRouter(req, res, next);
@@ -56,8 +57,8 @@ adminRouter.use('/', (req, res, next) => {
   return next();
 });
 // Výpis (max 8 MB) jde jako base64 (~10,7 MB) – parser až po ověření relace.
-adminRouter.use('/payments', requireAuth, express.json({ limit: '12mb' }));
-adminRouter.use(requireAuth, express.json({ limit: '200kb' }));
+adminRouter.use('/payments', requireAuth, ...jsonObject({ limit: '12mb' }));
+adminRouter.use(requireAuth, ...jsonObject({ limit: '200kb' }));
 
 adminRouter.use(
   ['/registrations', '/export', '/column-values', '/stats', '/email', '/live-mail'],
@@ -323,17 +324,19 @@ adminRouter.patch('/registrations/:id', (req, res) => {
   let hasInternalNoteUpdate = false;
   let nextInternalNote = rec.internal_note ?? '';
 
-  if (req.body?.data && typeof req.body.data === 'object') {
+  if (req.body?.data && typeof req.body.data === 'object' && !Array.isArray(req.body.data)) {
     for (const [k, v] of Object.entries(req.body.data)) {
       if (k === 'internal_note') {
+        if (typeof v === 'object' && v !== null) return res.status(400).json({ error: 'Neplatná hodnota poznámky.' });
         hasInternalNoteUpdate = true;
         nextInternalNote = String(v ?? '').trim().slice(0, 2000);
       } else if (req.perms.columns.includes(k)) {
         updates[k] = v;
       }
     }
-  } else if (req.body?.field) {
+  } else if (typeof req.body?.field === 'string' && req.body.field) {
     if (req.body.field === 'internal_note') {
+      if (typeof req.body.value === 'object' && req.body.value !== null) return res.status(400).json({ error: 'Neplatná hodnota poznámky.' });
       hasInternalNoteUpdate = true;
       nextInternalNote = String(req.body.value ?? '').trim().slice(0, 2000);
     } else {
