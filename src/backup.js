@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
@@ -59,6 +60,13 @@ function writeBackupFiles(dir, d) {
   // 1) Kompletní konzistentní kopie databáze (lze z ní vše obnovit).
   const dbFile = path.join(dir, 'database.sqlite');
   db.exec(`VACUUM INTO '${dbFile.replace(/'/g, "''")}'`);
+  // OAuth refresh token is runtime-only; never include it in downloadable backup snapshots.
+  const snapshot = new DatabaseSync(dbFile);
+  try {
+    snapshot.exec("DELETE FROM kv WHERE key = 'drive_backup_config'");
+  } finally {
+    snapshot.close();
+  }
 
   // 2) CSV + 3) JSON – čitelné, normované formáty registrací.
   const rows = allRegistrations();

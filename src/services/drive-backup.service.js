@@ -17,6 +17,8 @@ const STATUS_KEY = 'drive_backup_status';
 const DEFAULT_FOLDER_NAME = 'MCAdmin Zálohy';
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size';
+const DRIVE_RESUMABLE_API = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size';
+const RESUMABLE_THRESHOLD = 5 * 1024 * 1024;
 const BACKUP_FILES = [
   { name: 'database.sqlite', mimeType: 'application/x-sqlite3' },
   { name: 'registrace.csv', mimeType: 'text/csv; charset=utf-8' },
@@ -77,11 +79,13 @@ export function getDriveBackupPublicStatus() {
 export function saveDriveBackupTokens({ email = '', refreshToken = '' } = {}) {
   const prev = kvGet(CONFIG_KEY, {}) || {};
   const cleanEmail = String(email ?? '').trim();
+  const accountChanged = cleanEmail.toLowerCase() !== String(prev.email || '').toLowerCase();
   const sameAccount = Boolean(cleanEmail) && cleanEmail.toLowerCase() === String(prev.email || '').toLowerCase();
   const cleanToken = String(refreshToken ?? '').trim() || (sameAccount && prev.refreshToken) || '';
   tx(() => {
     kvSet(CONFIG_KEY, {
       ...prev,
+      ...(accountChanged ? { folderId: '', folderName: DEFAULT_FOLDER_NAME } : {}),
       email: cleanEmail,
       refreshToken: cleanToken,
       connectedAt: nowLocal(),
@@ -208,7 +212,7 @@ async function createBackupSubfolder(accessToken, name, parentId) {
  */
 async function findOrCreateRootFolder(accessToken, cfg) {
   const query = encodeURIComponent(
-    `mimeType='application/vnd.google-apps.folder' and name='${DEFAULT_FOLDER_NAME}' and trashed=false`
+      `mimeType='application/vnd.google-apps.folder' and name='${DEFAULT_FOLDER_NAME}' and trashed=false and 'me' in owners`
   );
   const searchRes = await fetch(`${DRIVE_FILES_API}?q=${query}&fields=files(id,name)&pageSize=5`, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -244,6 +248,8 @@ async function findOrCreateRootFolder(accessToken, cfg) {
  * @returns {Promise<object>}
  */
 async function uploadMultipartFile({ accessToken, parentId, fileName, mimeType, filePath }) {
+  const fileSize = fs.statSync(filePath).size;
+  if (fileSize > RESUMABLE_THRESHOLD) return uploadResumableFile({ accessToken, parentId, fileName, mimeType, filePath, fileSize });
   const boundary = `mcadmin_drive_${crypto.randomBytes(12).toString('hex')}`;
   const metadata = JSON.stringify({ name: fileName, parents: [parentId] });
   const head = Buffer.from(
@@ -269,6 +275,27 @@ async function uploadMultipartFile({ accessToken, parentId, fileName, mimeType, 
     throw new Error(`Nahrání souboru ${fileName} selhalo (${res.status}): ${await readDriveError(res)}`);
   }
   return res.json();
+}
+
+async function uploadResumableFile({ accessToken, parentId, fileName, mimeType, filePath, fileSize }) {
+  const start = await fetch(DRIVE_RESUMABLE_API, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mimeType, 'X-Upload-Content-Length': String(fileSize) },
+    body: JSON.stringify({ name: fileName, parents: [parentId] }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  });
+  if (!start.ok) throw new Error(`Zahájení nahrávání souboru ${fileName} selhalo (${start.status}): ${await readDriveError(start)}`);
+  const location = start.headers.get('location');
+  if (!location) throw new Error(`Google Disk nevrátil adresu nahrávání souboru ${fileName}.`);
+  const res = await fetch(location, {
+    method: 'PUT', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': mimeType, 'Content-Length': String(fileSize) },
+    body: fs.readFileSync(filePath),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS + Math.ceil(fileSize / MIN_UPLOAD_BYTES_PER_MS))
+  });
+  if (!res.ok) throw new Error(`Nahrání souboru ${fileName} selhalo (${res.status}): ${await readDriveError(res)}`);
+  const uploaded = await res.json();
+  if (Number(uploaded.size) !== fileSize) throw new Error(`Nahraná velikost souboru ${fileName} nesouhlasí (${uploaded.size}/${fileSize}).`);
+  return uploaded;
 }
 
 let uploadQueue = Promise.resolve();
