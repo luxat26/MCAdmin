@@ -121,6 +121,8 @@ test('#430: servisní okna escapují nebezpečné hodnoty a používají delegov
     assert.equal(html.includes('onclick="revertAuditEntry'), false, 'inline onclick revert nesmí existovat');
     assert.equal(html.includes('onclick="deleteAuditEntry'), false, 'inline onclick delete nesmí existovat');
     assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'payload musí být HTML-escapován');
+    assert.ok(html.includes('data-reg-id="&lt;img src=x onerror=alert(1)&gt;'), 'registration_id musí být escapováno v data-reg-id');
+    assert.ok(html.includes('vrácena &lt;img src=x onerror=alert(1)&gt;'), 'reverted_at musí být escapováno v title');
     assert.ok(html.includes('data-audit-action="rollback"'), 'rollback musí mít data-audit-action');
     assert.ok(html.includes('data-audit-action="revert"'), 'revert musí mít data-audit-action');
     assert.ok(html.includes('data-audit-action="delete"'), 'delete musí mít data-audit-action');
@@ -145,7 +147,7 @@ test('#430: servisní okna escapují nebezpečné hodnoty a používají delegov
     const { renderBackupsTable } = await import('../public/js/admin/windows/backups.js');
     const uploaded = [];
     win.uploadBackupToDriveNow = (name) => uploaded.push(name);
-    renderBackupsTable([{ name: XSS, size: 2048 }]);
+    renderBackupsTable([{ name: XSS, size: 2048 }, { name: 'bad-size.db', size: XSS }]);
     const tbody = elements.get('backupsTableBody');
     const html = tbody.innerHTML;
 
@@ -156,6 +158,10 @@ test('#430: servisní okna escapují nebezpečné hodnoty a používají delegov
     const btn = { disabled: false, dataset: { backupUpload: XSS } };
     tbody.dispatch('click', { target: { closest: (sel) => (sel === 'button[data-backup-upload]' ? btn : null) } });
     assert.deepEqual(uploaded, [XSS]);
+
+    const disabledBtn = { disabled: true, dataset: { backupUpload: 'ignored.db' } };
+    tbody.dispatch('click', { target: { closest: (sel) => (sel === 'button[data-backup-upload]' ? disabledBtn : null) } });
+    assert.deepEqual(uploaded, [XSS], 'disabled upload tlačítko musí být ignorováno');
   });
 
   await t.test('sync.js escapuje s.lastSyncAt', async (st) => {
@@ -176,7 +182,7 @@ test('#430: servisní okna escapují nebezpečné hodnoty a používají delegov
         lastSyncAt: XSS,
         lastResult: 'ok',
         editions: [],
-        lastStats: { appended: 1, toSheets: 2, deletedRows: 3 },
+        lastStats: { appended: XSS, toSheets: 2, deletedRows: 3 },
       }),
     });
     const { loadSyncStatus } = await import('../public/js/admin/windows/sync.js');
@@ -184,6 +190,7 @@ test('#430: servisní okna escapují nebezpečné hodnoty a používají delegov
     const html = elements.get('syncDetails').innerHTML;
     assert.equal(html.includes('<img src=x'), false);
     assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+    assert.ok(html.includes('<b>NaN</b> nových, <b>2</b> úprav, <b>3</b> smazaných řádků'), 'lastStats počty musí projít přes Number()');
   });
 
   await t.test('users.js escapuje c.key a sanitizuje u.id', async (st) => {
