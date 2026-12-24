@@ -237,16 +237,25 @@ test('Automatické nahrání po záloze nezávisí na tom, kdo ji spustil', asyn
 
 test('Velký DB soubor používá resumable upload a snapshot neobsahuje Drive token', async (t) => {
   await withDrive(t, { folders: { [CUSTOM]: { name: 'Moje' } } }, async (drive) => {
-    const name = createBackup();
-    const dbPath = path.join(config.backupDir, name, 'database.sqlite');
-    const snapshot = new (await import('node:sqlite')).DatabaseSync(dbPath);
-    try { assert.equal(snapshot.prepare("SELECT value FROM kv WHERE key='drive_backup_config'").get(), undefined); }
-    finally { snapshot.close(); }
-    fs.truncateSync(dbPath, 6 * 1024 * 1024);
-    const result = await uploadBackupToDrive(name);
-    assert.equal(result.ok, true);
-    assert.ok(drive.calls.some((c) => c.kind === 'start'));
-    assert.ok(drive.uploadSizes.includes(6 * 1024 * 1024));
+    const largeValueKey = 'test_drive_backup_large_value';
+    try {
+      tx(() => kvSet(largeValueKey, 'x'.repeat(6 * 1024 * 1024)));
+      const name = createBackup();
+      const dbPath = path.join(config.backupDir, name, 'database.sqlite');
+      const snapshot = new (await import('node:sqlite')).DatabaseSync(dbPath);
+      try {
+        assert.equal(snapshot.prepare("SELECT value FROM kv WHERE key='drive_backup_config'").get(), undefined);
+        assert.ok(snapshot.prepare("SELECT length(value) AS size FROM kv WHERE key = ?").get(largeValueKey).size > 5 * 1024 * 1024);
+      } finally {
+        snapshot.close();
+      }
+      const result = await uploadBackupToDrive(name);
+      assert.equal(result.ok, true);
+      assert.ok(drive.calls.some((c) => c.kind === 'start'));
+      assert.ok(drive.uploadSizes.some((size) => size > 5 * 1024 * 1024));
+    } finally {
+      tx(() => db.prepare('DELETE FROM kv WHERE key = ?').run(largeValueKey));
+    }
   });
 });
 
