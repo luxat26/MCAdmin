@@ -130,7 +130,9 @@ test('#429: Form Studio escapuje apostrofy/tagy a nepoužívá nebezpečné inli
       },
     };
     root.dispatch('click', { target: { closest: (sel) => (sel === '[data-acc-action]' ? bedBtn : null) } });
+    assert.equal(root.dataset.accEventsBound, '1', 'delegovaný click listener musí být navázán jen jednou');
     assert.ok(root.innerHTML.includes('data-acc-action="clear"'), 'po výběru lůžka se musí zobrazit tlačítko Zrušit s data-acc-action="clear"');
+    assert.ok(root.innerHTML.includes('Lůžko O&#39;Brien &quot;Room&quot; \\ &lt;script&gt;alert(1)&lt;/script&gt;'), 'vybraný banner musí bezpečně zobrazit přesný název lůžka');
     assert.equal(root.innerHTML.includes('<script>'), false);
 
     // Zrušení výběru
@@ -194,13 +196,20 @@ test('#429: Form Studio escapuje apostrofy/tagy a nepoužívá nebezpečné inli
     tbody.dispatch('click', { target: { closest: (sel) => (sel === 'button[data-builder-action]' ? editBtn : null) } });
     assert.equal(elements.get('editFieldKey').value, EVIL_KEY, 'klik na edit musí předat přesný klíč pole');
 
+    assert.equal(tbody.dataset.builderEventsBound, '1', 'delegované listenery musí být navázány jen jednou');
+
     elements.get('editFieldKey').value = '';
+    tbody.dispatch('dblclick', { target: { closest: (sel) => (sel === 'button, input, select, textarea' ? {} : null) } });
+    assert.equal(elements.get('editFieldKey').value, '', 'dblclick uvnitř interaktivního prvku nesmí otevřít modal');
+
     tbody.dispatch('dblclick', { target: { closest: (sel) => (sel === 'tr[data-field-key]' ? tr : null) } });
     assert.equal(elements.get('editFieldKey').value, EVIL_KEY, 'dblclick na řádek musí otevřít přesný klíč pole');
 
+    renderFormBuilder();
     const delBtn = { dataset: { builderAction: 'delete' }, closest: (sel) => (sel === 'tr' ? tr : null) };
     tbody.dispatch('click', { target: { closest: (sel) => (sel === 'button[data-builder-action]' ? delBtn : null) } });
     await new Promise((r) => setTimeout(r, 20));
+    assert.equal(deletedUrls.length, 1, 'po překreslení musí klik na delete zavolat DELETE právě jednou');
     assert.ok(deletedUrls.some((u) => u.includes(encodeURIComponent(EVIL_KEY))), 'klik na delete musí volat DELETE se správným klíčem');
   });
 
