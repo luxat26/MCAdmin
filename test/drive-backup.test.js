@@ -44,20 +44,27 @@ class FakeDrive {
     /** (kind) => Response | Error | null */
     this.fail = null;
     this.nextId = 1;
+    this.uploadSizes = [];
   }
 
   roots() { return [...this.folders].filter(([, f]) => f.name === 'MCAdmin Zálohy' && !f.trashed); }
 
   fetch = async (url, options = {}) => {
     const { hostname, pathname } = new URL(url);
+    if (hostname === 'upload.test') {
+      const size = Buffer.byteLength(options.body);
+      this.uploadSizes.push(size);
+      return Response.json({ id: `file${++this.uploads}`, size });
+    }
     assert.equal(hostname, 'www.googleapis.com');
-    const kind = pathname.startsWith('/upload/') ? 'upload' : (options.method === 'POST' ? 'create' : 'search');
-    this.calls.push({ kind, signal: options.signal });
+    const kind = pathname.startsWith('/upload/') ? (new URL(url).searchParams.get('uploadType') === 'resumable' ? 'start' : 'upload') : (options.method === 'POST' ? 'create' : 'search');
+    this.calls.push({ kind, signal: options.signal, timeout: options.signal?.[Symbol.for('nodejs.timeout')] });
     await new Promise((r) => { setImmediate(r); });
     const failure = this.fail?.(kind);
     if (failure instanceof Response) return failure;
     if (failure) throw failure;
     if (kind === 'upload') return Response.json({ id: `file${++this.uploads}` });
+    if (kind === 'start') return new Response(null, { status: 200, headers: { location: 'https://upload.test/session' } });
     if (kind === 'search') return Response.json({ files: this.roots().map(([id, f]) => ({ id, name: f.name })) });
     const { name, parents } = JSON.parse(options.body);
     const parent = parents && this.folders.get(parents[0]);
@@ -103,6 +110,7 @@ test('Připojení účtu: refresh token se nikdy nepřenese na jiný účet', as
   await withDriveKv(base, () => {
     assert.equal(saveDriveBackupTokens({ email: 'b@test.local' }).connected, false);
     assert.equal(token(), '');
+    assert.equal(kvGet(CONFIG_KEY).folderId, '', 'jiný účet nesmí zdědit cílovou složku');
   });
   await withDriveKv(base, () => {
     assert.equal(saveDriveBackupTokens({}).connected, false, 'neznámý účet starý token nepřebírá');
@@ -131,10 +139,10 @@ test('Nahrání do nastavené složky; každý požadavek má časový limit pod
     mock.mock.restore();
     assert.equal(res.ok, true);
     assert.equal(res.folderId, CUSTOM);
-    assert.deepEqual(drive.calls.map((c) => c.kind), ['create', 'upload', 'upload', 'upload']);
+    assert.deepEqual(drive.calls.map((c) => c.kind), ['create', 'start', 'upload', 'upload']);
     assert.ok(drive.calls.every((c) => c.signal instanceof AbortSignal));
     assert.equal(timeouts[0], 60_000);
-    assert.ok(timeouts[1] >= 5 * 60_000, `20 MB má dostat víc než 60 s (${timeouts[1]})`);
+    assert.ok(timeouts.some((ms) => ms >= 5 * 60_000), `20 MB PUT má dostat víc než 60 s (${timeouts})`);
   });
 });
 
@@ -223,6 +231,30 @@ test('Automatické nahrání po záloze nezávisí na tom, kdo ji spustil', asyn
       assert.deepEqual(drive.refreshTokens, ['token-a']);
     } finally {
       process.env.NODE_ENV = prevEnv;
+    }
+  });
+});
+
+test('Velký DB soubor používá resumable upload a snapshot neobsahuje Drive token', async (t) => {
+  await withDrive(t, { folders: { [CUSTOM]: { name: 'Moje' } } }, async (drive) => {
+    const largeValueKey = 'test_drive_backup_large_value';
+    try {
+      tx(() => kvSet(largeValueKey, 'x'.repeat(6 * 1024 * 1024)));
+      const name = createBackup();
+      const dbPath = path.join(config.backupDir, name, 'database.sqlite');
+      const snapshot = new (await import('node:sqlite')).DatabaseSync(dbPath);
+      try {
+        assert.equal(snapshot.prepare("SELECT value FROM kv WHERE key='drive_backup_config'").get(), undefined);
+        assert.ok(snapshot.prepare("SELECT length(value) AS size FROM kv WHERE key = ?").get(largeValueKey).size > 5 * 1024 * 1024);
+      } finally {
+        snapshot.close();
+      }
+      const result = await uploadBackupToDrive(name);
+      assert.equal(result.ok, true);
+      assert.ok(drive.calls.some((c) => c.kind === 'start'));
+      assert.ok(drive.uploadSizes.some((size) => size > 5 * 1024 * 1024));
+    } finally {
+      tx(() => db.prepare('DELETE FROM kv WHERE key = ?').run(largeValueKey));
     }
   });
 });
