@@ -23,7 +23,7 @@ function showModal({ title = 'Informace', text = '', icon = 'ℹ️', bigIcon = 
   document.getElementById('modalTitle').textContent = title;
   document.getElementById('modalIcon').textContent = icon;
   document.getElementById('modalBigIcon').textContent = bigIcon;
-  document.getElementById('modalBody').innerHTML = text;
+  document.getElementById('modalBody').textContent = text;
   openModal('modalBackdrop');
   const okBtn = document.getElementById('modalOkBtn');
   if (okBtn) okBtn.focus();
