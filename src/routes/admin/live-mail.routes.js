@@ -15,6 +15,7 @@ import {
   deleteLiveMailMessage,
   getSentLiveRegistrationMap
 } from '../../db/repos/live-mail.repo.js';
+import { canSeeAllRegistrationColumns, sanitizeSentMap } from '../../domain/email-history-visibility.js';
 import { compileLiveMessage, sendBulkLiveMessages } from '../../services/live-mail.service.js';
 import {
   broadcastKioskChange,
@@ -155,7 +156,8 @@ liveMailRouter.post('/live-mail/send-bulk', requireLiveMailPerm, (req, res) => {
       actor: actorOf(req.user),
       skipAlreadySent: Boolean(skipAlreadySent),
       allowedColumns: req.perms?.columns || [],
-      expectedCount
+      expectedCount,
+      canSeeSubjects: canSeeAllRegistrationColumns(req.perms)
     });
     res.json({ ok: true, ...result });
   } catch (err) {
@@ -163,11 +165,11 @@ liveMailRouter.post('/live-mail/send-bulk', requireLiveMailPerm, (req, res) => {
   }
 });
 
-liveMailRouter.get('/live-mail/history', requireLiveMailPerm, (_req, res) => {
+liveMailRouter.get('/live-mail/history', requireLiveMailPerm, (req, res) => {
   res.json({
     ok: true,
     campaigns: listLiveMailCampaigns(),
-    sentMap: getSentLiveRegistrationMap()
+    sentMap: sanitizeSentMap(getSentLiveRegistrationMap(), req.perms)
   });
 });
 

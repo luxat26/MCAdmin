@@ -25,6 +25,7 @@ import {
   getSentRegistrationMap
 } from '../../db/repos/email-history.repo.js';
 import {
+  canSeeAllRegistrationColumns,
   sanitizeCampaign,
   sanitizeCampaignDetail,
   sanitizeSentMap
@@ -357,7 +358,7 @@ emailRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
   }
 
   const recipients = [];
-  for (const id of recipientIds) {
+  for (const id of new Set(recipientIds.map(Number))) {
     const r = getRegistration(id);
     if (r && r.email && r.email.trim()) {
       recipients.push(r);
@@ -382,7 +383,8 @@ emailRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
       actor: actorOf(req.user),
       skipAlreadySent: Boolean(skipAlreadySent),
       allowedColumns: req.perms?.columns || [],
-      expectedCount
+      expectedCount,
+      canSeeSubjects: canSeeAllRegistrationColumns(req.perms)
     });
 
     res.json({

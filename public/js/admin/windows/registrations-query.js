@@ -1,6 +1,5 @@
 // =============================================================================
 //  Win98 Admin Module: Dotaz na registrace podle filtrů, hledání a ročníku (společný pro tabulku a rozesílky)
-//  Importuje jen core: živou Poštu načítá admin.html i samostatně, okna by se tak vyhodnotila v jiném pořadí.
 // =============================================================================
 
 import { adminState } from '../core/index.js';

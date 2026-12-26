@@ -73,7 +73,8 @@ export function compileLiveMessage({ template = {}, registration = {}, allowedCo
  *   actor?: string,
  *   skipAlreadySent?: boolean,
  *   allowedColumns?: string[]|null,
- *   expectedCount?: number|null
+ *   expectedCount?: number|null,
+ *   canSeeSubjects?: boolean
  * }} params
  * @returns {{
  *   total: number,
@@ -92,6 +93,7 @@ export function sendBulkLiveMessages({
   skipAlreadySent = false,
   allowedColumns = null,
   expectedCount = null,
+  canSeeSubjects = true,
 } = {}) {
   const baseTpl = template
     ? {
@@ -120,12 +122,15 @@ export function sendBulkLiveMessages({
     const alreadySentSet = getAlreadySentLiveRegistrationIds({
       templateKey: baseTpl.key || '',
       subject: rawSubject,
+      literalOnly: !canSeeSubjects,
     });
     const filtered = targetRecipients.filter((r) => !r.id || !alreadySentSet.has(Number(r.id)));
     skipped = targetRecipients.length - filtered.length;
     targetRecipients = filtered;
   }
-  assertRecipientCount(expectedCount, targetRecipients.length);
+  // ADR-003: kdo nevidí předměty odeslaných zpráv, porovnává počet před vynecháním podle předmětu.
+  const isMatchedBySubject = !baseTpl.key || ['custom', 'general_info'].includes(baseTpl.key);
+  assertRecipientCount(expectedCount, canSeeSubjects || !isMatchedBySubject ? targetRecipients.length : recipients.length);
 
   const items = [];
   let pairedCount = 0;

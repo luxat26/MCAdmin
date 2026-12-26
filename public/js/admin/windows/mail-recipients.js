@@ -5,6 +5,18 @@
 import { apiFetch, adminState } from '../core/index.js';
 import { registrationFilterQuery, formParam } from './registrations-query.js';
 
+/** The request may have reached the server, so the message must not claim that nothing was sent. */
+const LOST_ANSWER = 'Server neodpověděl. Zda se zpráva odeslala, ověřte v Historii.';
+
+/** `apiFetch` whose network failure carries the given Czech message instead of the browser's one. */
+export async function fetchOrExplain(url, options, message) {
+  try {
+    return await apiFetch(url, options);
+  } catch (err) {
+    throw err instanceof TypeError ? new Error(message) : err;
+  }
+}
+
 /**
  * Recipient IDs known from the last table load, across all pages.
  * @param {'selected'|'filtered'|'all'} mode
@@ -46,9 +58,9 @@ function captureRecipientQuery(mode, { needsEmail = false } = {}) {
   const onlySelected = mode === 'filtered' && adminState.onlySelectedFilterActive;
   const url = `/api/admin/registrations?pageSize=10000&columns=${needsEmail ? 'id,email' : 'id'}${mode === 'filtered' ? registrationFilterQuery() : formParam()}`;
   return async () => {
-    const res = await apiFetch(url);
+    const res = await fetchOrExplain(url, {}, 'Server není dostupný. Nic nebylo odesláno.');
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Příjemce se nepodařilo načíst (${res.status}). Nic nebylo odesláno.`);
+    if (!res.ok) throw new Error(`${data.error || `Příjemce se nepodařilo načíst (${res.status}).`} Nic nebylo odesláno.`);
     if (!Array.isArray(data.rows) || data.rows.length !== data.total) {
       throw new Error('Seznam příjemců není úplný. Nic nebylo odesláno.');
     }
@@ -71,10 +83,10 @@ export async function sendToRecipients({ mode, needsEmail = false, shownCount, u
   for (;;) {
     const recipientIds = await resolveIds();
     if (!recipientIds.length) return null;
-    const res = await apiFetch(url, { method: 'POST', body: JSON.stringify({ ...payload, recipientIds, expectedCount }) });
+    const res = await fetchOrExplain(url, { method: 'POST', body: JSON.stringify({ ...payload, recipientIds, expectedCount }) }, LOST_ANSWER);
     const data = await res.json().catch(() => ({}));
     if (res.ok) return data;
-    if (data.code !== 'RECIPIENT_COUNT_CHANGED') throw new Error(data.error || `Odeslání selhalo (${res.status}).`);
+    if (data.code !== 'RECIPIENT_COUNT_CHANGED') throw new Error(data.error || LOST_ANSWER);
     if (!confirm(`Zpráva půjde ${data.count} příjemcům (tlačítko ukazovalo ${expectedCount < 0 ? shownCount : expectedCount}).\n\nOdeslat?`)) return { cancelled: true };
     expectedCount = data.count;
   }

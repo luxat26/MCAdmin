@@ -1,20 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { insertRegistration, deleteRegistration, updateRegistrationField, db } from '../src/db.js';
 import { assertRecipientCount } from '../src/domain/recipient-count.js';
 import { buildMailTargets } from '../src/services/registrations-query.service.js';
 import { adminState } from '../public/js/admin/core/index.js';
 import { loadRegistrations } from '../public/js/admin/windows/registrations-grid.js';
 import { toggleOnlySelectedFilter } from '../public/js/admin/windows/registrations-selection.js';
-import { triggerBulkSend, sendTestEmailDirect, renderEmailPreview, updateEmailRecipientTargets } from '../public/js/admin/windows/email.js';
-import { triggerLiveMailBulkSend, updateLiveMailRecipientTargets } from '../public/js/admin/windows/live-mail.js';
+import { loadEmailModule, triggerBulkSend, sendTestEmailDirect, renderEmailPreview, onEmailTemplateSelect, updateEmailRecipientTargets } from '../public/js/admin/windows/email.js';
+import { loadLiveMailTemplates, triggerLiveMailBulkSend, updateLiveMailRecipientTargets, onLiveMailTemplateSelect } from '../public/js/admin/windows/live-mail.js';
 import { emailHistoryState } from '../public/js/admin/windows/email-history.js';
+import { liveMailHistoryState } from '../public/js/admin/windows/live-mail-history.js';
 
 // #420: „Vyfiltrovaní“ = všechny odpovídající registrace přes všechny stránky, číslo na tlačítku = počet oslovených.
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 const WINDOWS = {
-  'Pošta': { prefix: 'email', send: triggerBulkSend, update: updateEmailRecipientTargets, url: '/api/admin/email/send-bulk', needsEmail: true },
-  'Pošta Live': { prefix: 'liveMail', send: triggerLiveMailBulkSend, update: updateLiveMailRecipientTargets, url: '/api/admin/live-mail/send-bulk', needsEmail: false },
+  'Pošta': { prefix: 'email', send: triggerBulkSend, update: updateEmailRecipientTargets, url: '/api/admin/email/send-bulk', needsEmail: true, choose: onEmailTemplateSelect },
+  'Pošta Live': { prefix: 'liveMail', send: triggerLiveMailBulkSend, update: updateLiveMailRecipientTargets, url: '/api/admin/live-mail/send-bulk', needsEmail: false, choose: onLiveMailTemplateSelect },
 };
 
 /** Minimal DOM and a fake API over 120 registrations (every 10th without e-mail; filter/search q=x matches 1–80). */
@@ -70,7 +73,7 @@ function setup(t, { mode = 'filtered', respond } = {}) {
   });
   t.after(() => {
     globalThis.fetch = realFetch;
-    emailHistoryState.sentMap = { byTemplate: {}, bySubject: {} };
+    for (const state of [emailHistoryState, liveMailHistoryState]) state.sentMap = { byTemplate: {}, bySubject: {} };
     for (const key of ['document', 'window', 'confirm']) delete globalThis[key];
   });
   env.posts = (path) => env.calls.filter((c) => c.path === path && c.body);
@@ -125,7 +128,7 @@ for (const [name, w] of Object.entries(WINDOWS)) {
       failure = () => null;
       await loadRegistrations();
       for (const fail of [
-        () => { throw new Error('offline'); },
+        () => { throw new TypeError('Failed to fetch'); },
         () => ({ status: 500, body: { error: 'x' } }),
         () => ({ status: 200, body: { rows: env.rows.slice(0, 50), total: 120 } }),
         () => ({ status: 200, body: {} }),
@@ -133,10 +136,37 @@ for (const [name, w] of Object.entries(WINDOWS)) {
         failure = fail;
         await w.send();
         assert.deepEqual(env.posts(w.url), []);
-        assert.match(env.el(`${w.prefix}ProgressText`).textContent, /^Chyba/);
+        assert.match(env.el(`${w.prefix}ProgressText`).textContent, /^Chyba: .*Nic nebylo odesláno\.$/);
+        assert.doesNotMatch(env.el(`${w.prefix}ProgressText`).textContent, /Failed/);
         assert.equal(env.el(`${w.prefix}SendBulkBtn`).disabled, false);
       }
     }
+  });
+
+  test(`#420 ${name}: ztracená odpověď na odeslání netvrdí, že nic neodešlo`, async (t) => {
+    const env = setup(t, { respond: (url) => { if (url.pathname.endsWith('/send-bulk')) throw new TypeError('Failed to fetch'); return null; } });
+    await loadRegistrations();
+    await w.send();
+    assert.equal(env.el(`${w.prefix}ProgressText`).textContent, 'Chyba: Server neodpověděl. Zda se zpráva odeslala, ověřte v Historii.');
+  });
+
+  test(`#420 ${name}: šablona vyplní předmět i text a po úpravě předmětu se duplicity dál hledají podle ní`, async (t) => {
+    const templates = [{ id: 1, key: 'a', name: 'A', subject: 'SA', body: 'BA' }, { id: 2, key: 'zmena', name: 'B', subject: 'SB', body: 'BB' }];
+    const history = w.needsEmail ? emailHistoryState : liveMailHistoryState;
+    const env = setup(t, { respond: (url) => (url.pathname.endsWith('/templates') ? { status: 200, body: { templates } } : null) });
+    await (w.needsEmail ? loadEmailModule() : loadLiveMailTemplates());
+    await loadRegistrations();
+    const all = env.count(w.prefix);
+    history.sentMap = { byTemplate: { zmena: [1, 2, 3] }, bySubject: {} };
+    env.el(`${w.prefix}SkipAlreadySent`).checked = true;
+    env.el(`${w.prefix}TemplateSelect`).value = '2';
+    w.choose('2');
+    assert.deepEqual([env.el(`${w.prefix}SubjectInput`).value, env.el(`${w.prefix}BodyInput`).value], ['SB', 'BB']);
+    assert.equal(env.count(w.prefix), all - 3);
+    env.el(`${w.prefix}SubjectInput`).value = 'Upravený předmět';
+    w.update();
+    assert.equal(env.count(w.prefix), all - 3);
+    assert.equal(env.el(`${w.prefix}SkippedCountHint`).textContent, ' (3 již dostalo)');
   });
 
   test(`#420 ${name}: dvojklik pošle jeden požadavek, tlačítko je zamčené už při načítání příjemců`, async (t) => {
@@ -307,5 +337,56 @@ test('#420 server: cíle přes všechny stránky dle práv a odmítnutí jiného
     // Druhé odeslání s původním počtem: všichni už zprávu dostali, nic neodejde.
     const again = await (await api(url, superCookie, { ...payload, expectedCount: real })).json();
     assert.deepEqual([again.sent, again.skipped], [0, real]);
+    const twice = await (await api(url, superCookie, { ...payload, recipientIds: [ids[1], ids[1], String(ids[1])], customSubject: `${mark} dvakrát`, expectedCount: 1 })).json();
+    assert.equal(twice.sent, 1, 'opakované ID se osloví jednou');
+    campaigns.push([table, twice.campaignId]);
+  }
+
+  // ADR-003: správce bez práva na sloupec nesmí hádat jeho hodnotu přes předmět zprávy, kterou poslal někdo jiný.
+  const limited = `cil-${Date.now()}@test.local`;
+  db.prepare(`INSERT INTO users (email, name, role, status, columns, can_email, can_live_mail, access_admin, is_test, created_at)
+    VALUES (?, 'T', 'admin', 'active', '["first_name","email"]', 1, 1, 1, 1, datetime('now'))`).run(limited);
+  t.after(() => db.prepare('DELETE FROM users WHERE email = ?').run(limited));
+  const limitedCookie = await login(limited);
+  const target = ids[3];
+  updateRegistrationField(target, 'city', 'Brno');
+  for (const [url, table] of [['/api/admin/email/send-bulk', 'email_campaigns'], ['/api/admin/live-mail/send-bulk', 'live_mail_campaigns']]) {
+    const send = async (cookie, customSubject, extra = {}) => {
+      const res = await api(url, cookie, { recipientIds: [target], customSubject, customBody: 'x', skipAlreadySent: true, ...extra });
+      const data = await res.json();
+      if (data.campaignId) campaigns.push([table, data.campaignId]);
+      return { status: res.status, code: data.code, count: data.count, total: data.total, sent: data.sent, skipped: data.skipped };
+    };
+    await send(superCookie, `Mesto {{city}} ${mark}`);
+    await send(superCookie, `Oběd ${mark}`);
+    const probes = [];
+    for (const city of ['Brno', 'Praha']) probes.push(await send(limitedCookie, `Mesto ${city} ${mark}`, { expectedCount: -1 }));
+    assert.equal(probes[0].status, 409);
+    assert.deepEqual(probes[0], probes[1]);
+    assert.deepEqual(await send(limitedCookie, `Mesto Brno ${mark}`, { expectedCount: 1 }), await send(limitedCookie, `Mesto Praha ${mark}`, { expectedCount: 1 }));
+    // Kdo předměty vidí, má duplicity beze změny; obyčejný předmět se vynechá i správci bez práva.
+    assert.equal((await send(superCookie, `Mesto Brno ${mark}`)).skipped, 1);
+    assert.equal((await send(limitedCookie, `Oběd ${mark}`, { expectedCount: 1 })).skipped, 1);
+  }
+  const history = await (await api('/api/admin/live-mail/history', limitedCookie)).json();
+  assert.deepEqual(history.sentMap.bySubject, {}, 'mapa předmětů Pošty Live jen pro toho, kdo je smí vidět');
+});
+
+test('#420: moduly rozesílky se v administraci načtou jen jednou (jedna URL = jeden stav)', () => {
+  const root = path.resolve(import.meta.dirname, '../public');
+  const urls = new Map();
+  const visit = (url) => {
+    const file = url.split('?')[0];
+    if (urls.get(file)?.has(url)) return;
+    urls.set(file, (urls.get(file) || new Set()).add(url));
+    if (file.startsWith('/js/shared/')) return;
+    const code = fs.readFileSync(path.join(root, file), 'utf8');
+    for (const [, spec] of code.matchAll(/(?:\bfrom|^import)\s*['"](\.{1,2}\/[^'"]+)['"]/gm)) visit(path.posix.join(path.posix.dirname(file), spec));
+  };
+  const html = fs.readFileSync(path.join(root, 'admin.html'), 'utf8');
+  for (const [, src] of html.matchAll(/<script type="module" src="([^"]+)"/g)) visit(src);
+  for (const name of ['email', 'live-mail', 'mail-recipients', 'registrations-query']) {
+    const file = `/js/admin/windows/${name}.js`;
+    assert.deepEqual([...(urls.get(file) || [])], [file]);
   }
 });

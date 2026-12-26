@@ -10,7 +10,7 @@ import {
 } from '../core/template-var-picker.js';
 import { loadEmailHistoryCampaigns, countAlreadySentForCompose } from './email-history.js';
 import { emailSettingsState, updateEmailSimulationBadge, loadEmailSettingsForm } from './email-settings.js';
-import { knownRecipientIds, shownRecipientCount, sendToRecipients } from './mail-recipients.js';
+import { knownRecipientIds, shownRecipientCount, sendToRecipients, fetchOrExplain } from './mail-recipients.js';
 
 let emailTemplates = [];
 let emailPreviewDebounce = null;
@@ -284,7 +284,7 @@ async function sendTestEmail() {
   showActionToast('Odesílám testovací e-mail...');
 
   try {
-    const res = await apiFetch('/api/admin/email/test', {
+    const res = await fetchOrExplain('/api/admin/email/test', {
       method: 'POST',
       body: JSON.stringify({
         targetEmail,
@@ -293,7 +293,7 @@ async function sendTestEmail() {
         customBody: body,
         registrationId: activeReg ? activeReg.id : null
       })
-    });
+    }, 'Server neodpověděl, zkušební e-mail možná neodešel');
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Chyba při odesílání testu');
 

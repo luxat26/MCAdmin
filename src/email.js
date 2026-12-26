@@ -419,7 +419,8 @@ export async function sendBulkEmails({
   actor = 'admin',
   skipAlreadySent = false,
   allowedColumns = null,
-  expectedCount = null
+  expectedCount = null,
+  canSeeSubjects = true
 }) {
   const cfg = getEmailConfig();
   const baseTpl = template
@@ -441,12 +442,15 @@ export async function sendBulkEmails({
     const alreadySentSet = getAlreadySentRegistrationIds({
       templateKey: baseTpl.key || '',
       subject: baseTpl.subject || '',
+      literalOnly: !canSeeSubjects,
     });
     const filtered = recipients.filter((r) => !r.id || !alreadySentSet.has(Number(r.id)));
     skipped = recipients.length - filtered.length;
     targetRecipients = filtered;
   }
-  assertRecipientCount(expectedCount, targetRecipients.length);
+  // ADR-003: kdo nevidí předměty odeslaných zpráv, porovnává počet před vynecháním podle předmětu.
+  const isMatchedBySubject = !baseTpl.key || baseTpl.key === 'custom';
+  assertRecipientCount(expectedCount, canSeeSubjects || !isMatchedBySubject ? targetRecipients.length : recipients.length);
 
   const results = {
     total: targetRecipients.length,
