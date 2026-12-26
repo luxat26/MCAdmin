@@ -13,12 +13,15 @@ const CHANNELS = [
 const TITLE = Object.fromEntries(CHANNELS.map((c) => [c.key, c.title]));
 const SECRET_MASK = '••••••••';
 
+/** Heslo napsané uživatelem bez masky na začátku a konci; prázdné = pole je nedotčené (platí uložené heslo). */
+export const typedSecret = (value) => String(value ?? '').replace(/^•+|•+$/g, '');
+
 /** Účty relayů zjištěné ověřením: { [channel]: { user, remainingQuota } | { error } }. */
 const accounts = {};
 let cfgRef = null;
 
 const el = (id) => document.getElementById(id);
-const canVerify = () => Boolean(adminState.currentUser?.permissions?.superadmin);
+const isSuperadmin = () => Boolean(adminState.currentUser?.permissions?.superadmin);
 const methodValue = () => document.querySelector('input[name="cfgSendMethod"]:checked')?.value || 'relay';
 
 function accountHtml(key) {
@@ -37,6 +40,8 @@ function fromHtml(key) {
   return '<span style="color:#b00;">nenastaveno</span>';
 }
 
+const replyPlaceholder = (key) => cfgRef?.mailChannels?.[key]?.replyTo || accounts[key]?.user || 'účet, ze kterého se posílá';
+
 /** Vykreslí karty schránek z konfigurace (bez hesel; heslo jen jako „uloženo“). */
 export function renderRelayChannels(cfg) {
   cfgRef = cfg;
@@ -46,7 +51,6 @@ export function renderRelayChannels(cfg) {
     const ch = cfg.mailChannels?.[key] || {};
     // Výchozí adresa jen jako nápověda, ať se neuloží natrvalo.
     const shownReply = ch.replyToSet ? ch.replyTo || '' : '';
-    const replyPlaceholder = ch.replyTo || accounts[key]?.user || 'účet, ze kterého se posílá';
     const shownName = ch.fromNameSet ? ch.fromName || '' : '';
     return `<div class="mail-channel-card" data-channel="${key}">
       <b>${title}</b>
@@ -56,7 +60,7 @@ export function renderRelayChannels(cfg) {
         <input type="text" id="relayFromName-${key}" class="win-input" maxlength="100" value="${escapeHtml(shownName)}" placeholder="${escapeHtml(cfg.senderName || 'MC 2026')}">
       </label>
       <label>Odpovědi jdou na:
-        <input type="email" id="relayReplyTo-${key}" class="win-input" value="${escapeHtml(shownReply)}" placeholder="${escapeHtml(replyPlaceholder)}">
+        <input type="email" id="relayReplyTo-${key}" class="win-input" value="${escapeHtml(shownReply)}" placeholder="${escapeHtml(replyPlaceholder(key))}">
       </label>
       <label>URL webové aplikace${ch.fromEnv ? ' <span class="badge-tag">z Railway</span>' : ''}:
         <input type="url" id="relayUrl-${key}" class="win-input" value="${escapeHtml(ch.fromEnv ? '' : ch.url || '')}" placeholder="${escapeHtml(ch.url || 'https://script.google.com/macros/s/…/exec')}">
@@ -64,29 +68,43 @@ export function renderRelayChannels(cfg) {
       <label>Heslo relaye:
         <input type="password" id="relaySecret-${key}" class="win-input" autocomplete="new-password" value="${ch.hasSecret && !ch.fromEnv ? SECRET_MASK : ''}" placeholder="${ch.hasSecret ? 'uloženo' : ''}">
       </label>
-      ${canVerify() ? `<div><button type="button" class="win-btn" data-verify-relay="${key}">🔌 Ověřit</button></div>` : ''}
+      ${isSuperadmin() ? `<div><button type="button" class="win-btn" data-verify-relay="${key}">🔌 Ověřit</button></div>` : ''}
     </div>`;
   }).join('');
 }
 
-/** Přepne viditelnost světů Apps Script × SMTP podle zvoleného způsobu odesílání. */
+/**
+ * Přepne viditelnost světů Apps Script × SMTP podle zvoleného způsobu odesílání; schránky a údaje
+ * SMTP jen superadminovi. Skryté pole je i vypnuté, jinak by jeho kontrola v prohlížeči tiše blokovala uložení.
+ */
 export function applySendMethod(method = methodValue()) {
   const relayWorld = el('relayWorld');
   const smtpWorld = el('smtpWorld');
-  if (relayWorld) relayWorld.style.display = method === 'relay' ? '' : 'none';
-  if (smtpWorld) smtpWorld.style.display = method === 'smtp' ? '' : 'none';
+  const accountBox = el('smtpAccountBox');
+  const show = (box, visible, display = '') => {
+    if (!box) return;
+    box.style.display = visible ? display : 'none';
+    box.disabled = !visible;
+  };
+  show(relayWorld, method === 'relay' && isSuperadmin());
+  show(smtpWorld, method === 'smtp');
+  show(accountBox, isSuperadmin(), 'contents');
 }
 
-/** Naplní přepínač a schránky; jednou za načtení stránky ověří relaye (nic neodesílá). */
+/** Jednou za načtení stránky ověří relaye (nic neodesílá); server to dovolí jen superadminovi. */
+function verifyRelaysOnce(method) {
+  if (method !== 'relay' || !isSuperadmin() || verifyRelaysOnce.done) return;
+  verifyRelaysOnce.done = true;
+  verifyAllRelays();
+}
+
+/** Naplní přepínač (měnit ho smí jen superadmin) a schránky. */
 export function loadSendMethodForm(cfg) {
   const method = cfg?.sendMethod === 'smtp' ? 'smtp' : 'relay';
-  document.querySelectorAll('input[name="cfgSendMethod"]').forEach((r) => { r.checked = r.value === method; });
+  document.querySelectorAll('input[name="cfgSendMethod"]').forEach((r) => { r.checked = r.value === method; r.disabled = !isSuperadmin(); });
   applySendMethod(method);
   renderRelayChannels(cfg);
-  if (method === 'relay' && canVerify() && !loadSendMethodForm.verified) {
-    loadSendMethodForm.verified = true;
-    verifyAllRelays();
-  }
+  verifyRelaysOnce(method);
 }
 
 /** Údaje do POST /email/config: způsob odesílání a schránky (maskované heslo server ponechá). */
@@ -96,7 +114,7 @@ export function collectSendMethodSettings() {
   for (const { key } of CHANNELS) {
     relays[key] = {
       url: el(`relayUrl-${key}`)?.value.trim() ?? '',
-      secret: el(`relaySecret-${key}`)?.value ?? '',
+      secret: typedSecret(el(`relaySecret-${key}`)?.value),
       // Prázdné pole bez uložené volby = výchozí chování (nic neukládat).
       replyTo: el(`relayReplyTo-${key}`)?.value.trim() || (cfgRef?.mailChannels?.[key]?.replyToSet ? '' : undefined),
       fromName: el(`relayFromName-${key}`)?.value.trim() ?? '',
@@ -114,7 +132,13 @@ async function verifyAllRelays() {
       if (data.simulated) accounts[key] = { simulated: true };
       else if (data.channels?.[key]) accounts[key] = data.channels[key];
     }
-    renderRelayChannels(cfgRef);
+    // Jen účty, celé karty ne: uživatel už do nich mohl psát.
+    for (const { key } of CHANNELS) {
+      const fromEl = el(`relayFrom-${key}`);
+      if (fromEl) fromEl.innerHTML = fromHtml(key);
+      const replyEl = el(`relayReplyTo-${key}`);
+      if (replyEl) replyEl.placeholder = replyPlaceholder(key);
+    }
   } catch { /* zůstane „neověřeno“, ověřit jde tlačítkem */ }
 }
 
@@ -124,20 +148,24 @@ async function verifyOneRelay(key) {
   try {
     const res = await apiFetch('/api/admin/email/verify-relay', {
       method: 'POST',
-      body: JSON.stringify({ channel: key, url: el(`relayUrl-${key}`)?.value.trim(), secret: el(`relaySecret-${key}`)?.value }),
+      body: JSON.stringify({ channel: key, url: el(`relayUrl-${key}`)?.value.trim(), secret: typedSecret(el(`relaySecret-${key}`)?.value) }),
     });
     const data = await res.json();
     accounts[key] = res.ok && data.ok ? data : { error: data.error || 'Ověření selhalo' };
   } catch (err) {
     accounts[key] = { error: err.message };
   }
-  if (fromEl) fromEl.innerHTML = accountHtml(key);
+  // Uložení nastavení mohlo karty mezitím vykreslit znovu.
+  const shownEl = el(`relayFrom-${key}`);
+  if (shownEl) shownEl.innerHTML = accountHtml(key);
   showActionToast(accounts[key].error ? `Ověření selhalo: ${accounts[key].error}` : 'Spojení je funkční', accounts[key].error ? 'error' : undefined);
 }
 
 if (typeof document !== 'undefined') {
   document.addEventListener('change', (e) => {
-    if (e.target?.name === 'cfgSendMethod') applySendMethod(e.target.value);
+    if (e.target?.name !== 'cfgSendMethod') return;
+    applySendMethod(e.target.value);
+    verifyRelaysOnce(e.target.value);
   });
   document.addEventListener('click', (e) => {
     const key = e.target?.closest?.('[data-verify-relay]')?.dataset.verifyRelay;

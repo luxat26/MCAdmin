@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=49">
+  <link rel="stylesheet" href="/css/win98.css?v=50">
 </head>
 <body>
 
@@ -820,38 +820,40 @@
                   <fieldset class="win-fieldset" id="smtpWorld">
                     <legend class="win-legend">📡 SMTP (jeden účet pro všechny e-maily)</legend>
                     <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
-                      <!-- Rychlé předvolby -->
-                      <div style="display: flex; align-items: center; gap: 6px; padding: 4px; background: #fff; border: 1px solid #999; margin-bottom: 2px;">
-                        <span style="font-weight: bold; color: #333; font-size: 10px;">Rychlá předvolba:</span>
-                        <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="setSmtpPreset('seznam')">⚡ Seznam.cz</button>
-                        <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="setSmtpPreset('gmail')">⚡ Gmail</button>
-                        <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="setSmtpPreset('custom')">⚡ Vlastní</button>
-                      </div>
-
-                      <div style="display: flex; gap: 6px;">
-                        <div style="flex: 3;">
-                          <label style="font-weight: bold;">SMTP Host:</label>
-                          <input type="text" id="cfgSmtpHost" class="win-input" style="width: 100%;" placeholder="smtp.gmail.com" aria-label="SMTP host">
+                      <fieldset id="smtpAccountBox" style="display: contents;">
+                        <!-- Rychlé předvolby -->
+                        <div style="display: flex; align-items: center; gap: 6px; padding: 4px; background: #fff; border: 1px solid #999; margin-bottom: 2px;">
+                          <span style="font-weight: bold; color: #333; font-size: 10px;">Rychlá předvolba:</span>
+                          <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="setSmtpPreset('seznam')">⚡ Seznam.cz</button>
+                          <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="setSmtpPreset('gmail')">⚡ Gmail</button>
+                          <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="setSmtpPreset('custom')">⚡ Vlastní</button>
                         </div>
-                        <div style="flex: 1;">
-                          <label style="font-weight: bold;">Port:</label>
-                          <input type="number" id="cfgSmtpPort" class="win-input" style="width: 100%;" placeholder="465">
-                        </div>
-                      </div>
 
-                      <div>
-                        <label style="font-weight: bold;">Přihlašovací e-mail:</label>
-                        <input type="email" id="cfgSmtpUser" class="win-input" style="width: 100%;" placeholder="napr. vasejmeno@seznam.cz">
-                      </div>
-
-                      <div>
-                        <label style="font-weight: bold;">Heslo k SMTP / Heslo aplikace:</label>
-                        <div style="display: flex; gap: 4px; align-items: center;">
-                          <input type="password" id="cfgSmtpPass" class="win-input" style="flex: 1; font-family: monospace;" placeholder="••••••••••••••••" autocomplete="new-password">
-                          <button type="button" class="win-btn" id="btnToggleSmtpPass" style="padding: 2px 8px; font-size: 11px; white-space: nowrap;" onclick="toggleSmtpPasswordVisibility()">👁️ Zobrazit</button>
-                          <button type="button" class="win-btn" id="btnCopySmtpPass" style="padding: 2px 8px; font-size: 11px; white-space: nowrap;" onclick="copySmtpPassword()">📋 Kopírovat</button>
+                        <div style="display: flex; gap: 6px;">
+                          <div style="flex: 3;">
+                            <label style="font-weight: bold;">SMTP Host:</label>
+                            <input type="text" id="cfgSmtpHost" class="win-input" style="width: 100%;" placeholder="smtp.gmail.com" aria-label="SMTP host">
+                          </div>
+                          <div style="flex: 1;">
+                            <label style="font-weight: bold;">Port:</label>
+                            <input type="number" id="cfgSmtpPort" class="win-input" style="width: 100%;" placeholder="465">
+                          </div>
                         </div>
-                      </div>
+
+                        <div>
+                          <label style="font-weight: bold;">Přihlašovací e-mail:</label>
+                          <input type="email" id="cfgSmtpUser" class="win-input" style="width: 100%;" placeholder="napr. vasejmeno@seznam.cz">
+                        </div>
+
+                        <div>
+                          <label style="font-weight: bold;">Heslo k SMTP / Heslo aplikace:</label>
+                          <div style="display: flex; gap: 4px; align-items: center;">
+                            <input type="password" id="cfgSmtpPass" class="win-input" style="flex: 1; font-family: monospace;" placeholder="••••••••••••••••" autocomplete="new-password">
+                            <button type="button" class="win-btn" id="btnToggleSmtpPass" style="padding: 2px 8px; font-size: 11px; white-space: nowrap;" onclick="toggleSmtpPasswordVisibility()">👁️ Zobrazit</button>
+                            <button type="button" class="win-btn" id="btnCopySmtpPass" style="padding: 2px 8px; font-size: 11px; white-space: nowrap;" onclick="copySmtpPassword()">📋 Kopírovat</button>
+                          </div>
+                        </div>
+                      </fieldset>
 
                       <div>
                         <label>E-mail odesílatele a pro odpovědi:</label>

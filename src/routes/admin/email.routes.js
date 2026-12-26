@@ -93,10 +93,7 @@ emailRouter.post('/email/config', requireEmailPerm, (req, res) => {
     }
   }
   // Ochrana hesla: Pokud je heslo prázdné nebo maskované (hvězdičky/tečky), ponecháme stávající uložené heslo!
-  const rawPass = (update.smtpPass || '').trim();
-  if (!rawPass || rawPass === '********' || rawPass === '••••••••••••••••' || rawPass === '••••••••') {
-    update.smtpPass = cur.smtpPass;
-  }
+  if (!isTypedSecret(update.smtpPass)) update.smtpPass = cur.smtpPass;
 
   const prevStored = kvGet('email_config', {});
   const prevSim = prevStored.simulationMode !== undefined ? Boolean(prevStored.simulationMode) : Boolean(cur.simulationMode);
