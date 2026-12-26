@@ -44,7 +44,7 @@ function setup(t, { mode = 'selected', respond } = {}) {
   const answer = (url) => {
     if (url.startsWith('/api/admin/registrations?')) {
       const row = /formId=2/.test(url) ? NEW_ROW : OLD_ROW;
-      return { rows: [row], columns: ['first_name'], total: 1, grandTotal: 1, page: 1, pages: 1 };
+      return { rows: [row], columns: ['first_name'], total: 1, grandTotal: 1, page: 1, pages: 1, mailTargets: { matchedIds: [row.id], allIds: [row.id], emailIds: [row.id], nfcIds: [] } };
     }
     if (url.startsWith('/api/admin/forms') && !url.includes('/field-options')) return FORMS;
     return {};
@@ -175,7 +175,8 @@ test('#400: rozdělané načítání předchozího ročníku nevrátí jeho řá
   await late;
   assert.deepEqual(adminState.currentRegistrations.map((r) => r.id), [22]);
   assert.doesNotMatch(el('tableBody').innerHTML, /data-id="11"/);
-  assert.match(el('emailSendBulkBtn').textContent, /vyfiltrovaným \(1\)/);
+  assert.match(el('emailSendBulkLabel').textContent, /vyfiltrovaným/);
+  assert.equal(el('emailSendCountBadge').textContent, 1);
   calls.length = 0;
   t.mock.method(globalThis, 'setTimeout', () => 0);
   await triggerBulkSend();

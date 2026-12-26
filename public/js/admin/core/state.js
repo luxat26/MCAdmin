@@ -38,6 +38,7 @@ export const adminState = {
   expandedFilterColKey: null,
   lastCheckedIndex: null,
   grandTotalRows: 0,
+  mailTargets: null,
   kioskParticipants: [],
   kioskSummary: null,
   kioskSelectedId: null,

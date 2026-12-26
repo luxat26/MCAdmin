@@ -15,6 +15,7 @@ import {
   deleteLiveMailMessage,
   getSentLiveRegistrationMap
 } from '../../db/repos/live-mail.repo.js';
+import { canSeeAllRegistrationColumns, sanitizeSentMap } from '../../domain/email-history-visibility.js';
 import { compileLiveMessage, sendBulkLiveMessages } from '../../services/live-mail.service.js';
 import {
   broadcastKioskChange,
@@ -130,7 +131,7 @@ liveMailRouter.post('/live-mail/preview', requireLiveMailPerm, (req, res) => {
 });
 
 liveMailRouter.post('/live-mail/send-bulk', requireLiveMailPerm, (req, res) => {
-  const { recipientIds, templateId, templateKey, customSubject, customBody, skipAlreadySent } = req.body || {};
+  const { recipientIds, templateId, templateKey, customSubject, customBody, skipAlreadySent, expectedCount } = req.body || {};
   if (!Array.isArray(recipientIds) || recipientIds.length === 0) {
     return res.status(400).json({ error: 'Nebyli vybráni žádní příjemci.' });
   }
@@ -154,19 +155,21 @@ liveMailRouter.post('/live-mail/send-bulk', requireLiveMailPerm, (req, res) => {
       customBody,
       actor: actorOf(req.user),
       skipAlreadySent: Boolean(skipAlreadySent),
-      allowedColumns: req.perms?.columns || []
+      allowedColumns: req.perms?.columns || [],
+      expectedCount,
+      canSeeSubjects: canSeeAllRegistrationColumns(req.perms)
     });
     res.json({ ok: true, ...result });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message, code: err.code, count: err.count });
   }
 });
 
-liveMailRouter.get('/live-mail/history', requireLiveMailPerm, (_req, res) => {
+liveMailRouter.get('/live-mail/history', requireLiveMailPerm, (req, res) => {
   res.json({
     ok: true,
     campaigns: listLiveMailCampaigns(),
-    sentMap: getSentLiveRegistrationMap()
+    sentMap: sanitizeSentMap(getSentLiveRegistrationMap(), req.perms)
   });
 });
 
