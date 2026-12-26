@@ -8,6 +8,7 @@ import {
 } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { recordEmailCampaign, getAlreadySentRegistrationIds } from './db/repos/email-history.repo.js';
+import { assertRecipientCount } from './domain/recipient-count.js';
 import { interpolateTemplate } from './domain/template-vars.js';
 import { parsePriceNumber } from './domain/payment-status.js';
 import { formatCzDate } from './domain/payment-matching.js';
@@ -417,7 +418,8 @@ export async function sendBulkEmails({
   customBody,
   actor = 'admin',
   skipAlreadySent = false,
-  allowedColumns = null
+  allowedColumns = null,
+  expectedCount = null
 }) {
   const cfg = getEmailConfig();
   const baseTpl = template
@@ -444,6 +446,7 @@ export async function sendBulkEmails({
     skipped = recipients.length - filtered.length;
     targetRecipients = filtered;
   }
+  assertRecipientCount(expectedCount, targetRecipients.length);
 
   const results = {
     total: targetRecipients.length,

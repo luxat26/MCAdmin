@@ -9,6 +9,7 @@ import {
 } from '../db/repos/live-mail.repo.js';
 import { getVariableSymbol } from '../db/repos/variable-symbol.repo.js';
 import { withPublicBedLabels } from '../db/repos/catalog-usage.repo.js';
+import { assertRecipientCount } from '../domain/recipient-count.js';
 import { interpolateTemplate } from '../domain/template-vars.js';
 import { getWorkshopTemplateVars } from './catalog-options.service.js';
 import { broadcastKioskChange, broadcastPublicCardUpdate, broadcastLiveMailChange } from './kiosk-events.service.js';
@@ -71,7 +72,8 @@ export function compileLiveMessage({ template = {}, registration = {}, allowedCo
  *   customBody?: string,
  *   actor?: string,
  *   skipAlreadySent?: boolean,
- *   allowedColumns?: string[]|null
+ *   allowedColumns?: string[]|null,
+ *   expectedCount?: number|null
  * }} params
  * @returns {{
  *   total: number,
@@ -89,6 +91,7 @@ export function sendBulkLiveMessages({
   actor = 'admin',
   skipAlreadySent = false,
   allowedColumns = null,
+  expectedCount = null,
 } = {}) {
   const baseTpl = template
     ? {
@@ -122,6 +125,7 @@ export function sendBulkLiveMessages({
     skipped = targetRecipients.length - filtered.length;
     targetRecipients = filtered;
   }
+  assertRecipientCount(expectedCount, targetRecipients.length);
 
   const items = [];
   let pairedCount = 0;

@@ -146,7 +146,7 @@ export function switchActiveForm(formId) {
   adminState.currentFormId = nextId;
   if (adminState.currentViewId) resetToDefaultView();
   resetViewSelectionState();
-  Object.assign(adminState, { currentRegistrations: [], lastTotalMatchedRows: 0, grandTotalRows: 0 });
+  Object.assign(adminState, { currentRegistrations: [], lastTotalMatchedRows: 0, grandTotalRows: 0, mailTargets: null });
   const tbody = document.getElementById('tableBody');
   if (tbody) tbody.innerHTML = '';
   resetManualSelectionUI();

@@ -219,6 +219,26 @@ export function queryRegistrations(perms, params) {
   return { cols, rows };
 }
 
+/**
+ * ID pro počty příjemců Pošty a Pošty Live přes všechny stránky; kdo má e-mail nebo NFC, jen dle práv (ADR-003).
+ * @param {object} perms
+ * @param {object[]} matchedRows Všechny řádky odpovídající filtrům a hledání
+ * @param {string|number|null} [formId]
+ */
+export function buildMailTargets(perms, matchedRows, formId) {
+  const canEmail = Boolean(perms?.canEmail || perms?.superadmin);
+  const canLiveMail = Boolean(perms?.canLiveMail || perms?.superadmin);
+  if (!canEmail && !canLiveMail) return undefined;
+  const rows = allRegistrations(formId);
+  const idsWith = (key) => rows.filter((r) => String(r[key] || '').trim()).map((r) => r.id);
+  return {
+    matchedIds: matchedRows.map((r) => r.id),
+    allIds: rows.map((r) => r.id),
+    ...(canEmail && perms.columns.includes('email') ? { emailIds: idsWith('email') } : {}),
+    ...(canLiveMail ? { nfcIds: idsWith('nfc_uid') } : {}),
+  };
+}
+
 /** Projekce řádků jen na povolené sloupce (ADR-003) + odvozené příznaky dle práv. */
 export const projectRegistrations = (rows, cols, perms) => {
   const canSeePaymentColor = Boolean(perms?.columns?.includes('payment_status'));

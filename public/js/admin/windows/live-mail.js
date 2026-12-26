@@ -18,6 +18,7 @@ import {
   startLiveMailHistoryLiveSync,
   stopLiveMailHistoryLiveSync,
 } from './live-mail-history.js';
+import { knownRecipientIds, countPairedNfc, sendToRecipients } from './mail-recipients.js';
 
 export {
   initVariableFieldFocusTracking,
@@ -182,53 +183,26 @@ export async function renderLiveMailPreview() {
   }
 }
 
+const LIVE_SEND_LABELS = {
+  selected: 'Odeslat Live zprávu vybraným',
+  filtered: 'Odeslat Live zprávu vyfiltrovaným',
+  all: 'Odeslat Live zprávu všem v databázi',
+};
+
+/** Refreshes the recipient counts and the send button. */
 export function updateLiveMailRecipientTargets() {
   if (typeof document === 'undefined') return;
-  const regs = Array.isArray(adminState.currentRegistrations) ? adminState.currentRegistrations : [];
-  const selectedIds = adminState.selectedRegistrationIds instanceof Set ? adminState.selectedRegistrationIds : new Set();
+  const setText = (id, text) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(text);
+  };
   const mode = document.querySelector('input[name="liveMailTargetMode"]:checked')?.value
-    || (selectedIds.size > 0 ? 'selected' : 'filtered');
-
-  const filteredCount = regs.length;
-  const grandTotal = Number(adminState.grandTotalRows || adminState.lastTotalMatchedRows || filteredCount || 0);
-
-  const selectedEl = document.getElementById('liveMailTargetSelectedCount');
-  if (selectedEl) selectedEl.textContent = String(selectedIds.size);
-  const filteredEl = document.getElementById('liveMailTargetFilteredCount');
-  if (filteredEl) filteredEl.textContent = String(filteredCount);
-  const allEl = document.getElementById('liveMailTargetAllCount');
-  if (allEl) allEl.textContent = String(grandTotal);
-
-  const bulkBtn = document.getElementById('liveMailSendBulkBtn');
-  const badgeEl = document.getElementById('liveMailSendCountBadge');
-  const nfcHintEl = document.getElementById('liveMailNfcSummaryHint');
-
-  let count = 0;
-  let candidateIds = [];
-  let nfcHint = '';
-  if (mode === 'selected') {
-    candidateIds = Array.from(selectedIds);
-    count = candidateIds.length;
-    const pairedVisible = regs.filter((r) => selectedIds.has(Number(r.id)) && r.has_nfc).length;
-    nfcHint = count > 0 ? `(z toho s NFC: ${pairedVisible})` : '';
-    if (bulkBtn) bulkBtn.textContent = `🚀 Odeslat Live zprávu vybraným (${count})`;
-  } else if (mode === 'filtered') {
-    candidateIds = regs.map((r) => r.id);
-    count = candidateIds.length;
-    const pairedVisible = regs.filter((r) => r.has_nfc).length;
-    nfcHint = regs.length > 0 ? `(z toho s NFC: ${pairedVisible})` : '';
-    if (bulkBtn) bulkBtn.textContent = `🚀 Odeslat Live zprávu vyfiltrovaným (${count})`;
-  } else {
-    candidateIds = regs.map((r) => r.id);
-    count = grandTotal;
-    const pairedVisible = regs.filter((r) => r.has_nfc).length;
-    nfcHint = regs.length > 0 ? `(na stránce s NFC: ${pairedVisible}; ostatní uvidí po spárování)` : '';
-    if (bulkBtn) bulkBtn.textContent = `🚀 Odeslat Live zprávu všem v databázi (${count})`;
+    || (adminState.selectedRegistrationIds.size > 0 ? 'selected' : 'filtered');
+  for (const [key, id] of [['selected', 'liveMailTargetSelectedCount'], ['filtered', 'liveMailTargetFilteredCount'], ['all', 'liveMailTargetAllCount']]) {
+    setText(id, knownRecipientIds(key).length);
   }
 
-  if (nfcHintEl) nfcHintEl.textContent = nfcHint;
-  if (badgeEl) badgeEl.textContent = String(count);
-
+  const candidateIds = knownRecipientIds(mode);
   const tplId = document.getElementById('liveMailTemplateSelect')?.value;
   const activeTpl = liveMailTemplates.find((t) => String(t.id) === String(tplId));
   const subj = document.getElementById('liveMailSubjectInput')?.value || activeTpl?.subject || '';
@@ -237,40 +211,20 @@ export function updateLiveMailRecipientTargets() {
     subject: subj,
     candidateIds,
   });
-  const hintEl = document.getElementById('liveMailSkippedCountHint');
-  if (hintEl) {
-    hintEl.textContent = alreadySentCount > 0 ? ` (${alreadySentCount} již dostalo)` : '';
-  }
+  setText('liveMailSkippedCountHint', alreadySentCount > 0 ? ` (${alreadySentCount} již dostalo)` : '');
+  setText('liveMailNfcSummaryHint', candidateIds.length > 0 ? `(z toho s NFC: ${countPairedNfc(candidateIds)})` : '');
+
+  const isSkipping = Boolean(document.getElementById('liveMailSkipAlreadySent')?.checked);
+  setText('liveMailSendBulkLabel', LIVE_SEND_LABELS[mode]);
+  setText('liveMailSendCountBadge', candidateIds.length - (isSkipping ? alreadySentCount : 0));
 }
 
+let isLiveMailSending = false;
+
 export async function triggerLiveMailBulkSend() {
-  const regs = Array.isArray(adminState.currentRegistrations) ? adminState.currentRegistrations : [];
-  const selectedIds = adminState.selectedRegistrationIds instanceof Set ? adminState.selectedRegistrationIds : new Set();
+  if (isLiveMailSending) return;
   const mode = document.querySelector('input[name="liveMailTargetMode"]:checked')?.value || 'filtered';
-
-  let recipientIds = [];
-  if (mode === 'selected') {
-    recipientIds = Array.from(selectedIds);
-  } else if (mode === 'filtered') {
-    recipientIds = regs.map((r) => r.id);
-  } else {
-    try {
-      const formParam = adminState.currentFormId ? `&formId=${adminState.currentFormId}` : '';
-      const res = await apiFetch(`/api/admin/registrations?pageSize=10000&columns=id${formParam}`);
-      if (res.ok) {
-        const d = await res.json();
-        recipientIds = (d.rows || []).map((r) => r.id);
-      }
-    } catch {
-      recipientIds = regs.map((r) => r.id);
-    }
-  }
-
-  if (!recipientIds.length) {
-    showActionToast('Žádní účastníci k odeslání Live zprávy', 'error');
-    return;
-  }
-
+  const shownCount = Number(document.getElementById('liveMailSendCountBadge')?.textContent) || 0;
   const subject = document.getElementById('liveMailSubjectInput')?.value || '';
   const body = document.getElementById('liveMailBodyInput')?.value || '';
   const tplId = document.getElementById('liveMailTemplateSelect')?.value;
@@ -282,25 +236,26 @@ export async function triggerLiveMailBulkSend() {
   const progPct = document.getElementById('liveMailProgressPercent');
   const progInner = document.getElementById('liveMailProgressInner');
 
+  isLiveMailSending = true;
   if (btn) btn.disabled = true;
   if (progBox) progBox.style.display = 'block';
-  if (progText) progText.textContent = `Odesílám Live zprávy (${recipientIds.length})...`;
+  if (progText) progText.textContent = `Odesílám Live zprávy...`;
   if (progInner) progInner.style.width = '40%';
   if (progPct) progPct.textContent = '40 %';
 
   try {
-    const res = await apiFetch('/api/admin/live-mail/send-bulk', {
-      method: 'POST',
-      body: JSON.stringify({
-        recipientIds,
-        templateId: tplId,
-        customSubject: subject,
-        customBody: body,
-        skipAlreadySent,
-      }),
+    const data = await sendToRecipients({
+      mode,
+      shownCount,
+      url: '/api/admin/live-mail/send-bulk',
+      payload: { templateId: tplId, customSubject: subject, customBody: body, skipAlreadySent },
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Chyba při odesílání Pošty Live');
+    if (!data || data.cancelled) {
+      if (progBox) progBox.style.display = 'none';
+      showActionToast(data ? 'Odeslání zrušeno, nic neodešlo' : 'Žádní účastníci k odeslání Live zprávy', data ? 'info' : 'error');
+      window.loadRegistrations?.(false);
+      return;
+    }
 
     if (progInner) progInner.style.width = '100%';
     if (progPct) progPct.textContent = '100 %';
@@ -319,6 +274,7 @@ export async function triggerLiveMailBulkSend() {
     showActionToast('Chyba: ' + err.message, 'error');
     if (progText) progText.textContent = 'Chyba: ' + err.message;
   } finally {
+    isLiveMailSending = false;
     if (btn) btn.disabled = false;
   }
 }

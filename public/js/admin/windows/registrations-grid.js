@@ -17,9 +17,9 @@ import {
 } from '../core/index.js';
 import { updateEmailRecipientTargets } from './email.js';
 import { updateLiveMailRecipientTargets } from './live-mail.js';
+import { registrationFilterQuery } from './registrations-query.js';
 import { updateManualSelectionUI } from './registrations-selection.js';
 import {
-  getActiveFiltersPayload,
   renderActiveColumnFiltersBar,
   updateVisibleColBadge
 } from './column-filters-modal.js';
@@ -120,17 +120,13 @@ export async function loadRegistrations(isManualRefresh = false) {
     if (statusEl) statusEl.textContent = 'Načítám registrace...';
   }
 
-  const qInput = document.getElementById('searchInput');
-  const q = qInput ? qInput.value.trim() : '';
   const colsParam = adminState.selectedColumns.join(',');
   const formId = adminState.currentFormId;
-  const formParam = formId ? `&formId=${formId}` : '';
   // Řádky ročníku, ze kterého se mezitím odešlo, by šly zaškrtnout a hromadně smazat či oslovit.
   const isOtherEdition = () => formId !== adminState.currentFormId;
-  const filtersParam = encodeURIComponent(JSON.stringify(getActiveFiltersPayload()));
   const syncParam = isManualRefresh ? '&sync=1' : '';
 
-  const url = `/api/admin/registrations?page=${adminState.currentPage}&pageSize=${adminState.currentPageSize}&sort=${adminState.currentSort}&dir=${adminState.currentDir}&q=${encodeURIComponent(q)}&columns=${encodeURIComponent(colsParam)}&filters=${filtersParam}${formParam}${syncParam}`;
+  const url = `/api/admin/registrations?page=${adminState.currentPage}&pageSize=${adminState.currentPageSize}&sort=${adminState.currentSort}&dir=${adminState.currentDir}&columns=${encodeURIComponent(colsParam)}${registrationFilterQuery()}&mailTargets=1${syncParam}`;
 
   try {
     const res = await apiFetch(url);
@@ -152,11 +148,8 @@ export async function loadRegistrations(isManualRefresh = false) {
     adminState.totalPages = data.pages;
 
     // Aktualizace počtů pro poštovní modul
+    updateAdminState({ grandTotalRows: data.grandTotal || data.total || 0, mailTargets: data.mailTargets || null });
     updateEmailRecipientTargets();
-    const targetAllEl = document.getElementById('emailTargetAllCount');
-    if (targetAllEl) targetAllEl.textContent = data.grandTotal || data.total || 0;
-
-    updateAdminState({ grandTotalRows: data.grandTotal || data.total || 0 });
     updateLiveMailRecipientTargets();
 
     lastRenderedCols = data.columns || [];

@@ -115,6 +115,8 @@ export function toggleOnlySelectedFilter() {
   }
 
   renderTableRows(adminState.currentRegistrations, adminState.selectedColumns);
+  updateEmailRecipientTargets();
+  updateLiveMailRecipientTargets();
 }
 
 export function updateManualSelectionUI() {
@@ -155,10 +157,7 @@ export function updateManualSelectionUI() {
   if (btnLiveMail) btnLiveMail.style.display = canLiveMail ? 'inline-block' : 'none';
 
   // Update target radio count in Pošta & Pošta Live
-  const emailSelectedCountEl = document.getElementById('emailTargetSelectedCount');
-  if (emailSelectedCountEl) {
-    emailSelectedCountEl.textContent = count;
-  }
+  updateEmailRecipientTargets();
   updateLiveMailRecipientTargets();
 
   // Update selectAll checkbox state

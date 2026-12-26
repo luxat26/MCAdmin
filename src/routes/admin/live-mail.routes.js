@@ -130,7 +130,7 @@ liveMailRouter.post('/live-mail/preview', requireLiveMailPerm, (req, res) => {
 });
 
 liveMailRouter.post('/live-mail/send-bulk', requireLiveMailPerm, (req, res) => {
-  const { recipientIds, templateId, templateKey, customSubject, customBody, skipAlreadySent } = req.body || {};
+  const { recipientIds, templateId, templateKey, customSubject, customBody, skipAlreadySent, expectedCount } = req.body || {};
   if (!Array.isArray(recipientIds) || recipientIds.length === 0) {
     return res.status(400).json({ error: 'Nebyli vybráni žádní příjemci.' });
   }
@@ -154,11 +154,12 @@ liveMailRouter.post('/live-mail/send-bulk', requireLiveMailPerm, (req, res) => {
       customBody,
       actor: actorOf(req.user),
       skipAlreadySent: Boolean(skipAlreadySent),
-      allowedColumns: req.perms?.columns || []
+      allowedColumns: req.perms?.columns || [],
+      expectedCount
     });
     res.json({ ok: true, ...result });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message, code: err.code, count: err.count });
   }
 });
 
