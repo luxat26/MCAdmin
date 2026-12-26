@@ -54,6 +54,14 @@ const printState = {
 };
 /** Pořadí načítání: odpověď platí jen pro poslední vyžádanou sestavu, pozdní se zahodí. */
 let loadSeq = 0;
+/**
+ * Rozpracovaný tisk. Mobilní prohlížeče na `window.print()` nečekají a stránku vykreslují později, i opakovaně
+ * (změna papíru), pokaždé mezi `beforeprint` a `afterprint`. Tisk proto končí až další akcí uživatele na stránce,
+ * což stačí i tam, kde `afterprint` nepřijde.
+ * @type {{ report: string, css: string }|null}
+ */
+let printJob = null;
+const PRINT_JOB_END_EVENTS = ['pointerdown', 'keydown', 'popstate'];
 const LOADING_TEXT = 'Sestava se ještě načítá…';
 
 /**
@@ -294,6 +302,7 @@ export async function openPrintCenter() {
 }
 
 export function closePrintCenter() {
+  endPrintJob();
   closeModal(BACKDROP_ID);
 }
 
@@ -334,6 +343,33 @@ export function setPrintOption(key, value) {
   renderPrintCenter();
 }
 
+/** Tisková podoba stránky (`body[data-print]` + orientace papíru) pro rozpracovaný tisk. */
+function applyPrintStyles() {
+  if (!printJob) return;
+  let pageStyle = $(PAGE_STYLE_ID);
+  if (!pageStyle) {
+    pageStyle = document.createElement('style');
+    pageStyle.id = PAGE_STYLE_ID;
+    document.head.appendChild(pageStyle);
+  }
+  pageStyle.textContent = printJob.css;
+  document.body.dataset.print = printJob.report;
+}
+
+function removePrintStyles() {
+  delete document.body.dataset.print;
+  $(PAGE_STYLE_ID)?.remove();
+}
+
+/** Konec tisku: další tisk stránky (Ctrl+P) už sestavu nevytiskne. */
+function endPrintJob() {
+  printJob = null;
+  removePrintStyles();
+  window.removeEventListener('beforeprint', applyPrintStyles);
+  window.removeEventListener('afterprint', removePrintStyles);
+  for (const type of PRINT_JOB_END_EVENTS) window.removeEventListener(type, endPrintJob, true);
+}
+
 /** Tisk: sestava se vloží do samostatné oblasti pod <body>, @media print skryje zbytek stránky. */
 export function printCurrentReport() {
   const report = currentReport();
@@ -351,20 +387,12 @@ export function printCurrentReport() {
   }
   area.innerHTML = (report.id === 'ws-doors' ? '' : `<h1 class="print-title">${escapeHtml(title)}${report.source === 'schedule' && printState.day ? ` – ${escapeHtml(printState.day)}` : ''}</h1>`)
     + renderReportHtml();
-  const pageStyle = document.createElement('style');
-  pageStyle.id = PAGE_STYLE_ID;
-  pageStyle.textContent = pageStyleCss(printState.orientation);
-  document.head.appendChild(pageStyle);
-  document.body.dataset.print = report.id;
-  const cleanup = () => {
-    delete document.body.dataset.print;
-    $(PAGE_STYLE_ID)?.remove();
-    window.removeEventListener('afterprint', cleanup);
-  };
-  window.addEventListener('afterprint', cleanup);
+  printJob = { report: report.id, css: pageStyleCss(printState.orientation) };
+  applyPrintStyles();
+  window.addEventListener('beforeprint', applyPrintStyles);
+  window.addEventListener('afterprint', removePrintStyles);
+  for (const type of PRINT_JOB_END_EVENTS) window.addEventListener(type, endPrintJob, true);
   window.print();
-  // Některé WebView afterprint nevyšlou; print() je blokující, takže lze uklidit hned.
-  if (document.body.dataset.print) setTimeout(cleanup, 0);
 }
 
 if (typeof window !== 'undefined') {
