@@ -83,6 +83,7 @@ export function normalizePhone(raw, defaultCountryCode = '+420') {
  * @returns {{ok: true, value: string} | {ok: false, error: string}}
  */
 export function normalizeValue(col, raw) {
+  if (typeof raw === 'object' && raw !== null) return { ok: false, error: 'Neplatná hodnota.' };
   let v = raw === null || raw === undefined ? '' : String(raw).trim();
 
   if (col.type === 'bool') {

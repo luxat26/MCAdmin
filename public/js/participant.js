@@ -3,10 +3,10 @@
 //  Airy Liquid Glass UI – ES6 Module
 // ==========================================================================
 
-import { loadAccommodationData, hasSharedRoom, setServerToday, resetAccommodation, updateLivePriceTally, accChoiceKey, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
+import { loadAccommodationData, hasSharedRoom, setServerToday, resetAccommodation, updateLivePriceTally, accChoiceKey, isPlaceUnavailable, describeUnavailablePlace, revalidateSelectedBedForGender, isAccommodationEmpty, participantAccState } from './participant/accommodation-picker.js';
 import { enhanceMealPicker } from './participant/meal-picker.js';
 import { updateConditionalFields, isFieldInDiscountRule, readSubmission } from './participant/form-rules-ui.js';
-import { enhanceLiquidControls, closeAllLiquidPopovers } from './participant/liquid-controls.js';
+import { enhanceLiquidControls, closeAllLiquidPopovers, getLiquidControlError } from './participant/liquid-controls.js';
 import { enhanceWorkshopCards, syncWorkshopCards } from './participant/workshop-cards.js';
 import { refreshSelectOptions } from './participant/catalog-options.js';
 import {
@@ -90,6 +90,7 @@ export async function initParticipantForm() {
 
     participantAccState.pricing = formMeta.pricing || null;
     participantAccState.bedOffered = (formMeta.fields || []).some((f) => f.key === 'accommodation_bed');
+    participantAccState.requiredKeys = new Set((formMeta.fields || []).filter((f) => f.required).map((f) => f.key));
     setServerToday(formMeta.today);
     renderFormFields(formMeta.fields || []);
     setupLayoutMode(formMeta.layout_mode || 'steps');
@@ -172,6 +173,7 @@ function renderFormFields(fields) {
   form.addEventListener('input', onFormInput);
   form.addEventListener('change', onFormChange);
   enhanceMealPicker(form, formMeta?.pricing?.priceList?.mealPlan, escapeHtml);
+  if (formMeta.today) form.elements.birth_date?.setAttribute?.('max', formMeta.today);
   enhanceLiquidControls(form);
   updateConditionalFields(formMeta);
   enhanceWorkshopCards(form, mainFields);
@@ -207,14 +209,19 @@ function setupLayoutMode(mode) {
   });
 }
 
-/** Must the visitor pick a bed (or just a house)? Not when the picker is hidden by a rule or the edition has no house (#457). */
+/** Has the bed picker nothing to choose from: the edition has no house (#457), or the rules lock a place that cannot be had (#385)? */
+const isNothingToChoose = () => isAccommodationEmpty() || isPlaceUnavailable();
+
+const isPlaceChosen = () => !!document.getElementById(`f_${accChoiceKey()}`)?.value;
+
+/** Must the visitor pick a bed (or just a house)? Not when a rule hides the picker or there is nothing to choose from. */
 function isBedChoiceRequired() {
-  return !isAccommodationEmpty() && !document.getElementById('accommodationPickerRoot')?.closest?.('.lg-rule-hidden');
+  return !isNothingToChoose() && !document.getElementById('accommodationPickerRoot')?.closest?.('.lg-rule-hidden');
 }
 
 /** Fields the visitor cannot fill in: missing, hidden, or set by the bed picker that has nothing to offer. */
 function isFieldSkipped(key, el) {
-  return !el || !!el.closest?.('.lg-rule-hidden') || (BED_PICKER_KEYS.has(key) && isAccommodationEmpty());
+  return !el || !!el.closest?.('.lg-rule-hidden') || (BED_PICKER_KEYS.has(key) && isNothingToChoose());
 }
 
 /**
@@ -227,13 +234,14 @@ export function isStepComplete(stepIndex) {
   if (!step || typeof document === 'undefined') return false;
   const form = document.getElementById('participantForm');
   if (!form) return false;
-  if (step.isAccommodation && isBedChoiceRequired() && !document.getElementById(`f_${accChoiceKey()}`)?.value) return false;
+  if (step.isAccommodation && isBedChoiceRequired() && !isPlaceChosen()) return false;
 
   let hasReq = !!step.isAccommodation;
   let hasAny = false;
   for (const f of step.fields || []) {
     const el = form.elements?.[f.key];
     if (isFieldSkipped(f.key, el)) continue;
+    if (getLiquidControlError(el)) return false;
     const filled = f.type === 'bool' ? !!el.checked : !!String(el.value || '').trim();
     if (filled) hasAny = true;
     if (f.required) {
@@ -256,7 +264,7 @@ function validateStepFields(stepIndex) {
 
   if (step.isAccommodation && isBedChoiceRequired()) {
     const key = accChoiceKey();
-    if (!document.getElementById(`f_${key}`)?.value) {
+    if (!isPlaceChosen()) {
       setFieldError(key, participantAccState.bedOffered
         ? `Vyberte si prosím ${hasSharedRoom() ? 'lůžko nebo místo ve společné místnosti,' : 'konkrétní lůžko'} nebo zvolte možnost Vlastní / Bez ubytování.`
         : 'Vyberte si prosím ubytovací objekt.');
@@ -265,10 +273,14 @@ function validateStepFields(stepIndex) {
   }
 
   for (const f of step.fields) {
-    if (!f.required) continue;
     const el = form.elements[f.key];
     if (isFieldSkipped(f.key, el)) continue;
-    if (f.type === 'bool') {
+    const typedError = getLiquidControlError(el);
+    if (typedError) {
+      setFieldError(f.key, typedError);
+      valid = false;
+    } else if (!f.required) continue;
+    else if (f.type === 'bool') {
       if (!el.checked) {
         setFieldError(f.key, 'Toto potvrzení je povinné.');
         valid = false;
@@ -372,6 +384,7 @@ async function refreshOffer(errors) {
   const added = Object.fromEntries(lost.map((k) => [k, 'Vybraná možnost už není v nabídce. Vyberte si prosím jinou.']));
   if (isPlaceDropped) added[accKey] = 'Vybrané ubytování už není v nabídce. Vyberte si prosím jiné.';
   for (const k of Object.keys(added)) if (k in errors || !isFieldErrorVisible(k)) delete added[k];
+  if (isPlaceUnavailable() && (accKey in errors || accKey in added)) added[accKey] = describeUnavailablePlace(errors[accKey]);
   if (Object.keys(added).length) showFieldErrors({ ...errors, ...added });
   else goToStep();
 }
@@ -409,7 +422,7 @@ export async function onSubmitParticipantForm(e) {
     }
     if (firstInvalidStep !== null) {
       goToStep(firstInvalidStep);
-      showErrorBanner('Před odesláním přihlášky prosím doplňte povinná pole ve zvýrazněné fázi.');
+      showErrorBanner('Před odesláním přihlášky prosím doplňte povinná pole a opravte zvýrazněné chyby.');
       revealErrorBanner();
       return;
     }

@@ -98,6 +98,34 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
   const root = document.getElementById(targetRootId);
   if (!root) return;
 
+  root.dataset.accRootId = targetRootId;
+  root.dataset.accBuilderMode = isBuilderMode ? '1' : '0';
+  if (!root.dataset.accEventsBound) {
+    root.dataset.accEventsBound = '1';
+    root.addEventListener('click', (e) => {
+      const target = e.target.closest('[data-acc-action]');
+      if (!target) return;
+      const rootId = root.dataset.accRootId || 'builderAccommodationPickerRoot';
+      const builderMode = root.dataset.accBuilderMode === '1';
+      const action = target.dataset.accAction;
+      if (action === 'clear') {
+        clearInternalSelectedBed(rootId, builderMode);
+      } else if (action === 'select-house') {
+        selectInternalHouse(target.dataset.houseId || '', rootId, builderMode);
+      } else if (action === 'select-bed') {
+        selectInternalBed(
+          target.dataset.houseName || '',
+          target.dataset.bedLabel || '',
+          Number(target.dataset.priceCzk || 0),
+          Number(target.dataset.priceEur || 0),
+          target.dataset.roomName || '',
+          rootId,
+          builderMode
+        );
+      }
+    });
+  }
+
   if (!internalAccommodationHouses.length) {
     const message = {
       loading: 'Načítám přehled pokojů a lůžek...',
@@ -123,10 +151,10 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
           <span style="font-size: 16px;">🛏️</span>
           <div>
             <strong>${isBuilderMode ? 'Vyzkoušený výběr:' : 'Vybráno:'}</strong> ${escapeHtml(selectedInternalBed.houseName)} &bull; ${escapeHtml(selectedInternalBed.bedLabel)}
-            <span style="margin-left: 6px; font-weight: bold; color: #000080;">(${selectedInternalBed.priceCzk} Kč / ${selectedInternalBed.priceEur} €)</span>
+            <span style="margin-left: 6px; font-weight: bold; color: #000080;">(${Number(selectedInternalBed.priceCzk || 0)} Kč / ${Number(selectedInternalBed.priceEur || 0)} €)</span>
           </div>
         </div>
-        <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="clearInternalSelectedBed('${targetRootId}', ${isBuilderMode})">Zrušit / Změnit</button>
+        <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" data-acc-action="clear">Zrušit / Změnit</button>
       </div>
     `;
   } else if (!isBuilderMode) {
@@ -143,11 +171,14 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
   const houseTilesHtml = internalAccommodationHouses.map((h) => {
     const isActive = h.id === curHouse.id;
     const isSelectedInThisHouse = selectedInternalBed && selectedInternalBed.houseName === h.name;
-    const priceText = h.priceCzk ? `${h.priceCzk} Kč / ${h.priceEur} €` : 'Zdarma';
-    const capText = h.unlimited ? 'Neomezeno' : (h.freeBeds > 0 ? `${h.freeBeds} volných` : 'Vyprodáno');
+    const housePriceCzk = Number(h.priceCzk || 0);
+    const housePriceEur = Number(h.priceEur || 0);
+    const freeBeds = Number(h.freeBeds || 0);
+    const priceText = housePriceCzk ? `${housePriceCzk} Kč / ${housePriceEur} €` : 'Zdarma';
+    const capText = h.unlimited ? 'Neomezeno' : (freeBeds > 0 ? `${freeBeds} volných` : 'Vyprodáno');
 
     return `
-      <div class="acc-house-tile ${isActive ? 'active' : ''}" onclick="selectInternalHouse('${escapeHtml(h.id)}', '${targetRootId}', ${isBuilderMode})" style="cursor: pointer;">
+      <div class="acc-house-tile ${isActive ? 'active' : ''}" data-acc-action="select-house" data-house-id="${escapeHtml(h.id)}" style="cursor: pointer;">
         <div>
           <div class="acc-house-tile-title" style="font-size: 11px;">
             ${escapeHtml(h.shortName || h.name)}
@@ -167,6 +198,10 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
   let canvasHtml = '';
   if (curHouse.unlimited) {
     const isChosen = selectedInternalBed && (selectedInternalBed.houseName === curHouse.name || selectedInternalBed.houseName === curHouse.shortName);
+    const unlimitedBedLabel = curHouse.id === 'nepotrebuji' ? 'Bez ubytování' : 'Vlastní ubytování';
+    const btnAttrs = isChosen
+      ? 'data-acc-action="clear" title="Kliknutím výběr zrušíte"'
+      : `data-acc-action="select-bed" data-house-name="${escapeHtml(curHouse.name)}" data-bed-label="${escapeHtml(unlimitedBedLabel)}" data-price-czk="0" data-price-eur="0" data-room-name="${escapeHtml(curHouse.name)}"`;
     canvasHtml = `
       <div class="acc-rooms-canvas">
         <div class="acc-room-card card-unlimited ${isChosen ? 'card-selected-red' : ''}" style="text-align: center; padding: 16px 12px; background: #fff;">
@@ -177,9 +212,7 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
           <p style="margin: 0 0 10px 0; font-size: 11px; color: #475569; max-width: 440px; margin-inline: auto;">
             ${escapeHtml(curHouse.subtitle || 'Pokud si účastník zajišťuje nocleh sám nebo na akci dojíždí, zvolí tuto možnost.')}
           </p>
-          <button type="button" class="win-btn ${isChosen ? 'btn-default' : ''}" onclick="${isChosen
-            ? `clearInternalSelectedBed('${targetRootId}', ${isBuilderMode})`
-            : `selectInternalBed('${escapeHtml(curHouse.name)}', '${curHouse.id === 'nepotrebuji' ? 'Bez ubytování' : 'Vlastní ubytování'}', 0, 0, '${escapeHtml(curHouse.name)}', '${targetRootId}', ${isBuilderMode})`}"${isChosen ? ' title="Kliknutím výběr zrušíte"' : ''}>
+          <button type="button" class="win-btn ${isChosen ? 'btn-default' : ''}" ${btnAttrs}>
             ${isChosen ? '✓ Vybráno' : `Zvolit ${escapeHtml(curHouse.shortName || curHouse.name)}`}
           </button>
         </div>
@@ -191,6 +224,10 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
       if (r.badgeColor === '#e53935') cardClass += ' card-female';
       else if (r.badgeColor === '#039be5') cardClass += ' card-male';
       else if (r.badgeColor === '#5e35b1') cardClass += ' card-family';
+      const roomPriceCzk = Number(r.priceCzk || 0);
+      const roomPriceEur = Number(r.priceEur || 0);
+      const roomFreeCount = Number(r.freeCount || 0);
+      const roomBedsCount = Number(r.bedsCount || 0);
 
       // Zjistíme, zda je v tomto pokoji vybrané lůžko účastníka
       const isRoomSelected = !!(selectedInternalBed &&
@@ -209,14 +246,14 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
       }
 
       const bedsHtml = (r.beds || []).map((b) => {
-        const bedText = r.shared ? `Místo (volno ${r.freeCount})` : `Lůžko ${b.bedIndex}`; // společná místnost má jedinou volbu (#477)
+        const bedText = r.shared ? `Místo (volno ${roomFreeCount})` : `Lůžko ${Number(b.bedIndex || 0)}`; // společná místnost má jedinou volbu (#477)
         const isThisSelected = selectedInternalBed &&
           (selectedInternalBed.houseName === curHouse.name || selectedInternalBed.houseName === curHouse.shortName) &&
           (selectedInternalBed.bedLabel && selectedInternalBed.bedLabel.toLowerCase() === b.bedLabel.toLowerCase());
 
         if (isThisSelected) {
           return `
-            <div class="acc-bed-item" onclick="clearInternalSelectedBed('${targetRootId}', ${isBuilderMode})" title="Aktuálně vybrané lůžko ${escapeHtml(b.bedLabel)} – kliknutím výběr zrušíte">
+            <div class="acc-bed-item" data-acc-action="clear" title="Aktuálně vybrané lůžko ${escapeHtml(b.bedLabel)} – kliknutím výběr zrušíte">
               <div class="acc-bed-arch selected selected-red" title="Kliknutím výběr zrušíte">
                 <span class="acc-bed-check">✓</span>
               </div>
@@ -237,7 +274,7 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
         }
 
         return `
-          <div class="acc-bed-item" onclick="selectInternalBed('${escapeHtml(curHouse.name)}', '${escapeHtml(b.bedLabel)}', ${r.priceCzk}, ${r.priceEur}, '${escapeHtml(r.name)}', '${targetRootId}', ${isBuilderMode})" title="Kliknutím vybrat lůžko ${b.bedLabel}">
+          <div class="acc-bed-item" data-acc-action="select-bed" data-house-name="${escapeHtml(curHouse.name)}" data-bed-label="${escapeHtml(b.bedLabel)}" data-price-czk="${roomPriceCzk}" data-price-eur="${roomPriceEur}" data-room-name="${escapeHtml(r.name)}" title="Kliknutím vybrat lůžko ${escapeHtml(b.bedLabel)}">
             <div class="acc-bed-arch available" title="Kliknutím vybrat lůžko">
               <span class="acc-bed-plus">+</span>
             </div>
@@ -255,7 +292,7 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
               ${r.badge ? `<span class="acc-room-badge">${escapeHtml(r.badge)}</span>` : ''}
             </div>
             <span class="acc-room-price" style="font-size: 10px; color: ${isRoomSelected ? '#b30000' : '#555'}; font-weight: ${isRoomSelected ? 'bold' : 'normal'};">
-              ${r.priceCzk} Kč &bull; ${r.freeCount} / ${r.bedsCount} volno
+              ${roomPriceCzk} Kč &bull; ${roomFreeCount} / ${roomBedsCount} volno
             </span>
           </div>
           <div class="acc-beds-row">

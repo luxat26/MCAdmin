@@ -166,6 +166,16 @@ export function deleteUserSessions(userId) {
 }
 
 /**
+ * Smaže všechny vypršelé sessions (`expires_at <= nowMs`) uvnitř tx().
+ * @param {number} [nowMs=Date.now()]
+ * @returns {number} Počet smazaných řádků
+ */
+export function pruneExpiredSessions(nowMs = Date.now()) {
+  const info = tx(() => db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowMs));
+  return Number(info.changes || 0);
+}
+
+/**
  * Vytvoří nebo aktualizuje OAuth uživatele (jméno, avatar, případně superadmin roli) v tx().
  * @param {{ email: string, name?: string, picture?: string, isSuper?: boolean }} [options={}]
  * @returns {object} Surový DB řádek uživatele

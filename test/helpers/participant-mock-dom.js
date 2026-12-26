@@ -140,7 +140,16 @@ class MiniElement {
     revision += 1;
   }
 
-  focus() { focused = this; }
+  // Like a browser: a disabled control takes neither the focus nor a click, and the field losing the focus is told.
+  focus() {
+    if (this.disabled || focused === this) return;
+    const previous = focused;
+    focused = this;
+    previous?.dispatchEvent({ type: 'blur' });
+  }
+
+  click() { if (!this.disabled) this.dispatchEvent({ type: 'click', bubbles: true }); }
+  getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, width: 0 }; }
   scrollIntoView() {}
   contains(el) { return el === this || this.descendants().includes(el); }
 
@@ -155,9 +164,9 @@ class MiniElement {
   addEventListener(type, fn) { if (!(this.listeners[type] ||= []).includes(fn)) this.listeners[type].push(fn); }
   removeEventListener(type, fn) { this.listeners[type] = (this.listeners[type] || []).filter((x) => x !== fn); }
 
-  dispatchEvent({ type, bubbles }) {
-    const event = { type, bubbles, target: this, preventDefault() {} };
-    for (let el = this; el; el = bubbles ? el.parentNode : null) for (const fn of el.listeners[type] || []) fn(event);
+  dispatchEvent({ type, bubbles, key }) {
+    const event = { type, bubbles, key, target: this, preventDefault() {} };
+    for (let el = this; el; el = bubbles ? el.parentNode : null) for (const fn of [...(el.listeners[type] || [])]) fn(event);
     return true;
   }
 
@@ -204,6 +213,6 @@ export function createParticipantDocument({ parsePicker = false } = {}) {
     getElementById: (id) => root.find((e) => e.attrs.id === id) || null,
     querySelector: (sel) => root.querySelector(sel),
     querySelectorAll: (sel) => root.querySelectorAll(sel),
-    addEventListener() {},
+    addEventListener: (type, fn) => root.addEventListener(type, fn),
   };
 }
