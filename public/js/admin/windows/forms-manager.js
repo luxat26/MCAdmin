@@ -2,9 +2,12 @@
 //  Win98 Admin Module: Přepínač databází a okno Databáze (vytvoření, přejmenování, smazání formuláře)
 // =============================================================================
 
-import { escapeHtml, apiFetch, showActionToast, openModal, closeModal, adminState } from '../core/index.js';
+import { escapeHtml, apiFetch, showActionToast, openModal, closeModal, adminState, resetViewSelectionState } from '../core/index.js';
 import { getUserPermissionsFlags, openAdminWorkspace, isAdminWorkspaceLoaded } from './auth-session.js';
 import { loadRegistrations } from './registrations-grid.js';
+import { resetManualSelectionUI } from './registrations-selection.js';
+import { resetToDefaultView } from './saved-views.js';
+import { renderActiveColumnFiltersBar, updateVisibleColBadge } from './column-filters-modal.js';
 import { copyLinkWithLabel, copyLinkToast } from '../core/copy-link.js';
 
 // ------------------------------------------------ Form & Database Switcher ----
@@ -131,8 +134,28 @@ export function openAdminParticipantPreview(customSlug) {
   showActionToast('Otevřen náhled účastnického webu');
 }
 
+/**
+ * Jediné místo, kde se mění vybraný ročník. Výběr řádků, filtry, uložený pohled i načtené řádky
+ * patří předchozímu ročníku, hromadné akce by jinak mířily na jeho registrace.
+ * @param {number|string|null} formId Jiná hodnota než platné ID (např. `all`) = všechny ročníky (`null`)
+ */
+export function switchActiveForm(formId) {
+  const numId = Number(formId);
+  const nextId = Number.isInteger(numId) && numId > 0 ? numId : null;
+  if (nextId === adminState.currentFormId) return;
+  adminState.currentFormId = nextId;
+  if (adminState.currentViewId) resetToDefaultView();
+  resetViewSelectionState();
+  Object.assign(adminState, { currentRegistrations: [], lastTotalMatchedRows: 0, grandTotalRows: 0 });
+  const tbody = document.getElementById('tableBody');
+  if (tbody) tbody.innerHTML = '';
+  resetManualSelectionUI();
+  renderActiveColumnFiltersBar();
+  updateVisibleColBadge();
+}
+
 export async function onAdminFormChange(formId) {
-  adminState.currentFormId = formId ? Number(formId) : null;
+  switchActiveForm(formId);
   adminState.currentPage = 1;
   syncFormSelectors();
   if (adminState.currentFormId) {
@@ -218,7 +241,7 @@ export async function submitCreateForm(e) {
 
     showActionToast(`Formulář „${title}“ byl vytvořen`);
     closeCreateFormModal(false);
-    adminState.currentFormId = data.form?.id || data.id;
+    switchActiveForm(data.form?.id || data.id);
     await loadAdminForms();
     syncFormSelectors();
     if (getUserPermissionsFlags().accessAdmin && isAdminWorkspaceLoaded()) {
@@ -464,7 +487,7 @@ export async function deleteAdminForm(formId) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Chyba při mazání databáze');
     if (adminState.currentFormId === f.id) {
-      adminState.currentFormId = adminState.currentEditionFormId;
+      switchActiveForm(adminState.currentEditionFormId);
     }
     closeRenameFormBox();
     await loadAdminForms();
@@ -498,7 +521,7 @@ export async function setCurrentEdition(formId) {
 }
 
 export async function selectFormFromManager(formId) {
-  adminState.currentFormId = Number(formId);
+  switchActiveForm(formId);
   syncFormSelectors();
   closeFormsManagerModal();
   await loadFormFieldOptions(adminState.currentFormId);
