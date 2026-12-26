@@ -2567,8 +2567,22 @@ tr.selected .catalog-full { color: #fff; }
   body[data-print] { background: #fff !important; }
   body[data-print] #printArea { display: block; color: #000; font-family: Arial, sans-serif; }
   #printArea .print-title { font-size: 18px; margin: 0 0 8px; }
+  /* Dlouhé texty se zalamují místo oříznutí; uprostřed slova jen tam, kde by se celé nevešlo. */
+  #printArea { overflow-wrap: break-word; }
+  #printArea .win-table th,
+  #printArea .win-table td { position: static; box-shadow: none; max-width: none; overflow: visible; white-space: normal; }
+  #printArea .win-table .print-long,
+  #printArea .ws-log-table td[data-label="Workshop"],
+  #printArea .ws-log-table td[data-label="Technika"],
+  #printArea .print-tight th,
+  #printArea .print-tight td { overflow-wrap: anywhere; }
+  #printArea .print-matrix:has(th:nth-child(9)) th { overflow-wrap: anywhere; }
+  #printArea .win-table .print-long { min-width: 90px; }
+  #printArea .win-table tr { break-inside: avoid; }
   #printArea .ws-log-group { break-inside: avoid; }
-  #printArea .ws-log-group-title { color: #000; }
+  /* První skupina delší než stránka nesmí nechat nadpis sestavy samotný na první straně. */
+  #printArea .print-title + .ws-log-group { break-inside: auto; }
+  #printArea .ws-log-group-title { color: #000; break-after: avoid; }
   #printArea .ws-log-table { border-collapse: collapse; }
   #printArea .ws-log-table th,
   #printArea .ws-log-table td { border: 1px solid #000; padding: 3px 5px; background: none; }
@@ -2590,6 +2604,7 @@ tr.selected .catalog-full { color: #fff; }
   #printArea .ws-roster-table { width: 100%; border-collapse: collapse; font-size: 14px; }
   #printArea .ws-roster-table th,
   #printArea .ws-roster-table td { border: 1px solid #000; padding: 4px 6px; background: none; }
+  #printArea .print-wide { font-size: 11px; }
   #printArea .ws-door-card { break-after: page; page-break-after: always; text-align: center; padding-top: 10mm; }
   #printArea .ws-door-card:last-child { break-after: auto; page-break-after: auto; }
   #printArea .ws-door-card h1 { font-size: 44px; margin: 0 0 6px; }

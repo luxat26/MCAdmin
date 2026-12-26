@@ -36,6 +36,36 @@ export function groupAccommodation(rows) {
   })).sort((a, b) => (a.house === UNASSIGNED_HOUSE) - (b.house === UNASSIGNED_HOUSE) || collator.compare(a.house, b.house));
 }
 
+/** Slovo od této délky (e-mail, odkaz) se při tisku smí zalomit kdekoli, aby neroztáhlo sloupec. */
+const LONG_WORD = 17;
+/** A4 na šířku; na výšku ji prohlížeč ještě zmenší (nejvýš 1,5×), širší tabulku by ořízl. */
+const PRINT_MAX_WIDTH = 1000;
+/** Části textu, mezi kterými prohlížeč zalomí řádek (mezera, spojovník). */
+const words = (v) => text(v).split(/\s|(?<=-)/);
+/** Odhad šířky slova v em (Arial, velká písmena jsou širší). */
+const wordWidth = (w) => 0.56 * w.length + 0.14 * (w.match(/\p{Lu}/gu)?.length || 0);
+
+function cell(value) {
+  return `<td${words(value).some((w) => w.length >= LONG_WORD) ? ' class="print-long"' : ''}>${escapeHtml(text(value))}</td>`;
+}
+
+/**
+ * Tiskové třídy tabulky: `print-wide` = menší písmo pro mnoho sloupců, `print-tight` = celá slova
+ * by se na papír nevešla ani tak, zalomit se smí kdekoli.
+ * @param {string[][]} columns texty po sloupcích včetně hlavičky
+ */
+function printClasses(columns) {
+  const wide = columns.length >= 9;
+  const width = columns.reduce((sum, values) => {
+    let widest = 0;
+    for (const word of values.flatMap(words)) {
+      widest = Math.max(widest, word.length < LONG_WORD ? wordWidth(word) * (wide ? 11 : 14) + 11 : 90);
+    }
+    return sum + widest;
+  }, 0);
+  return `${wide ? ' print-wide' : ''}${width > PRINT_MAX_WIDTH ? ' print-tight' : ''}`;
+}
+
 /**
  * Tabulka lidí: pořadové číslo, sloupce a volitelný prázdný sloupec pro podpis.
  * @param {Array<Record<string, string>>} rows
@@ -44,9 +74,10 @@ export function groupAccommodation(rows) {
  */
 export function renderPeopleTable(rows, columns, { signature = false } = {}) {
   const head = `<tr><th>#</th>${columns.map((c) => `<th>${escapeHtml(c.label)}</th>`).join('')}${signature ? '<th class="print-sign-col">Podpis</th>' : ''}</tr>`;
-  const body = rows.map((r, i) => `<tr><td>${i + 1}</td>${columns.map((c) => `<td>${escapeHtml(text(r[c.key]))}</td>`).join('')}`
+  const body = rows.map((r, i) => `<tr><td>${i + 1}</td>${columns.map((c) => cell(r[c.key])).join('')}`
     + `${signature ? '<td class="print-sign-col"></td>' : ''}</tr>`).join('');
-  return `<table class="win-table ws-roster-table" data-no-sort><thead>${head}</thead><tbody>${body}</tbody></table>`;
+  const classes = printClasses([[String(rows.length)], ...columns.map((c) => [c.label, ...rows.map((r) => r[c.key])]), ...(signature ? [['Podpis']] : [])]);
+  return `<table class="win-table ws-roster-table${classes}" data-no-sort><thead>${head}</thead><tbody>${body}</tbody></table>`;
 }
 
 /**
