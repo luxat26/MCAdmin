@@ -212,6 +212,7 @@ html, body {
 .form-container { width: 100%; max-width: 740px; }
 /* Long names, links and e-mails break inside their card; ordinary words stay whole (#386) */
 #mainContainer { overflow-wrap: break-word; }
+.page-wrapper:has(> #mainContainer) { overflow-x: clip; } /* the sliding step does not widen the page */
 #mainContainer :is(.checkbox-card-text, .reg-summary-val) { min-width: 0; }
 #mainContainer :is(.ws-badge, .card-unlimited .btn) { max-width: 100%; overflow-wrap: anywhere; }
 

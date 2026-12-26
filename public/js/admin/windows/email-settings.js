@@ -3,7 +3,7 @@
 // =============================================================================
 
 import { apiFetch, escapeHtml, showActionToast, adminState } from '../core/index.js';
-import { loadSendMethodForm, collectSendMethodSettings } from './mail-channels.js';
+import { loadSendMethodForm, collectSendMethodSettings, typedSecret } from './mail-channels.js';
 
 /** Sdílená konfigurace pošty načtená z `/api/admin/email/config` (plní `email.js`). */
 export const emailSettingsState = { config: null };
@@ -16,8 +16,22 @@ export function updateEmailSimulationBadge() {
   badge.textContent = '🧪 SIMULACE AKTIVNÍ (E-maily se fyzicky neodesílají)';
 }
 
-let smtpPasswordRevealed = false;
-let realSmtpPassword = '';
+const PASS_MASK = '••••••••••••••••';
+/** Uložené heslo právě zobrazené v poli; prázdné = v poli je maska nebo text uživatele. */
+let revealedPassword = '';
+
+/** Cena z pole: prázdné = výchozí, `0` je platná cena (zápornou odmítne server). */
+function readAmount(id, fallback) {
+  const raw = document.getElementById(id)?.value ?? '';
+  return String(raw).trim() === '' ? fallback : Number(raw);
+}
+
+/** Uložené heslo ze serveru (smí jen superadmin). */
+async function fetchStoredPassword() {
+  const res = await apiFetch('/api/admin/email/reveal-pass');
+  if (!res.ok) throw new Error('Heslo se nepodařilo načíst.');
+  return (await res.json()).smtpPass || '';
+}
 
 export function loadEmailSettingsForm() {
   if (!emailSettingsState.config) return;
@@ -32,14 +46,13 @@ export function loadEmailSettingsForm() {
   // Bezpečné zobrazení: pokud je heslo uloženo, zobrazíme zástupný znak
   const hasPass = Boolean(emailSettingsState.config.smtpPass || emailSettingsState.config.hasSmtpPass);
   if (hasPass) {
-    f('cfgSmtpPass', '••••••••••••••••');
+    f('cfgSmtpPass', PASS_MASK);
   } else {
     f('cfgSmtpPass', '');
   }
 
   // Reset stavu zobrazení hesla
-  smtpPasswordRevealed = false;
-  realSmtpPassword = '';
+  revealedPassword = '';
   const btn = document.getElementById('btnToggleSmtpPass');
   if (btn) btn.textContent = '👁️ Zobrazit';
   const passInput = document.getElementById('cfgSmtpPass');
@@ -81,97 +94,83 @@ export async function toggleSmtpPasswordVisibility() {
   const btn = document.getElementById('btnToggleSmtpPass');
   if (!passInput) return;
 
-  if (smtpPasswordRevealed) {
+  if (passInput.type === 'text') {
+    if (revealedPassword && passInput.value === revealedPassword) passInput.value = PASS_MASK;
+    revealedPassword = '';
     passInput.type = 'password';
-    if (!realSmtpPassword) {
-      passInput.value = '••••••••••••••••';
-    }
     if (btn) btn.textContent = '👁️ Zobrazit';
-    smtpPasswordRevealed = false;
-  } else {
-    // Načteme skutečné heslo ze serveru, pokud ho ještě nemáme
-    if (!realSmtpPassword) {
-      try {
-        const res = await apiFetch('/api/admin/email/reveal-pass');
-        if (res.ok) {
-          const data = await res.json();
-          realSmtpPassword = data.smtpPass || '';
-        }
-      } catch (err) {
-        console.warn('Nepodařilo se načíst heslo ze serveru:', err);
-      }
-    }
-
-    if (realSmtpPassword) {
-      passInput.value = realSmtpPassword;
-    }
-    passInput.type = 'text';
-    if (btn) btn.textContent = '🙈 Skrýt';
-    smtpPasswordRevealed = true;
+    return;
   }
+
+  // Uložené heslo načíst jen do nedotčeného pole; napsaný text se nikdy nepřepíše.
+  if (!typedSecret(passInput.value)) {
+    try {
+      const stored = await fetchStoredPassword();
+      if (stored && !typedSecret(passInput.value)) {
+        revealedPassword = stored;
+        passInput.value = stored;
+      }
+    } catch {
+      showActionToast('Heslo se nepodařilo načíst.', 'error');
+      return;
+    }
+  }
+  passInput.type = 'text';
+  if (btn) btn.textContent = '🙈 Skrýt';
 }
 
 export async function copySmtpPassword() {
-  let passToCopy = '';
-  if (realSmtpPassword) {
-    passToCopy = realSmtpPassword;
-  } else {
-    try {
-      const res = await apiFetch('/api/admin/email/reveal-pass');
-      if (res.ok) {
-        const data = await res.json();
-        realSmtpPassword = data.smtpPass || '';
-        passToCopy = realSmtpPassword;
-      }
-    } catch (err) {
-      console.warn('Chyba při načítání hesla k uložení:', err);
-    }
-  }
-
+  let passToCopy = typedSecret(document.getElementById('cfgSmtpPass')?.value);
   if (!passToCopy) {
-    const val = document.getElementById('cfgSmtpPass')?.value;
-    if (val && !val.includes('•') && !val.includes('*')) {
-      passToCopy = val;
+    try {
+      passToCopy = await fetchStoredPassword();
+    } catch {
+      showActionToast('Heslo se nepodařilo načíst.', 'error');
+      return;
     }
   }
-
-  if (passToCopy) {
-    try {
-      await navigator.clipboard.writeText(passToCopy);
-      showActionToast('📋 Heslo aplikace zkopírováno do schránky');
-    } catch {
-      showActionToast('Heslo: ' + passToCopy);
-    }
-  } else {
+  if (!passToCopy) {
     showActionToast('Žádné heslo není v paměti uloženo', 'warning');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(passToCopy);
+    showActionToast('📋 Heslo aplikace zkopírováno do schránky');
+  } catch {
+    showActionToast('Kopírování hesla do schránky se nezdařilo.', 'error');
   }
 }
 
 export async function saveEmailSettingsForm(e) {
   if (e) e.preventDefault();
+  const form = document.getElementById('emailConfigForm');
+  const saveBtn = document.querySelector('#emailConfigForm button[type="submit"]');
+  if (saveBtn?.disabled) return;
   const isSuper = Boolean(adminState.currentUser?.permissions?.superadmin);
-  const passVal = document.getElementById('cfgSmtpPass')?.value;
   const body = {
     senderName: document.getElementById('cfgSenderName')?.value.trim(),
     senderEmail: document.getElementById('cfgSenderEmail')?.value.trim(),
     bankAccount: document.getElementById('cfgBankAccount')?.value.trim(),
-    defaultAmount: Number(document.getElementById('cfgDefaultAmount')?.value) || 800,
+    defaultAmount: readAmount('cfgDefaultAmount', 800),
     ticketPricing: {
-      Standard: Number(document.getElementById('cfgPriceStandard')?.value) || 800,
-      Student: Number(document.getElementById('cfgPriceStudent')?.value) || 500,
-      VIP: Number(document.getElementById('cfgPriceVip')?.value) || 1500
+      Standard: readAmount('cfgPriceStandard', 800),
+      Student: readAmount('cfgPriceStudent', 500),
+      VIP: readAmount('cfgPriceVip', 1500)
     },
     ...(isSuper ? {
       smtpHost: document.getElementById('cfgSmtpHost')?.value.trim(),
       smtpPort: Number(document.getElementById('cfgSmtpPort')?.value) || 465,
       smtpUser: document.getElementById('cfgSmtpUser')?.value.trim(),
-      smtpPass: passVal,
+      smtpPass: typedSecret(document.getElementById('cfgSmtpPass')?.value),
       autoConfirmEnabled: document.getElementById('cfgAutoConfirm')?.checked ?? true,
       simulationMode: document.getElementById('cfgSimulationMode')?.checked ?? true,
       ...collectSendMethodSettings()
     } : {})
   };
 
+  // Po uložení se formulář načte znovu, proto se během ukládání nedá psát.
+  if (saveBtn) saveBtn.disabled = true;
+  if (form) form.inert = true;
   try {
     const res = await apiFetch('/api/admin/email/config', {
       method: 'POST',
@@ -181,11 +180,14 @@ export async function saveEmailSettingsForm(e) {
     if (!res.ok) throw new Error(data.error || 'Chyba při ukládání nastavení pošty');
 
     emailSettingsState.config = data.config || {};
-    realSmtpPassword = ''; // reset vyrovnávací paměti
     updateEmailSimulationBadge();
+    loadEmailSettingsForm();
     showActionToast('Nastavení pošty bylo trvale uloženo (.env i databáze)');
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+    if (form) form.inert = false;
   }
 }
 
@@ -219,7 +221,7 @@ export async function testSmtpConnection() {
   const host = document.getElementById('cfgSmtpHost')?.value.trim();
   const port = document.getElementById('cfgSmtpPort')?.value.trim();
   const user = document.getElementById('cfgSmtpUser')?.value.trim();
-  const pass = document.getElementById('cfgSmtpPass')?.value;
+  const pass = typedSecret(document.getElementById('cfgSmtpPass')?.value);
   const simulationMode = document.getElementById('cfgSimulationMode')?.checked;
 
   try {

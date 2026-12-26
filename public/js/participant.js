@@ -98,6 +98,7 @@ export async function initParticipantForm() {
 
     loadingCard.style.display = 'none';
     activeView.style.display = 'block';
+    centerActiveStep(); // a bar redrawn while hidden has no size and keeps its old offset
 
     await loadAccommodationData(slug, escapeHtml);
     if (isAccommodationEmpty()) clearSingleFieldError(accChoiceKey());

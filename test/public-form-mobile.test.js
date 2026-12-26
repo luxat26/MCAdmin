@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { renderWizardStepView, centerActiveStep } from '../public/js/participant/wizard-ui.js';
+import { changeWizardStep, getWizardState, resetForAnotherRegistration } from '../public/js/participant.js';
+import { withEdition, withPage } from './helpers/participant-page.js';
 
 const read = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const css = read('public/css/participant.css');
@@ -62,6 +64,51 @@ test('#386 aktivní krok je po každém překreslení celý v liště, stránka 
     assert.deepEqual(calls, []);
   });
   assert.match(read('public/js/participant.js'), /addEventListener\('resize', centerActiveStep\)/);
+});
+
+/** Gives the real page a step bar like in Chromium: no size while the form is hidden, but the offset is kept over a redraw. */
+function layOutStepBar(document) {
+  const BAR = { left: 10, width: 300 };
+  const PILL = 120;
+  const bar = document.getElementById('stepsProgressBar');
+  const isShown = () => document.getElementById('activeFormView').style.display === 'block';
+  const pills = () => bar.querySelectorAll('.step-indicator');
+  let offset = 0;
+  Object.defineProperty(bar, 'scrollLeft', {
+    get: () => offset,
+    set: (v) => { if (isShown()) offset = Math.min(Math.max(0, pills().length * PILL - BAR.width), Math.max(0, v)); },
+  });
+  bar.getBoundingClientRect = () => (isShown() ? BAR : { left: 0, width: 0 });
+  const find = bar.querySelector.bind(bar);
+  const placed = (pill) => ({ left: BAR.left + pills().indexOf(pill) * PILL - offset, width: PILL });
+  bar.querySelector = (sel) => {
+    const pill = find(sel);
+    if (pill) pill.getBoundingClientRect = () => (isShown() ? placed(pill) : { left: 0, width: 0 });
+    return pill;
+  };
+  return () => {
+    const { left } = placed(find('.step-indicator.active'));
+    return left >= BAR.left && left + PILL <= BAR.left + BAR.width;
+  };
+}
+
+test('#386 po „Nová přihláška“ je krok 1 v liště vidět, i když se lišta překreslila skrytá', async () => {
+  await withEdition({}, async (ctx) => {
+    await withPage(ctx, async ({ document }) => {
+      const isActiveVisible = layOutStepBar(document);
+      const last = getWizardState().stepCount - 1;
+      assert.ok(last >= 4);
+      for (let i = 0; i < last; i += 1) {
+        changeWizardStep(1);
+        assert.ok(isActiveVisible(), `krok ${i + 2}`);
+      }
+      assert.ok(document.getElementById('stepsProgressBar').scrollLeft > 0);
+      document.getElementById('activeFormView').style.display = 'none'; // the confirmation replaced the form
+      await resetForAnotherRegistration();
+      assert.equal(getWizardState().currentStepIndex, 0);
+      assert.ok(isActiveVisible(), 'krok 1 po nové přihlášce');
+    });
+  });
 });
 
 test('#386 mobilní rozvržení je jen v @media a sdílené třídy nemění lektorský portál', () => {
