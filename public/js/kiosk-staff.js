@@ -2,7 +2,7 @@
 //  Public /kiosk iPhone & Safari Staff Scan Mode (runs only for logged-in staff)
 // =============================================================================
 
-import { escapeHtml, lookupParticipantByUid, openPersonalKioskCard, resetKioskToWelcome, setKioskIdleMode, stopKioskCountdown } from './kiosk.js';
+import { escapeHtml, lookupParticipantByUid, openPersonalKioskCard, resetKioskToWelcome, setKioskIdleMode, stopKioskCountdown, syncKioskWindowTitle } from './kiosk.js';
 import { isKioskGuestUid } from './kiosk-guest.js';
 
 export const STAFF_MODE_STORAGE_KEY = 'mc_kiosk_staff_mode';
@@ -96,6 +96,7 @@ function renderStaffScanResult(data) {
   setVisible('kioskTopStatusBar', 'none');
   setVisible('kioskDayModeToggleBtn', 'none');
   setVisible('kioskTitleResetBtn', 'none');
+  syncKioskWindowTitle(null);
   view.style.display = 'flex';
 
   const dueText = Number(data.amountDue) > 0
