@@ -144,6 +144,11 @@ export function switchActiveForm(formId) {
   const nextId = Number.isInteger(numId) && numId > 0 ? numId : null;
   if (nextId === adminState.currentFormId) return;
   adminState.currentFormId = nextId;
+  resetRegistrationsView();
+}
+
+/** Zahodí výběr řádků, filtry, uložený pohled i načtené řádky (nové načte až `loadRegistrations()`). */
+export function resetRegistrationsView() {
   if (adminState.currentViewId) resetToDefaultView();
   resetViewSelectionState();
   Object.assign(adminState, { currentRegistrations: [], lastTotalMatchedRows: 0, grandTotalRows: 0 });

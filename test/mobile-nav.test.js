@@ -43,6 +43,7 @@ function createFakeWindow() {
     },
     location: { href: 'http://localhost:3000/admin' },
     history: {
+      get state() { return fake.entries[fake.index].state; },
       pushState: (state, _title, url) => {
         fake.pushCalls.push([state, _title, url]);
         fake.entries.splice(fake.index + 1);
@@ -271,6 +272,20 @@ describe('Mobilní navigace Zpět: History API stack (Issue #83)', () => {
     pressBack(); // skutečný Zpět od uživatele
     assert.deepEqual(closed, ['bottom']);
     assert.deepEqual(mod.getNavStackKeys(), []);
+  });
+
+  it('whenNavSettled počká na dokončení history.go(), takže nově otevřená vrstva zůstane (#411)', async () => {
+    const closed = [];
+    await mod.whenNavSettled(); // nic se nevrací, nečeká
+    mod.pushNavStep('modal', () => closed.push('modal'));
+    mod.dropNavStep('modal');
+    setTimeout(flushGo, 20);
+    await mod.whenNavSettled();
+    assert.equal(fake.pendingGo, null);
+    mod.pushNavStep('tab', () => closed.push('tab'));
+    assert.deepEqual(closed, []);
+    pressBack();
+    assert.deepEqual(closed, ['tab']);
   });
 
   it('hloubka z jiného načtení stránky se ignoruje (po reloadu nevznikne mrtvý Zpět)', () => {
