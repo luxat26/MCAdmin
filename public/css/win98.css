@@ -1095,6 +1095,24 @@ input, select, textarea, button {
   margin-bottom: 10px;
 }
 
+/* Přepínače jen pro superadmina: vypnuté jsou vidět jako vypnuté a zvolená možnost zůstane čitelná. */
+#emailConfigForm .win-checkbox:disabled {
+  background: var(--w98-gray);
+  cursor: default;
+}
+
+#emailConfigForm input[type="radio"]:disabled {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border: 1px solid #808080;
+  border-radius: 50%;
+}
+
+#emailConfigForm input[type="radio"]:disabled:checked {
+  background: radial-gradient(#000 35%, transparent 40%);
+}
+
 .mail-channels-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
