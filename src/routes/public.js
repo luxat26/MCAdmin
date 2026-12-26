@@ -18,6 +18,7 @@ import {
 import { requestSync } from '../sheets.js';
 import { sendAutoConfirmEmail } from '../email.js';
 import { config } from '../config.js';
+import { jsonObject } from './json-body.js';
 
 export const publicRouter = express.Router();
 
@@ -93,11 +94,11 @@ function liveMailReadRateLimited(ip) {
   return list.length > LIVE_MAIL_READ_MAX;
 }
 
-publicRouter.post('/api/kiosk/live-mail/read', express.json({ limit: '8kb' }), (req, res) => {
+publicRouter.post('/api/kiosk/live-mail/read', ...jsonObject({ limit: '8kb' }), (req, res) => {
   if (liveMailReadRateLimited(req.ip)) {
     return res.status(429).json({ error: 'Příliš mnoho požadavků.' });
   }
-  const uid = String(req.body?.uid ?? '').trim();
+  const uid = typeof req.body?.uid === 'string' ? req.body.uid.trim() : '';
   if (!uid) {
     return res.status(400).json({ error: 'Zadejte kód NFC visačky (uid).' });
   }
@@ -211,13 +212,22 @@ publicRouter.get('/api/forms/:slug/rooms', (req, res) => {
 function resolveTargetForm({ slug, form_id: formIdSnake, formId }) {
   const id = formIdSnake || formId;
   if (!slug && !id) return getForm(1);
-  return (slug && getFormBySlug(String(slug))) || (id && getForm(Number(id))) || null;
+  return (typeof slug === 'string' && getFormBySlug(slug))
+    || ((typeof id === 'string' || typeof id === 'number') && getForm(Number(id)))
+    || null;
 }
 
-publicRouter.post('/api/register', express.json({ limit: '50kb' }), (req, res) => {
+publicRouter.post('/api/register', ...jsonObject({ limit: '50kb' }), (req, res) => {
   const body = req.body ?? {};
   // Honeypot: skryté pole, které člověk nevyplní.
   if (body.website) return res.json({ ok: true, id: 0 });
+  if (body.slug !== undefined && body.slug !== null && typeof body.slug !== 'string') {
+    return res.status(400).json({ error: 'Neplatný identifikátor formuláře.' });
+  }
+  const rawFormId = body.form_id ?? body.formId;
+  if (rawFormId !== undefined && rawFormId !== null && typeof rawFormId !== 'string' && typeof rawFormId !== 'number') {
+    return res.status(400).json({ error: 'Neplatný identifikátor formuláře.' });
+  }
   if (rateLimited(req.ip)) return res.status(429).json({ error: 'Příliš mnoho registrací z této adresy. Zkuste to později.' });
 
   const form = resolveTargetForm(body);
@@ -324,12 +334,12 @@ function clientErrorRateLimited(ip) {
  * Příjem klientských JS chyb a selhání z prohlížeče (zápis do interního servisního logu).
  * Čtení logů zůstává striktně chráněno servisním oprávněním (canService / superadmin).
  */
-publicRouter.post('/api/client-error', express.json({ limit: '16kb' }), (req, res) => {
+publicRouter.post('/api/client-error', ...jsonObject({ limit: '16kb' }), (req, res) => {
   if (clientErrorRateLimited(req.ip)) {
     return res.status(429).json({ ok: false, error: 'Příliš mnoho hlášení chyb.' });
   }
   const b = req.body ?? {};
-  const msg = String(b.message || '').trim();
+  const msg = typeof b.message === 'string' ? b.message.trim() : '';
   if (!msg) return res.status(400).json({ ok: false, error: 'Chybí text chyby.' });
 
   const level = b.level === 'warn' ? 'warn' : 'error';
@@ -338,7 +348,7 @@ publicRouter.post('/api/client-error', express.json({ limit: '16kb' }), (req, re
     level,
     source: 'client',
     method: 'CLIENT',
-    path: String(b.path || req.get('referer') || '').slice(0, 300),
+    path: (typeof b.path === 'string' ? b.path : String(req.get('referer') || '')).slice(0, 300),
     statusCode: Number(b.statusCode) || null,
     actor,
     message: msg,

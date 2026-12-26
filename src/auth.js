@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import { OAuth2Client } from 'google-auth-library';
-import { config, googleLoginConfigured } from './config.js';
+import { config, googleLoginConfigured, isProductionEnvironment } from './config.js';
 import { tx, audit, getCurrentEditionFormId } from './db.js';
 import {
   findUserByIdOrEmail, listDevUsers, findUserBySessionTokenHash,
@@ -109,7 +109,8 @@ export function requireAjax(req, res, next) {
 
 export const authRouter = express.Router();
 
-function getRequestBaseUrl(req) {
+export function getRequestBaseUrl(req) {
+  if (isProductionEnvironment()) return config.baseUrl;
   const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
   const host = (req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
   return host ? `${proto}://${host}` : config.baseUrl;
@@ -255,6 +256,9 @@ authRouter.get('/auth/dev/users', (req, res) => {
 
 function handleDevLogin(req, res) {
   if (!devLoginEnabled(req)) return res.status(403).json({ error: 'Nedostupné' });
+  if (req.body !== undefined && (req.body === null || typeof req.body !== 'object' || Array.isArray(req.body))) {
+    return res.status(400).json({ error: 'Tělo požadavku musí být JSON objekt.' });
+  }
   const user = findUserByIdOrEmail(req.body ?? {});
   if (!user) return res.status(404).json({ error: 'Uživatel nenalezen.' });
   createSession(res, user.id, req);

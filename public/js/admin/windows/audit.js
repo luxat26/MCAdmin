@@ -37,19 +37,47 @@ export async function loadAuditLog(isManual = false) {
       return;
     }
 
+    if (!tbody.dataset.auditEventsBound) {
+      tbody.dataset.auditEventsBound = '1';
+      tbody.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-audit-action]');
+        if (!btn) return;
+        const id = Number(btn.dataset.auditId);
+        if (!id) return;
+        const action = btn.dataset.auditAction;
+        if (action === 'revert') revertAuditEntry(id);
+        else if (action === 'rollback') rollbackToAuditEntry(id, btn.dataset.auditTs || '');
+        else if (action === 'delete') deleteAuditEntry(id);
+      });
+    }
+
     tbody.innerHTML = data.rows.map((a) => {
       const isReversible = ['delete', 'update', 'conflict', 'create'].includes(a.action);
       const isReverted = !!a.reverted_at;
+      const auditId = Number(a.id) || 0;
+      const regIdText = a.registration_id !== null && a.registration_id !== undefined && a.registration_id !== ''
+        ? escapeHtml(String(a.registration_id))
+        : '';
+      const safeTs = escapeHtml(a.ts ?? '');
+      const safeAction = escapeHtml(a.action ?? '');
+      const safeRevertedAt = escapeHtml(a.reverted_at ?? '');
+      const badgeClass = a.action === 'delete'
+        ? 'badge-red'
+        : a.action === 'create'
+          ? 'badge-green'
+          : a.action === 'revert' || a.action === 'rollback_point'
+            ? 'badge-purple'
+            : 'badge-blue';
 
       return `
-        <tr data-reg-id="${a.registration_id ?? ''}" style="${isReverted ? 'opacity: 0.65; background: #f9f9f9;' : ''}">
-          <td style="white-space: nowrap;">${a.ts}</td>
+        <tr data-reg-id="${regIdText}" style="${isReverted ? 'opacity: 0.65; background: #f9f9f9;' : ''}">
+          <td style="white-space: nowrap;">${safeTs}</td>
           <td><b>${escapeHtml(a.actor)}</b></td>
           <td>
-            <span class="badge-tag ${a.action === 'delete' ? 'badge-red' : a.action === 'create' ? 'badge-green' : a.action === 'revert' || a.action === 'rollback_point' ? 'badge-purple' : 'badge-blue'}">${a.action}</span>
-            ${isReverted ? `<span class="badge-tag badge-green" style="font-size: 9px; margin-left: 2px;" title="Tato akce již byla vrácena ${a.reverted_at} (${escapeHtml(a.reverted_by || '')})">✔ Vráceno</span>` : ''}
+            <span class="badge-tag ${badgeClass}">${safeAction}</span>
+            ${isReverted ? `<span class="badge-tag badge-green" style="font-size: 9px; margin-left: 2px;" title="Tato akce již byla vrácena ${safeRevertedAt} (${escapeHtml(a.reverted_by || '')})">✔ Vráceno</span>` : ''}
           </td>
-          <td style="text-align: center; font-weight: bold;">${a.registration_id ?? '—'}</td>
+          <td style="text-align: center; font-weight: bold;">${regIdText || '—'}</td>
           <td><code>${escapeHtml(a.field ?? '—')}</code></td>
           <td style="color:#777; max-width: 140px; word-break: break-all;">${escapeHtml(a.old_value ?? '—')}</td>
           <td style="font-weight: bold; max-width: 140px; word-break: break-all;">${escapeHtml(a.new_value ?? '—')}</td>
@@ -57,15 +85,15 @@ export async function loadAuditLog(isManual = false) {
           ${canAudit ? `
             <td style="text-align: center; white-space: nowrap;">
               ${isReversible && !isReverted ? `
-                <button class="win-btn" style="padding: 1px 5px; font-size: 10px;" onclick="revertAuditEntry(${a.id})" title="Vrátit POUZE tuto konkrétní akci #${a.id} (obnoví smazaného účastníka nebo vrátí změnu pole)">
+                <button type="button" class="win-btn" style="padding: 1px 5px; font-size: 10px;" data-audit-action="revert" data-audit-id="${auditId}" title="Vrátit POUZE tuto konkrétní akci #${auditId} (obnoví smazaného účastníka nebo vrátí změnu pole)">
                   ↩ Vrátit
                 </button>
-                <button class="win-btn" style="padding: 1px 5px; font-size: 10px; margin-left: 2px; color: #004488;" onclick="rollbackToAuditEntry(${a.id}, '${escapeHtml(a.ts)}')" title="Vrátit stav zpět k tomuto bodu (vrátí tuto akci i všechny pozdější úpravy)">
+                <button type="button" class="win-btn" style="padding: 1px 5px; font-size: 10px; margin-left: 2px; color: #004488;" data-audit-action="rollback" data-audit-id="${auditId}" data-audit-ts="${safeTs}" title="Vrátit stav zpět k tomuto bodu (vrátí tuto akci i všechny pozdější úpravy)">
                   ⏪ Návrat sem
                 </button>
               ` : ''}
               ${isSuper ? `
-                <button class="win-btn" style="padding: 1px 4px; font-size: 10px; color: #a00; margin-left: 2px;" onclick="deleteAuditEntry(${a.id})" title="Smazat tento záznam audit logu">
+                <button type="button" class="win-btn" style="padding: 1px 4px; font-size: 10px; color: #a00; margin-left: 2px;" data-audit-action="delete" data-audit-id="${auditId}" title="Smazat tento záznam audit logu">
                   🗑
                 </button>
               ` : ''}

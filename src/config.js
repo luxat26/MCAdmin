@@ -37,8 +37,14 @@ export function isRealEmailAllowed() {
  * @param {Record<string, string|undefined>} [e=process.env]
  */
 export function isProductionEnvironment(e = process.env) {
-  return Boolean(String(e.RAILWAY_PUBLIC_DOMAIN || e.RAILWAY_ENVIRONMENT_NAME || '').trim())
-    || String(e.NODE_ENV || '').trim() === 'production';
+  return Boolean(String(
+    e.RAILWAY_PUBLIC_DOMAIN
+    || e.RAILWAY_ENVIRONMENT_NAME
+    || e.RAILWAY_ENVIRONMENT
+    || e.RAILWAY_PROJECT_ID
+    || e.RAILWAY_SERVICE_ID
+    || ''
+  ).trim()) || String(e.NODE_ENV || '').trim() === 'production';
 }
 
 /**
