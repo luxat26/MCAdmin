@@ -8,6 +8,7 @@ import {
 } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { recordEmailCampaign, getAlreadySentRegistrationIds } from './db/repos/email-history.repo.js';
+import { assertRecipientCount } from './domain/recipient-count.js';
 import { interpolateTemplate } from './domain/template-vars.js';
 import { parsePriceNumber } from './domain/payment-status.js';
 import { formatCzDate } from './domain/payment-matching.js';
@@ -417,7 +418,9 @@ export async function sendBulkEmails({
   customBody,
   actor = 'admin',
   skipAlreadySent = false,
-  allowedColumns = null
+  allowedColumns = null,
+  expectedCount = null,
+  canSeeSubjects = true
 }) {
   const cfg = getEmailConfig();
   const baseTpl = template
@@ -439,11 +442,15 @@ export async function sendBulkEmails({
     const alreadySentSet = getAlreadySentRegistrationIds({
       templateKey: baseTpl.key || '',
       subject: baseTpl.subject || '',
+      literalOnly: !canSeeSubjects,
     });
     const filtered = recipients.filter((r) => !r.id || !alreadySentSet.has(Number(r.id)));
     skipped = recipients.length - filtered.length;
     targetRecipients = filtered;
   }
+  // ADR-003: kdo nevidí předměty odeslaných zpráv, porovnává počet před vynecháním podle předmětu.
+  const isMatchedBySubject = !baseTpl.key || baseTpl.key === 'custom';
+  assertRecipientCount(expectedCount, canSeeSubjects || !isMatchedBySubject ? targetRecipients.length : recipients.length);
 
   const results = {
     total: targetRecipients.length,
