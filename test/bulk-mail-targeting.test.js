@@ -163,6 +163,48 @@ for (const [name, w] of Object.entries(WINDOWS)) {
     assert.equal(env.delivered.length, shown + 1);
   });
 
+  test(`#420 ${name}: skrytý sloupec E-mail počet příjemců nemění`, async (t) => {
+    const env = setup(t);
+    await loadRegistrations();
+    adminState.currentRegistrations = adminState.currentRegistrations.map(({ id }) => ({ id }));
+    w.update();
+    assert.equal(env.count(w.prefix), w.needsEmail ? 108 : 120);
+    await w.send();
+    assert.equal(env.delivered.length, w.needsEmail ? 108 : 120);
+    assert.deepEqual(env.confirms, []);
+  });
+
+  test(`#420 ${name}: pozdní odpověď na starší hledání nepřepíše řádky ani počet`, async (t) => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const env = setup(t, { respond: async (url) => { if (url.pathname.endsWith('/registrations') && !url.searchParams.get('q')) await gate; return null; } });
+    const late = loadRegistrations();
+    env.el('searchInput').value = 'x';
+    await loadRegistrations();
+    const shown = env.count(w.prefix);
+    release();
+    await late;
+    assert.equal(shown, w.needsEmail ? 72 : 80);
+    assert.equal(env.count(w.prefix), shown);
+    assert.equal(adminState.lastTotalMatchedRows, 80);
+  });
+
+  test(`#420 ${name}: po neúspěšném načtení je počet neznámý a odeslání čeká na potvrzení`, async (t) => {
+    let fail = false;
+    const env = setup(t, { respond: () => (fail ? { status: 500, body: { error: 'x' } } : null) });
+    await loadRegistrations();
+    fail = true;
+    env.el('searchInput').value = 'x';
+    await loadRegistrations();
+    assert.equal(env.el(`${w.prefix}SendCountBadge`).textContent, '?');
+    assert.equal(env.el(`${w.prefix}TargetFilteredCount`).textContent, '?');
+    fail = false;
+    env.accept = false;
+    await w.send();
+    assert.equal(env.delivered, undefined);
+    assert.match(env.confirms[0], /tlačítko ukazovalo \?/);
+  });
+
   test(`#420 ${name}: ručně vybraní a změna obrazovky během odesílání`, async (t) => {
     const env = setup(t, { mode: 'selected' });
     await loadRegistrations();

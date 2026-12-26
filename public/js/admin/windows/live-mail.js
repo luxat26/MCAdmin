@@ -18,7 +18,7 @@ import {
   startLiveMailHistoryLiveSync,
   stopLiveMailHistoryLiveSync,
 } from './live-mail-history.js';
-import { knownRecipientIds, countPairedNfc, sendToRecipients } from './mail-recipients.js';
+import { knownRecipientIds, shownRecipientCount, countPairedNfc, sendToRecipients } from './mail-recipients.js';
 
 export {
   initVariableFieldFocusTracking,
@@ -199,7 +199,7 @@ export function updateLiveMailRecipientTargets() {
   const mode = document.querySelector('input[name="liveMailTargetMode"]:checked')?.value
     || (adminState.selectedRegistrationIds.size > 0 ? 'selected' : 'filtered');
   for (const [key, id] of [['selected', 'liveMailTargetSelectedCount'], ['filtered', 'liveMailTargetFilteredCount'], ['all', 'liveMailTargetAllCount']]) {
-    setText(id, knownRecipientIds(key).length);
+    setText(id, shownRecipientCount(key, knownRecipientIds(key).length));
   }
 
   const candidateIds = knownRecipientIds(mode);
@@ -216,7 +216,7 @@ export function updateLiveMailRecipientTargets() {
 
   const isSkipping = Boolean(document.getElementById('liveMailSkipAlreadySent')?.checked);
   setText('liveMailSendBulkLabel', LIVE_SEND_LABELS[mode]);
-  setText('liveMailSendCountBadge', candidateIds.length - (isSkipping ? alreadySentCount : 0));
+  setText('liveMailSendCountBadge', shownRecipientCount(mode, candidateIds.length - (isSkipping ? alreadySentCount : 0)));
 }
 
 let isLiveMailSending = false;
@@ -224,7 +224,7 @@ let isLiveMailSending = false;
 export async function triggerLiveMailBulkSend() {
   if (isLiveMailSending) return;
   const mode = document.querySelector('input[name="liveMailTargetMode"]:checked')?.value || 'filtered';
-  const shownCount = Number(document.getElementById('liveMailSendCountBadge')?.textContent) || 0;
+  const shownCount = document.getElementById('liveMailSendCountBadge')?.textContent || '?';
   const subject = document.getElementById('liveMailSubjectInput')?.value || '';
   const body = document.getElementById('liveMailBodyInput')?.value || '';
   const tplId = document.getElementById('liveMailTemplateSelect')?.value;

@@ -10,7 +10,7 @@ import {
 } from '../core/template-var-picker.js';
 import { loadEmailHistoryCampaigns, countAlreadySentForCompose } from './email-history.js';
 import { emailSettingsState, updateEmailSimulationBadge, loadEmailSettingsForm } from './email-settings.js';
-import { knownRecipientIds, sendToRecipients } from './mail-recipients.js';
+import { knownRecipientIds, shownRecipientCount, sendToRecipients } from './mail-recipients.js';
 
 let emailTemplates = [];
 let emailPreviewDebounce = null;
@@ -208,8 +208,8 @@ export function updateEmailRecipientTargets() {
   };
   const mode = document.querySelector('input[name="emailTargetMode"]:checked')?.value || (adminState.selectedRegistrationIds.size > 0 ? 'selected' : 'filtered');
   setText('emailTargetSelectedCount', adminState.selectedRegistrationIds.size);
-  setText('emailTargetFilteredCount', knownRecipientIds('filtered', { needsEmail: true }).length);
-  setText('emailTargetAllCount', knownRecipientIds('all', { needsEmail: true }).length);
+  setText('emailTargetFilteredCount', shownRecipientCount('filtered', knownRecipientIds('filtered', { needsEmail: true }).length));
+  setText('emailTargetAllCount', shownRecipientCount('all', knownRecipientIds('all', { needsEmail: true }).length));
 
   const candidateIds = mode === 'single' ? [] : knownRecipientIds(mode, { needsEmail: true });
   const tplId = document.getElementById('emailTemplateSelect')?.value;
@@ -219,7 +219,7 @@ export function updateEmailRecipientTargets() {
   setText('emailSkippedCountHint', alreadySentCount > 0 ? ` (${alreadySentCount} již dostalo)` : '');
 
   const isSkipping = Boolean(document.getElementById('emailSkipAlreadySent')?.checked);
-  const count = mode === 'single' ? 1 : candidateIds.length - (isSkipping ? alreadySentCount : 0);
+  const count = mode === 'single' ? 1 : shownRecipientCount(mode, candidateIds.length - (isSkipping ? alreadySentCount : 0));
   setText('emailSendBulkIcon', mode === 'single' ? '✉️' : '🚀');
   setText('emailSendBulkLabel', SEND_LABELS[mode]);
   setText('emailSendCountBadge', count);
@@ -307,7 +307,7 @@ async function sendTestEmail() {
 }
 
 async function sendBulkEmail(mode) {
-  const shownCount = Number(document.getElementById('emailSendCountBadge')?.textContent) || 0;
+  const shownCount = document.getElementById('emailSendCountBadge')?.textContent || '?';
   const subject = document.getElementById('emailSubjectInput')?.value || '';
   const body = document.getElementById('emailBodyInput')?.value || '';
   const tplId = document.getElementById('emailTemplateSelect')?.value;

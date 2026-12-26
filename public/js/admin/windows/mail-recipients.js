@@ -22,6 +22,11 @@ export function knownRecipientIds(mode, { needsEmail = false } = {}) {
   return emailIds ? ids.filter((id) => emailIds.has(id)) : ids;
 }
 
+/** Count for the UI; '?' while the recipients are unknown (the table has not loaded). */
+export function shownRecipientCount(mode, count) {
+  return adminState.mailTargets || mode === 'selected' ? count : '?';
+}
+
 /** Number of the given registrations with a paired NFC badge. */
 export function countPairedNfc(ids) {
   const paired = new Set(adminState.mailTargets?.nfcIds || []);
@@ -56,12 +61,13 @@ function captureRecipientQuery(mode, { needsEmail = false } = {}) {
 /**
  * Resolves the recipients now and sends to them. When the real count differs from the one shown on the button,
  * the server refuses and nothing goes out until the user confirms the real number.
- * @param {{ mode: 'selected'|'filtered'|'all', needsEmail?: boolean, shownCount: number, url: string, payload: object }} params
+ * @param {{ mode: 'selected'|'filtered'|'all', needsEmail?: boolean, shownCount: string|number, url: string, payload: object }} params
  * @returns {Promise<object|null>} Server result; null = no recipients or cancelled (`cancelled: true`)
  */
 export async function sendToRecipients({ mode, needsEmail = false, shownCount, url, payload }) {
   const resolveIds = captureRecipientQuery(mode, { needsEmail });
-  let expectedCount = shownCount;
+  let expectedCount = Number(shownCount);
+  if (Number.isNaN(expectedCount)) expectedCount = -1; // neznámý počet nesmí projít bez potvrzení
   for (;;) {
     const recipientIds = await resolveIds();
     if (!recipientIds.length) return null;
@@ -69,7 +75,7 @@ export async function sendToRecipients({ mode, needsEmail = false, shownCount, u
     const data = await res.json().catch(() => ({}));
     if (res.ok) return data;
     if (data.code !== 'RECIPIENT_COUNT_CHANGED') throw new Error(data.error || `Odeslání selhalo (${res.status}).`);
-    if (!confirm(`Zpráva půjde ${data.count} příjemcům (tlačítko ukazovalo ${expectedCount}).\n\nOdeslat?`)) return { cancelled: true };
+    if (!confirm(`Zpráva půjde ${data.count} příjemcům (tlačítko ukazovalo ${expectedCount < 0 ? shownCount : expectedCount}).\n\nOdeslat?`)) return { cancelled: true };
     expectedCount = data.count;
   }
 }
