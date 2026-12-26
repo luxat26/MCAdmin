@@ -723,13 +723,13 @@
                 <div style="display: flex; align-items: center; gap: 6px;">
                   <span style="font-size: 11px;">Test:</span>
                   <input type="email" id="emailTestTargetInput" class="win-input" style="width: 190px;" placeholder="email@domena.cz">
-                  <button type="button" class="win-btn" onclick="sendTestEmailDirect()" title="Odeslat testovací e-mail">
+                  <button type="button" class="win-btn" id="emailTestSendBtn" onclick="sendTestEmailDirect()" title="Odeslat testovací e-mail">
                     ✉️ Poslat test
                   </button>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <button type="button" class="win-btn btn-default" id="emailSendBulkBtn" style="font-weight: bold; padding: 3px 16px; font-size: 12px;" onclick="triggerBulkSend()">
-                    🚀 Odeslat (<span id="emailSendCountBadge">0</span>)
+                    <span><span id="emailSendBulkIcon">🚀</span> <span id="emailSendBulkLabel">Odeslat</span> (<span id="emailSendCountBadge">0</span>)</span>
                   </button>
                 </div>
               </div>
@@ -1042,7 +1042,7 @@
               <!-- Spodní akční lišta -->
               <div style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; padding: 6px 8px; background: #ece9d8; border: 2px groove #dfdfdf;">
                 <button type="button" class="win-btn btn-default" id="liveMailSendBulkBtn" style="font-weight: bold; padding: 3px 16px; font-size: 12px;" onclick="triggerLiveMailBulkSend()">
-                  🚀 Odeslat Live zprávu (<span id="liveMailSendCountBadge">0</span>)
+                  <span>🚀 <span id="liveMailSendBulkLabel">Odeslat Live zprávu</span> (<span id="liveMailSendCountBadge">0</span>)</span>
                 </button>
               </div>
 
@@ -2476,12 +2476,11 @@
   <script type="module" src="/js/admin/windows/service-window.js?v=33"></script>
   <script type="module" src="/js/admin/windows/email-history.js?v=31"></script>
   <script type="module" src="/js/admin/windows/live-mail-history.js?v=2"></script>
-  <script type="module" src="/js/admin/windows/live-mail.js?v=2"></script>
   <script type="module" src="/js/admin/windows/users.js?v=2"></script>
   <script type="module" src="/js/admin/windows/sync.js?v=2"></script>
   <script type="module" src="/js/admin/windows/backups.js?v=1"></script>
   <script type="module" src="/js/admin/windows/audit.js?v=1"></script>
   <script type="module" src="/js/admin/windows/stats.js?v=2"></script>
-  <script type="module" src="/js/admin.js?v=60"></script>
+  <script type="module" src="/js/admin.js?v=61"></script>
 </body>
 </html>
