@@ -105,10 +105,27 @@ export function renderFormBuilder() {
   const effectiveFields = getEffectiveFieldsForCurrentForm().filter((f) => !f.deleted);
   renderRulesEditor({ form: studio.currentForm, fields: effectiveFields, canEdit: hasStudioManagePerm() });
 
+  if (!tbody.dataset.builderEventsBound) {
+    tbody.dataset.builderEventsBound = '1';
+    tbody.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-builder-action]');
+      if (!btn) return;
+      const key = btn.closest('tr')?.dataset?.fieldKey;
+      if (!key) return;
+      if (btn.dataset.builderAction === 'edit') openEditFieldModal(key);
+      else if (btn.dataset.builderAction === 'delete') deleteFieldFromBuilder(key);
+    });
+    tbody.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button, input, select, textarea')) return;
+      const tr = e.target.closest('tr[data-field-key]');
+      if (tr?.dataset?.fieldKey) openEditFieldModal(tr.dataset.fieldKey);
+    });
+  }
+
   tbody.innerHTML = effectiveFields.map((f) => {
     const isAlwaysOn = f.key === 'first_name' || f.key === 'last_name' || f.key === 'email';
     return `
-      <tr data-field-key="${escapeHtml(f.key)}" data-field-group="${escapeHtml(f.group || 'other')}" data-field-label="${escapeHtml(f.label || '').toLowerCase()}" style="${!f.enabled ? 'opacity: 0.6; background: #f2f2f2;' : ''}" ondblclick="openEditFieldModal('${escapeHtml(f.key)}')">
+      <tr data-field-key="${escapeHtml(f.key)}" data-field-group="${escapeHtml(f.group || 'other')}" data-field-label="${escapeHtml(f.label || '').toLowerCase()}" style="${!f.enabled ? 'opacity: 0.6; background: #f2f2f2;' : ''}">
         <td style="text-align: center;">
           <input type="checkbox" class="win-checkbox b-enabled" ${f.enabled ? 'checked' : ''} ${isAlwaysOn ? 'disabled title="Základní identifikační pole je vždy zapnuté"' : ''} onchange="onBuilderRowToggle(this)">
         </td>
@@ -129,10 +146,10 @@ export function renderFormBuilder() {
           }
         </td>
         <td style="text-align: center; white-space: nowrap;">
-          <button type="button" class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-right: 3px;" onclick="openEditFieldModal('${escapeHtml(f.key)}')" title="Upravit otázku a nastavení">✏️</button>
+          <button type="button" class="win-btn" style="padding: 1px 5px; font-size: 11px; margin-right: 3px;" data-builder-action="edit" title="Upravit otázku a nastavení">✏️</button>
           ${isAlwaysOn
             ? `<button type="button" class="win-btn" style="padding: 1px 5px; font-size: 11px; opacity: 0.4;" disabled title="Základní identifikační pole nelze smazat">🗑️</button>`
-            : `<button type="button" class="win-btn" style="padding: 1px 5px; font-size: 11px; color: #a00;" onclick="deleteFieldFromBuilder('${escapeHtml(f.key)}')" title="Smazat tuto otázku z formuláře">🗑️</button>`
+            : `<button type="button" class="win-btn" style="padding: 1px 5px; font-size: 11px; color: #a00;" data-builder-action="delete" title="Smazat tuto otázku z formuláře">🗑️</button>`
           }
         </td>
       </tr>

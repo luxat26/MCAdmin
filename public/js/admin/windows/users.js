@@ -44,9 +44,10 @@ export async function loadUsers(isManual = false) {
       const canManageStudio = isTargetSuper || (u.canManageStudio !== undefined ? !!u.canManageStudio : !!p.canManageStudio);
       const canCatalogs = isTargetSuper || !!u.canCatalogs;
 
+      const uid = Number(u.id) || 0;
       return `
-        <tr data-user-id="${u.id}" data-user-pending="${isPending ? '1' : '0'}" style="${isPending ? 'background: #fff8e0;' : ''}">
-          <td style="font-weight: bold; text-align: center;">${u.id}</td>
+        <tr data-user-id="${uid}" data-user-pending="${isPending ? '1' : '0'}" style="${isPending ? 'background: #fff8e0;' : ''}">
+          <td style="font-weight: bold; text-align: center;">${uid}</td>
           <td>${targetIsRootOwner ? `<span class="root-owner-frame">👑 ${escapeHtml(u.name || u.email)}</span>` : isPinkUser(u) ? `<span class="pink-user-frame">🌸 ${escapeHtml(u.name || u.email)}</span>` : `<b>${escapeHtml(u.name || '—')}</b>`}</td>
           <td>${escapeHtml(u.email)}</td>
           <td><span class="badge-tag ${isTargetSuper ? 'badge-blue' : ''}">${escapeHtml(isTargetSuper ? 'superadmin' : u.role)}</span></td>
@@ -90,18 +91,18 @@ export async function loadUsers(isManual = false) {
             ${isLockedForActor ? `
               <span class="badge-tag" style="background:#eee;color:#555;border:1px solid #999;">🔒</span>
             ` : isPending ? `
-              <button class="win-btn btn-default" style="padding: 1px 6px; font-weight: bold; background: #c6efce;" data-action="approve-user" data-user-id="${u.id}" onclick="openUserPermModal(${u.id}, true)">
+              <button class="win-btn btn-default" style="padding: 1px 6px; font-weight: bold; background: #c6efce;" data-action="approve-user" data-user-id="${uid}" onclick="openUserPermModal(${uid}, true)">
                 ✔ Schválit přístup
               </button>
-              <button class="win-btn" style="padding: 1px 5px; margin-left: 2px;" data-action="delete-user" data-user-id="${u.id}" onclick="deleteUser(${u.id})" title="Zamítnout a smazat žádost">
+              <button class="win-btn" style="padding: 1px 5px; margin-left: 2px;" data-action="delete-user" data-user-id="${uid}" onclick="deleteUser(${uid})" title="Zamítnout a smazat žádost">
                 ❌ Zamítnout
               </button>
             ` : `
-              <button class="win-btn" style="padding: 1px 6px;" data-action="edit-perm" data-user-id="${u.id}" onclick="openUserPermModal(${u.id}, false)">
+              <button class="win-btn" style="padding: 1px 6px;" data-action="edit-perm" data-user-id="${uid}" onclick="openUserPermModal(${uid}, false)">
                 ⚙️ Nastavit práva
               </button>
-              ${u.id !== adminState.currentUser?.id ? `
-                <button class="win-btn" style="padding: 1px 5px; margin-left: 2px;" data-action="delete-user" data-user-id="${u.id}" onclick="deleteUser(${u.id})" title="Smazat uživatele">
+              ${uid !== adminState.currentUser?.id ? `
+                <button class="win-btn" style="padding: 1px 5px; margin-left: 2px;" data-action="delete-user" data-user-id="${uid}" onclick="deleteUser(${uid})" title="Smazat uživatele">
                   🗑️
                 </button>
               ` : ''}

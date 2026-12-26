@@ -25,6 +25,7 @@ import {
 } from '../src/db/repos/users.repo.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
+
 function httpGetWithCustomHeaders(urlStr, headers = {}) {
   const url = new URL(urlStr);
   return new Promise((resolve, reject) => {
