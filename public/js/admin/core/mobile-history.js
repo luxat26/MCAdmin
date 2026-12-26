@@ -96,6 +96,24 @@ export function dropNavStep(key) {
   }
 }
 
+/** Depth stored in a history entry; 0 for entries of another page load or without a tag. */
+function depthOf(state) {
+  const depth = state?.mcNavSession === NAV_SESSION_ID ? Number(state.mcNavDepth) : 0;
+  return Number.isFinite(depth) && depth > 0 ? depth : 0;
+}
+
+/**
+ * Resolves once the rewind requested by `dropNavStep()` has landed. `history.go()` is asynchronous,
+ * so a layer or tab opened right after closing another one would be closed again by its `popstate`.
+ * @returns {Promise<void>}
+ */
+export async function whenNavSettled() {
+  const deadline = Date.now() + 500;
+  while (typeof window !== 'undefined' && window.history && depthOf(window.history.state) > navStack.length && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 /**
  * Forgets the whole stack without touching history (used on logout, where the
  * admin workspace is torn down anyway).
@@ -113,9 +131,7 @@ export function clearNavSteps() {
  * @param {{ state?: { mcNavSession?: string, mcNavDepth?: number } | null }} [event]
  */
 function onPopState(event) {
-  const ours = event?.state?.mcNavSession === NAV_SESSION_ID;
-  const rawDepth = ours ? Number(event?.state?.mcNavDepth) : 0;
-  const targetDepth = Number.isFinite(rawDepth) && rawDepth > 0 ? rawDepth : 0;
+  const targetDepth = depthOf(event?.state);
   while (navStack.length > targetDepth) {
     const entry = navStack.pop();
     if (!entry) break;
