@@ -92,7 +92,7 @@ function assertRefused(page, layoutMode, stepId) {
   assert.ok(page.scrolls.length > 0, 'okno odscrolluje k chybě');
   assert.ok(document.activeElement === page.banner, 'fokus je na chybě');
   assert.equal(page.banner.getAttribute('tabindex'), '-1');
-  assert.deepEqual(page.buttons(), ['Odeslat false', 'Odeslat false']);
+  assert.deepEqual(page.buttons(), ['Odeslat přihlášku false', 'Odeslat přihlášku false']);
   const visible = document.querySelectorAll('section[data-step-section]').filter((s) => s.style.display !== 'none').map((s) => s.dataset.stepSection);
   if (layoutMode === 'steps') assert.deepEqual(visible, [stepId]);
   else assert.deepEqual(visible.sort(), [...stepIds].filter((id) => visible.includes(id)).sort());

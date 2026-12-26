@@ -17,6 +17,7 @@ import {
   getSlugFromLocation,
   renderFieldControl,
   renderWizardStepView,
+  centerActiveStep,
   applyWizardLayoutMode,
   clearAllErrors,
   clearSingleFieldError,
@@ -458,8 +459,8 @@ export async function onSubmitParticipantForm(e) {
     showErrorBanner('Nepodařilo se odeslat přihlášku. Zkontrolujte prosím připojení k internetu.');
     revealErrorBanner();
   } finally {
-    if (btnSingle) { btnSingle.disabled = false; btnSingle.textContent = 'Odeslat'; }
-    if (btnSteps) { btnSteps.disabled = false; btnSteps.textContent = 'Odeslat'; }
+    if (btnSingle) { btnSingle.disabled = false; btnSingle.textContent = 'Odeslat přihlášku'; }
+    if (btnSteps) { btnSteps.disabled = false; btnSteps.textContent = 'Odeslat přihlášku'; }
   }
 }
 
@@ -487,4 +488,5 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   applyParticipantTheme(getSavedTheme());
   Object.assign(window, { changeWizardStep, jumpToWizardStep, onSubmitParticipantForm, resetForAnotherRegistration, toggleParticipantTheme });
   window.addEventListener('DOMContentLoaded', initParticipantForm);
+  window.addEventListener('resize', centerActiveStep);
 }
