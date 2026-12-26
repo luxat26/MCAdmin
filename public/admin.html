@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=49">
+  <link rel="stylesheet" href="/css/win98.css?v=51">
 </head>
 <body>
 
@@ -1987,6 +1987,7 @@
           <div class="catalogs-toolbar">
             <select class="win-select" id="catalogsFormSelect" aria-label="Ročník / Databáze" onchange="onCatalogsFormChange(this.value)"></select>
             <button type="button" class="win-btn" id="catalogNewRowBtn" onclick="newCatalogRow()">➕ Nový záznam</button>
+            <button type="button" class="win-btn" id="catalogEditRowBtn" onclick="editSelectedCatalogRow()" disabled>✏️ Upravit</button>
             <button type="button" class="win-btn" id="catalogColumnsBtn" onclick="openCurrentCatalogColumns()">🧩 Sloupce…</button>
             <button type="button" class="win-btn" id="catalogDeleteTableBtn" onclick="deleteCurrentCatalog()" style="display: none;">❌ Smazat tabulku</button>
             <button type="button" class="win-btn" id="catalogLecturerReminderBtn" onclick="openLecturerReminder()" style="display: none;">✉️ Upomínka k registraci…</button>

@@ -336,6 +336,7 @@ export function selectCatalogRow(rowId) {
   if (rows?.length) {
     const asId = (v) => (isBoard() ? String(v) : Number(v));
     rows.forEach((tr) => tr.classList?.toggle?.('selected', asId(tr.dataset?.rowId) === catalogsState.selectedRowId));
+    syncEditButton();
     return;
   }
   renderCatalogsWindow();
@@ -374,7 +375,20 @@ function syncArchivedToggle(archivedCount) {
   if (el) el.style.display = archivedCount ? '' : 'none';
 }
 
+/** „✏️ Upravit“ jen s právem zápisu; aktivní, když je vybraný řádek v mřížce vidět. */
+function syncEditButton() {
+  const el = document.getElementById('catalogEditRowBtn');
+  if (!el) return;
+  el.style.display = canWriteCatalogs() ? '' : 'none';
+  el.disabled = !canWriteCatalogs() || !document.querySelector('#catalogsGrid tr.selected');
+}
+
 function renderCatalogGrid() {
+  renderCatalogGridRows();
+  syncEditButton();
+}
+
+function renderCatalogGridRows() {
   const table = document.getElementById('catalogsGrid');
   const detail = lookupDetail(catalogsState.currentId);
   if (!table) return;
@@ -478,11 +492,20 @@ function deleteOrRestoreBoardRow(rowKey) {
     : deleteOrArchiveCatalogRow({ catalogId: catalogBySlug('workshops')?.id, rowId: row.workshopId });
 }
 
-/** Klávesa Delete: smaže vybraný řádek; archivovaný obnoví jen tlačítko v dialogu záznamu. */
-export function deleteSelectedCatalogRow() {
-  const selected = isBoard()
+function findSelectedRow() {
+  return isBoard()
     ? findWorkshopBoardRow(boardDetails(), catalogsState.selectedRowId)
     : lookupDetail(catalogsState.currentId)?.rows?.find((r) => r.id === catalogsState.selectedRowId);
+}
+
+/** ✏️ Upravit: otevře vybraný řádek stejně jako dvojklik nebo Enter. */
+export function editSelectedCatalogRow() {
+  if (findSelectedRow()) openRowEditor(catalogsState.selectedRowId);
+}
+
+/** Klávesa Delete: smaže vybraný řádek; archivovaný obnoví jen tlačítko v dialogu záznamu. */
+export function deleteSelectedCatalogRow() {
+  const selected = findSelectedRow();
   if (!selected || selected.archived) return;
   return isBoard() ? deleteOrRestoreBoardRow(catalogsState.selectedRowId) : deleteOrArchiveCatalogRow();
 }
@@ -520,7 +543,7 @@ function initCatalogGridEvents() {
   table.addEventListener('click', (e) => { const key = e.target.closest('th[data-sort-key]')?.dataset.sortKey; if (key) { const cur = catalogsState.currentId; catalogsState.sorts.set(cur, nextCatalogSort(catalogsState.sorts.get(cur), key)); renderCatalogGrid(); } });
   const openFromEvent = (id) => {
     if (!id || !canWriteCatalogs()) return;
-    catalogsState.selectedRowId = isBoard() ? String(id) : Number(id);
+    selectCatalogRow(id);
     openRowEditor(catalogsState.selectedRowId);
   };
   table.addEventListener('dblclick', (e) => openFromEvent(rowIdOf(e)));
@@ -536,6 +559,7 @@ if (typeof window !== 'undefined') {
   window.onCatalogArchivedToggle = onCatalogArchivedToggle;
   window.openCatalogRowEditor = openCatalogRowEditor;
   window.newCatalogRow = newCatalogRow;
+  window.editSelectedCatalogRow = editSelectedCatalogRow;
   window.deleteSelectedCatalogRow = deleteSelectedCatalogRow;
   window.openCurrentCatalogColumns = openCurrentCatalogColumns;
   window.openLecturerReminder = openLecturerReminder;
