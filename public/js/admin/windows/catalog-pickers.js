@@ -70,7 +70,7 @@ function mealsHtml(id, k, value) {
   const legacy = Object.keys(chosen).length ? '' : String(value ?? '').trim();
   const rows = mealDays(chosen).map(({ day, date }) => `<tr><th scope="row">${escapeHtml(day)}${date ? ` <span class="catalog-muted">${dateLabel(date)}</span>` : ''}</th>${MEALS.map((m) => `
       <td><label class="win-checkbox-label"><input type="checkbox" class="win-checkbox" data-meal-day="${escapeHtml(day)}" data-meal-type="${m.key}" ${(chosen[day] || []).includes(m.key) ? 'checked' : ''}><span>${m.label}</span></label></td>`).join('')}</tr>`).join('');
-  return `<div><table class="catalog-meal-grid border-sunken" id="${id}" ${k} data-picker="meals" data-legacy="${escapeHtml(legacy)}"><tbody>${rows}</tbody></table></div>`;
+  return `<div class="catalog-meal-scroll"><table class="catalog-meal-grid border-sunken" id="${id}" ${k} data-picker="meals" data-legacy="${escapeHtml(legacy)}"><tbody>${rows}</tbody></table></div>`;
 }
 
 /** Rozdělí uložené časy na známé možnosti a zbytek (poznámku), stejně jako portál. */
