@@ -378,9 +378,11 @@ export function mountMultiRangeSlider(hostEl, config) {
         input.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
+            e.stopPropagation();
             finish(true);
           } else if (e.key === 'Escape') {
             e.preventDefault();
+            e.stopPropagation();
             finish(false);
           }
         });

@@ -79,13 +79,20 @@ export function updateAdminState(patch = {}) {
 }
 
 /**
- * Resets pagination and selection filters when switching forms/databases.
+ * Resets pagination, row selection, column filters and the active saved view when switching forms/databases.
  */
 export function resetViewSelectionState() {
   adminState.currentPage = 1;
   adminState.selectedRegistrationIds.clear();
   adminState.onlySelectedFilterActive = false;
+  adminState.lastCheckedIndex = null;
   adminState.columnFilters = {};
+  adminState.draftColumnFilters = {};
+  adminState.draftSelectedColumns = [];
+  adminState.columnDistinctValues = {};
+  adminState.columnFilterMeta = {};
+  adminState.expandedFilterColKey = null;
+  adminState.currentViewId = null;
   adminState.kioskSelectedId = null;
 }
 

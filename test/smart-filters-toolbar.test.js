@@ -526,13 +526,13 @@ test('XSS & Edge-case Regression: data-* filter handlers and empty inline slider
     chipValBtns[0].trigger('click');
     assert.equal(createdInputs.length, 1);
     createdInputs[0].value = '';
-    createdInputs[0].trigger('keydown', { key: 'Enter', preventDefault() {} });
+    createdInputs[0].trigger('keydown', { key: 'Enter', preventDefault() {}, stopPropagation() {} });
     assert.equal(emitted.length, 0, 'Empty inline input must not emit a 0 range update');
 
     chipValBtns[0].trigger('click');
     assert.equal(createdInputs.length, 2);
     createdInputs[1].value = '250';
-    createdInputs[1].trigger('keydown', { key: 'Enter', preventDefault() {} });
+    createdInputs[1].trigger('keydown', { key: 'Enter', preventDefault() {}, stopPropagation() {} });
     assert.equal(emitted.length, 1);
     assert.deepEqual(emitted[0].ranges, [{ from: 250, to: 500 }]);
   } finally {
