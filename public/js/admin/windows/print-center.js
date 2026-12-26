@@ -50,8 +50,11 @@ const REPORT_COLUMNS = {
 
 const printState = {
   report: 'ws-rooms', data: null, roster: null, day: '', room: '', signature: false, orientation: 'portrait',
-  views: [], viewId: null, people: null,
+  views: null, viewId: null, people: null, error: '',
 };
+/** Pořadí načítání: odpověď platí jen pro poslední vyžádanou sestavu, pozdní se zahodí. */
+let loadSeq = 0;
+const LOADING_TEXT = 'Sestava se ještě načítá…';
 
 /**
  * Sestavy, které uživatel smí tisknout: jmenný rozpis a ubytování jen s právem na jméno a příjmení
@@ -106,22 +109,30 @@ export function pageStyleCss(orientation) {
 const $ = (id) => document.getElementById(id);
 const currentReport = () => PRINT_REPORTS.find((r) => r.id === printState.report) || PRINT_REPORTS[0];
 const currentFormId = () => Number(adminState.currentFormId) || Number(adminState.currentEditionFormId) || 1;
-const currentView = () => printState.views.find((v) => v.id === printState.viewId) || null;
+const currentView = () => printState.views?.find((v) => v.id === printState.viewId) || null;
 const peopleKey = () => `${printState.report}:${printState.report === 'view' ? printState.viewId : ''}:${currentFormId()}`;
 const peopleReady = () => printState.people?.key === peopleKey();
+const scheduleReady = () => printState.data?.formId === currentFormId();
 const currentEntries = () => filterSchedule(printState.data?.entries, printState);
 /** Jmenný rozpis patří k právě zobrazenému ročníku (po přepnutí může dorazit pozdní odpověď). */
 const rosterReady = () => Boolean(printState.roster && printState.roster.formId === printState.data?.formId);
 
+/** Proč zvolenou sestavu nejde zobrazit ani vytisknout (prázdný text = je připravená pro zobrazený ročník). */
+function reportBlockReason(report) {
+  if (printState.error) return `Sestavu se nepodařilo načíst: ${printState.error}`;
+  if (report.id === 'view' && printState.views && !currentView()) return 'Zatím nemáte žádný uložený pohled.';
+  const ready = report.source === 'people' ? peopleReady() : scheduleReady() && (!report.roster || rosterReady());
+  return ready ? '' : LOADING_TEXT;
+}
+
 /** HTML zvolené sestavy (náhled i tisk). */
 function renderReportHtml() {
-  const entries = currentEntries();
   const report = currentReport();
+  const blocked = reportBlockReason(report);
+  if (blocked) return `<p class="ws-log-empty">${escapeHtml(blocked)}</p>`;
+  const entries = currentEntries();
   const options = { signature: printState.signature };
   if (report.source === 'people') {
-    if (report.id === 'view' && !printState.views.length) return '<p class="ws-log-empty">Zatím nemáte žádný uložený pohled.</p>';
-    if (!peopleReady()) return '<p class="ws-log-empty">Načítám…</p>';
-    if (printState.people.error) return `<p class="ws-log-empty">Seznam se nepodařilo načíst: ${escapeHtml(printState.people.error)}</p>`;
     const { rows, columns } = printState.people;
     switch (report.id) {
       case 'accommodation': return renderAccommodationHtml(rows, columns, options);
@@ -133,9 +144,7 @@ function renderReportHtml() {
   }
   switch (report.id) {
     case 'ws-names':
-      return rosterReady()
-        ? renderRosterHtml(entries, printState.roster.byTermId, options)
-        : '<p class="ws-log-empty">Načítám jmenný rozpis…</p>';
+      return renderRosterHtml(entries, printState.roster.byTermId, options);
     case 'ws-doors':
       return renderDoorCardsHtml(entries);
     case 'ws-blocks':
@@ -162,7 +171,7 @@ function renderReportSelect(reports) {
 function renderViewSelect() {
   const sel = $('printViewSelect');
   if (!sel) return;
-  sel.innerHTML = printState.views.map((v) => `<option value="${v.id}"${v.id === printState.viewId ? ' selected' : ''}>${escapeHtml(v.name)}</option>`).join('');
+  sel.innerHTML = (printState.views || []).map((v) => `<option value="${v.id}"${v.id === printState.viewId ? ' selected' : ''}>${escapeHtml(v.name)}</option>`).join('');
 }
 
 function renderStatus(report) {
@@ -177,7 +186,7 @@ function renderStatus(report) {
       : grouped ? grouped(rows).reduce((n, g) => n + g.rows.length, 0)
         : report.id === 'view' ? rows.length : null;
     parts = [`Formulář: ${formTitle(currentFormId())}`, count === null ? '' : `${count} osob`];
-  } else if (printState.data) {
+  } else if (scheduleReady()) {
     const entries = currentEntries();
     const taken = entries.reduce((sum, e) => sum + (Number(e.taken) || 0), 0);
     const full = entries.filter((e) => e.full).length;
@@ -201,7 +210,7 @@ function renderPrintCenter() {
   show('printRoom', report.source === 'schedule');
   show('printViewSelect', report.id === 'view');
 
-  const data = printState.data;
+  const data = scheduleReady() ? printState.data : null;
   if (data && report.source === 'schedule') {
     const rooms = data.rooms.map((r) => r.name);
     if (data.entries.some((e) => !e.roomName)) rooms.push(NO_ROOM);
@@ -211,7 +220,7 @@ function renderPrintCenter() {
     fillSelect($('printRoom'), rooms, printState.room, 'Všechny místnosti');
   }
   const content = $('printContent');
-  if (content && (data || report.source === 'people')) content.innerHTML = renderReportHtml();
+  if (content) content.innerHTML = renderReportHtml();
   renderStatus(report);
 }
 
@@ -222,81 +231,65 @@ async function getJson(url) {
   return data;
 }
 
-async function loadRoster(formId) {
-  try {
-    const roster = await getJson(`/api/admin/catalogs/program-roster?formId=${formId}`);
-    if (roster.formId === printState.data?.formId) printState.roster = roster;
-  } catch (err) {
-    if (formId !== printState.data?.formId) return;
-    printState.roster = null;
-    printState.report = 'ws-rooms';
-    showActionToast('Jmenný rozpis se nepodařilo načíst: ' + err.message, 'error');
-  }
-}
-
-async function loadViews() {
-  try {
-    printState.views = await getJson('/api/admin/views');
-  } catch {
-    printState.views = [];
-  }
-  if (!printState.views.some((v) => v.id === printState.viewId)) printState.viewId = printState.views[0]?.id ?? null;
-}
-
-async function loadPeople() {
-  const report = currentReport();
-  const key = peopleKey();
-  if (report.id === 'view' && !currentView()) return;
-  try {
-    const data = await getJson(peopleUrl(report.id, currentFormId(), currentView()?.config));
-    if (key === peopleKey()) printState.people = { key, rows: data.rows || [], columns: data.columns || [] };
-  } catch (err) {
-    if (key === peopleKey()) printState.people = { key, error: err.message, rows: [], columns: [] };
-    showActionToast('Seznam se nepodařilo načíst: ' + err.message, 'error');
-  }
-}
-
-/** Načte podklady zvolené sestavy (rozpis programu, nebo registrace) a překreslí okno. */
+/**
+ * Načte podklady zvolené sestavy (rozpis programu, nebo registrace) a překreslí okno.
+ * Do náhledu i tisku se dostane jen odpověď na poslední vyžádanou sestavu a zobrazený ročník.
+ */
 async function loadReportData() {
+  const seq = ++loadSeq;
+  printState.people = null;
+  printState.error = '';
+  renderPrintCenter();
   const report = currentReport();
-  if (report.source === 'people') {
-    renderPrintCenter();
-    await loadPeople();
-  } else {
-    const formId = currentFormId();
-    if (!printState.data || printState.data.formId !== formId) {
-      const data = await getJson(`/api/admin/catalogs/program-schedule?formId=${formId}`);
-      // Pozdní odpověď po přepnutí ročníku se zahodí.
-      if (formId !== currentFormId()) return;
-      printState.data = data;
-      printState.roster = null;
+  const formId = currentFormId();
+  const isCurrent = () => seq === loadSeq && formId === currentFormId();
+  try {
+    if (report.id === 'view' && !printState.views) {
+      const views = await getJson('/api/admin/views');
+      if (!isCurrent()) return;
+      printState.views = views;
+      if (!currentView()) printState.viewId = views[0]?.id ?? null;
     }
-    if (report.roster && !rosterReady()) await loadRoster(printState.data.formId);
+    if (report.source === 'people') {
+      if (report.id !== 'view' || currentView()) {
+        const key = peopleKey();
+        const data = await getJson(peopleUrl(report.id, formId, currentView()?.config));
+        if (!isCurrent()) return;
+        printState.people = { key, rows: data.rows || [], columns: data.columns || [] };
+      }
+    } else {
+      if (!scheduleReady()) {
+        const data = await getJson(`/api/admin/catalogs/program-schedule?formId=${formId}`);
+        if (!isCurrent()) return;
+        printState.data = data;
+      }
+      if (report.roster && !rosterReady()) {
+        const roster = await getJson(`/api/admin/catalogs/program-roster?formId=${formId}`);
+        if (!isCurrent()) return;
+        printState.roster = roster;
+      }
+    }
+  } catch (err) {
+    if (!isCurrent()) return;
+    printState.error = err.message;
+    showActionToast(reportBlockReason(report), 'error');
   }
   renderPrintCenter();
 }
 
 export async function refreshPrintCenter() {
-  try {
-    printState.data = null;
-    printState.roster = null;
-    printState.people = null;
-    if (availableReports(adminState.availableColumns, adminState.currentUser?.permissions).some((r) => r.id === 'view')) await loadViews();
-    syncFormSelectors();
-    await loadReportData();
-  } catch (err) {
-    showActionToast('Podklady pro tisk se nepodařilo načíst: ' + err.message, 'error');
-  }
+  Object.assign(printState, { data: null, roster: null, views: null });
+  syncFormSelectors();
+  await loadReportData();
 }
 
 export async function openPrintCenter() {
   openModal(BACKDROP_ID);
+  renderPrintCenter();
   if (!adminState.adminForms?.length) await loadAdminForms();
   if (!adminState.currentFormId) {
     adminState.currentFormId = adminState.currentEditionFormId || adminState.adminForms[0]?.id || 1;
   }
-  syncFormSelectors();
-  renderPrintCenter();
   await refreshPrintCenter();
 }
 
@@ -312,19 +305,16 @@ export async function onPrintFormChange(formId) {
   const nextId = Number(formId) || adminState.currentEditionFormId || 1;
   switchActiveForm(nextId);
   adminState.currentPage = 1;
-  syncFormSelectors();
-  await loadFormFieldOptions(nextId);
-  await refreshPrintCenter();
-  if (isAdminWorkspaceLoaded()) await loadRegistrations();
+  // Náhled předchozího ročníku zmizí hned; tabulka registrací nečeká na pomalou sestavu.
+  await Promise.all([
+    refreshPrintCenter(),
+    loadFormFieldOptions(nextId).then(() => (isAdminWorkspaceLoaded() ? loadRegistrations() : null)),
+  ]);
 }
 
 export async function setPrintReport(reportId) {
   printState.report = PRINT_REPORTS.some((r) => r.id === reportId) ? reportId : 'ws-rooms';
-  try {
-    await loadReportData();
-  } catch (err) {
-    showActionToast('Podklady pro tisk se nepodařilo načíst: ' + err.message, 'error');
-  }
+  await loadReportData();
 }
 
 export async function setPrintView(viewId) {
@@ -347,12 +337,12 @@ export function setPrintOption(key, value) {
 /** Tisk: sestava se vloží do samostatné oblasti pod <body>, @media print skryje zbytek stránky. */
 export function printCurrentReport() {
   const report = currentReport();
-  if ((report.source === 'schedule' && !printState.data) || (report.id === 'view' && !currentView()) || printState.people?.error) return;
-  const title = report.id === 'view' ? (currentView()?.name || report.title) : report.title;
-  if ((report.roster && !rosterReady()) || (report.source === 'people' && !peopleReady())) {
-    showActionToast('Sestava se ještě načítá – zkuste tisk za chvíli.', 'error');
+  const blocked = reportBlockReason(report);
+  if (blocked) {
+    showActionToast(blocked, 'error');
     return;
   }
+  const title = report.id === 'view' ? (currentView()?.name || report.title) : report.title;
   let area = $(PRINT_AREA_ID);
   if (!area) {
     area = document.createElement('div');
