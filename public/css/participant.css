@@ -210,6 +210,10 @@ html, body {
 .lg-theme-btn { cursor: pointer; font-family: inherit; transition: transform 0.18s ease, background-color 0.2s ease, box-shadow 0.2s ease; }
 .lg-theme-btn:hover { transform: translateY(-1px); background: var(--glass-bg-strong); }
 .form-container { width: 100%; max-width: 740px; }
+/* Long names, links and e-mails break inside their card; ordinary words stay whole (#386) */
+#mainContainer { overflow-wrap: break-word; }
+#mainContainer :is(.checkbox-card-text, .reg-summary-val) { min-width: 0; }
+#mainContainer :is(.ws-badge, .card-unlimited .btn) { max-width: 100%; overflow-wrap: anywhere; }
 
 /* Glass Cards */
 .event-header,
@@ -506,7 +510,7 @@ html, body {
   border-color: rgba(255, 213, 1, 0.5);
 }
 .lg-select-option:disabled { opacity: 0.45; cursor: not-allowed; background: transparent; }
-.lg-select-option-label { flex: 1; line-height: 1.35; }
+.lg-select-option-label { flex: 1; min-width: 0; overflow-wrap: break-word; line-height: 1.35; }
 .lg-select-option-check { display: inline-flex; align-items: center; color: var(--accent-text); flex-shrink: 0; }
 
 /* Custom Liquid Glass Date Input & Calendar */
@@ -704,6 +708,7 @@ button.lg-cal-day-btn:disabled, button.lg-cal-foot-btn:disabled { opacity: 0.35;
   flex-wrap: wrap;
 }
 .acc-selection-banner.is-empty { background: var(--warn-bg); border-color: var(--warn-border); }
+.acc-selection-info, .acc-selection-info > :last-child { min-width: 0; }
 .acc-selection-info { display: flex; align-items: center; gap: 9px; font-size: 13.5px; color: var(--text-main); }
 .acc-selection-banner.is-empty .acc-selection-info { color: var(--warn-text); }
 .acc-selection-icon { font-size: 18px; }
@@ -779,7 +784,8 @@ button.acc-house-tile:disabled, button.acc-bed-item:disabled { opacity: 0.5; cur
 .acc-unlimited-desc { margin: 0 auto 16px; font-size: 13.5px; color: var(--text-secondary); max-width: 480px; }
 
 .acc-room-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 6px; }
-.acc-room-header-main { display: flex; align-items: center; gap: 8px; }
+.acc-room-header-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.acc-room-name, .acc-room-badge { min-width: 0; }
 .acc-room-name { font-weight: 700; font-size: 13.5px; color: var(--text-main); }
 .acc-room-badge {
   font-size: 10px; font-weight: 700; text-transform: uppercase;
@@ -904,6 +910,7 @@ button.acc-house-tile:disabled, button.acc-bed-item:disabled { opacity: 0.5; cur
 .lg-price-header-total { font-size: 18px; color: var(--accent-text); font-weight: 800; }
 .lg-price-list { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .lg-price-row { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--divider); padding-bottom: 5px; gap: 10px; }
+.lg-price-row > :first-child { min-width: 0; }
 .lg-price-row-label { color: var(--text-secondary); }
 .lg-price-row-val { font-weight: 600; color: var(--text-main); white-space: nowrap; }
 .lg-price-discount { color: var(--success); font-weight: 700; }
@@ -1064,12 +1071,28 @@ button.acc-house-tile:disabled, button.acc-bed-item:disabled { opacity: 0.5; cur
   .lg-brand-pill, .lg-theme-btn { padding: 7px 12px; font-size: 12.5px; }
   .event-header, .form-section, .state-card { padding: 20px 16px; border-radius: 18px; }
   .fields-grid { grid-template-columns: 1fr; gap: 14px; }
+  #mainContainer .fields-grid { grid-template-columns: minmax(0, 1fr); }
   .event-title { font-size: 22px; }
-  .lg-steps-footer { padding: 12px 14px; }
+  .lg-steps-footer { padding: 12px 14px; flex-wrap: wrap; }
+  .acc-room-header-main { flex-wrap: wrap; }
+  .acc-house-tile-meta { flex-wrap: wrap; gap: 4px 8px; }
   .btn { padding: 10px 16px; font-size: 14px; }
   .ws-card { padding: 11px 12px; }
   .ws-card-photo { width: 40px; height: 40px; }
   .ws-cards-toggle-btn, .ws-cards-mode-btn, .ws-card-choose-btn { width: 100%; justify-content: center; text-align: center; }
+}
+
+/* Phones: meals with the checkbox above its label, step counter above the buttons, summary answers below their labels (#386).
+   The portal (/lektori) shares these classes and has its own rules in lecturer.css. */
+@media (max-width: 440px) {
+  #mainContainer .meal-picker-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  #mainContainer .meal-picker-cell { flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px; text-align: center; }
+  .lg-step-counter { order: -1; width: 100%; text-align: center; }
+  .lg-steps-footer { padding: 12px; gap: 10px; }
+  .lg-steps-footer .btn { padding: 10px 12px; }
+  .lg-steps-footer .btn-primary { margin-left: auto; }
+  #mainContainer .reg-summary-row { flex-direction: column; gap: 2px; }
+  #mainContainer .reg-summary-val { text-align: left; }
 }
 
 @media (prefers-reduced-motion: reduce) {

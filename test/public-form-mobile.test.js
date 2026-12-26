@@ -1,0 +1,95 @@
+// The public form (/f/:slug) on narrow phones (#386): step bar, meals, footer, summary and long texts.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { renderWizardStepView, centerActiveStep } from '../public/js/participant/wizard-ui.js';
+
+const read = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const css = read('public/css/participant.css');
+
+/** The body of `@media (max-width: <px>px)` up to its closing brace in the first column. */
+const media = (px) => {
+  const [, body] = css.match(new RegExp(`\\n@media \\(max-width: ${px}px\\) \\{\\n([\\s\\S]*?)\\n\\}`)) || [];
+  assert.ok(body, `chybí @media ${px}px`);
+  return body;
+};
+const withoutMedia = css.replace(/\n@media [^\n]*\{\n[\s\S]*?\n\}/g, '');
+
+/** A step bar 300 px wide with pills of 120 px; positions follow scrollLeft like in a browser. */
+function withStepBar(run) {
+  const original = { document: globalThis.document, window: globalThis.window };
+  const BAR = { left: 10, width: 300 };
+  const PILL = 120;
+  const calls = [];
+  let html = '';
+  let scrollLeft = 0;
+  const count = () => (html.match(/class="step-indicator/g) || []).length;
+  const maxScroll = () => Math.max(0, count() * PILL - BAR.width);
+  const activeIndex = () => [...html.matchAll(/class="step-indicator ([a-z]*)"/g)].findIndex(([, state]) => state === 'active');
+  const bar = {
+    get innerHTML() { return html; },
+    set innerHTML(v) { html = v; scrollLeft = 0; },
+    get scrollLeft() { return scrollLeft; },
+    set scrollLeft(v) { scrollLeft = Math.min(maxScroll(), Math.max(0, v)); },
+    getBoundingClientRect: () => BAR,
+    querySelector: (sel) => (sel === '.step-indicator.active' && activeIndex() >= 0 ? {
+      getBoundingClientRect: () => ({ left: BAR.left + activeIndex() * PILL - scrollLeft, width: PILL }),
+      scrollIntoView() { calls.push('scrollIntoView'); },
+      focus() { calls.push('focus'); },
+    } : null),
+  };
+  const other = {};
+  globalThis.document = { getElementById: (id) => (id === 'stepsProgressBar' ? bar : (other[id] ??= { style: {} })) };
+  globalThis.window = { scrollTo() { calls.push('scrollTo'); }, scrollBy() { calls.push('scrollBy'); } };
+  const pill = () => { const left = activeIndex() * PILL - scrollLeft; return [left, left + PILL]; };
+  try { run({ bar, pill, calls, BAR }); } finally { Object.assign(globalThis, original); }
+}
+
+const steps = () => ['Osobní údaje', 'Ubytování', 'Strava', 'Workshopy', 'Platba & tričko', 'Dokončení']
+  .map((title) => ({ title, element: { style: {}, classList: { add() {}, remove() {} } } }));
+
+test('#386 aktivní krok je po každém překreslení celý v liště, stránka se neposune a fokus zůstane', () => {
+  withStepBar(({ bar, pill, calls, BAR }) => {
+    for (const i of [0, 1, 2, 3, 4, 5, 2, 5, 0]) {
+      renderWizardStepView({ wizardSteps: steps(), currentStepIndex: i });
+      const [left, right] = pill();
+      assert.ok(left >= 0 && right <= BAR.width, `krok ${i + 1}: ${left}–${right}`);
+    }
+    renderWizardStepView({ wizardSteps: steps(), currentStepIndex: 5 });
+    bar.scrollLeft = 0; // e.g. the phone was turned
+    centerActiveStep();
+    assert.ok(pill()[1] <= BAR.width);
+    assert.deepEqual(calls, []);
+  });
+  assert.match(read('public/js/participant.js'), /addEventListener\('resize', centerActiveStep\)/);
+});
+
+test('#386 mobilní rozvržení je jen v @media a sdílené třídy nemění lektorský portál', () => {
+  const tablet = media(600);
+  const phone = media(440);
+  assert.match(tablet, /#mainContainer \.fields-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  assert.match(tablet, /\.lg-steps-footer \{[^}]*flex-wrap: wrap/);
+  assert.match(tablet, /\.acc-room-header-main \{ flex-wrap: wrap/);
+  assert.match(tablet, /\.acc-house-tile-meta \{ flex-wrap: wrap/);
+  assert.match(phone, /#mainContainer \.meal-picker-row \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(phone, /#mainContainer \.meal-picker-cell \{ flex-direction: column/);
+  assert.match(phone, /\.lg-step-counter \{ order: -1; width: 100%/);
+  assert.match(phone, /#mainContainer \.reg-summary-row \{ flex-direction: column/);
+  for (const line of phone.split('\n')) assert.match(line, /^ {2}(#mainContainer|\.lg-step)/, 'pravidla jen pro /f/:slug');
+  assert.doesNotMatch(withoutMedia, /\.lg-steps-footer \{[^}]*flex-wrap|\.lg-step-counter \{[^}]*order|\.reg-summary-row \{[^}]*flex-direction|\.meal-picker-cell \{[^}]*flex-direction/);
+  assert.match(read('public/participant.html'), /id="mainContainer"/);
+  assert.doesNotMatch(read('public/lecturer.html'), /id="mainContainer"/);
+});
+
+test('#386 dlouhý text bez mezer se zalomí uvnitř karty', () => {
+  assert.match(withoutMedia, /#mainContainer \{ overflow-wrap: break-word; \}/);
+  assert.match(withoutMedia, /#mainContainer :is\(\.checkbox-card-text, \.reg-summary-val\) \{ min-width: 0; \}/);
+  assert.match(withoutMedia, /#mainContainer :is\(\.ws-badge, \.card-unlimited \.btn\) \{ max-width: 100%; overflow-wrap: anywhere; \}/);
+  assert.match(withoutMedia, /\.lg-select-option-label \{[^}]*min-width: 0; overflow-wrap: break-word/);
+});
+
+test('#386 obě tlačítka odeslání mají stejný popisek ve stránce i po neúspěšném odeslání', () => {
+  const labels = [...read('public/participant.html').matchAll(/<button type="submit"[^>]*>([^<]*)</g)].map(([, text]) => text);
+  assert.deepEqual(labels, ['Odeslat přihlášku', 'Odeslat přihlášku']);
+  assert.equal(read('public/js/participant.js').match(/textContent = 'Odeslat přihlášku'/g).length, 2);
+});
