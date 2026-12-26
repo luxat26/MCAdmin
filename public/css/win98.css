@@ -1095,6 +1095,24 @@ input, select, textarea, button {
   margin-bottom: 10px;
 }
 
+/* Přepínače jen pro superadmina: vypnuté jsou vidět jako vypnuté a zvolená možnost zůstane čitelná. */
+#emailConfigForm .win-checkbox:disabled {
+  background: var(--w98-gray);
+  cursor: default;
+}
+
+#emailConfigForm input[type="radio"]:disabled {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border: 1px solid #808080;
+  border-radius: 50%;
+}
+
+#emailConfigForm input[type="radio"]:disabled:checked {
+  background: radial-gradient(#000 35%, transparent 40%);
+}
+
 .mail-channels-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2894,42 +2912,6 @@ tr.selected .catalog-full { color: #fff; }
   }
 }
 
-/* Form Studio – mobil (issue #170) – pouze <= 768px */
-@media (max-width: 768px) {
-  .studio-page .form-grid,
-  .studio-page .studio-settings-grid {
-    grid-template-columns: 1fr;
-  }
-  .studio-page .studio-form-select {
-    flex: 1 1 160px;
-    max-width: none;
-  }
-  .studio-page .share-url-box {
-    flex: 1 1 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .studio-page .studio-topbar-sheet {
-    margin-left: 0;
-  }
-  .studio-page .form-scroll-content {
-    padding: 8px;
-  }
-  /* fieldset má výchozí min-width: min-content – široká tabulka by ho roztáhla mimo displej */
-  .studio-page #builderModeView .win-fieldset,
-  .studio-page #lecturerPortalView .win-fieldset {
-    min-width: 0;
-  }
-  .studio-page #builderCategoryTabs {
-    flex-wrap: wrap;
-  }
-  .studio-page #builderSearchInput {
-    flex: 1 1 120px;
-    width: auto;
-  }
-}
-
 /* Číselníky a Tiskárna na mobilu (issue #416): dlouhé texty se lámou, nic nevyčnívá mimo okno */
 @media (max-width: 900px) {
   .catalogs-toolbar .win-select,
@@ -2989,5 +2971,41 @@ tr.selected .catalog-full { color: #fff; }
 @media (min-width: 901px) and (pointer: fine) {
   #catalogEditRowBtn {
     display: none;
+  }
+}
+
+/* Form Studio – mobil (issue #170) – pouze <= 768px */
+@media (max-width: 768px) {
+  .studio-page .form-grid,
+  .studio-page .studio-settings-grid {
+    grid-template-columns: 1fr;
+  }
+  .studio-page .studio-form-select {
+    flex: 1 1 160px;
+    max-width: none;
+  }
+  .studio-page .share-url-box {
+    flex: 1 1 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .studio-page .studio-topbar-sheet {
+    margin-left: 0;
+  }
+  .studio-page .form-scroll-content {
+    padding: 8px;
+  }
+  /* fieldset má výchozí min-width: min-content – široká tabulka by ho roztáhla mimo displej */
+  .studio-page #builderModeView .win-fieldset,
+  .studio-page #lecturerPortalView .win-fieldset {
+    min-width: 0;
+  }
+  .studio-page #builderCategoryTabs {
+    flex-wrap: wrap;
+  }
+  .studio-page #builderSearchInput {
+    flex: 1 1 120px;
+    width: auto;
   }
 }
