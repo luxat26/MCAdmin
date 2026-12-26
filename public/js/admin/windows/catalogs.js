@@ -17,7 +17,7 @@ import { occupancyConfig, formatOccupancyCell } from './catalog-occupancy.js';
 import { sortCatalogRows, nextCatalogSort, catalogSortIndicator, OCCUPANCY_SORT_KEY } from './catalog-sort.js';
 import { isAdminWorkspaceLoaded } from './auth-session.js';
 import { setPickerOptions } from './catalog-pickers.js';
-import { loadAdminForms, loadFormFieldOptions, syncFormSelectors } from './forms-manager.js';
+import { loadAdminForms, loadFormFieldOptions, syncFormSelectors, switchActiveForm } from './forms-manager.js';
 import { loadRegistrations } from './registrations-grid.js';
 import {
   setCatalogDialogsContext,
@@ -292,7 +292,7 @@ export function closeCatalogsWindow() {
  */
 export async function onCatalogsFormChange(formId) {
   const nextId = Number(formId) || adminState.currentEditionFormId || 1;
-  adminState.currentFormId = nextId;
+  switchActiveForm(nextId);
   adminState.currentPage = 1;
   catalogsState.currentId = null;
   catalogsState.selectedRowId = null;

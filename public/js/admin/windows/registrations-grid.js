@@ -15,6 +15,7 @@ import {
   adminState,
   getColumnsForForm
 } from '../core/index.js';
+import { updateEmailRecipientTargets } from './email.js';
 import { updateLiveMailRecipientTargets } from './live-mail.js';
 import { updateManualSelectionUI } from './registrations-selection.js';
 import {
@@ -122,7 +123,10 @@ export async function loadRegistrations(isManualRefresh = false) {
   const qInput = document.getElementById('searchInput');
   const q = qInput ? qInput.value.trim() : '';
   const colsParam = adminState.selectedColumns.join(',');
-  const formParam = adminState.currentFormId ? `&formId=${adminState.currentFormId}` : '';
+  const formId = adminState.currentFormId;
+  const formParam = formId ? `&formId=${formId}` : '';
+  // Řádky ročníku, ze kterého se mezitím odešlo, by šly zaškrtnout a hromadně smazat či oslovit.
+  const isOtherEdition = () => formId !== adminState.currentFormId;
   const filtersParam = encodeURIComponent(JSON.stringify(getActiveFiltersPayload()));
   const syncParam = isManualRefresh ? '&sync=1' : '';
 
@@ -130,6 +134,7 @@ export async function loadRegistrations(isManualRefresh = false) {
 
   try {
     const res = await apiFetch(url);
+    if (isOtherEdition()) return;
     if (!res.ok) {
       let errMsg = `Server vrátil chybu (${res.status})`;
       try {
@@ -139,6 +144,7 @@ export async function loadRegistrations(isManualRefresh = false) {
       throw new Error(errMsg);
     }
     const data = await res.json();
+    if (isOtherEdition()) return;
 
     adminState.currentRegistrations = data.rows || [];
     adminState.lastTotalMatchedRows = data.total || 0;
@@ -146,9 +152,7 @@ export async function loadRegistrations(isManualRefresh = false) {
     adminState.totalPages = data.pages;
 
     // Aktualizace počtů pro poštovní modul
-    const filteredWithEmailCount = (adminState.currentRegistrations || []).filter((r) => r.email && r.email.trim()).length;
-    const targetFilteredEl = document.getElementById('emailTargetFilteredCount');
-    if (targetFilteredEl) targetFilteredEl.textContent = filteredWithEmailCount;
+    updateEmailRecipientTargets();
     const targetAllEl = document.getElementById('emailTargetAllCount');
     if (targetAllEl) targetAllEl.textContent = data.grandTotal || data.total || 0;
 

@@ -136,10 +136,12 @@ export async function openColumnSelectorModal() {
   renderColumnSelectorChecklist();
 
   try {
-    const formParam = adminState.currentFormId ? `?formId=${adminState.currentFormId}` : '';
-    const res = await apiFetch(`/api/admin/column-values${formParam}`);
+    const formId = adminState.currentFormId;
+    const res = await apiFetch(`/api/admin/column-values${formId ? `?formId=${formId}` : ''}`);
     if (res.ok) {
-      adminState.columnDistinctValues = await res.json();
+      const values = await res.json();
+      if (formId !== adminState.currentFormId) return;
+      adminState.columnDistinctValues = values;
       adminState.columnFilterMeta = adminState.columnDistinctValues._meta || {};
       renderColumnSelectorChecklist();
     }
