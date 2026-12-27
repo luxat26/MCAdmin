@@ -2,7 +2,7 @@
 //  Win98 Admin Module: Potvrzení hromadné rozesílky (společné pro Poštu a Poštu Live)
 // =============================================================================
 
-import { openModal, closeModal, whenNavSettled } from '../core/index.js';
+import { openModal, closeModal, onWindowLifecycle, whenNavSettled } from '../core/index.js';
 
 const MODAL_ID = 'bulkSendConfirmBackdrop';
 
@@ -17,6 +17,8 @@ export function answerBulkSend(isConfirmed) {
   closeModal(MODAL_ID);
   done(isConfirmed);
 }
+
+onWindowLifecycle(MODAL_ID, { onHide: () => answerBulkSend(false) });
 
 /**
  * Asks before a bulk send. Every way of closing the dialog other than „Odeslat“ means no.
@@ -37,7 +39,7 @@ export async function confirmBulkSend({ windowName, templateName = '', subject =
   setRow('bulkSendConfirmSubject', subject);
   return new Promise((resolve) => {
     settle = resolve;
-    openModal(MODAL_ID, { onClose: () => answerBulkSend(false) });
+    openModal(MODAL_ID);
     document.getElementById('bulkSendConfirmCancel').focus(); // Enter hned po otevření nesmí odeslat
   });
 }

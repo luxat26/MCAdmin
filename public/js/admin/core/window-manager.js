@@ -125,6 +125,30 @@ function getServiceWindowState() {
   return { isServiceMinimized };
 }
 
+/** @type {Map<string, Array<{ onHide?: () => void, onShow?: () => void }>>} */
+const windowLifecycle = new Map();
+
+/**
+ * Registers what a window stops when it is hidden and resumes when it is shown again. Runs for
+ * every way of closing (X, Escape, Back, showDesktop, minimize, logout), so live streams, timers
+ * and scanners belong here and not in one particular close handler. Handlers must be idempotent.
+ * @param {string} id DOM ID of the window or modal backdrop.
+ * @param {{ onHide?: () => void, onShow?: () => void }} handlers
+ */
+export function onWindowLifecycle(id, handlers) {
+  windowLifecycle.set(id, [...(windowLifecycle.get(id) || []), handlers]);
+}
+
+function runWindowLifecycle(id, phase) {
+  for (const handlers of windowLifecycle.get(id) || []) {
+    try {
+      handlers[phase]?.();
+    } catch (err) {
+      console.error('[window-manager]', phase, id, err);
+    }
+  }
+}
+
 /**
  * Minimizes the main Admin window.
  */
@@ -133,6 +157,7 @@ export function minimizeAdminWindow() {
   const win = document.getElementById('adminWindow');
   if (win) win.style.display = 'none';
   isAdminMinimized = true;
+  runWindowLifecycle('adminWindow', 'onHide');
   dropNavStep('win:adminWindow');
   syncDesktopModuleUrl();
 }
@@ -148,6 +173,7 @@ export function restoreAdminWindow() {
     bringToFront(win);
   }
   isAdminMinimized = false;
+  runWindowLifecycle('adminWindow', 'onShow');
   pushNavStep('win:adminWindow', minimizeAdminWindow);
   syncDesktopModuleUrl();
 }
@@ -181,6 +207,7 @@ export function closeAdminWindow() {
   const win = document.getElementById('adminWindow');
   if (win) win.style.display = 'none';
   isAdminMinimized = true;
+  runWindowLifecycle('adminWindow', 'onHide');
   dropNavStep('win:adminWindow');
   syncDesktopModuleUrl();
 }
@@ -246,17 +273,14 @@ export function showDesktop() {
 }
 
 const modalReturnFocus = new Map();
-const modalOnClose = new Map();
 const MODAL_FOCUS_SELECTOR = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)';
 
 /**
  * Generic helper to show a modal window backdrop by DOM ID.
  * @param {string} modalId
- * @param {{ onClose?: () => void }} [options] `onClose` runs once for every way of closing (X, Escape, Back, showDesktop)
  */
-export function openModal(modalId, { onClose } = {}) {
+export function openModal(modalId) {
   if (typeof document === 'undefined') return;
-  if (onClose) modalOnClose.set(modalId, onClose);
   const modal = document.getElementById(modalId);
   const prev = document?.activeElement;
   if (prev && !(typeof modal?.contains === 'function' && modal.contains(prev))) {
@@ -296,6 +320,7 @@ export function closeModal(modalId) {
   if (typeof document === 'undefined') return;
   const modal = document.getElementById(modalId);
   if (modal) modal.style.display = 'none';
+  runWindowLifecycle(modalId, 'onHide');
   dropNavStep(`modal:${modalId}`);
   const prev = modalReturnFocus.get(modalId);
   modalReturnFocus.delete(modalId);
@@ -303,9 +328,6 @@ export function closeModal(modalId) {
     prev.focus();
   }
   syncDesktopModuleUrl();
-  const onClose = modalOnClose.get(modalId);
-  modalOnClose.delete(modalId);
-  onClose?.();
 }
 
 let topZIndex = 100;

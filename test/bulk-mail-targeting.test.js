@@ -458,7 +458,7 @@ test('#420: moduly rozesílky se v administraci načtou jen jednou (jedna URL = 
   };
   const html = fs.readFileSync(path.join(root, 'admin.html'), 'utf8');
   for (const [, src] of html.matchAll(/<script type="module" src="([^"]+)"/g)) visit(src);
-  for (const name of ['email', 'live-mail', 'mail-recipients', 'bulk-send-confirm', 'registrations-query']) {
+  for (const name of ['email', 'live-mail', 'mail-recipients', 'bulk-send-confirm', 'registrations-query', 'email-history', 'live-mail-history', 'nfc-scanner']) {
     const file = `/js/admin/windows/${name}.js`;
     assert.deepEqual([...(urls.get(file) || [])], [file]);
   }
