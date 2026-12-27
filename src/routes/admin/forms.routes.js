@@ -26,7 +26,7 @@ import { listViews, saveView, deleteView } from '../../db/repos/views.repo.js';
 import { getFormRules, saveFormRules } from '../../db/repos/form-rules.repo.js';
 import { normalizeRules, RuleError } from '../../domain/form-rules.js';
 import { CatalogError } from '../../domain/catalog-values.js';
-import { canSyncViews, restrictViewConfig } from '../../domain/view-permissions.js';
+import { canSyncViews, hasForbiddenFilter, restrictViewConfig } from '../../domain/view-permissions.js';
 import { importFromEdition, EditionImportError } from '../../db/repos/edition-import.repo.js';
 
 export const formsRouter = express.Router();
@@ -263,6 +263,10 @@ formsRouter.get('/views', (req, res) => {
 formsRouter.post('/views', (req, res) => {
   const name = String(req.body?.name ?? '').trim().slice(0, 60);
   if (!name) return res.status(400).json({ error: 'Zadejte název pohledu.' });
+  // Uložený pohled (a jeho list) bez zahozeného filtru by ukázal všechny (#485).
+  if (hasForbiddenFilter(req.body?.config?.filters, req.perms)) {
+    return res.status(403).json({ error: 'Pohled filtruje podle smazané otázky nebo údaje, ke kterému nemáte přístup. Zrušte tento filtr a uložte ho znovu.' });
+  }
   const cfg = restrictViewConfig(req.body?.config, req.perms);
 
   // Pokud je s tímto pohledem propojený list v Google Sheets, aktualizujeme jeho pravidla a spustíme sync

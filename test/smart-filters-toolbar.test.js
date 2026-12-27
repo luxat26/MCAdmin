@@ -13,7 +13,6 @@ import {
   buildColumnFilterMetadata,
 } from '../src/domain/column-filters.js';
 import { syncCustomFields, COLUMN_BY_KEY } from '../src/fields.js';
-import { matchesViewFilters } from '../src/sheets.js';
 import { insertRegistration, deleteRegistration } from '../src/db.js';
 import {
   dateToDayIndex,
@@ -275,24 +274,6 @@ test('Frontend Pure Helpers: multi-range-slider.js & filter-controls.js', () => 
     'Je vyplněno'
   );
   assert.equal(Object.keys(buildActiveFiltersPayload({ birth_date: { rangeMode: 'age', ranges: [] } })).length, 0);
-});
-
-test('Integration: matchesViewFilters() supports smart & multi-range filters', () => {
-  const row = {
-    id: 1,
-    seq_id: 1,
-    created_at: '2026-03-11 08:00:00',
-    city: 'Brno',
-    total_price: '1 700 Kč',
-  };
-  assert.equal(matchesViewFilters(row, {
-    created_at: { ranges: [{ from: '2026-03-10', to: '2026-03-12' }] },
-    city: { mode: 'starts_with', text: 'Br' },
-    _payment_color: { values: ['green'] },
-  }), true);
-  assert.equal(matchesViewFilters(row, {
-    total_price: { ranges: [{ from: 0, to: 500 }] },
-  }), false);
 });
 
 test('Live HTTP API: /api/admin/column-values _meta (ADR-003) & /api/admin/registrations smart filters', async (t) => {

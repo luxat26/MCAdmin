@@ -205,11 +205,12 @@ adminRouter.post('/export/sheets', async (req, res) => {
   }
   try {
     const body = req.body || {};
-    // Propojený list se dál plní bez zakázaného filtru, proto takový export odmítnout (#344).
+    // List se dál plní stejným dotazem: filtr, který nejde vyhodnotit, by ho rovnou pozastavil (#344, #485).
     if (hasForbiddenFilter(body.filters, req.perms)) {
-      return res.status(403).json({ error: 'Pohled filtruje podle údaje, ke kterému nemáte přístup. Zrušte tento filtr a export opakujte.' });
+      return res.status(403).json({ error: 'Pohled filtruje podle smazané otázky nebo údaje, ke kterému nemáte přístup. Zrušte tento filtr a export opakujte.' });
     }
-    const { cols, rows } = queryRegistrations(req.perms, body);
+    const formId = Number(body.formId) || 1;
+    const { cols, rows } = queryRegistrations(req.perms, { ...body, formId, ids: undefined });
     const exportRows = rows.map((r) => ({ ...r, id: r.seq_id || r.id }));
     const columns = [{ key: 'id', label: 'ID' }, ...cols.map((k) => COLUMN_BY_KEY[k]).filter(Boolean)];
 
@@ -222,7 +223,7 @@ adminRouter.post('/export/sheets', async (req, res) => {
         viewId: getViewOwnerId(body.viewId) === req.user.id ? body.viewId : null,
         ownerUserId: req.user.id,
         allowedColumns: [...req.perms.columns],
-        formId: body.formId || 1,
+        formId,
         filters: restrictViewFilters(body.filters, req.perms),
         q: body.q || '',
         sort: body.sort || 'id',

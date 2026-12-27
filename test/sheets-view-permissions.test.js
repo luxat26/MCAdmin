@@ -147,13 +147,15 @@ test('Issue #345: pohledy a jejich listy v Google Sheets respektují oprávněn�
       setSynced(before);
       for (const user of [limited, owner]) {
         for (const { tabName } of before) {
-          const res = await api(user, 'POST', '/api/admin/views', {
-            name: tabName,
-            config: {
-              formId: 1, columns: ['first_name', 'allergies', 'email'],
-              filters: { allergies: { text: 'a' }, city: { values: ['Brno'] }, _payment_color: { values: ['green'] }, _email_history: { values: ['1'] } },
-            },
+          const save = (filters) => api(user, 'POST', '/api/admin/views', {
+            name: tabName, config: { formId: 1, columns: ['first_name', 'allergies', 'email'], filters: { city: { values: ['Brno'] }, ...filters } },
           });
+          // Zahozený filtr by uložený pohled rozšířil na všechny (#485).
+          for (const filters of [{ allergies: { text: 'a' } }, { _payment_color: { values: ['green'] } }, { _email_history: { values: ['1'] } }]) {
+            assert.equal((await save(filters)).status, 403);
+          }
+          assert.ok(!listViews(user.id).some((v) => v.name === tabName));
+          const res = await save({ allergies: { text: '' }, _payment_color: { values: [] } });
           assert.equal(res.status, 200);
           assert.deepEqual(synced(), before);
           const saved = listViews(user.id).find((v) => v.id === res.body.id).config;
@@ -207,7 +209,7 @@ test('Issue #345: pohledy a jejich listy v Google Sheets respektují oprávněn�
       assert.ok(kvGet('unlinked_view_sheet_ids', []).includes(before[0].id));
     });
 
-    await t.test('AC3: export se zakázaným filtrem se odmítne (#344); hledání i řazení podle zakázaného sloupce sync ignoruje', async () => {
+    await t.test('AC3: export se zakázaným filtrem se odmítne (#344); hledání a řazení podle zakázaného sloupce sync ignoruje', async () => {
       setSynced([]);
       const bossView = saveView(boss.id, `Cizi ${run}`, {});
       const request = { tabName: 'Filtr', columns: 'first_name,last_name,allergies', viewId: bossView, sort: 'allergies' };
@@ -222,8 +224,9 @@ test('Issue #345: pohledy a jejich listy v Google Sheets respektují oprávněn�
       assert.equal(sv.viewId, null, 'cizí pohled se k exportu nepřipojí');
       assert.deepEqual([...sv.allowedColumns].sort(), ['city', 'first_name', 'last_name']);
 
-      // Sync ignoruje zakázaný filtr, i kdyby v uloženém záznamu byl.
-      const rows = await syncTabRows({ ...sv, filters: { ...sv.filters, allergies: { text: 'orech' } } });
+      // Zakázaný filtr v uloženém záznamu výběr nerozšíří: list se nezapíše (#485).
+      assert.deepEqual(await syncTabRows({ ...sv, filters: { ...sv.filters, allergies: { text: 'orech' } } }), []);
+      const rows = await syncTabRows(sv);
       assert.deepEqual(names(rows), ['Alfa', 'Beta']);
       assert.deepEqual(rows[0], ['ID', label('first_name'), label('last_name')]);
 

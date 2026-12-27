@@ -209,7 +209,7 @@ export async function confirmSaveView() {
       method: 'POST',
       body: JSON.stringify({ name, config: cfg }),
     });
-    if (!res.ok) throw new Error('Chyba při ukládání');
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Chyba při ukládání');
     closeSaveViewModal();
     await loadSavedViews();
 

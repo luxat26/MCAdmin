@@ -114,13 +114,14 @@ test('ADR-003 (#344): skryté sloupce v hledání, filtrech, exportu a statistik
       for (const filters of [
         { gender: ['Žena'] }, { gender: { values: ['neexistuje'] } }, { birth_date: { rangeMode: 'age', ranges: [{ from: 10, to: 90 }] } },
         { email: { mode: 'not_empty' } }, { ticket_type: ['Student'], city: { text: 'brno' } }, { _email_history: { mode: 'not_sent', values: ['__any__'] } },
+        { smazany_sloupec: ['x'] },
       ]) {
         const params = { filters: JSON.stringify(filters) };
         assert.deepEqual(await idsOf(ticket, params), [], params.filters);
         assert.equal((await ticket('/export', { ...params, format: 'csv' })).body.trim().split('\n').length, 1);
       }
       assert.deepEqual(await idsOf(surname, { filters: JSON.stringify({ _payment_color: { values: ['green'] } }) }), []);
-      assert.deepEqual(await idsOf(ticket, { filters: JSON.stringify({ gender: [], city: { text: '' }, smazany_sloupec: ['x'] }) }), [alice, karel]);
+      assert.deepEqual(await idsOf(ticket, { filters: JSON.stringify({ gender: [], city: { text: '' }, smazany_sloupec: [] }) }), [alice, karel]);
       assert.deepEqual(await idsOf(ticket, { filters: JSON.stringify({ ticket_type: ['Student'] }) }), [alice]);
 
       const res = await fetch(`${BASE}/api/admin/export/sheets`, {
@@ -220,11 +221,11 @@ test('ADR-003 (#344): skryté sloupce v hledání, filtrech, exportu a statistik
   }
 });
 
-test('hasForbiddenFilter: rozhoduje jen aktivní filtr nad existujícím sloupcem bez práva', () => {
+test('hasForbiddenFilter: rozhoduje jen aktivní filtr nad sloupcem bez práva nebo smazanou otázkou', () => {
   const perms = { columns: ['city'], superadmin: false, canEmail: false };
   assert.equal(hasForbiddenFilter('{"email":{"text":"x"}}', perms), true);
   assert.equal(hasForbiddenFilter({ _payment_color: { values: ['red'] } }, perms), true);
-  for (const ok of [null, '{x', [], { city: ['Brno'] }, { email: { text: ' ' } }, { smazany_sloupec: ['x'] }]) {
+  for (const ok of [null, '{x', [], { city: ['Brno'] }, { email: { text: ' ' } }, { smazany_sloupec: [] }]) {
     assert.equal(hasForbiddenFilter(ok, perms), false);
   }
   assert.equal(hasForbiddenFilter({ email: { text: 'x' } }, { columns: [], superadmin: true }), false);

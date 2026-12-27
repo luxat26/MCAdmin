@@ -10,7 +10,7 @@ import {
   renderExpandedColumnFilterPanel,
   hydrateExpandedRangeSliders
 } from '../core/filter-controls.js?v=37';
-import { isFilterKeyPermitted, getActiveFiltersPayload } from './registrations-query.js';
+import { getActiveFiltersPayload } from './registrations-query.js';
 import { loadRegistrations } from './registrations-grid.js';
 
 export { getActiveFiltersPayload };
@@ -27,7 +27,7 @@ const paymentColorOptions = () => (adminState.availableColumns.includes('created
 
 // ------------------------------------------------ Column Selector & Content Filters Modal ----
 export function normalizeFiltersState(rawFilters) {
-  return normalizeClientFiltersState(rawFilters, isFilterKeyPermitted);
+  return normalizeClientFiltersState(rawFilters);
 }
 
 function formatEmailTargetLabel(val) {
@@ -92,7 +92,7 @@ export function renderActiveColumnFiltersBar() {
         <span style="display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #000080; padding: 1px 6px;">
           <b>${escapeHtml(meta.label)}${isHiddenCol ? ' <span style="color:#666;font-weight:normal;">(skrytý)</span>' : ''}:</b>
           <span>${escapeHtml(sum)}</span>
-          <button type="button" class="win-btn" style="padding: 0 4px; font-size: 10px; line-height: 1.2;" onclick="removeSingleColumnFilter('${key}')" title="Zrušit filtr tohoto sloupce">×</button>
+          <button type="button" class="win-btn" style="padding: 0 4px; font-size: 10px; line-height: 1.2;" data-filter-col="${escapeHtml(key)}" onclick="removeSingleColumnFilter(this.dataset.filterCol)" title="Zrušit filtr tohoto sloupce">×</button>
         </span>
       `;
     }).join('')}

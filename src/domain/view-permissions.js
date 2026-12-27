@@ -4,6 +4,7 @@
 
 import { COLUMN_BY_KEY } from '../fields.js';
 import { isColumnFilterActive } from './column-filters.js';
+import { canSeeAllRegistrationColumns } from './email-history-visibility.js';
 
 /** Derived (non-column) filter keys and the permission each of them requires. */
 const DERIVED_FILTER_ACCESS = {
@@ -11,6 +12,14 @@ const DERIVED_FILTER_ACCESS = {
   _email_history: (perms) => perms.canEmail,
   _live_mail_history: (perms) => perms.canLiveMail,
 };
+
+const isKnownFilterKey = (key) => Object.hasOwn(DERIVED_FILTER_ACCESS, key) || Object.hasOwn(COLUMN_BY_KEY, key);
+
+/** A filter by the subject of a sent message needs all columns, because the subject may contain any of them. */
+const isHiddenSubjectFilter = (key, f, perms) =>
+  (key === '_email_history' || key === '_live_mail_history')
+  && [].concat(Array.isArray(f) ? f : f?.values ?? []).some((v) => String(v).startsWith('subj:'))
+  && !canSeeAllRegistrationColumns(perms);
 
 /**
  * Whether a user may export views to Google Sheets and keep them synchronized.
@@ -48,9 +57,9 @@ export function restrictViewFilters(filters, perms) {
 }
 
 /**
- * Whether an active filter needs a column or permission the user does not have. Dropping such a filter would widen
- * the result (and the bulk e-mail, export or print made from it), so callers must return nothing or refuse (#344).
- * Keys of columns that no longer exist are not forbidden.
+ * Whether an active filter cannot be evaluated: it needs a column or permission the user does not have, or a question
+ * that was deleted (#485). Dropping such a filter would widen the result (and the bulk e-mail, export or print made
+ * from it), so callers must return nothing or refuse (#344).
  * @param {unknown} filters Object or its JSON string
  * @param {Record<string, any>} perms Output of permissions()
  * @returns {boolean}
@@ -59,9 +68,8 @@ export function hasForbiddenFilter(filters, perms) {
   const source = parseFilters(filters);
   const permitted = restrictViewFilters(source, perms);
   return Object.entries(source).some(([key, f]) =>
-    !Object.hasOwn(permitted, key)
-    && (Object.hasOwn(DERIVED_FILTER_ACCESS, key) || Object.hasOwn(COLUMN_BY_KEY, key))
-    && isColumnFilterActive(key, f)
+    isColumnFilterActive(key, f)
+    && (!isKnownFilterKey(key) || !Object.hasOwn(permitted, key) || isHiddenSubjectFilter(key, f, perms))
   );
 }
 
