@@ -1765,6 +1765,20 @@
             <input type="checkbox" class="win-checkbox" id="permUserCanService" onchange="onModulePermToggle()">
             <span>Povolit přístup</span>
           </label>
+          <div id="permServiceDetailsBox" style="margin-top: 6px; padding-left: 18px; display: flex; flex-wrap: wrap; gap: 4px 14px;">
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanSync">
+              <span>🔄 Synchronizace</span>
+            </label>
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanBackups">
+              <span>💾 Zálohy</span>
+            </label>
+            <label class="win-checkbox-label">
+              <input type="checkbox" class="win-checkbox" id="permUserCanAudit">
+              <span>📜 Audit</span>
+            </label>
+          </div>
         </fieldset>
 
         <!-- Modul 3: NFC Kiosek & Prezence -->
@@ -1823,7 +1837,7 @@
       </div>
       <div style="padding: 8px 10px; background: var(--w98-gray); border-top: 1px solid #808080; display: flex; justify-content: flex-end; gap: 6px;">
         <button type="button" class="win-btn" onclick="closeUserPermModal()">Storno</button>
-        <button type="button" class="win-btn btn-default" onclick="saveUserPermChanges()">💾 Uložit</button>
+        <button type="button" class="win-btn btn-default" id="permUserSaveBtn" onclick="saveUserPermChanges()">💾 Uložit</button>
       </div>
     </div>
   </div>
@@ -2467,13 +2481,13 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin/core/index.js?v=46"></script>
+  <script type="module" src="/js/admin/core/index.js?v=47"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=32"></script>
   <script type="module" src="/js/admin/windows/kiosk-live.js?v=30"></script>
   <script type="module" src="/js/admin/windows/service-logs.js?v=28"></script>
   <script type="module" src="/js/admin/windows/feedback-tickets.js?v=3"></script>
   <script type="module" src="/js/admin/windows/service-window.js?v=33"></script>
-  <script type="module" src="/js/admin/windows/users.js?v=2"></script>
+  <script type="module" src="/js/admin/windows/users.js?v=3"></script>
   <script type="module" src="/js/admin/windows/sync.js?v=3"></script>
   <script type="module" src="/js/admin/windows/backups.js?v=1"></script>
   <script type="module" src="/js/admin/windows/audit.js?v=1"></script>
