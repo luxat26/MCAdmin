@@ -194,3 +194,59 @@ test('#482: POST /api/admin/registrations pro omezeného správce, superadmina i
     deleteForm(formId);
   }
 });
+
+test('#482: prázdná oprávnění sloupců bezpečně skryjí jméno, e-mail, VS i ubytování bez úniku do warnings či audit_log', async () => {
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const slug = `reg-482-empty-${stamp}`;
+  const fieldsConfig = {
+    first_name: { enabled: true, required: true },
+    last_name: { enabled: true, required: true },
+    email: { enabled: true, required: true },
+    variable_symbol: { enabled: true, required: true },
+    accommodation_house: { enabled: true, required: true },
+    accommodation_bed: { enabled: true, required: true },
+  };
+  const formId = createForm({ slug, title: `Hidden Core ${stamp}`, fieldsConfig });
+  const creatorEmail = `creator.482.empty.${stamp}@test.local`;
+  const userId = insertCreatorUser(creatorEmail, []);
+
+  try {
+    const limited = await devLogin(creatorEmail);
+    const res = await api(limited, 'POST', '/api/admin/registrations', {
+      formId,
+      data: {
+        first_name: 'TajneJmeno',
+        last_name: 'TajnePrijmeni',
+        email: `tajne.${stamp}@test.local`,
+        variable_symbol: 'neplatny-vs',
+        accommodation_house: 'NeexistujiciObjekt',
+        accommodation_bed: 'Pokoj 99',
+      },
+    });
+    const body = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(body));
+    assert.equal(body.ok, true);
+    assert.deepEqual(body.warnings, []);
+    const serialized = JSON.stringify(body);
+    for (const secret of [
+      'TajneJmeno', 'TajnePrijmeni', `tajne.${stamp}@test.local`,
+      'neplatny-vs', 'NeexistujiciObjekt', 'Pokoj 99',
+      'first_name', 'last_name', 'email', 'variable_symbol', 'accommodation_house', 'accommodation_bed',
+    ]) {
+      assert.equal(serialized.includes(secret), false, `odpověď nesmí obsahovat ${secret}`);
+    }
+    const stored = getRegistration(body.id);
+    for (const key of ['first_name', 'last_name', 'email', 'variable_symbol', 'accommodation_house', 'accommodation_bed']) {
+      assert.equal(stored[key], '', `uložené pole ${key} musí být prázdné`);
+    }
+    const auditRows = db.prepare('SELECT note, old_value, new_value FROM audit_log WHERE registration_id = ?').all(body.id);
+    assert.ok(auditRows.length >= 1, 'audit_log musí obsahovat zápis o vytvoření');
+    const auditText = JSON.stringify(auditRows);
+    for (const secret of ['TajneJmeno', 'TajnePrijmeni', `tajne.${stamp}@test.local`, 'neplatny-vs', 'NeexistujiciObjekt', 'Pokoj 99']) {
+      assert.equal(auditText.includes(secret), false, `audit_log nesmí obsahovat ${secret}`);
+    }
+  } finally {
+    tx(() => db.prepare('DELETE FROM users WHERE id = ?').run(userId));
+    deleteForm(formId);
+  }
+});
