@@ -118,12 +118,11 @@ test('Kiosk scans never return hidden columns: checkin, tshirt, meals and custom
   assertNoSecrets(await k.post(blind, `/participants/${p.id}/mode-toggle`, { modeSlug: 'checkin', completed: true }), 'mode toggle');
 
   const audit = db.prepare("SELECT * FROM audit_log WHERE action = 'kiosk_mode_scan' AND registration_id = ?").all(p.id);
-  const rec = db.prepare('SELECT * FROM registrations WHERE id = ?').get(p.id);
   const perms = { columns: COLUMN_KEYS.filter((c) => !HIDDEN.includes(c)) };
-  const masked = maskAuditRows(audit, perms, new Map([[p.id, rec]]));
+  const masked = maskAuditRows(audit, perms);
   assertNoSecrets(masked, 'audit log');
   assert.match(masked[0].new_value, /\(Výjimka\)$/);
-  assert.equal(maskAuditRows(audit, { columns: COLUMN_KEYS }, new Map([[p.id, rec]]))[0].new_value, audit[0].new_value);
+  assert.equal(maskAuditRows(audit, { columns: COLUMN_KEYS })[0].new_value, audit[0].new_value);
 }));
 
 test('Kiosk scans expose each value only with its own column (#346)', () => withKiosk(async (k) => {
