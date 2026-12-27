@@ -216,8 +216,8 @@ export function renderExpandedColumnFilterPanel({ key, colMeta, filterMeta, dist
       <div style="margin-top: 6px; padding: 6px; background: var(--w98-gray); border-top: 1px dashed #808080;">
         ${showAgeToggle ? `
           <div class="win-range-mode-toggle" style="margin-bottom: 6px;">
-            <button type="button" class="win-btn${isAge ? ' active' : ''}" onclick="onToggleDraftRangeMode('${safeKey}', 'age')">🎂 Věk (roky)</button>
-            <button type="button" class="win-btn${!isAge ? ' active' : ''}" onclick="onToggleDraftRangeMode('${safeKey}', 'date')">📅 Datum narození</button>
+            <button type="button" class="win-btn${isAge ? ' active' : ''}" data-col-key="${safeKey}" onclick="onToggleDraftRangeMode(this.dataset.colKey, 'age')">🎂 Věk (roky)</button>
+            <button type="button" class="win-btn${!isAge ? ' active' : ''}" data-col-key="${safeKey}" onclick="onToggleDraftRangeMode(this.dataset.colKey, 'date')">📅 Datum narození</button>
           </div>
         ` : ''}
         <div class="win-multi-range-host" data-range-col="${safeKey}"></div>
@@ -234,13 +234,13 @@ export function renderExpandedColumnFilterPanel({ key, colMeta, filterMeta, dist
     return `
       <div style="margin-top: 6px; padding: 6px; background: var(--w98-gray); border-top: 1px dashed #808080;">
         <div style="display: flex; gap: 4px; align-items: center; flex-wrap: wrap;">
-          <select class="win-select" style="font-size: 11px;" onchange="onDraftColTextModeChange('${safeKey}', this.value)">
+          <select class="win-select" data-col-key="${safeKey}" style="font-size: 11px;" onchange="onDraftColTextModeChange(this.dataset.colKey, this.value)">
             ${Object.entries(TEXT_MODE_LABELS).map(([mKey, mLabel]) => (
               `<option value="${mKey}" ${mode === mKey ? 'selected' : ''}>${escapeHtml(mLabel)}</option>`
             )).join('')}
           </select>
-          <input type="text" class="win-input" id="colFilterText_${safeKey}" placeholder="Hledat (více hodnot čárkou)..." value="${escapeHtml(curFilter.text || '')}" ${hideInput ? 'disabled style="display:none; flex: 1; font-size: 11px;"' : 'style="flex: 1; min-width: 140px; font-size: 11px;"'} oninput="onDraftColTextChange('${safeKey}', this.value)">
-          <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="clearDraftColFilter('${safeKey}')">🧹 Vymazat</button>
+          <input type="text" class="win-input" id="colFilterText_${safeKey}" data-col-key="${safeKey}" placeholder="Hledat (více hodnot čárkou)..." value="${escapeHtml(curFilter.text || '')}" ${hideInput ? 'disabled style="display:none; flex: 1; font-size: 11px;"' : 'style="flex: 1; min-width: 140px; font-size: 11px;"'} oninput="onDraftColTextChange(this.dataset.colKey, this.value)">
+          <button type="button" class="win-btn" data-col-key="${safeKey}" style="padding: 1px 6px; font-size: 10px;" onclick="clearDraftColFilter(this.dataset.colKey)">🧹 Vymazat</button>
         </div>
         ${chips.length > 0 ? `
           <div class="win-filter-chips-wrap">
@@ -266,16 +266,16 @@ export function renderExpandedColumnFilterPanel({ key, colMeta, filterMeta, dist
     <div style="margin-top: 6px; padding: 6px; background: var(--w98-gray); border-top: 1px dashed #808080;">
       <div style="display: flex; gap: 4px; align-items: center; margin-bottom: 6px;">
         ${distinctList.length > 8 ? `
-          <input type="text" class="win-input" id="colFilterText_${safeKey}" placeholder="Filtrovat možnosti..." value="${escapeHtml(curFilter.searchBox || '')}" oninput="onDraftColTextChange('${safeKey}', this.value)" style="flex: 1; font-size: 11px;">
+          <input type="text" class="win-input" id="colFilterText_${safeKey}" data-col-key="${safeKey}" placeholder="Filtrovat možnosti..." value="${escapeHtml(curFilter.searchBox || '')}" oninput="onDraftColTextChange(this.dataset.colKey, this.value)" style="flex: 1; font-size: 11px;">
         ` : ''}
-        <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="selectAllDraftColValues('${safeKey}')">Vše</button>
-        <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="clearDraftColFilter('${safeKey}')">Žádné</button>
+        <button type="button" class="win-btn" data-col-key="${safeKey}" style="padding: 1px 6px; font-size: 10px;" onclick="selectAllDraftColValues(this.dataset.colKey)">Vše</button>
+        <button type="button" class="win-btn" data-col-key="${safeKey}" style="padding: 1px 6px; font-size: 10px;" onclick="clearDraftColFilter(this.dataset.colKey)">Žádné</button>
       </div>
       ${(distinctList.length > 0 || emptyCount > 0) ? `
         <div class="border-sunken" id="colValuesList_${safeKey}" style="background: #fff; max-height: 150px; overflow-y: auto; padding: 4px 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 3px;">
           ${emptyCount > 0 ? `
             <label class="win-checkbox-label" style="font-size: 11px;">
-              <input type="checkbox" class="win-checkbox" ${curFilter.includeEmpty ? 'checked' : ''} onchange="onToggleDraftColEmpty('${safeKey}', this.checked)">
+              <input type="checkbox" class="win-checkbox" data-col-key="${safeKey}" ${curFilter.includeEmpty ? 'checked' : ''} onchange="onToggleDraftColEmpty(this.dataset.colKey, this.checked)">
               <span>(Prázdné) <span style="color:#666; font-size:10px;">(${emptyCount})</span></span>
             </label>
           ` : ''}
