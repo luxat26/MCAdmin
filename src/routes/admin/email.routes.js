@@ -389,7 +389,7 @@ emailRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
       ...result
     });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message, code: err.code, count: err.count });
+    res.status(err.status || 500).json({ error: err.message, code: err.code, count: err.count, simulated: isEmailSimulated(getEmailConfig()) });
   }
 });
 

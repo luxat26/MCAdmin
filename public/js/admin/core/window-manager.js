@@ -237,7 +237,7 @@ export function closeServiceWindowDom() {
 export function showDesktop() {
   if (typeof document === 'undefined') return;
   // Modals first, so their nav steps are dropped before the windows below them.
-  for (const id of ['workshopPlannerBackdrop', 'printCenterBackdrop', 'catalogDialogBackdrop', 'catalogsModalBackdrop', 'kioskAdminModalBackdrop', 'formsManagerModalBackdrop']) {
+  for (const id of ['bulkSendConfirmBackdrop', 'workshopPlannerBackdrop', 'printCenterBackdrop', 'catalogDialogBackdrop', 'catalogsModalBackdrop', 'kioskAdminModalBackdrop', 'formsManagerModalBackdrop']) {
     closeModal(id);
   }
   minimizeAdminWindow();
@@ -246,14 +246,17 @@ export function showDesktop() {
 }
 
 const modalReturnFocus = new Map();
+const modalOnClose = new Map();
 const MODAL_FOCUS_SELECTOR = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)';
 
 /**
  * Generic helper to show a modal window backdrop by DOM ID.
  * @param {string} modalId
+ * @param {{ onClose?: () => void }} [options] `onClose` runs once for every way of closing (X, Escape, Back, showDesktop)
  */
-export function openModal(modalId) {
+export function openModal(modalId, { onClose } = {}) {
   if (typeof document === 'undefined') return;
+  if (onClose) modalOnClose.set(modalId, onClose);
   const modal = document.getElementById(modalId);
   const prev = document?.activeElement;
   if (prev && !(typeof modal?.contains === 'function' && modal.contains(prev))) {
@@ -300,6 +303,9 @@ export function closeModal(modalId) {
     prev.focus();
   }
   syncDesktopModuleUrl();
+  const onClose = modalOnClose.get(modalId);
+  modalOnClose.delete(modalId);
+  onClose?.();
 }
 
 let topZIndex = 100;
