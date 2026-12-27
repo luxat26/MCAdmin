@@ -28,9 +28,13 @@ export function toggleMaximizeApp() {
   // Permanently maximized
 }
 
+let shellLoadSeq = 0;
+let effectiveFieldsSeq = 0;
+
 // ------------------------------------ Load Config & Multi-Form History ----
 export async function loadBaseConfig() {
   const res = await fetch(`/api/config?_t=${Date.now()}`);
+  if (!res.ok) throw new Error('Nepodařilo se načíst konfiguraci formuláře.');
   const cfg = await res.json();
   studio.allSystemFields = cfg.fields || [];
   studio.allGroups = cfg.groups || {};
@@ -38,17 +42,20 @@ export async function loadBaseConfig() {
 }
 
 export async function loadEffectiveFormFields(slug) {
+  const seq = ++effectiveFieldsSeq;
   if (!slug) {
     studio.currentFormFieldsByKey = {};
     return {};
   }
   try {
     const res = await fetch(`/api/forms/${encodeURIComponent(slug)}?_t=${Date.now()}`);
+    if (seq !== effectiveFieldsSeq) return studio.currentFormFieldsByKey;
     if (!res.ok) {
       studio.currentFormFieldsByKey = {};
       return {};
     }
     const data = await res.json();
+    if (seq !== effectiveFieldsSeq) return studio.currentFormFieldsByKey;
     const list = Array.isArray(data?.allFields) ? data.allFields : (Array.isArray(data?.fields) ? data.fields : []);
     const byKey = {};
     for (const f of list) {
@@ -58,6 +65,7 @@ export async function loadEffectiveFormFields(slug) {
     return byKey;
   } catch (e) {
     console.warn('loadEffectiveFormFields error:', e);
+    if (seq !== effectiveFieldsSeq) return studio.currentFormFieldsByKey;
     studio.currentFormFieldsByKey = {};
     return {};
   }
@@ -79,14 +87,20 @@ export function pickStudioForm(forms, { wantedSlug = null, keepId = null } = {})
 }
 
 export async function loadPublicForms() {
+  const seq = ++shellLoadSeq;
   try {
     await loadBaseConfig();
+    if (seq !== shellLoadSeq) return;
     const res = await fetch(`/api/admin/forms?_t=${Date.now()}`);
+    if (seq !== shellLoadSeq) return;
     if (res.status === 403 || res.status === 401) {
       window.location.href = '/';
       return;
     }
-    studio.availableForms = await res.json();
+    if (!res.ok) throw new Error('Nepodařilo se načíst seznam formulářů.');
+    const forms = await res.json();
+    if (seq !== shellLoadSeq) return;
+    studio.availableForms = forms;
 
     const selector = document.getElementById('formSelector');
     if (!selector) return;
@@ -109,11 +123,13 @@ export async function loadPublicForms() {
     if (portalBtn) portalBtn.hidden = !hasStudioManagePerm();
 
     await loadEffectiveFormFields(studio.currentForm?.slug);
+    if (seq !== shellLoadSeq) return;
     if (isLecturerPortalActive()) {
       updateLecturerPortalHeader();
     } else {
       updateFormHeaderInfo();
       await loadInternalAccommodation(studio.currentForm?.slug);
+      if (seq !== shellLoadSeq) return;
       renderFormBuilder();
     }
   } catch (e) {
@@ -150,12 +166,14 @@ export async function onSelectStudioMode(mode) {
   const isPortal = mode === 'portal';
   const formBtn = document.getElementById('studioModeFormBtn');
   const portalBtn = document.getElementById('studioModePortalBtn');
+  const seq = ++shellLoadSeq;
   if (isPortal) {
     if (!hasStudioManagePerm()) {
       showActionToast('Nemáte oprávnění spravovat formuláře', 'error');
       return;
     }
-    await showLecturerPortalEditor();
+    const shown = await showLecturerPortalEditor();
+    if (!shown || seq !== shellLoadSeq) return;
     if (formBtn) { formBtn.classList.remove('active'); formBtn.setAttribute('aria-pressed', 'false'); }
     if (portalBtn) { portalBtn.classList.add('active'); portalBtn.setAttribute('aria-pressed', 'true'); }
     return;
@@ -165,23 +183,29 @@ export async function onSelectStudioMode(mode) {
   if (portalBtn) { portalBtn.classList.remove('active'); portalBtn.setAttribute('aria-pressed', 'false'); }
   updateFormHeaderInfo();
   await loadEffectiveFormFields(studio.currentForm?.slug);
+  if (seq !== shellLoadSeq) return;
   await loadInternalAccommodation(studio.currentForm?.slug);
+  if (seq !== shellLoadSeq) return;
   renderFormBuilder();
 }
 
 export async function onSelectPublicForm(slug) {
   const f = studio.availableForms.find((x) => x.slug === slug);
   if (!f) return;
+  const seq = ++shellLoadSeq;
   studio.currentForm = f;
   setCatalogSourceFormId(f.id);
   if (isLecturerPortalActive()) {
-    await showLecturerPortalEditor();
+    const shown = await showLecturerPortalEditor();
+    if (!shown || seq !== shellLoadSeq) return;
     showActionToast(`Zvolen ročník: ${f.title}`);
     return;
   }
   updateFormHeaderInfo();
   await loadEffectiveFormFields(f.slug);
+  if (seq !== shellLoadSeq) return;
   await loadInternalAccommodation(f.slug);
+  if (seq !== shellLoadSeq) return;
   renderFormBuilder();
   showActionToast(`Zvolen formulář: ${f.title}`);
 }
