@@ -227,7 +227,7 @@ test('Live Mail API, RBAC, bulk rozesílka, filtry, mazání, Time-Travel, veře
       const appRes = await apiReq(`/api/admin/users/${pendId}/approve`, {
         method: 'POST',
         cookie: superCookie,
-        body: { role: 'admin', columns: ['first_name', 'custom_shirt_note'], accessAdmin: true, canEmail: true, canLiveMail: true },
+        body: { role: 'admin', columns: ['first_name'], accessAdmin: true, canEmail: true, canLiveMail: true },
       });
       assert.equal(appRes.status, 200);
       const row = db.prepare('SELECT can_live_mail, status FROM users WHERE id = ?').get(pendId);

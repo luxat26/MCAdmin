@@ -119,7 +119,7 @@ test('Číselníky UI – napojení: ikona na ploše dle canCatalogs, okno, pře
   assert.match(authJs, /setVisibleFlex\('desktopIconCatalogs', flags\.canCatalogs\)/);
 
   assert.match(usersJs, /setChk\('permUserCanCatalogs', !!u\.canCatalogs\)/);
-  assert.match(usersJs, /canCatalogs: !!document\.getElementById\('permUserCanCatalogs'\)\?\.checked/);
+  assert.match(usersJs, /canCatalogs: 'permUserCanCatalogs'/);
 });
 
 test('Číselníky UI – dialogy jdou přes openModal/closeModal (mobilní Zpět) a bez blokujícího confirm()', () => {
