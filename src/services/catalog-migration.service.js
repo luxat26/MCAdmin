@@ -8,12 +8,13 @@
 
 import { tx, audit, getForm, revertAuditAction, rollbackAuditTo } from '../db.js';
 import { FIELDS, buildEffectiveField } from '../fields.js';
+import { CatalogError } from '../domain/catalog-values.js';
 import { findCatalog, requireCatalog, listRows } from '../db/repos/catalogs.repo.js';
 import { updateRow } from '../db/repos/catalog-rows.repo.js';
 import {
   distinctFieldValues, rewriteFieldValue, appendRowAliases, rewriteRoomBedValues, listRegistrationFormIds,
 } from '../db/repos/catalog-migration.repo.js';
-import { isCatalogsLive, getCatalogState, invalidateCatalogState } from './catalog-options.service.js';
+import { isCatalogsLive, getCatalogState, getCatalogOccupancy, invalidateCatalogState } from './catalog-options.service.js';
 import { resettleSharedPlaces } from './shared-room.service.js';
 import { recomputeAfterRestore } from './payments.service.js';
 import { broadcastPublicCardUpdate } from './kiosk-events.service.js';
@@ -41,6 +42,16 @@ export function updateRowWithCascade(catalogId, rowId, input, actor, { formId } 
     const catalog = requireCatalog(catalogId, { formId });
     targetFormId = catalog.formId;
     const before = listRows(catalog.id).find((r) => r.id === Number(rowId));
+    if (catalog.slug === 'workshop_terms' && before && input && typeof input === 'object') {
+      const nextBlock = Object.prototype.hasOwnProperty.call(input, 'block') ? Number(input.block) || null : Number(before.data?.block) || null;
+      const nextWorkshop = Object.prototype.hasOwnProperty.call(input, 'workshop') ? Number(input.workshop) || null : Number(before.data?.workshop) || null;
+      if (nextBlock !== (Number(before.data?.block) || null) || nextWorkshop !== (Number(before.data?.workshop) || null)) {
+        const taken = Number(getCatalogOccupancy('workshop_terms', catalog.formId)[before.id]) || 0;
+        if (taken > 0) {
+          throw new CatalogError(`Termín #${before.id} už má přihlášky (${taken}) – nelze změnit jeho blok ani workshop.`, 409);
+        }
+      }
+    }
     const row = updateRow(catalog.id, rowId, input, actor);
     const live = isCatalogsLive();
     const cascade = [];
