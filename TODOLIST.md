@@ -34,7 +34,6 @@
 > **Produkční tickety (2026-12-17):** uzavřené `#9–#32`, `#35`; otevřené `#33`, `#34`, `#36`–`#40` → **hotové zadání (rozhodnutí, `file:line`, testy, AC) v [`docs/TICKETS-2026-12.md`](docs/TICKETS-2026-12.md)**, řádky 🎫 níže. Přepisy porad: `porady/` (mimo Git).
 
 ### P1 – Nejvyšší priorita (produkční opravy)
-* **#406 – Registrace / XSS:** klíče sloupců v hlavičkách, buňkách a filtrech escapovat do atributů; inline handlery přepnout na `data-col-key` a dynamické selektory chránit `CSS.escape()`. Bezpečnostní oprava je v řešení.
 * **🎫 Ticket #39 – moduly adminu se načítají 2× (Tier 1):** 11 modulů v `admin.html` má `<script …?v=N>` a zároveň import bez `?v` → dvě instance se stavem; v historii Pošty klik na kampaň vymaže seznam. (`kiosk.js` v `kiosk.html` už hotové v #394.) Smazat zdvojené tagy + test na jedinou URL modulu (a upravit 5 testů, které `?v=` vyžadují). [Zadání §1](docs/TICKETS-2026-12.md)
 * Ticket #24 vyřešen 2026-12-11: MC2027 synchronizuje do tabulky na Disku `missioncamp7@gmail.com` (nasdílená `sheets-sync@mctest-511717.iam.gserviceaccount.com`). Zálohy na Google Disk vědomě vynechány (consent screen nejde publikovat bez Brandingu s home page / privacy policy) – zálohy jen na volume Railway `/app/data/backups`, tj. stejný disk jako DB.
 
@@ -70,6 +69,7 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [#406](https://github.com/luxat26/MCAdmin/issues/406) / [PR #544](https://github.com/luxat26/MCAdmin/pull/544) | **Dynamické klíče sloupců neporuší HTML atributy, inline handlery ani selektory** | ✅ Merged |
 | [#459](https://github.com/luxat26/MCAdmin/issues/459) / [PR #542](https://github.com/luxat26/MCAdmin/pull/542) | **Obsazený termín workshopu nejde přesunout v detailu ani smazat přes API, rollback `409` neotráví `stateCache` a obnovení uvolní kolidující místnost s auditem** | ✅ Merged |
 | [#482](https://github.com/luxat26/MCAdmin/issues/482) / [PR #541](https://github.com/luxat26/MCAdmin/pull/541) | **Správce bez práva na povinnou citlivou otázku může založit registraci; skrytá pole se nevalidují, neprozradí a zůstanou prázdná** | ✅ Merged |
 | [#487](https://github.com/luxat26/MCAdmin/issues/487) / [PR #540](https://github.com/luxat26/MCAdmin/pull/540) | **Denní záloha přepočítá plán po posunu hodin zpět a omezí prodlevu časovače na nejvýš 25 hodin** | ✅ Merged |
