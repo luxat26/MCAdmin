@@ -119,7 +119,6 @@ export function saveWorkshopPlan(formId, input, actor) {
         updateRow(terms.id, row.id, { block: blockId, ...(roomTaken(row, blockId) ? { room: null } : {}) }, actor);
         result.moved++;
       } else if (archived) {
-        if (roomTaken(archived, blockId)) updateRow(terms.id, archived.id, { room: null }, actor);
         setRowArchived(terms.id, archived.id, false, actor, { ignoreRoomConflictIds: freed.map((f) => f.id) });
         result.added++;
       } else {
