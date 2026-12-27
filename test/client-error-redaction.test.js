@@ -1,10 +1,10 @@
-// #439: Odstranění citlivých query parametrů (?token=, ?uid=, ?q=...) z error reportů.
+// #439: Lineární O(n) odstranění citlivých query parametrů (?token=, ?uid=, ?q=...) z error reportů.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 let reporterImportSeq = 0;
 
-function installWindow(t) {
+function installWindow(t, fetchImpl = null) {
   const prevWin = globalThis.window;
   const prevFetch = globalThis.fetch;
   const listeners = new Map();
@@ -18,12 +18,19 @@ function installWindow(t) {
     },
   };
   globalThis.fetch = async (url, opts = {}) => {
-    sent.push({ url: String(url), opts, body: opts.body ? JSON.parse(opts.body) : null });
+    const u = String(url);
+    if (u.includes('/api/client-error')) {
+      sent.push({ url: u, opts, body: opts.body ? JSON.parse(opts.body) : null });
+      return { ok: true, status: 200, json: async () => ({}) };
+    }
+    if (fetchImpl) return fetchImpl(u, opts);
     return { ok: true, status: 200, json: async () => ({}) };
   };
   t.after(() => {
-    globalThis.window = prevWin;
-    globalThis.fetch = prevFetch;
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+    if (prevFetch === undefined) delete globalThis.fetch;
+    else globalThis.fetch = prevFetch;
   });
   return {
     sent,
@@ -36,22 +43,23 @@ test('#439: client-error-reporter odstraní query parametry z filename, stack i 
   await import(`../public/js/client-error-reporter.js?v=${++reporterImportSeq}`);
 
   emit('error', {
-    message: 'Selhalo načtení https://mc.example.cz/lektori?token=MSG_SECRET',
+    message: 'Selhalo načtení https://mc.example.cz/lektori?token=MSG_SECRET&uid=04:12:34:56',
     filename: 'https://mc.example.cz/lektori?token=SECRET123',
     lineno: 42,
     colno: 10,
     error: {
       stack: [
-        'Error: boom',
+        'Error: boom https://mc.example.cz/lektori?token=999:12:34',
         '    at render (https://mc.example.cz/lektori?token=SECRET123:42:10)',
         '    at scan (https://mc.example.cz/kiosk?uid=NFC999&mode=1:12:5)',
+        "    at quote (https://mc.example.cz/lektori?a='1)&token=UNENC_SECRET:7:8)",
       ].join('\n'),
     },
   });
 
   emit('error', {
     message: 'Fallback filename error',
-    filename: 'https://mc.example.cz/lektori?token=FILE_SECRET',
+    filename: 'https://mc.example.cz/kiosk?uid=04:12:34:56',
     lineno: 42,
     colno: 10,
   });
@@ -65,43 +73,42 @@ test('#439: client-error-reporter odstraní query parametry z filename, stack i 
 
   assert.equal(sent.length, 3);
   const allJson = JSON.stringify(sent);
-  for (const secret of ['MSG_SECRET', 'SECRET123', 'NFC999', 'FILE_SECRET', 'SECRET456', 'PAGE_SECRET']) {
+  for (const secret of ['MSG_SECRET', '04:12:34:56', '34:56', '999:12:34', '12:34', 'SECRET123', 'NFC999', 'UNENC_SECRET', 'SECRET456', 'PAGE_SECRET']) {
     assert.equal(allJson.includes(secret), false, `payload nesmí obsahovat ${secret}: ${allJson}`);
   }
   assert.match(sent[0].body.stack, /https:\/\/mc\.example\.cz\/lektori:42:10/);
   assert.match(sent[0].body.stack, /https:\/\/mc\.example\.cz\/kiosk:12:5/);
-  assert.match(sent[1].body.stack, /https:\/\/mc\.example\.cz\/lektori:42:10/);
+  assert.match(sent[0].body.stack, /https:\/\/mc\.example\.cz\/lektori:7:8/);
+  assert.match(sent[1].body.stack, /^https:\/\/mc\.example\.cz\/kiosk:42:10$/);
   assert.match(sent[2].body.stack, /https:\/\/mc\.example\.cz\/lektori:7:9/);
 });
 
-test('#439: admin/core/api.js redactUrlQuery, reportClientTrouble i apiFetch 5xx neodhalí query parametry', async (t) => {
-  const prevWin = globalThis.window;
-  const prevFetch = globalThis.fetch;
-  const sent = [];
-
-  globalThis.window = {
-    location: { pathname: '/admin', href: 'https://mc.example.cz/admin' },
-    addEventListener() {},
-  };
-  globalThis.fetch = async (url, opts = {}) => {
-    const u = String(url);
-    if (u.includes('/api/client-error')) {
-      sent.push({ url: u, body: JSON.parse(opts.body) });
-      return { ok: true, status: 200, json: async () => ({}) };
-    }
+test('#439: admin/core/api.js redactUrlQuery (O(n) bez ReDoS), window.error, reportClientTrouble i apiFetch 5xx', async (t) => {
+  const apiCalls = [];
+  const { sent, emit } = installWindow(t, async (u) => {
+    apiCalls.push(u);
     return { ok: false, status: 500, json: async () => ({ error: 'Internal' }) };
-  };
-  t.after(() => {
-    globalThis.window = prevWin;
-    globalThis.fetch = prevFetch;
   });
 
   const apiMod = await import(`../public/js/admin/core/api.js?v=${++reporterImportSeq}`);
   assert.equal(typeof apiMod.redactUrlQuery, 'function', 'api.js musí exportovat redactUrlQuery');
 
+  // preserveLineCol: true (pro stack frame řádky) vs. false (výchozí pro path/message/filename)
   assert.equal(
-    apiMod.redactUrlQuery('https://mc.example.cz/lektori?token=SECRET:12:3'),
+    apiMod.redactUrlQuery('https://mc.example.cz/lektori?token=SECRET:12:3', { preserveLineCol: true }),
     'https://mc.example.cz/lektori:12:3',
+  );
+  assert.equal(
+    apiMod.redactUrlQuery('https://mc.example.cz/kiosk?uid=04:12:34:56'),
+    'https://mc.example.cz/kiosk',
+  );
+  assert.equal(
+    apiMod.redactUrlQuery('https://mc.example.cz/lektori?token=999:12:34'),
+    'https://mc.example.cz/lektori',
+  );
+  assert.equal(
+    apiMod.redactUrlQuery('/api/admin/registrations?next=https://h:8080'),
+    '/api/admin/registrations',
   );
   assert.equal(
     apiMod.redactUrlQuery('/api/admin/registrations?q=Tajne&token=X'),
@@ -112,30 +119,62 @@ test('#439: admin/core/api.js redactUrlQuery, reportClientTrouble i apiFetch 5xx
     'https://mc.example.cz/lektori#top',
   );
   assert.equal(
-    apiMod.redactUrlQuery('kiosk.js?v=123:5:1'),
-    'kiosk.js:5:1',
+    apiMod.redactUrlQuery("https://mc.example.cz/lektori?a='1)&token=SECRET"),
+    'https://mc.example.cz/lektori',
   );
   assert.equal(
-    apiMod.redactUrlQuery('Opravdu? Ano'),
-    'Opravdu? Ano',
+    apiMod.redactUrlQuery('kiosk.js?v=123:5:1', { preserveLineCol: true }),
+    'kiosk.js:5:1',
   );
+  assert.equal(apiMod.redactUrlQuery('data.json?token=SECRET'), 'data.json');
+  assert.equal(apiMod.redactUrlQuery('Opravdu? Ano'), 'Opravdu? Ano');
+  assert.equal(apiMod.redactUrlQuery('Pomer 1/2?'), 'Pomer 1/2?');
+  assert.equal(apiMod.redactUrlQuery('Chyba na /lektori?'), 'Chyba na /lektori?');
+
+  // ReDoS regrese: lineární čas na škodlivých vstupech
+  for (const [label, input, expected] of [
+    ['a.js x400', `${'a.js'.repeat(400)} ?ok=1`, `${'a.js'.repeat(400)} ?ok=1`],
+    ['slashes x50000', `${'/'.repeat(50000)}?a=1`, '/'.repeat(50000)],
+    ['long basename', `${'a'.repeat(20000)}.js?token=1`, `${'a'.repeat(20000)}.js`],
+  ]) {
+    const start = performance.now();
+    const out = apiMod.redactUrlQuery(input);
+    const ms = performance.now() - start;
+    assert.equal(out, expected, label);
+    assert.ok(ms < 50, `${label} trval ${ms.toFixed(2)} ms (limit 50 ms)`);
+  }
+
+  // Přímý test admin window.error listeneru
+  emit('error', {
+    message: 'Admin error',
+    filename: 'https://mc.example.cz/lektori?token=ADMIN_FILE_SECRET',
+    lineno: 15,
+    colno: 3,
+    error: {
+      stack: 'TypeError: x\n    at fn (https://mc.example.cz/kiosk?uid=ADMIN_STACK_UID:15:3)',
+    },
+  });
 
   apiMod.reportClientTrouble({
     context: 'test',
     path: '/api/admin/registrations?q=TajnePath&token=PATH_SECRET',
-    message: 'Chyba na https://mc.example.cz/lektori?token=TROUBLE_MSG',
-    stack: 'at f (https://mc.example.cz/kiosk?uid=UID_STACK:9:4)',
+    message: 'Chyba na https://mc.example.cz/lektori?token=TROUBLE_MSG&next=https://h:8080',
+    stack: 'Error: top https://mc.example.cz/kiosk?uid=04:12:34:56\n    at f (https://mc.example.cz/kiosk?uid=UID_STACK:9:4)',
   });
 
   await apiMod.apiFetch('/api/admin/registrations?q=TajneJmeno&token=SECRET789', { retryDelays: [] });
 
-  assert.equal(sent.length, 2);
+  assert.equal(apiCalls.length, 1);
+  assert.match(apiCalls[0], /\/api\/admin\/registrations\?q=TajneJmeno&token=SECRET789&_t=\d+$/, 'vlastní API požadavek musí zachovat query');
+
+  assert.equal(sent.length, 3);
   const allJson = JSON.stringify(sent);
-  for (const secret of ['TajnePath', 'PATH_SECRET', 'TROUBLE_MSG', 'UID_STACK', 'TajneJmeno', 'SECRET789']) {
+  for (const secret of ['ADMIN_FILE_SECRET', 'ADMIN_STACK_UID', 'TajnePath', 'PATH_SECRET', 'TROUBLE_MSG', '8080', '04:12:34:56', 'UID_STACK', 'TajneJmeno', 'SECRET789']) {
     assert.equal(allJson.includes(secret), false, `client-error nesmí obsahovat ${secret}: ${allJson}`);
   }
-  assert.equal(sent[0].body.path, '/api/admin/registrations');
-  assert.match(sent[0].body.stack, /https:\/\/mc\.example\.cz\/kiosk:9:4/);
+  assert.match(sent[0].body.stack, /https:\/\/mc\.example\.cz\/kiosk:15:3/);
   assert.equal(sent[1].body.path, '/api/admin/registrations');
-  assert.match(sent[1].body.message, /GET \/api\/admin\/registrations$/);
+  assert.match(sent[1].body.stack, /https:\/\/mc\.example\.cz\/kiosk:9:4/);
+  assert.equal(sent[2].body.path, '/api/admin/registrations');
+  assert.match(sent[2].body.message, /GET \/api\/admin\/registrations$/);
 });

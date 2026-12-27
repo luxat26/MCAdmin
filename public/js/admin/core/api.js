@@ -17,16 +17,46 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+const URL_BASE_RE = /^[\w.-]+\.(?:html?|m?js|css|json)$/i;
+const STACK_FRAME_RE = /^\s*at\s|@/;
+
+function isUrlBase(base) {
+  return base.startsWith('http://') || base.startsWith('https://') || base.startsWith('/') || URL_BASE_RE.test(base);
+}
+
 /**
- * Strips query parameters from URLs while preserving `:line:col` stack suffixes and normal `?` prose.
+ * Strips query parameters from URLs in linear O(n) time.
+ * Keeps `:line:col` only when `preserveLineCol` is true (stack frames).
  * @param {unknown} str
+ * @param {{ preserveLineCol?: boolean }} [opts]
  * @returns {string}
  */
-export function redactUrlQuery(str) {
-  return String(str ?? '').replace(
-    /((?:https?:\/\/|\/|[\w.-]+\.(?:html?|m?js|css))[^\s?#)'"]*)\?[^\s#)'"]*?(?=:\d+(?::\d+)?(?:[\s)'"]|$)|[\s#)'"]|$)/g,
-    '$1'
-  );
+export function redactUrlQuery(str, { preserveLineCol = false } = {}) {
+  const text = String(str ?? '');
+  if (!text.includes('?')) return text;
+  return text.replace(/[^\s#]+/g, (chunk) => {
+    const q = chunk.indexOf('?');
+    if (q <= 0 || q === chunk.length - 1) return chunk;
+    let start = 0;
+    while (start < q && '(\'"<'.includes(chunk[start])) start += 1;
+    let end = chunk.length;
+    while (end > q + 1 && ')\'">,.;'.includes(chunk[end - 1])) end -= 1;
+    const body = chunk.slice(start, end);
+    const relQ = body.indexOf('?');
+    if (relQ <= 0 || relQ === body.length - 1) return chunk;
+    const base = body.slice(0, relQ);
+    if (!isUrlBase(base)) return chunk;
+    const lineCol = preserveLineCol ? (/:\d+:\d+$/.exec(body)?.[0] || '') : '';
+    return chunk.slice(0, start) + base + lineCol + chunk.slice(end);
+  });
+}
+
+function redactStack(stack) {
+  const text = String(stack ?? '');
+  if (!text.includes('?')) return text;
+  return text.split('\n')
+    .map((line) => redactUrlQuery(line, { preserveLineCol: STACK_FRAME_RE.test(line) }))
+    .join('\n');
 }
 
 const reportedTroubleKeys = new Set();
@@ -55,7 +85,7 @@ export function reportClientTrouble(payload = {}) {
       body: JSON.stringify({
         level: payload.level || 'error',
         message: message.slice(0, 800),
-        stack: redactUrlQuery(payload.stack || '').slice(0, 4000),
+        stack: redactStack(payload.stack || '').slice(0, 4000),
         context: String(payload.context || 'admin').slice(0, 200),
         statusCode: payload.statusCode ?? null,
         path
