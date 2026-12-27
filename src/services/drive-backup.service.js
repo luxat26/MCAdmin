@@ -274,7 +274,9 @@ async function uploadMultipartFile({ accessToken, parentId, fileName, mimeType, 
   if (!res.ok) {
     throw new Error(`Nahrání souboru ${fileName} selhalo (${res.status}): ${await readDriveError(res)}`);
   }
-  return res.json();
+  const uploaded = await res.json();
+  if (Number(uploaded.size) !== fileSize) throw new Error(`Nahraná velikost souboru ${fileName} nesouhlasí (${uploaded.size}/${fileSize}).`);
+  return uploaded;
 }
 
 async function uploadResumableFile({ accessToken, parentId, fileName, mimeType, filePath, fileSize }) {

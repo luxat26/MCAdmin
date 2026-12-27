@@ -63,7 +63,21 @@ function writeBackupFiles(dir, d) {
   // OAuth refresh token is runtime-only; never include it in downloadable backup snapshots.
   const snapshot = new DatabaseSync(dbFile);
   try {
-    snapshot.exec("DELETE FROM kv WHERE key = 'drive_backup_config'");
+    snapshot.exec('PRAGMA secure_delete = ON');
+    const configRow = snapshot.prepare("SELECT value FROM kv WHERE key = 'drive_backup_config'").get();
+    if (configRow) {
+      const driveConfig = JSON.parse(configRow.value);
+      driveConfig.refreshToken = '';
+      snapshot.prepare("UPDATE kv SET value = ? WHERE key = 'drive_backup_config'").run(JSON.stringify(driveConfig));
+    }
+    const statusRow = snapshot.prepare("SELECT value FROM kv WHERE key = 'drive_backup_status'").get();
+    if (statusRow) {
+      const driveStatus = JSON.parse(statusRow.value);
+      driveStatus.lastUploadOk = false;
+      driveStatus.lastUploadError = 'Po obnově zálohy znovu připojte Google Disk.';
+      snapshot.prepare("UPDATE kv SET value = ? WHERE key = 'drive_backup_status'").run(JSON.stringify(driveStatus));
+    }
+    snapshot.exec('VACUUM');
   } finally {
     snapshot.close();
   }

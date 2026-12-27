@@ -63,7 +63,15 @@ class FakeDrive {
     const failure = this.fail?.(kind);
     if (failure instanceof Response) return failure;
     if (failure) throw failure;
-    if (kind === 'upload') return Response.json({ id: `file${++this.uploads}` });
+    if (kind === 'upload') {
+      const body = Buffer.from(options.body);
+      const boundary = options.headers['Content-Type'].split('boundary=')[1];
+      const secondPart = body.indexOf(Buffer.from(`\r\n--${boundary}\r\nContent-Type:`));
+      const payloadStart = body.indexOf(Buffer.from('\r\n\r\n'), secondPart) + 4;
+      const payloadEnd = body.lastIndexOf(Buffer.from(`\r\n--${boundary}--`));
+      assert.ok(payloadStart > 3 && payloadEnd >= payloadStart, 'multipart body has file bytes');
+      return Response.json({ id: `file${++this.uploads}`, size: payloadEnd - payloadStart });
+    }
     if (kind === 'start') return new Response(null, { status: 200, headers: { location: 'https://upload.test/session' } });
     if (kind === 'search') return Response.json({ files: this.roots().map(([id, f]) => ({ id, name: f.name })) });
     const { name, parents } = JSON.parse(options.body);
@@ -88,7 +96,7 @@ async function withDrive(t, { folderId = CUSTOM, folders = {} }, fn) {
     return { token: 'test-access-token' };
   });
   try {
-    await withDriveKv({ email: 'a@test.local', refreshToken: 'token-a', folderId }, () => fn(drive));
+    await withDriveKv({ email: 'a@test.local', refreshToken: 'token-a', folderId, autoUpload: true }, () => fn(drive));
   } finally {
     fetchMock.mock.restore();
     tokenMock.mock.restore();
@@ -244,7 +252,15 @@ test('Velký DB soubor používá resumable upload a snapshot neobsahuje Drive t
       const dbPath = path.join(config.backupDir, name, 'database.sqlite');
       const snapshot = new (await import('node:sqlite')).DatabaseSync(dbPath);
       try {
-        assert.equal(snapshot.prepare("SELECT value FROM kv WHERE key='drive_backup_config'").get(), undefined);
+        const driveConfig = JSON.parse(snapshot.prepare("SELECT value FROM kv WHERE key='drive_backup_config'").get().value);
+        assert.equal(driveConfig.refreshToken, '');
+        assert.equal(driveConfig.email, 'a@test.local');
+        assert.equal(driveConfig.folderId, CUSTOM);
+        assert.equal(driveConfig.autoUpload, true);
+        const driveStatus = JSON.parse(snapshot.prepare("SELECT value FROM kv WHERE key='drive_backup_status'").get().value);
+        assert.equal(driveStatus.lastUploadOk, false);
+        assert.match(driveStatus.lastUploadError, /znovu připojte Google Disk/);
+        assert.equal(fs.readFileSync(dbPath).includes(Buffer.from('token-a')), false, 'odstraněné tajemství není v SQLite stránkách');
         assert.ok(snapshot.prepare("SELECT length(value) AS size FROM kv WHERE key = ?").get(largeValueKey).size > 5 * 1024 * 1024);
       } finally {
         snapshot.close();
