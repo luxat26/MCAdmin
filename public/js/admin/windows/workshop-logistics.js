@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { escapeHtml } from '../core/index.js';
+import { renderPeopleTable } from './print-people.js';
 
 export const NO_ROOM = 'Bez místnosti';
 
@@ -120,13 +121,15 @@ export function renderDoorCardsHtml(entries) {
   }).join('');
 }
 
+const ROSTER_COLUMNS = [{ key: 'lastName', label: 'Příjmení' }, { key: 'firstName', label: 'Jméno' }];
+
 /**
  * Jmenný rozpis: jedna sekce na termín workshopu se seznamem přihlášených (při tisku stránka na workshop).
  * @param {Array<object>} entries už vyfiltrované položky rozpisu
  * @param {Record<number, Array<{ firstName: string, lastName: string }>>} byTermId
- * @param {{ signature?: boolean }} [options] signature = prázdný sloupec pro podpis
+ * @param {{ signature?: boolean, orientation?: 'portrait'|'landscape' }} [options] signature = prázdný sloupec pro podpis
  */
-export function renderRosterHtml(entries, byTermId = {}, { signature = false } = {}) {
+export function renderRosterHtml(entries, byTermId = {}, options = {}) {
   if (!entries?.length) return '<p class="ws-log-empty">Žádné termíny workshopů pro zvolený filtr.</p>';
   return entries.map((e) => {
     const people = byTermId?.[e.termId] || [];
@@ -136,8 +139,7 @@ export function renderRosterHtml(entries, byTermId = {}, { signature = false } =
     // Prázdný seznam při nenulové obsazenosti = blok, jehož sloupec uživatel v registracích nevidí.
     const empty = taken > 0 ? `Přihlášeno ${taken}, ale tento blok v registracích nevidíte.` : 'Zatím nikdo přihlášený.';
     const list = people.length
-      ? `<table class="win-table ws-roster-table" data-no-sort><thead><tr><th>#</th><th>Příjmení</th><th>Jméno</th>${signature ? '<th class="print-sign-col">Podpis</th>' : ''}</tr></thead>`
-        + `<tbody>${people.map((p, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(p.lastName)}</td><td>${escapeHtml(p.firstName)}</td>${signature ? '<td class="print-sign-col"></td>' : ''}</tr>`).join('')}</tbody></table>`
+      ? renderPeopleTable(people, ROSTER_COLUMNS, options)
       : `<p class="ws-log-empty">${empty}</p>`;
     return `
     <section class="ws-log-group ws-roster-card">
