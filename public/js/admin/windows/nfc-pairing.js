@@ -7,7 +7,7 @@ import {
 } from '../core/index.js';
 import {
   extractKioskUidInput, buildKioskCardUrl, getSelectedKioskParticipant,
-  showKioskAdminError, saveSelectedKioskParticipant, loadKioskParticipants, renderKioskAdminWindow
+  showKioskAdminError, saveSelectedKioskParticipant, loadKioskParticipants
 } from './nfc-kiosk.js';
 
 let activeNfcPairController = null;
@@ -15,6 +15,10 @@ let activeNfcGuardController = null;
 let pairSuccessTimer = null;
 let pairGuardTimer = null;
 let pairRunSeq = 0;
+let pairInFlight = null;
+let uidGenerating = false;
+/** UIDs handed out but not saved yet: another attempt must reuse the code a tag may already carry. */
+const unsavedPairUids = new Map();
 
 /**
  * Triggers short device haptic feedback when supported by the browser.
@@ -71,6 +75,9 @@ export function onKioskDetailUidInput(rawVal) {
  * @returns {Promise<string|null>}
  */
 export async function generateKioskUidForSelected() {
+  if (uidGenerating) return null;
+  uidGenerating = true;
+  const targetId = adminState.kioskSelectedId;
   showKioskAdminError('');
   try {
     const res = await apiFetch('/api/admin/kiosk/generate-uid', { method: 'POST' });
@@ -83,14 +90,14 @@ export async function generateKioskUidForSelected() {
     }
 
     const nfcUid = data.nfcUid;
-    if (typeof document !== 'undefined') {
+    if (typeof document !== 'undefined' && adminState.kioskSelectedId === targetId) {
       const uidInput = document.getElementById('kioskDetailUidInput');
       if (uidInput) uidInput.value = nfcUid;
       onKioskDetailUidInput(nfcUid);
     }
 
-    if (adminState.kioskSelectedId) {
-      await saveSelectedKioskParticipant({ nfcUid }, `Vygenerováno a uloženo NFC UID: ${nfcUid}`);
+    if (targetId) {
+      await saveSelectedKioskParticipant({ nfcUid }, `Vygenerováno a uloženo NFC UID: ${nfcUid}`, targetId);
     } else {
       showActionToast(`Vygenerováno NFC UID: ${nfcUid}`, 'success');
     }
@@ -99,6 +106,8 @@ export async function generateKioskUidForSelected() {
     showKioskAdminError(err.message);
     showActionToast(`Chyba: ${err.message}`, 'error');
     return null;
+  } finally {
+    uidGenerating = false;
   }
 }
 
@@ -192,10 +201,21 @@ export async function pairSelectedParticipantNfcTag() {
     cancelPendingNfcPairing();
     return null;
   }
+  if (pairInFlight?.run === pairRunSeq && pairInFlight.id === p.id) return null;
 
   const run = ++pairRunSeq;
+  pairInFlight = { run, id: p.id };
+  try {
+    return await runNfcPairing(p, run);
+  } finally {
+    if (pairInFlight?.run === run) pairInFlight = null;
+  }
+}
+
+async function runNfcPairing(p, run) {
   showKioskAdminError('');
-  let uid = String(p.nfc_uid || '').trim();
+  const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || `#${p.seq_id || p.id}`;
+  let uid = String(p.nfc_uid || '').trim() || unsavedPairUids.get(p.id) || '';
   if (!uid) {
     try {
       const genRes = await apiFetch('/api/admin/kiosk/generate-uid', { method: 'POST', body: JSON.stringify({}) });
@@ -203,6 +223,7 @@ export async function pairSelectedParticipantNfcTag() {
       if (!genRes.ok) throw new Error(genData?.error || 'Nepodařilo se vygenerovat UID.');
       uid = genData.nfcUid;
     } catch (err) {
+      if (run !== pairRunSeq) return null;
       showKioskAdminError(err.message);
       showActionToast(err.message, 'error');
       return null;
@@ -214,20 +235,22 @@ export async function pairSelectedParticipantNfcTag() {
 
   if (!hasWebNfcSupport()) {
     // Fallback for desktop / iPhone: save UID to DB immediately and show URL for NFC Tools / USB reader
-    await savePairedUidToDb(p.id, uid);
-    setPairStatusBanner(`ℹ️ Prohlížeč nepodporuje Web NFC zápis (vyžaduje Android Chrome). Kód ${uid} byl uložen k účastníkovi — URL si zkopírujte níže.`);
+    if (!await savePairedUid(p, uid, `Kód ${uid} se k účastníkovi ${name} nepodařilo uložit`)) return null;
+    if (run === pairRunSeq) setPairStatusBanner(`ℹ️ Prohlížeč nepodporuje Web NFC zápis (vyžaduje Android Chrome). Kód ${uid} byl uložen k účastníkovi ${name} — URL si zkopírujte níže.`);
+    await loadKioskParticipants();
     return uid;
   }
 
   const controller = new AbortController();
+  let guardCtrl = null;
   try {
     activeNfcPairController = controller;
     showPairSuccessFlash(false);
-    setPairStatusBanner(`📡 Přiložte NFC tag k mobilu… Zapíšu URL pro ${p.first_name || ''} ${p.last_name || ''} (${uid}). [Klikněte znovu pro zrušení]`);
+    setPairStatusBanner(`📡 Přiložte NFC tag k mobilu… Zapíšu URL pro ${name} (${uid}). [Klikněte znovu pro zrušení]`);
 
     // Foreground dispatch guard: drží NFC čtečku v aplikaci před i 4s po zápisu, aby Android hned neotevřel zapsanou URL
     stopNfcGuard();
-    const guardCtrl = new AbortController();
+    guardCtrl = new AbortController();
     activeNfcGuardController = guardCtrl;
     const ndef = new window.NDEFReader();
     ndef.onreading = () => {};
@@ -235,26 +258,32 @@ export async function pairSelectedParticipantNfcTag() {
 
     await ndef.write({ records: [{ recordType: 'url', data: cardUrl }] }, { signal: controller.signal });
 
-    activeNfcPairController = null;
+    if (activeNfcPairController === controller) {
+      activeNfcPairController = null;
+      setPairStatusBanner('');
+    }
     vibrateNfc([90, 50, 150]);
     if (activeNfcGuardController === guardCtrl) pairGuardTimer = setTimeout(stopNfcGuard, 4000);
-
-    await savePairedUidToDb(p.id, uid);
-    setPairStatusBanner('');
-    if (run === pairRunSeq) showPairSuccessFlash(true, `Tag zapsán (${uid}) — můžete oddálit kartu, web se sám neotevře.`);
-    showActionToast(`✅ NFC tag zapsán a spárován (${uid})!`, 'success');
-    return uid;
   } catch (err) {
     if (controller.signal.aborted) return null;
-    activeNfcPairController = null;
-    stopNfcGuard();
-    if (err?.name === 'AbortError') { setPairStatusBanner(''); return null; }
-    setPairStatusBanner('');
+    if (activeNfcPairController === controller) {
+      activeNfcPairController = null;
+      setPairStatusBanner('');
+    }
+    if (activeNfcGuardController === guardCtrl) stopNfcGuard();
+    if (err?.name === 'AbortError') return null;
     vibrateNfc([140, 60, 140]);
     showKioskAdminError(`Zápis NFC tagu selhal: ${err.message}`);
     showActionToast(`Zápis NFC tagu selhal: ${err.message}`, 'error');
     return null;
   }
+
+  // The tag carries the code from here on, whatever happens to the request.
+  if (!await savePairedUid(p, uid, `Tag je zapsaný (${uid}), ale k účastníkovi ${name} se ho nepodařilo uložit`)) return null;
+  if (run === pairRunSeq) showPairSuccessFlash(true, `Tag zapsán (${uid}) — můžete oddálit kartu, web se sám neotevře.`);
+  showActionToast(`✅ NFC tag zapsán a spárován (${uid})!`, 'success');
+  await loadKioskParticipants();
+  return uid;
 }
 
 function stopNfcGuard() {
@@ -302,15 +331,29 @@ export function closeKioskMobileDetail() {
   dropNavStep('kiosk:mobile-detail');
 }
 
-async function savePairedUidToDb(participantId, uid) {
-  const res = await apiFetch(`/api/admin/kiosk/participants/${Number(participantId)}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ nfcUid: uid })
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Uložení NFC UID selhalo.');
-  await loadKioskParticipants();
-  renderKioskAdminWindow();
+/** Saves the UID to the participant; a failure is reported as a failed save, never as a failed tag write. */
+async function savePairedUid(p, uid, failureText) {
+  unsavedPairUids.set(p.id, uid);
+  let status = 0;
+  try {
+    const res = await apiFetch(`/api/admin/kiosk/participants/${Number(p.id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ nfcUid: uid })
+    });
+    status = res.status;
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `chyba serveru (HTTP ${status})`);
+  } catch (err) {
+    if (status === 409) unsavedPairUids.delete(p.id); // the code belongs to somebody else
+    const message = `${failureText}: ${err.message}`;
+    vibrateNfc([140, 60, 140]);
+    showKioskAdminError(message);
+    showActionToast(message, 'error');
+    return false;
+  }
+  unsavedPairUids.delete(p.id);
+  const row = (adminState.kioskParticipants || []).find((r) => Number(r.id) === Number(p.id));
+  if (row) row.nfc_uid = uid;
+  return true;
 }
 
 function setPairStatusBanner(text) {

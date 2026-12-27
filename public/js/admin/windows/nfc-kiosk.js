@@ -6,7 +6,11 @@ import {
   apiFetch, escapeHtml, showActionToast, adminState, updateAdminState, openModal, closeModal, pushNavStep
 } from '../core/index.js';
 
+const KIOSK_SEARCH_DEBOUNCE_MS = 200;
+
 let kioskLoadSeq = 0;
+let kioskSearchTimer = null;
+let kioskLoadedFormId = null;
 
 /**
  * Extracts a clean NFC UID from raw keyboard/scanner input or a full `/kiosk?uid=...` URL.
@@ -198,11 +202,12 @@ export async function loadKioskParticipants(options = {}) {
   if (resolvedFilter) qs.set('filter', String(resolvedFilter));
   if (resolvedSearch) qs.set('q', String(resolvedSearch));
 
+  if (kioskSearchTimer) { clearTimeout(kioskSearchTimer); kioskSearchTimer = null; }
   const seq = ++kioskLoadSeq;
   try {
     const res = await apiFetch(`/api/admin/kiosk/participants?${qs.toString()}`);
-    if (seq !== kioskLoadSeq) return null;
     const data = await res.json();
+    if (seq !== kioskLoadSeq) return null;
     if (!res.ok) {
       const errMsg = data?.error || 'Nepodařilo se načíst seznam účastníků pro NFC kiosek.';
       showKioskAdminError(errMsg);
@@ -223,9 +228,11 @@ export async function loadKioskParticipants(options = {}) {
       kioskFilter: resolvedFilter,
       kioskSearch: resolvedSearch
     });
+    kioskLoadedFormId = String(resolvedFormId || '');
     renderKioskAdminWindow();
     return data;
   } catch (err) {
+    if (seq !== kioskLoadSeq) return null;
     showKioskAdminError(err.message);
     showActionToast(`Chyba načtení NFC kiosku: ${err.message}`, 'error');
     return null;
@@ -240,6 +247,10 @@ export async function openNfcKioskWindow() {
   showKioskAdminError('');
   openModal('kioskAdminModalBackdrop');
   if (typeof window !== 'undefined') { window.loadKioskModes?.(); window.startKioskLiveSync?.(); }
+  if (kioskLoadedFormId !== null && kioskLoadedFormId !== String(adminState.currentFormId || '')) {
+    updateAdminState({ kioskParticipants: [], kioskSummary: null, kioskSelectedId: null });
+    renderKioskAdminWindow();
+  }
   if (Array.isArray(adminState.kioskParticipants) && adminState.kioskParticipants.length > 0) renderKioskAdminWindow();
   await loadKioskParticipants();
 }
@@ -259,13 +270,18 @@ export async function setKioskFilter(filter = 'all') {
 }
 
 /**
- * Updates the search query in the NFC Kiosk window and reloads participants.
+ * Updates the search query in the NFC Kiosk window and reloads participants once typing pauses.
+ * An answer still on its way belongs to the previous query and is dropped.
  * @param {string} query
  * @returns {Promise<object|null>}
  */
-export async function onKioskSearchInput(query = '') {
+export function onKioskSearchInput(query = '') {
   updateAdminState({ kioskSearch: String(query ?? '') });
-  return loadKioskParticipants({ search: String(query ?? '') });
+  kioskLoadSeq += 1;
+  clearTimeout(kioskSearchTimer);
+  return new Promise((resolve) => {
+    kioskSearchTimer = setTimeout(() => resolve(loadKioskParticipants()), KIOSK_SEARCH_DEBOUNCE_MS);
+  });
 }
 
 /**
@@ -315,11 +331,11 @@ export {
  * Saves NFC UID, personal kiosk message, or check-in state for the selected participant via `PATCH /api/admin/kiosk/participants/:id`.
  * @param {object} patch
  * @param {string} [successToastText='Změny uloženy!']
+ * @param {number|string|null} [participantId] participant to save when it is no longer the selected one
  * @returns {Promise<object|null>}
  */
-export async function saveSelectedKioskParticipant(patch = {}, successToastText = 'Změny uloženy!') {
-  const selected = getSelectedKioskParticipant();
-  const targetId = selected ? selected.id : adminState.kioskSelectedId;
+export async function saveSelectedKioskParticipant(patch = {}, successToastText = 'Změny uloženy!', participantId = null) {
+  const targetId = participantId || getSelectedKioskParticipant()?.id || adminState.kioskSelectedId;
   if (!targetId) {
     showActionToast('Nejprve vyberte účastníka ze seznamu.', 'error');
     return null;

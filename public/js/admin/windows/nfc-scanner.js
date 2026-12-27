@@ -32,18 +32,25 @@ export {
 } from './nfc-modes-modal.js';
 
 let activeNfcScanController = null;
+let webNfcStarting = false;
+let modesLoadSeq = 0;
+let scanSeq = 0;
+let shownScanSeq = 0;
+let forceInFlight = false;
 let lastScannedUid = '';
 let lastScannedAtMs = 0;
 let lastIneligibleScan = null;
 
 /** Loads built-in + custom kiosk scan modes from GET /api/admin/kiosk/modes. */
 export async function loadKioskModes() {
+  if (adminState.kioskActiveView === MEAL_VIEW) loadMealSummary();
+  const seq = ++modesLoadSeq;
   try {
     const formId = adminState.currentFormId || '';
     const qs = formId ? `?formId=${encodeURIComponent(String(formId))}` : '';
     const res = await apiFetch(`/api/admin/kiosk/modes${qs}`);
     const data = await res.json();
-    if (!res.ok) return [];
+    if (seq !== modesLoadSeq || !res.ok) return [];
     const modes = Array.isArray(data.modes) ? data.modes : [];
     updateAdminState({ kioskModes: modes });
     renderKioskModeTabs();
@@ -137,6 +144,7 @@ export function switchKioskView(viewKey = 'list') {
   const nextView = String(viewKey || 'list');
   updateAdminState({ kioskActiveView: nextView });
   lastIneligibleScan = null;
+  shownScanSeq = scanSeq; // odpověď na sken z předchozího režimu patří už jen do historie
   renderKioskModeTabs();
 
   if (typeof document !== 'undefined') {
@@ -168,7 +176,7 @@ function updateWebNfcScannerButtonUI() {
     btn.textContent = '📱 Jen Android Chrome';
     return;
   }
-  btn.disabled = false;
+  btn.disabled = webNfcStarting;
   if (activeNfcScanController) {
     btn.textContent = '🟢 Skener aktivní (zastavit)';
     btn.classList.add('btn-default');
@@ -193,6 +201,7 @@ export function activateIphoneStaffMode() {
 
 /** Starts or stops continuous Android Chrome Web NFC scanning in the active scanner mode. */
 export async function toggleKioskWebNfcScanner() {
+  if (webNfcStarting) return;
   if (activeNfcScanController) {
     stopKioskWebNfcScanner();
     return;
@@ -205,10 +214,14 @@ export async function toggleKioskWebNfcScanner() {
   // Set before scan() resolves: closing the window during the permission prompt must stop it too.
   const controller = new AbortController();
   activeNfcScanController = controller;
+  webNfcStarting = true;
+  const btn = typeof document !== 'undefined' ? document.getElementById('kioskWebNfcToggleBtn') : null;
+  if (btn) btn.disabled = true;
   try {
     const ndef = new window.NDEFReader();
     await ndef.scan({ signal: controller.signal });
     if (controller.signal.aborted) return;
+    webNfcStarting = false;
     updateWebNfcScannerButtonUI();
 
     ndef.onreading = (event) => {
@@ -227,6 +240,7 @@ export async function toggleKioskWebNfcScanner() {
     showActionToast('Mobilní NFC skener spuštěn — můžete přikládat karty!', 'success');
   } catch (err) {
     if (controller.signal.aborted) return;
+    webNfcStarting = false;
     activeNfcScanController = null;
     updateWebNfcScannerButtonUI();
     showActionToast(`Nepodařilo se spustit Web NFC: ${err.message}`, 'error');
@@ -239,6 +253,7 @@ export function stopKioskWebNfcScanner() {
     try { activeNfcScanController.abort(); } catch {}
     activeNfcScanController = null;
   }
+  webNfcStarting = false;
   updateWebNfcScannerButtonUI();
 }
 
@@ -258,14 +273,21 @@ export async function submitKioskModeScan(e) {
   return executeKioskModeScan(uid, false);
 }
 
-/** Calls POST /api/admin/kiosk/modes/:slug/scan and updates the big color result card + history. */
-export async function executeKioskModeScan(nfcUid, force = false) {
+/**
+ * Calls POST /api/admin/kiosk/modes/:slug/scan and updates the big color result card + history.
+ * An answer overtaken by a newer scan or a mode switch goes to the history only.
+ * @param {string} nfcUid
+ * @param {boolean} [force=false]
+ * @param {{ day: string, type: string }|null} [shownMeal] meal on the refused card that `force` overrides
+ */
+export async function executeKioskModeScan(nfcUid, force = false, shownMeal = null) {
   const slug = adminState.kioskActiveView || 'checkin';
   if (slug === 'list') return null;
+  const seq = ++scanSeq;
 
   try {
     const { res, data } = slug === MEAL_VIEW
-      ? await postMealScan(nfcUid, force)
+      ? await postMealScan(nfcUid, force ? shownMeal : null)
       : await apiFetch(`/api/admin/kiosk/modes/${encodeURIComponent(slug)}/scan`, {
         method: 'POST',
         body: JSON.stringify({ nfcUid, force })
@@ -277,11 +299,14 @@ export async function executeKioskModeScan(nfcUid, force = false) {
     }
     playScanSound(scanSoundKind(data));
 
-    lastIneligibleScan = data.status === 'ineligible' ? { nfcUid: data.nfcUid, modeSlug: slug } : null;
     if (data.status === 'ok') vibrateNfc(75);
     else if (data.status === 'already_done') vibrateNfc([60, 50, 60]);
     else vibrateNfc([140, 60, 140]);
-    renderKioskScanResultCard(data);
+    if (seq > shownScanSeq) {
+      shownScanSeq = seq;
+      lastIneligibleScan = data.status === 'ineligible' ? { nfcUid: data.nfcUid, day: data.mealDay, type: data.mealType } : null;
+      renderKioskScanResultCard(data);
+    }
 
     const history = [
       { ...data, timeStr: new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) },
@@ -304,8 +329,14 @@ export async function executeKioskModeScan(nfcUid, force = false) {
 
 /** Retries the last ineligible scan with force=true (manual staff override). */
 export async function forceLastKioskModeScan() {
-  if (!lastIneligibleScan?.nfcUid) return null;
-  return executeKioskModeScan(lastIneligibleScan.nfcUid, true);
+  if (!lastIneligibleScan?.nfcUid || forceInFlight) return null;
+  forceInFlight = true;
+  try {
+    const { nfcUid, day, type } = lastIneligibleScan;
+    return await executeKioskModeScan(nfcUid, true, { day, type });
+  } finally {
+    forceInFlight = false;
+  }
 }
 
 function renderKioskScanResultCard(data) {

@@ -162,6 +162,8 @@ export async function markKioskLiveMessagesReadIfVisible(kioskState) {
   }
 }
 
+let refreshSeq = 0;
+
 /**
  * Silently re-fetches `/api/kiosk/lookup` for the currently open card and updates DOM in place.
  * Preserves the open/closed state of `#kioskOlderMessagesBox`.
@@ -173,12 +175,13 @@ export async function markKioskLiveMessagesReadIfVisible(kioskState) {
 export async function refreshKioskCardSilently(kioskState, renderParticipantCardHtml) {
   const uid = String(kioskState?.currentUid || '').trim();
   if (!uid || typeof fetch !== 'function') return null;
+  const seq = ++refreshSeq;
 
   try {
     const res = await fetch(`/api/kiosk/lookup?uid=${encodeURIComponent(uid)}&_t=${Date.now()}`);
     if (!res.ok) return null;
     const data = await res.json();
-    if (!data?.card) return null;
+    if (!data?.card || seq !== refreshSeq) return null;
     if (String(kioskState.currentUid || '').trim().toLowerCase() !== uid.toLowerCase()) return null;
 
     kioskState.currentCard = data.card;

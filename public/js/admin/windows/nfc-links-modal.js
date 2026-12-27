@@ -3,13 +3,15 @@
 // =============================================================================
 
 import {
-  apiFetch, escapeHtml, showActionToast, adminState, openModal, closeModal
+  apiFetch, escapeHtml, showActionToast, adminState, openModal, closeModal, onWindowLifecycle
 } from '../core/index.js';
 import { getUserPermissionsFlags } from './auth-session.js';
 
 const MAX_LINKS = 12;
 let draftLinks = [];
 let draftFormId = null;
+let linksDialogSeq = 0;
+let savingSeq = null;
 
 /** @returns {boolean} whether the current user may edit kiosk quick links (canEditKiosk). */
 export function canEditKioskLinks() {
@@ -70,10 +72,12 @@ export async function openKioskLinksDialog() {
   setSaveEnabled(false);
   if (list) list.innerHTML = '<div style="color:#666; padding:6px;">Načítám odkazy…</div>';
   openModal('kioskLinksModalBackdrop');
+  const seq = ++linksDialogSeq;
   const formParam = currentFormIdParam();
   try {
     const res = await apiFetch(`/api/admin/kiosk/links${formParam ? `?formId=${encodeURIComponent(formParam)}` : ''}`);
     const data = await res.json();
+    if (seq !== linksDialogSeq) return;
     if (!res.ok) throw new Error(data?.error || 'Nepodařilo se načíst odkazy.');
     draftFormId = data.formId;
     draftLinks = (data.links || []).map((l) => ({ icon: l.icon, label: l.label, url: l.url, en: l.en === true }));
@@ -83,6 +87,7 @@ export async function openKioskLinksDialog() {
     renderLinkRows();
     setSaveEnabled(true);
   } catch (err) {
+    if (seq !== linksDialogSeq) return;
     if (list) list.innerHTML = `<div style="color:#800000; padding:6px;">${escapeHtml(err.message)}</div>`;
   }
 }
@@ -114,7 +119,10 @@ export function moveKioskLink(index, delta) {
 
 /** Saves the edited links via `PUT /api/admin/kiosk/links`. */
 export async function saveKioskLinksDialog() {
-  if (!draftFormId) return;
+  const seq = linksDialogSeq;
+  if (!draftFormId || savingSeq === seq) return;
+  savingSeq = seq;
+  setSaveEnabled(false);
   try {
     const res = await apiFetch('/api/admin/kiosk/links', {
       method: 'PUT',
@@ -124,11 +132,16 @@ export async function saveKioskLinksDialog() {
     const data = await res.json();
     if (!res.ok) throw new Error(data?.error || 'Uložení odkazů selhalo.');
     showActionToast(`Odkazy uloženy (${data.links.length}).`, 'success');
-    closeKioskLinksDialog();
+    if (seq === linksDialogSeq) closeKioskLinksDialog();
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    if (savingSeq === seq) savingSeq = null;
+    if (seq === linksDialogSeq) setSaveEnabled(true);
   }
 }
+
+onWindowLifecycle('kioskLinksModalBackdrop', { onHide: () => { linksDialogSeq += 1; draftFormId = null; } });
 
 if (typeof window !== 'undefined') {
   Object.assign(window, {

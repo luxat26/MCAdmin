@@ -594,6 +594,6 @@ test('Issue #133 Blok 4: nfc-pairing.js + nfc-modes-modal.js exports & < 500 lin
   }
 
   const adminHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'admin.html'), 'utf8');
-  assert.match(adminHtml, /\/js\/admin\/windows\/nfc-kiosk\.js\?v=32/);
-  assert.doesNotMatch(adminHtml, /\/js\/admin\/windows\/nfc-scanner\.js/, 'druhá kopie modulu by měla vlastní skener (#423)');
+  assert.match(adminHtml, /\/js\/admin\/windows\/kiosk-live\.js/);
+  assert.doesNotMatch(adminHtml, /\/js\/admin\/windows\/(nfc|scanner)-[a-z-]+\.js/, 'druhá kopie modulu by měla vlastní skener, pořadí odpovědí i zámky (#423, #424)');
 });

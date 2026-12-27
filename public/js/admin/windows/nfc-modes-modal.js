@@ -3,12 +3,19 @@
 // =============================================================================
 
 import {
-  apiFetch, escapeHtml, showActionToast, adminState, openModal, closeModal
+  apiFetch, escapeHtml, showActionToast, adminState, openModal, closeModal, onWindowLifecycle
 } from '../core/index.js';
 import {
   getSelectedKioskParticipant, loadKioskParticipants, selectKioskParticipant
 } from './nfc-kiosk.js';
 import { loadKioskModes, switchKioskView } from './nfc-scanner.js';
+
+let modesModalParticipantId = null;
+let modesListSeq = 0;
+const togglesInFlight = new Set();
+let createDialogSeq = 0;
+let creatingSeq = null;
+let deletingModeId = 0;
 
 /**
  * Returns whether the current admin user may create or delete custom kiosk scan modes.
@@ -21,16 +28,18 @@ export function canManageCustomModes() {
 
 /**
  * Loads and renders the manual mode toggle chips inside the participant modes modal.
- * @param {number|string} participantId
+ * @param {number|string} [participantId] defaults to the participant the modal was opened for
  * @returns {Promise<void>}
  */
-export async function loadSelectedParticipantModes(participantId) {
+export async function loadSelectedParticipantModes(participantId = modesModalParticipantId) {
   if (!participantId || typeof document === 'undefined') return;
   const box = document.getElementById('kioskParticipantModesList');
   if (!box) return;
+  const seq = ++modesListSeq;
   try {
     const res = await apiFetch(`/api/admin/kiosk/participants/${Number(participantId)}/modes`);
     const data = await res.json();
+    if (seq !== modesListSeq) return;
     if (!res.ok) {
       box.innerHTML = `<span style="color:#800000;">${escapeHtml(data?.error || 'Nepodařilo se načíst režimy.')}</span>`;
       return;
@@ -52,6 +61,7 @@ export async function loadSelectedParticipantModes(participantId) {
           .join('')
       : '<span style="color:#666;">Žádné režimy k zobrazení.</span>';
   } catch {
+    if (seq !== modesListSeq) return;
     box.innerHTML = '<span style="color:#800000;">Nepodařilo se načíst režimy.</span>';
   }
 }
@@ -74,6 +84,7 @@ export async function openKioskParticipantModesModal(participantId) {
     if (listEl) listEl.innerHTML = '<span style="color:#666;">Načítám režimy…</span>';
   }
   openModal('kioskParticipantModesModalBackdrop');
+  modesModalParticipantId = numId;
   await loadSelectedParticipantModes(numId);
 }
 
@@ -92,6 +103,9 @@ export function closeKioskParticipantModesModal() {
  * @returns {Promise<void>}
  */
 export async function toggleParticipantModeManual(participantId, modeSlug, completed) {
+  const key = `${participantId}:${modeSlug}`;
+  if (togglesInFlight.has(key)) return;
+  togglesInFlight.add(key);
   try {
     const res = await apiFetch(`/api/admin/kiosk/participants/${Number(participantId)}/mode-toggle`, {
       method: 'POST',
@@ -100,9 +114,11 @@ export async function toggleParticipantModeManual(participantId, modeSlug, compl
     const data = await res.json();
     if (!res.ok) throw new Error(data?.error || 'Změna stavu selhala.');
     showActionToast(completed ? 'Stav označen jako dokončený.' : 'Označení zrušeno.', 'success');
-    await Promise.all([loadKioskParticipants(), loadKioskModes(), loadSelectedParticipantModes(participantId)]);
+    await Promise.all([loadKioskParticipants(), loadKioskModes(), loadSelectedParticipantModes()]);
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    togglesInFlight.delete(key);
   }
 }
 
@@ -113,6 +129,8 @@ export function openCreateKioskModeDialog() {
   if (!canManageCustomModes()) return showActionToast('Vlastní režimy může vytvářet pouze superadmin nebo servis.', 'error');
   const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; return el; };
   openModal('kioskCreateModeBackdrop');
+  createDialogSeq += 1;
+  setCreateModeSubmitEnabled(true);
   setVal('kioskNewModeName', '')?.focus();
   const paidChk = document.getElementById('kioskNewModeRequirePaid');
   if (paidChk) paidChk.checked = true;
@@ -127,6 +145,11 @@ export function closeCreateKioskModeDialog() {
   closeModal('kioskCreateModeBackdrop');
 }
 
+function setCreateModeSubmitEnabled(enabled) {
+  const btn = document.getElementById('kioskCreateModeSubmitBtn');
+  if (btn) btn.disabled = !enabled;
+}
+
 /**
  * Submits the custom kiosk scan mode form (`POST /api/admin/kiosk/modes`).
  * @param {Event} [e]
@@ -134,6 +157,10 @@ export function closeCreateKioskModeDialog() {
  */
 export async function submitCreateKioskMode(e) {
   if (e && typeof e.preventDefault === 'function') e.preventDefault();
+  const seq = createDialogSeq;
+  if (creatingSeq === seq) return;
+  creatingSeq = seq;
+  setCreateModeSubmitEnabled(false);
   const payload = {
     name: document.getElementById('kioskNewModeName')?.value?.trim() || '',
     icon: document.getElementById('kioskNewModeIcon')?.value?.trim() || '📌',
@@ -145,12 +172,16 @@ export async function submitCreateKioskMode(e) {
     const res = await apiFetch('/api/admin/kiosk/modes', { method: 'POST', body: JSON.stringify(payload) });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.error || 'Vytvoření režimu selhalo.');
-    closeCreateKioskModeDialog();
+    const isOpen = seq === createDialogSeq;
+    if (isOpen) closeCreateKioskModeDialog();
     showActionToast(`Vlastní režim „${data.mode.name}“ vytvořen!`, 'success');
     await loadKioskModes();
-    switchKioskView(data.mode.slug);
+    if (isOpen) switchKioskView(data.mode.slug);
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    if (creatingSeq === seq) creatingSeq = null;
+    if (seq === createDialogSeq) setCreateModeSubmitEnabled(true);
   }
 }
 
@@ -159,19 +190,29 @@ export async function submitCreateKioskMode(e) {
  * @returns {Promise<void>}
  */
 export async function deleteActiveCustomKioskMode() {
-  const id = Number(document.getElementById('kioskScannerDeleteModeBtn')?.dataset?.modeId || 0);
-  if (!id) return;
+  const btn = document.getElementById('kioskScannerDeleteModeBtn');
+  const id = Number(btn?.dataset?.modeId || 0);
+  if (!id || deletingModeId) return;
+  deletingModeId = id;
+  btn.disabled = true;
+  const view = adminState.kioskActiveView;
   try {
     const res = await apiFetch(`/api/admin/kiosk/modes/${id}`, { method: 'DELETE' });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.error || 'Smazání režimu selhalo.');
     showActionToast('Vlastní režim byl smazán.', 'success');
     await loadKioskModes();
-    switchKioskView('list');
+    if (adminState.kioskActiveView === view) switchKioskView('list');
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    deletingModeId = 0;
+    btn.disabled = false;
   }
 }
+
+onWindowLifecycle('kioskParticipantModesModalBackdrop', { onHide: () => { modesModalParticipantId = null; modesListSeq += 1; } });
+onWindowLifecycle('kioskCreateModeBackdrop', { onHide: () => { createDialogSeq += 1; } });
 
 if (typeof window !== 'undefined') {
   Object.assign(window, {

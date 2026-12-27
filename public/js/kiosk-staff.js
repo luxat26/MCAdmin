@@ -10,8 +10,11 @@ export const STAFF_MODE_STORAGE_KEY = 'mc_kiosk_staff_mode';
 let staffModes = [];
 let staffActiveSlug = '';
 let staffAuthorized = false;
-let lastStaffIneligibleUid = '';
+let lastStaffIneligible = null;
 let lastStaffScannedUid = '';
+let staffScanSeq = 0;
+let shownStaffScanSeq = 0;
+let forceInFlight = false;
 
 const isDenied = (res) => res.status === 401 || res.status === 403;
 
@@ -133,19 +136,23 @@ function renderStaffScanResult(data) {
   }
 }
 
-function showStaffScanError(message) {
-  lastStaffIneligibleUid = '';
-  renderStaffScanResult({ status: 'error', message });
+/** Shows one scan outcome, unless a newer scan is already on the screen. */
+function showStaffScan(seq, uid, slug, data) {
+  if (seq < shownStaffScanSeq) return true;
+  shownStaffScanSeq = seq;
+  lastStaffScannedUid = uid;
+  lastStaffIneligible = data.status === 'ineligible' ? { uid, slug } : null;
+  renderStaffScanResult(data);
   return true;
 }
 
 /** @returns {Promise<boolean>} true when the scan was handled here (result or error is on the screen) */
-async function runKioskStaffScan(uid, force = false) {
+async function runKioskStaffScan(uid, force = false, slug = staffActiveSlug || getSavedStaffMode()) {
   const cleanUid = String(uid || '').trim();
-  const slug = staffActiveSlug || getSavedStaffMode();
   if (!cleanUid || !slug) return false;
 
-  lastStaffScannedUid = cleanUid;
+  const seq = ++staffScanSeq;
+  const showError = (message) => showStaffScan(seq, cleanUid, slug, { status: 'error', message });
   try {
     const res = await fetch(`/api/admin/kiosk/modes/${encodeURIComponent(slug)}/scan`, {
       method: 'POST',
@@ -154,17 +161,15 @@ async function runKioskStaffScan(uid, force = false) {
     });
     if (isDenied(res)) setSavedStaffMode('');
     const data = await res.json().catch(() => null);
-    if (!res.ok || !data) return showStaffScanError(data?.error || `Chyba serveru (HTTP ${res.status}).`);
-    lastStaffIneligibleUid = data.status === 'ineligible' ? cleanUid : '';
+    if (!res.ok || !data) return showError(data?.error || `Chyba serveru (HTTP ${res.status}).`);
     try {
       if (typeof navigator?.vibrate === 'function') {
         navigator.vibrate(data.status === 'ok' ? 75 : data.status === 'already_done' ? [60, 50, 60] : [140, 60, 140]);
       }
     } catch {}
-    renderStaffScanResult(data);
-    return true;
+    return showStaffScan(seq, cleanUid, slug, data);
   } catch (err) {
-    return showStaffScanError(`Chyba komunikace se serverem: ${err.message}`);
+    return showError(`Chyba komunikace se serverem: ${err.message}`);
   }
 }
 
@@ -182,8 +187,13 @@ export function dismissStaffScanResult() {
 }
 
 export async function forceKioskStaffScan() {
-  if (!lastStaffIneligibleUid) return;
-  await runKioskStaffScan(lastStaffIneligibleUid, true);
+  if (!lastStaffIneligible || forceInFlight) return;
+  forceInFlight = true;
+  try {
+    await runKioskStaffScan(lastStaffIneligible.uid, true, lastStaffIneligible.slug);
+  } finally {
+    forceInFlight = false;
+  }
 }
 
 export async function openPublicCardFromStaff() {
