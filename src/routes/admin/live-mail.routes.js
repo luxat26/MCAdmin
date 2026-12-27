@@ -15,7 +15,7 @@ import {
   deleteLiveMailMessage,
   getSentLiveRegistrationMap
 } from '../../db/repos/live-mail.repo.js';
-import { canSeeAllRegistrationColumns, sanitizeSentMap } from '../../domain/email-history-visibility.js';
+import { canSeeAllRegistrationColumns, sanitizeCampaign, sanitizeLiveMailRow, sanitizeSentMap } from '../../domain/email-history-visibility.js';
 import { compileLiveMessage, sendBulkLiveMessages } from '../../services/live-mail.service.js';
 import {
   broadcastKioskChange,
@@ -168,7 +168,7 @@ liveMailRouter.post('/live-mail/send-bulk', requireLiveMailPerm, (req, res) => {
 liveMailRouter.get('/live-mail/history', requireLiveMailPerm, (req, res) => {
   res.json({
     ok: true,
-    campaigns: listLiveMailCampaigns(),
+    campaigns: listLiveMailCampaigns().map((c) => sanitizeCampaign(c, req.perms)),
     sentMap: sanitizeSentMap(getSentLiveRegistrationMap(), req.perms)
   });
 });
@@ -176,7 +176,11 @@ liveMailRouter.get('/live-mail/history', requireLiveMailPerm, (req, res) => {
 liveMailRouter.get('/live-mail/history/:id', requireLiveMailPerm, (req, res) => {
   const detail = getLiveMailCampaignDetail(Number(req.params.id));
   if (!detail) return res.status(404).json({ error: 'Kampaň Pošty Live nenalezena.' });
-  res.json({ ok: true, ...detail });
+  res.json({
+    ok: true,
+    campaign: sanitizeCampaign(detail.campaign, req.perms),
+    recipients: detail.recipients.map((r) => sanitizeLiveMailRow(r, { perms: req.perms }))
+  });
 });
 
 liveMailRouter.delete('/live-mail/history/:id', requireLiveMailPerm, (req, res) => {

@@ -159,8 +159,8 @@ export function recordLiveMailCampaign({
   });
 }
 
-/** Saves or clears a quick individual 1:1 message from the NFC Kiosk admin window inside tx(). */
-export function upsertKioskSingleMessage({ registrationId, message = '', actor = 'Admin' }) {
+/** Saves or clears a quick 1:1 message from the NFC Kiosk admin window inside tx(). `allowRepeat` stores even the text the card already shows. */
+export function upsertKioskSingleMessage({ registrationId, message = '', actor = 'Admin', allowRepeat = false }) {
   const numId = Number(registrationId);
   if (!numId) return { updated: false, affectedUids: [] };
 
@@ -168,7 +168,7 @@ export function upsertKioskSingleMessage({ registrationId, message = '', actor =
     const cleanMsg = String(message ?? '').trim().slice(0, 500);
     if (cleanMsg) {
       const latest = db.prepare('SELECT id, body FROM live_mail_messages WHERE registration_id = ? ORDER BY id DESC LIMIT 1').get(numId);
-      if (latest && String(latest.body || '').trim() === cleanMsg) {
+      if (!allowRepeat && latest && String(latest.body || '').trim() === cleanMsg) {
         return { updated: false, affectedUids: getLiveMailRegistrationUids([numId]) };
       }
 
@@ -345,7 +345,7 @@ export function getLiveMailCampaignDetail(campaignId) {
   if (!campaign) return null;
 
   const recipients = db.prepare(`
-    SELECT m.*, r.seq_id AS reg_seq_id, r.nfc_uid AS reg_nfc_uid
+    SELECT m.*, r.seq_id AS reg_seq_id, r.nfc_uid AS reg_nfc_uid, r.first_name AS reg_first_name, r.last_name AS reg_last_name
     FROM live_mail_messages m
     LEFT JOIN registrations r ON r.id = m.registration_id
     WHERE m.campaign_id = ?
@@ -497,9 +497,10 @@ export function getSentLiveRegistrationMap() {
 /**
  * Builds filter target options for _live_mail_history in /api/admin/column-values.
  * @param {Array<{ key: string, name: string }>} [allTemplates=[]]
+ * @param {{ includeSubjects?: boolean }} [options={}]
  * @returns {Array<{ value: string, label: string, count: number }>}
  */
-export function getLiveMailFilterOptions(allTemplates = []) {
+export function getLiveMailFilterOptions(allTemplates = [], { includeSubjects = true } = {}) {
   const anyCount = db.prepare(`
     SELECT COUNT(DISTINCT registration_id) AS cnt
     FROM live_mail_messages
@@ -526,6 +527,7 @@ export function getLiveMailFilterOptions(allTemplates = []) {
     });
   }
 
+  if (!includeSubjects) return options;
   const subjRows = db.prepare(`
     SELECT trim(subject) AS clean_subject, COUNT(DISTINCT registration_id) AS cnt
     FROM live_mail_messages
@@ -550,11 +552,13 @@ export function getLiveMailFilterOptions(allTemplates = []) {
  * Filters registration rows against a _live_mail_history filter ({ mode: 'not_sent'|'sent', values: string[] }).
  * @param {Array<object>} rows
  * @param {{ mode?: 'not_sent'|'sent', values?: string[] }} filterObj
+ * @param {{ allowSubjectFilter?: boolean }} [options={}]
  * @returns {Array<object>}
  */
-export function filterRowsByLiveMailHistory(rows, filterObj) {
-  const values = Array.isArray(filterObj?.values) ? filterObj.values.filter(Boolean) : [];
+export function filterRowsByLiveMailHistory(rows, filterObj, { allowSubjectFilter = true } = {}) {
+  const values = Array.isArray(filterObj?.values) ? filterObj.values.filter((v) => typeof v === 'string' && v) : [];
   if (!values.length) return rows;
+  if (!allowSubjectFilter && values.some((v) => v.startsWith('subj:'))) return [];
   const mode = filterObj?.mode === 'sent' ? 'sent' : 'not_sent';
 
   const matchedIds = new Set();
