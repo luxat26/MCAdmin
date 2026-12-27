@@ -2,7 +2,7 @@
 //  Win98 Admin Module: Live Mail History Sub-tab & Participant Live Mail Log Tab
 // =============================================================================
 
-import { apiFetch, escapeHtml, showActionToast } from '../core/index.js';
+import { apiFetch, escapeHtml, showActionToast, onWindowLifecycle } from '../core/index.js';
 
 export const liveMailHistoryState = {
   campaigns: [],
@@ -17,6 +17,7 @@ let liveMailEventSource = null;
 let liveMailRefreshTimer = null;
 let liveMailFallbackPollTimer = null;
 let liveMailVisibilityBound = false;
+let liveMailSyncWanted = false;
 
 /** Title of a campaign or message; without the subject (hidden by column permissions) the template name. */
 const messageTitle = (m) => m.subject || m.template_name || (m.kind === 'kiosk_single' ? 'Osobní vzkaz' : 'Live zpráva');
@@ -455,9 +456,11 @@ export function openParticipantLiveMailHistoryTab(recordId) {
 
 function isLiveMailHistoryVisible() {
   if (typeof document === 'undefined') return false;
+  const winEl = document.getElementById('adminWindow');
   const viewEl = document.getElementById('view-live-mail');
   const subtabEl = document.getElementById('live-mail-subtab-history');
   return Boolean(
+    winEl && winEl.style.display !== 'none' &&
     viewEl && viewEl.style.display !== 'none' &&
     subtabEl && subtabEl.style.display !== 'none'
   );
@@ -481,10 +484,13 @@ function onLiveMailVisibilityChange() {
 
 /**
  * Connects EventSource to `/api/admin/live-mail/events` for real-time read-receipt updates.
+ * While the history is hidden nothing is opened; it connects once the Admin window is shown again.
  */
 export function startLiveMailHistoryLiveSync() {
   if (typeof window === 'undefined') return;
   stopLiveMailHistoryLiveSync();
+  liveMailSyncWanted = true;
+  if (!isLiveMailHistoryVisible()) return;
 
   if (typeof window.EventSource === 'function') {
     try {
@@ -514,6 +520,11 @@ export function startLiveMailHistoryLiveSync() {
  * Cleanly closes EventSource and clears timers when leaving Live Mail History.
  */
 export function stopLiveMailHistoryLiveSync() {
+  liveMailSyncWanted = false;
+  pauseLiveMailHistoryLiveSync();
+}
+
+function pauseLiveMailHistoryLiveSync() {
   if (liveMailRefreshTimer) { clearTimeout(liveMailRefreshTimer); liveMailRefreshTimer = null; }
   if (liveMailFallbackPollTimer) { clearInterval(liveMailFallbackPollTimer); liveMailFallbackPollTimer = null; }
   if (liveMailEventSource) {
@@ -525,6 +536,14 @@ export function stopLiveMailHistoryLiveSync() {
     liveMailVisibilityBound = false;
   }
 }
+
+function resumeLiveMailHistoryLiveSync() {
+  if (!liveMailSyncWanted || liveMailFallbackPollTimer || !isLiveMailHistoryVisible()) return;
+  startLiveMailHistoryLiveSync();
+  scheduleLiveMailHistoryRefresh();
+}
+
+onWindowLifecycle('adminWindow', { onHide: pauseLiveMailHistoryLiveSync, onShow: resumeLiveMailHistoryLiveSync });
 
 if (typeof window !== 'undefined') {
   window.loadLiveMailHistoryCampaigns = loadLiveMailHistoryCampaigns;

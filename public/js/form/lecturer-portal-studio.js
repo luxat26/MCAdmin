@@ -29,7 +29,7 @@ const FIXED_TYPES = new Set(['photo', 'attachments', 'equipment', 'stay', 'stay_
 const isMandatory = (f) => f.key === 'name';
 
 // `dirty` = neuložené změny; bez nich se schéma při každém otevření načte znovu (změny jiného admina).
-const portal = { schema: null, formId: null, active: false, editing: null, dirty: false };
+const portal = { schema: null, formId: null, active: false, editing: null, dirty: false, loadSeq: 0 };
 const currentStudioFormId = () => Number(studio.currentForm?.id) || null;
 
 // ------------------------------------------------------------ Pure helpers ----
@@ -89,12 +89,14 @@ async function portalAdminFetch(url, { method = 'GET', body } = {}) {
   return data;
 }
 
-async function loadSchema(formId = currentStudioFormId()) {
+async function loadSchema(formId = currentStudioFormId(), seq = portal.loadSeq) {
   const qs = formId ? `formId=${encodeURIComponent(formId)}&_t=${Date.now()}` : `_t=${Date.now()}`;
   const data = await portalAdminFetch(`/api/admin/lecturer-portal/schema?${qs}`);
+  if (seq !== portal.loadSeq) return false;
   portal.schema = { fields: data.fields || [], isOpen: data.isOpen !== false };
   portal.formId = formId;
   portal.dirty = false;
+  return true;
 }
 
 async function putSchema() {
@@ -194,25 +196,33 @@ export const isLecturerPortalActive = () => portal.active;
 export async function showLecturerPortalEditor() {
   if (!hasStudioManagePerm()) {
     showActionToast('Nemáte oprávnění spravovat formuláře', 'error');
-    return;
+    return false;
   }
+  const seq = ++portal.loadSeq;
   const formId = currentStudioFormId();
   const editionChanged = formId !== portal.formId;
   try {
-    if (!portal.schema || !portal.dirty || editionChanged) await loadSchema(formId);
+    if (!portal.schema || !portal.dirty || editionChanged) {
+      const ok = await loadSchema(formId, seq);
+      if (!ok || seq !== portal.loadSeq) return false;
+    }
   } catch (err) {
+    if (seq !== portal.loadSeq) return false;
     if (editionChanged) { portal.schema = null; portal.formId = null; portal.dirty = false; }
     showActionToast(err.message, 'error');
-    if (!portal.schema) return;
+    if (!portal.schema) return false;
   }
+  if (seq !== portal.loadSeq) return false;
   setPortalMode(true);
   renderPortalTables();
   updateLecturerPortalHeader();
   if (portal.dirty) showActionToast('Máte neuložené změny portálu – uložte je tlačítkem 💾 Uložit portál');
+  return true;
 }
 
 /** Vrátí studio do editoru běžného formuláře (neuložené změny portálu zůstanou v paměti). */
 export function hideLecturerPortalEditor() {
+  portal.loadSeq++;
   setPortalMode(false);
 }
 
