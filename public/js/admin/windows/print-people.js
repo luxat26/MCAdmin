@@ -5,6 +5,7 @@
 // =============================================================================
 
 import { escapeHtml } from '../core/index.js';
+import { SIGNATURE_WIDTH, printLayout } from './print-layout.js';
 
 export const UNASSIGNED_HOUSE = 'Nepřiřazení';
 export const ACCOMMODATION_COLUMNS = ['first_name', 'last_name', 'accommodation', 'accommodation_house', 'accommodation_bed', 'stay_dates'];
@@ -40,13 +41,18 @@ export function groupAccommodation(rows) {
  * Tabulka lidí: pořadové číslo, sloupce a volitelný prázdný sloupec pro podpis.
  * @param {Array<Record<string, string>>} rows
  * @param {Array<{ key: string, label: string }>} columns
- * @param {{ signature?: boolean }} [options]
+ * @param {{ signature?: boolean, orientation?: 'portrait'|'landscape' }} [options]
  */
-export function renderPeopleTable(rows, columns, { signature = false } = {}) {
-  const head = `<tr><th>#</th>${columns.map((c) => `<th>${escapeHtml(c.label)}</th>`).join('')}${signature ? '<th class="print-sign-col">Podpis</th>' : ''}</tr>`;
-  const body = rows.map((r, i) => `<tr><td>${i + 1}</td>${columns.map((c) => `<td>${escapeHtml(text(r[c.key]))}</td>`).join('')}`
+export function renderPeopleTable(rows, columns, { signature = false, orientation } = {}) {
+  const layout = printLayout([
+    { label: '#', values: [String(rows.length)], min: 32 },
+    ...columns.map((c) => ({ label: c.label, values: rows.map((r) => r[c.key]) })),
+    ...(signature ? [{ label: 'Podpis', min: SIGNATURE_WIDTH }] : []),
+  ], orientation);
+  const head = `<tr><th>#</th>${columns.map((c, i) => `<th${layout.th(c.label, i + 1)}>${escapeHtml(c.label)}</th>`).join('')}${signature ? '<th class="print-sign-col">Podpis</th>' : ''}</tr>`;
+  const body = rows.map((r, i) => `<tr><td>${i + 1}</td>${columns.map((c) => `<td${layout.td(r[c.key])}>${escapeHtml(text(r[c.key]))}</td>`).join('')}`
     + `${signature ? '<td class="print-sign-col"></td>' : ''}</tr>`).join('');
-  return `<table class="win-table ws-roster-table" data-no-sort><thead>${head}</thead><tbody>${body}</tbody></table>`;
+  return `<table class="win-table ws-roster-table${layout.classes}"${layout.style} data-no-sort><thead>${head}</thead><tbody>${body}</tbody></table>`;
 }
 
 /**
