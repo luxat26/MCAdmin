@@ -4,7 +4,7 @@ import path from 'node:path';
 import { config } from './config.js';
 import { db, allRegistrations, audit } from './db.js';
 import { COLUMNS } from './fields.js';
-import { backupDelay, isBackupName, nextBackupTime, parseBackupTime } from './domain/backup-policy.js';
+import { backupAnchor, backupDelay, isBackupDue, isBackupName, nextBackupTime, parseBackupTime } from './domain/backup-policy.js';
 import { toCSV } from './exporters.js';
 import { getDriveBackupPublicStatus, uploadBackupToDrive } from './services/drive-backup.service.js';
 
@@ -156,12 +156,17 @@ export async function createBackupWithDriveSync(reason = 'manual') {
  * @returns {Date} Čas další zálohy
  */
 export function scheduleDailyBackup(lastRun = new Date(0)) {
-  const next = nextBackupTime(config.backupHour, new Date(Math.max(Date.now(), lastRun.getTime())));
+  const now = new Date();
+  const next = nextBackupTime(config.backupHour, backupAnchor(now, lastRun));
   setTimeout(() => {
+    if (!isBackupDue(next, new Date())) {
+      scheduleDailyBackup();
+      return;
+    }
     createBackupWithDriveSync('auto')
       .then(({ name }) => console.log(`[záloha] vytvořena ${name}`))
       .catch((e) => console.error('[záloha] chyba:', e));
     scheduleDailyBackup(next);
-  }, backupDelay(next)).unref?.();
+  }, backupDelay(next, now)).unref?.();
   return next;
 }
