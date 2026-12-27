@@ -245,7 +245,6 @@ export async function openNfcKioskWindow() {
 }
 
 export function closeNfcKioskWindow() {
-  if (typeof window !== 'undefined') { window.stopKioskWebNfcScanner?.(); window.stopKioskLiveSync?.(); }
   closeModal('kioskAdminModalBackdrop');
 }
 

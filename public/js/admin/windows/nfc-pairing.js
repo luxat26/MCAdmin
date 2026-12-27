@@ -3,7 +3,7 @@
 // =============================================================================
 
 import {
-  apiFetch, showActionToast, adminState, dropNavStep
+  apiFetch, showActionToast, adminState, dropNavStep, onWindowLifecycle
 } from '../core/index.js';
 import {
   extractKioskUidInput, buildKioskCardUrl, getSelectedKioskParticipant,
@@ -13,6 +13,8 @@ import {
 let activeNfcPairController = null;
 let activeNfcGuardController = null;
 let pairSuccessTimer = null;
+let pairGuardTimer = null;
+let pairRunSeq = 0;
 
 /**
  * Triggers short device haptic feedback when supported by the browser.
@@ -187,12 +189,11 @@ export async function pairSelectedParticipantNfcTag() {
   }
 
   if (activeNfcPairController) {
-    try { activeNfcPairController.abort(); } catch {}
-    activeNfcPairController = null;
-    setPairStatusBanner('');
+    cancelPendingNfcPairing();
     return null;
   }
 
+  const run = ++pairRunSeq;
   showKioskAdminError('');
   let uid = String(p.nfc_uid || '').trim();
   if (!uid) {
@@ -208,6 +209,7 @@ export async function pairSelectedParticipantNfcTag() {
     }
   }
 
+  if (run !== pairRunSeq) return null;
   const cardUrl = buildKioskCardUrl(uid);
 
   if (!hasWebNfcSupport()) {
@@ -217,14 +219,14 @@ export async function pairSelectedParticipantNfcTag() {
     return uid;
   }
 
+  const controller = new AbortController();
   try {
-    const controller = new AbortController();
     activeNfcPairController = controller;
     showPairSuccessFlash(false);
     setPairStatusBanner(`📡 Přiložte NFC tag k mobilu… Zapíšu URL pro ${p.first_name || ''} ${p.last_name || ''} (${uid}). [Klikněte znovu pro zrušení]`);
 
     // Foreground dispatch guard: drží NFC čtečku v aplikaci před i 4s po zápisu, aby Android hned neotevřel zapsanou URL
-    if (activeNfcGuardController) { try { activeNfcGuardController.abort(); } catch {} }
+    stopNfcGuard();
     const guardCtrl = new AbortController();
     activeNfcGuardController = guardCtrl;
     const ndef = new window.NDEFReader();
@@ -235,21 +237,17 @@ export async function pairSelectedParticipantNfcTag() {
 
     activeNfcPairController = null;
     vibrateNfc([90, 50, 150]);
-    setTimeout(() => {
-      if (activeNfcGuardController === guardCtrl) {
-        try { guardCtrl.abort(); } catch {}
-        activeNfcGuardController = null;
-      }
-    }, 4000);
+    if (activeNfcGuardController === guardCtrl) pairGuardTimer = setTimeout(stopNfcGuard, 4000);
 
     await savePairedUidToDb(p.id, uid);
     setPairStatusBanner('');
-    showPairSuccessFlash(true, `Tag zapsán (${uid}) — můžete oddálit kartu, web se sám neotevře.`);
+    if (run === pairRunSeq) showPairSuccessFlash(true, `Tag zapsán (${uid}) — můžete oddálit kartu, web se sám neotevře.`);
     showActionToast(`✅ NFC tag zapsán a spárován (${uid})!`, 'success');
     return uid;
   } catch (err) {
+    if (controller.signal.aborted) return null;
     activeNfcPairController = null;
-    if (activeNfcGuardController) { try { activeNfcGuardController.abort(); } catch {} activeNfcGuardController = null; }
+    stopNfcGuard();
     if (err?.name === 'AbortError') { setPairStatusBanner(''); return null; }
     setPairStatusBanner('');
     vibrateNfc([140, 60, 140]);
@@ -257,6 +255,28 @@ export async function pairSelectedParticipantNfcTag() {
     showActionToast(`Zápis NFC tagu selhal: ${err.message}`, 'error');
     return null;
   }
+}
+
+function stopNfcGuard() {
+  if (pairGuardTimer) { clearTimeout(pairGuardTimer); pairGuardTimer = null; }
+  if (activeNfcGuardController) { try { activeNfcGuardController.abort(); } catch {} activeNfcGuardController = null; }
+}
+
+/** Cancels a pairing that has not written its tag yet; a tag already written still gets saved. */
+export function cancelPendingNfcPairing() {
+  pairRunSeq += 1;
+  if (!activeNfcPairController) return;
+  try { activeNfcPairController.abort(); } catch {}
+  activeNfcPairController = null;
+  stopNfcGuard();
+  setPairStatusBanner('');
+}
+
+/** Stops everything pairing keeps running: pending write, read guard and success flash timer. */
+function abortActiveNfcPairing() {
+  cancelPendingNfcPairing();
+  stopNfcGuard();
+  showPairSuccessFlash(false);
 }
 
 function showPairSuccessFlash(visible, subText = '') {
@@ -277,6 +297,7 @@ function showPairSuccessFlash(visible, subText = '') {
  */
 export function closeKioskMobileDetail() {
   if (typeof document === 'undefined') return;
+  cancelPendingNfcPairing();
   document.getElementById('kioskAdminSplitGrid')?.classList?.remove('mobile-detail-open');
   dropNavStep('kiosk:mobile-detail');
 }
@@ -299,6 +320,8 @@ function setPairStatusBanner(text) {
   el.style.display = text ? 'block' : 'none';
   el.textContent = text;
 }
+
+onWindowLifecycle('kioskAdminModalBackdrop', { onHide: abortActiveNfcPairing });
 
 if (typeof window !== 'undefined') {
   Object.assign(window, {
