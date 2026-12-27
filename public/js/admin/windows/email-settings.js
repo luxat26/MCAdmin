@@ -19,6 +19,14 @@ export function updateEmailSimulationBadge() {
 const PASS_MASK = '••••••••••••••••';
 /** Uložené heslo právě zobrazené v poli; prázdné = v poli je maska nebo text uživatele. */
 let revealedPassword = '';
+/** Pořadí načítání hesla; opožděná odpověď po novém načtení formuláře už do pole nesmí. */
+let revealRequest = 0;
+
+/** Heslo z pole: zobrazené uložené heslo beze změny, jinak text uživatele bez masky. */
+function passwordInField() {
+  const value = document.getElementById('cfgSmtpPass')?.value ?? '';
+  return revealedPassword && value === revealedPassword ? value : typedSecret(value);
+}
 
 /** Cena z pole: prázdné = výchozí, `0` je platná cena (zápornou odmítne server). */
 function readAmount(id, fallback) {
@@ -52,6 +60,7 @@ export function loadEmailSettingsForm() {
   }
 
   // Reset stavu zobrazení hesla
+  revealRequest += 1;
   revealedPassword = '';
   const btn = document.getElementById('btnToggleSmtpPass');
   if (btn) btn.textContent = '👁️ Zobrazit';
@@ -104,13 +113,17 @@ export async function toggleSmtpPasswordVisibility() {
 
   // Uložené heslo načíst jen do nedotčeného pole; napsaný text se nikdy nepřepíše.
   if (!typedSecret(passInput.value)) {
+    const before = passInput.value;
+    const request = ++revealRequest;
     try {
       const stored = await fetchStoredPassword();
-      if (stored && !typedSecret(passInput.value)) {
+      if (request !== revealRequest) return;
+      if (stored && passInput.value === before) {
         revealedPassword = stored;
         passInput.value = stored;
       }
     } catch {
+      if (request !== revealRequest) return;
       showActionToast('Heslo se nepodařilo načíst.', 'error');
       return;
     }
@@ -120,7 +133,7 @@ export async function toggleSmtpPasswordVisibility() {
 }
 
 export async function copySmtpPassword() {
-  let passToCopy = typedSecret(document.getElementById('cfgSmtpPass')?.value);
+  let passToCopy = passwordInField();
   if (!passToCopy) {
     try {
       passToCopy = await fetchStoredPassword();
@@ -161,7 +174,8 @@ export async function saveEmailSettingsForm(e) {
       smtpHost: document.getElementById('cfgSmtpHost')?.value.trim(),
       smtpPort: Number(document.getElementById('cfgSmtpPort')?.value) || 465,
       smtpUser: document.getElementById('cfgSmtpUser')?.value.trim(),
-      smtpPass: typedSecret(document.getElementById('cfgSmtpPass')?.value),
+      // Jen zobrazené uložené heslo se neposílá, server si nechá svoje.
+      smtpPass: passwordInField() === revealedPassword ? '' : passwordInField(),
       autoConfirmEnabled: document.getElementById('cfgAutoConfirm')?.checked ?? true,
       simulationMode: document.getElementById('cfgSimulationMode')?.checked ?? true,
       ...collectSendMethodSettings()
@@ -221,7 +235,7 @@ export async function testSmtpConnection() {
   const host = document.getElementById('cfgSmtpHost')?.value.trim();
   const port = document.getElementById('cfgSmtpPort')?.value.trim();
   const user = document.getElementById('cfgSmtpUser')?.value.trim();
-  const pass = typedSecret(document.getElementById('cfgSmtpPass')?.value);
+  const pass = passwordInField();
   const simulationMode = document.getElementById('cfgSimulationMode')?.checked;
 
   try {

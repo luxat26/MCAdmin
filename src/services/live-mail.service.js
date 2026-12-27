@@ -9,6 +9,7 @@ import {
 } from '../db/repos/live-mail.repo.js';
 import { getVariableSymbol } from '../db/repos/variable-symbol.repo.js';
 import { withPublicBedLabels } from '../db/repos/catalog-usage.repo.js';
+import { assertRecipientCount } from '../domain/recipient-count.js';
 import { interpolateTemplate } from '../domain/template-vars.js';
 import { getWorkshopTemplateVars } from './catalog-options.service.js';
 import { broadcastKioskChange, broadcastPublicCardUpdate, broadcastLiveMailChange } from './kiosk-events.service.js';
@@ -71,7 +72,9 @@ export function compileLiveMessage({ template = {}, registration = {}, allowedCo
  *   customBody?: string,
  *   actor?: string,
  *   skipAlreadySent?: boolean,
- *   allowedColumns?: string[]|null
+ *   allowedColumns?: string[]|null,
+ *   expectedCount?: number|null,
+ *   canSeeSubjects?: boolean
  * }} params
  * @returns {{
  *   total: number,
@@ -89,6 +92,8 @@ export function sendBulkLiveMessages({
   actor = 'admin',
   skipAlreadySent = false,
   allowedColumns = null,
+  expectedCount = null,
+  canSeeSubjects = true,
 } = {}) {
   const baseTpl = template
     ? {
@@ -117,11 +122,15 @@ export function sendBulkLiveMessages({
     const alreadySentSet = getAlreadySentLiveRegistrationIds({
       templateKey: baseTpl.key || '',
       subject: rawSubject,
+      literalOnly: !canSeeSubjects,
     });
     const filtered = targetRecipients.filter((r) => !r.id || !alreadySentSet.has(Number(r.id)));
     skipped = targetRecipients.length - filtered.length;
     targetRecipients = filtered;
   }
+  // ADR-003: kdo nevidí předměty odeslaných zpráv, porovnává počet před vynecháním podle předmětu.
+  const isMatchedBySubject = !baseTpl.key || ['custom', 'general_info'].includes(baseTpl.key);
+  assertRecipientCount(expectedCount, canSeeSubjects || !isMatchedBySubject ? targetRecipients.length : recipients.length);
 
   const items = [];
   let pairedCount = 0;

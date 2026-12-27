@@ -214,3 +214,49 @@ test('#418 server: maska libovolné délky ponechá uložené heslo, 0 Kč se ul
     assert.deepEqual([config.defaultAmount, config.ticketPricing.Student], [0, 0]);
   }
 });
+
+test('#419 heslo se znakem • se nezmění: napsané, zobrazené i kopírované', async (t) => {
+  const copied = [];
+  const page = setup(t, { clipboard: async (v) => { copied.push(v); } });
+  const pass = page.el('cfgSmtpPass');
+  const sentBy = async (action) => {
+    page.requests.length = 0;
+    await action();
+    return page.requests[0].body.smtpPass;
+  };
+  pass.value = 'a•b';
+  assert.equal(await sentBy(testSmtpConnection), 'a•b');
+  assert.equal(await sentBy(saveEmailSettingsForm), 'a•b');
+
+  page.reveal = async () => '•x•y•';
+  await toggleSmtpPasswordVisibility();
+  assert.equal(pass.value, '•x•y•');
+  await copySmtpPassword();
+  assert.deepEqual(copied, ['•x•y•']);
+  assert.equal(await sentBy(testSmtpConnection), '•x•y•');
+  assert.equal(await sentBy(saveEmailSettingsForm), '', 'jen zobrazené heslo je nedotčené');
+});
+
+test('#419 opožděné zobrazení nevrátí staré heslo po napsání, smazání ani uložení nového', async (t) => {
+  const page = setup(t);
+  const pass = page.el('cfgSmtpPass');
+  const startReveal = () => {
+    let release;
+    page.reveal = () => new Promise((resolve) => { release = () => resolve(STORED); });
+    const done = toggleSmtpPasswordVisibility();
+    return async () => { release(); await done; };
+  };
+
+  let finish = startReveal();
+  await new Promise((r) => setImmediate(r));
+  pass.value = 'new-secret';
+  await saveEmailSettingsForm();
+  await finish();
+  assert.deepEqual([pass.type, pass.value], ['password', MASK]);
+
+  finish = startReveal();
+  await new Promise((r) => setImmediate(r));
+  pass.value = '';
+  await finish();
+  assert.equal(pass.value, '');
+});

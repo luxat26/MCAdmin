@@ -13,15 +13,15 @@ const CHANNELS = [
 const TITLE = Object.fromEntries(CHANNELS.map((c) => [c.key, c.title]));
 const SECRET_MASK = '••••••••';
 
-/** Heslo napsané uživatelem bez znaků masky; prázdné = pole je nedotčené (platí uložené heslo). */
-export const typedSecret = (value) => String(value ?? '').replaceAll('•', '');
+/** Heslo napsané uživatelem bez masky na začátku a konci; prázdné = pole je nedotčené (platí uložené heslo). */
+export const typedSecret = (value) => String(value ?? '').replace(/^•+|•+$/g, '');
 
 /** Účty relayů zjištěné ověřením: { [channel]: { user, remainingQuota } | { error } }. */
 const accounts = {};
 let cfgRef = null;
 
 const el = (id) => document.getElementById(id);
-const canVerify = () => Boolean(adminState.currentUser?.permissions?.superadmin);
+const isSuperadmin = () => Boolean(adminState.currentUser?.permissions?.superadmin);
 const methodValue = () => document.querySelector('input[name="cfgSendMethod"]:checked')?.value || 'relay';
 
 function accountHtml(key) {
@@ -68,29 +68,43 @@ export function renderRelayChannels(cfg) {
       <label>Heslo relaye:
         <input type="password" id="relaySecret-${key}" class="win-input" autocomplete="new-password" value="${ch.hasSecret && !ch.fromEnv ? SECRET_MASK : ''}" placeholder="${ch.hasSecret ? 'uloženo' : ''}">
       </label>
-      ${canVerify() ? `<div><button type="button" class="win-btn" data-verify-relay="${key}">🔌 Ověřit</button></div>` : ''}
+      ${isSuperadmin() ? `<div><button type="button" class="win-btn" data-verify-relay="${key}">🔌 Ověřit</button></div>` : ''}
     </div>`;
   }).join('');
 }
 
-/** Přepne viditelnost světů Apps Script × SMTP podle zvoleného způsobu odesílání. */
+/**
+ * Přepne viditelnost světů Apps Script × SMTP podle zvoleného způsobu odesílání; schránky a údaje
+ * SMTP jen superadminovi. Skryté pole je i vypnuté, jinak by jeho kontrola v prohlížeči tiše blokovala uložení.
+ */
 export function applySendMethod(method = methodValue()) {
   const relayWorld = el('relayWorld');
   const smtpWorld = el('smtpWorld');
-  if (relayWorld) relayWorld.style.display = method === 'relay' ? '' : 'none';
-  if (smtpWorld) smtpWorld.style.display = method === 'smtp' ? '' : 'none';
+  const accountBox = el('smtpAccountBox');
+  const show = (box, visible, display = '') => {
+    if (!box) return;
+    box.style.display = visible ? display : 'none';
+    box.disabled = !visible;
+  };
+  show(relayWorld, method === 'relay' && isSuperadmin());
+  show(smtpWorld, method === 'smtp');
+  show(accountBox, isSuperadmin(), 'contents');
 }
 
-/** Naplní přepínač a schránky; jednou za načtení stránky ověří relaye (nic neodesílá). */
+/** Jednou za načtení stránky ověří relaye (nic neodesílá); server to dovolí jen superadminovi. */
+function verifyRelaysOnce(method) {
+  if (method !== 'relay' || !isSuperadmin() || verifyRelaysOnce.done) return;
+  verifyRelaysOnce.done = true;
+  verifyAllRelays();
+}
+
+/** Naplní přepínač (měnit ho smí jen superadmin) a schránky. */
 export function loadSendMethodForm(cfg) {
   const method = cfg?.sendMethod === 'smtp' ? 'smtp' : 'relay';
-  document.querySelectorAll('input[name="cfgSendMethod"]').forEach((r) => { r.checked = r.value === method; });
+  document.querySelectorAll('input[name="cfgSendMethod"]').forEach((r) => { r.checked = r.value === method; r.disabled = !isSuperadmin(); });
   applySendMethod(method);
   renderRelayChannels(cfg);
-  if (method === 'relay' && canVerify() && !loadSendMethodForm.verified) {
-    loadSendMethodForm.verified = true;
-    verifyAllRelays();
-  }
+  verifyRelaysOnce(method);
 }
 
 /** Údaje do POST /email/config: způsob odesílání a schránky (maskované heslo server ponechá). */
@@ -149,7 +163,9 @@ async function verifyOneRelay(key) {
 
 if (typeof document !== 'undefined') {
   document.addEventListener('change', (e) => {
-    if (e.target?.name === 'cfgSendMethod') applySendMethod(e.target.value);
+    if (e.target?.name !== 'cfgSendMethod') return;
+    applySendMethod(e.target.value);
+    verifyRelaysOnce(e.target.value);
   });
   document.addEventListener('click', (e) => {
     const key = e.target?.closest?.('[data-verify-relay]')?.dataset.verifyRelay;
