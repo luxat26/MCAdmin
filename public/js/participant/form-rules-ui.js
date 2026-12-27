@@ -89,7 +89,7 @@ export function readFormValues(form, fields) {
 function readRuleInput(form, formMeta) {
   const fields = formMeta?.fields || [];
   const values = readFormValues(form, fields);
-  const availableKeys = fields.filter((f) => f.enabled !== false && !f.deleted).map((f) => f.key);
+  const availableKeys = fields.filter((f) => !INTERNAL_FIELD_KEYS.has(f.key) && f.enabled !== false && !f.deleted).map((f) => f.key);
   return [withBuiltInRules(formMeta?.rules, values, availableKeys), values, buildFieldGroups(fields.filter((f) => f.key in values))];
 }
 
