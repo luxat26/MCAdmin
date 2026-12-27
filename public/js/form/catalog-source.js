@@ -5,14 +5,9 @@
 // ==========================================================================
 
 import { catalogOptionText } from '../participant/catalog-options.js';
+import { studio } from './studio-state.js';
 
-const CATALOG_NAMES = {
-  workshop_terms: 'Termíny workshopů',
-  diets: 'Strava',
-  tshirts: 'Trička',
-  houses: 'Ubytovací objekty',
-};
-
+const CATALOG_NAMES = { workshop_terms: 'Termíny workshopů', diets: 'Strava', tshirts: 'Trička', houses: 'Ubytovací objekty' };
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const parseList = (raw) => (String(raw).includes('\n') ? String(raw).split('\n') : String(raw).split(',')).map((x) => x.trim()).filter(Boolean);
@@ -22,19 +17,18 @@ const sourceState = { field: null, override: null, manualList: [], formId: null,
 const usableCatalogsCache = new Map();
 const usableCatalogsPromises = new Map();
 const catalogDetailsCache = new Map();
-
-const resolveFormId = (id = sourceState.formId) => (Number.isInteger(Number(id)) && Number(id) > 0 ? Number(id) : 1);
-
-export function setCatalogSourceFormId(formId) {
-  const n = Number(formId);
-  sourceState.formId = Number.isInteger(n) && n > 0 ? n : null;
-}
+let catalogPreviewSeq = 0; let customPreviewSeq = 0;
+const posInt = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
+const resolveFormId = (id = sourceState.formId) => posInt(id) ?? posInt(sourceState.formId) ?? posInt(studio.currentForm?.id) ?? posInt(studio.availableForms?.find((f) => f.is_current_edition)?.id);
+const cacheScope = (fid) => fid ?? 'current';
+const formIdQs = (fid) => (fid != null ? `formId=${fid}&` : '');
+export const setCatalogSourceFormId = (formId) => { sourceState.formId = posInt(formId); };
 
 export function clearCatalogSourceCache(formId = null) {
   if (formId == null) { usableCatalogsCache.clear(); catalogDetailsCache.clear(); return; }
-  const fid = resolveFormId(formId);
-  usableCatalogsCache.delete(fid);
-  for (const k of [...catalogDetailsCache.keys()]) if (k.startsWith(`${fid}:`)) catalogDetailsCache.delete(k);
+  const scope = cacheScope(resolveFormId(formId));
+  usableCatalogsCache.delete(scope);
+  for (const k of [...catalogDetailsCache.keys()]) if (k.startsWith(`${scope}:`)) catalogDetailsCache.delete(k);
 }
 
 const usableColumns = (detail) => (detail?.columns || []).filter((c) => c.type === 'text' || c.type === 'select');
@@ -43,31 +37,33 @@ export async function fetchCatalogDetail(idOrSlug, formId = sourceState.formId) 
   const key = String(idOrSlug || '');
   if (!key) return null;
   const fid = resolveFormId(formId);
-  const cacheKey = `${fid}:${key}`;
+  const scope = cacheScope(fid);
+  const cacheKey = `${scope}:${key}`;
   if (catalogDetailsCache.has(cacheKey)) return catalogDetailsCache.get(cacheKey);
-  const res = await fetch(`/api/admin/catalogs/${encodeURIComponent(key)}?formId=${fid}&_t=${Date.now()}`, { headers: { 'X-Requested-With': 'fetch' } });
+  const res = await fetch(`/api/admin/catalogs/${encodeURIComponent(key)}?${formIdQs(fid)}_t=${Date.now()}`, { headers: { 'X-Requested-With': 'fetch' } });
   if (!res.ok) throw new Error('Číselník se nepodařilo načíst.');
   const detail = await res.json();
-  if (detail?.slug) catalogDetailsCache.set(`${fid}:${detail.slug}`, detail);
-  if (detail?.id != null) catalogDetailsCache.set(`${fid}:${detail.id}`, detail);
+  if (detail?.slug) catalogDetailsCache.set(`${scope}:${detail.slug}`, detail);
+  if (detail?.id != null) catalogDetailsCache.set(`${scope}:${detail.id}`, detail);
   return detail;
 }
 
 export async function loadUsableCatalogs(formId = sourceState.formId) {
   const fid = resolveFormId(formId);
-  if (usableCatalogsCache.has(fid)) return usableCatalogsCache.get(fid);
-  if (usableCatalogsPromises.has(fid)) return usableCatalogsPromises.get(fid);
+  const scope = cacheScope(fid);
+  if (usableCatalogsCache.has(scope)) return usableCatalogsCache.get(scope);
+  if (usableCatalogsPromises.has(scope)) return usableCatalogsPromises.get(scope);
   const p = (async () => {
-    const res = await fetch(`/api/admin/catalogs?formId=${fid}&_t=${Date.now()}`, { headers: { 'X-Requested-With': 'fetch' } });
+    const res = await fetch(`/api/admin/catalogs?${formIdQs(fid)}_t=${Date.now()}`, { headers: { 'X-Requested-With': 'fetch' } });
     if (!res.ok) throw new Error('Seznam číselníků se nepodařilo načíst.');
     const list = await res.json();
     const details = await Promise.all((Array.isArray(list) ? list : []).map((c) => fetchCatalogDetail(c.slug || c.id, fid).catch(() => null)));
     const usable = details.filter((d) => d && usableColumns(d).length > 0);
-    usableCatalogsCache.set(fid, usable);
+    usableCatalogsCache.set(scope, usable);
     return usable;
   })();
-  usableCatalogsPromises.set(fid, p);
-  try { return await p; } finally { usableCatalogsPromises.delete(fid); }
+  usableCatalogsPromises.set(scope, p);
+  try { return await p; } finally { usableCatalogsPromises.delete(scope); }
 }
 
 function fillColumnSelect(colEl, detail, preferredCol) {
@@ -131,18 +127,19 @@ async function renderCustomCatalogPreview() {
   const box = $('editFieldCatalogPreview');
   const field = sourceState.field;
   if (!box || !field?.isCustom) return;
+  const seq = ++customPreviewSeq;
   const slug = $('editFieldCatalogSelect')?.value || '';
   const colKey = $('editFieldCatalogColumn')?.value || '';
   if (!slug || !colKey) { updateCustomCatalogHeader(null, ''); box.innerHTML = '<div style="color:#555;">Vyberte tabulku a sloupec číselníku.</div>'; return; }
   box.textContent = 'Načítám náhled…';
   try {
     const detail = await fetchCatalogDetail(slug);
-    if (sourceState.field?.key !== field.key) return;
+    if (seq !== customPreviewSeq || sourceState.field?.key !== field.key) return;
     if ($('editFieldCatalogSelect')?.value !== slug || $('editFieldCatalogColumn')?.value !== colKey) return;
     updateCustomCatalogHeader(detail, colKey);
     const values = uniqueActiveColumnValues(detail, colKey);
     box.innerHTML = values.length ? values.map((v) => `<div>${esc(v)}</div>`).join('') : '<div>Číselník zatím nemá žádné aktivní položky v tomto sloupci.</div>';
-  } catch { if (sourceState.field?.key === field.key) box.textContent = 'Náhled se nepodařilo načíst.'; }
+  } catch { if (seq === customPreviewSeq && sourceState.field?.key === field.key) box.textContent = 'Náhled se nepodařilo načíst.'; }
 }
 
 async function initEditCustomCatalog(field, override = null) {
@@ -196,6 +193,8 @@ export function getSelectedCustomCatalogSource() {
 
 /** Připraví sekci „Zdroj možností“ v editoru pole. @param {object} field @param {object} override @param {{ formId?: number|null, formSlug?: string, staticOptions?: Record<string, string[]> }} [ctx] */
 export function setupCatalogSource(field, override, { formId = null, formSlug = '', staticOptions = {} } = {}) {
+  catalogPreviewSeq++;
+  customPreviewSeq++;
   const group = $('editFieldSourceGroup');
   const customRow = $('editFieldCustomCatalogRow');
   sourceState.field = field || null;
@@ -326,15 +325,22 @@ export function getNewCustomFieldCatalogSource() {
 async function loadCatalogPreview() {
   const box = $('editFieldCatalogPreview');
   const field = sourceState.field;
+  const slug = sourceState.formSlug;
   if (!box || !field) return;
+  const seq = ++catalogPreviewSeq;
   if (!field.optionsFromCatalog) { box.innerHTML = '<div style="color:#555;">Náhled bude k dispozici po zapnutí číselníků.</div>'; return; }
   box.textContent = 'Načítám náhled…';
   try {
-    const res = await fetch(`/api/forms/${encodeURIComponent(sourceState.formSlug)}?_t=${Date.now()}`);
+    const res = await fetch(`/api/forms/${encodeURIComponent(slug)}?_t=${Date.now()}`);
+    if (seq !== catalogPreviewSeq || sourceState.field?.key !== field.key || sourceState.formSlug !== slug) return;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const form = await res.json();
+    if (seq !== catalogPreviewSeq || sourceState.field?.key !== field.key || sourceState.formSlug !== slug) return;
     const meta = (form.allFields || form.fields || []).find((f) => f.key === field.key)?.optionsMeta;
     const items = Array.isArray(meta) ? meta : (field.options || []).map((value) => ({ value, label: value }));
     box.innerHTML = items.length ? items.map((m) => `<div${m.full ? ' style="color:#808080;"' : ''}>${esc(catalogOptionText(m))}</div>`).join('') : '<div>Číselník zatím nemá žádné aktivní položky.</div>';
     if (!Array.isArray(meta)) box.insertAdjacentHTML('afterbegin', '<div style="color:#555;">Formulář má uložený ruční seznam; po uložení se zobrazí popisky z číselníku.</div>');
-  } catch { box.textContent = 'Náhled se nepodařilo načíst.'; }
+  } catch {
+    if (seq === catalogPreviewSeq && sourceState.field?.key === field.key) box.textContent = 'Náhled se nepodařilo načíst.';
+  }
 }
