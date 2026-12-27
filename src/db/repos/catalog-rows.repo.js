@@ -97,11 +97,20 @@ export function updateRow(catalogId, rowId, input, actor, { formId } = {}) {
 }
 
 /** Archivuje nebo obnoví řádek (archivovaný zmizí z nabídek, data zůstanou). */
-export function setRowArchived(catalogId, rowId, archived, actor, { formId } = {}) {
+export function setRowArchived(catalogId, rowId, archived, actor, { formId, ignoreRoomConflictIds = [] } = {}) {
   return tx(() => {
     const catalog = requireCatalog(catalogId, { formId });
     const columns = listColumns(catalog.id);
     const before = requireRow(catalog.id, rowId);
+    if (!archived && catalog.slug === 'workshop_terms' && before.archived && before.data?.room && before.data?.block) {
+      const ignored = new Set(ignoreRoomConflictIds);
+      const roomTaken = listRows(catalog.id).some(
+        (r) => !r.archived && r.id !== before.id && !ignored.has(r.id)
+          && Number(r.data?.block) === Number(before.data.block)
+          && Number(r.data?.room) === Number(before.data.room),
+      );
+      if (roomTaken) updateRow(catalog.id, before.id, { room: null }, actor);
+    }
     const stamp = archived ? (before.archivedAt || nowLocal()) : '';
     db.prepare('UPDATE catalog_rows SET archived_at = ?, updated_at = ? WHERE id = ?').run(stamp, nowLocal(), before.id);
     auditCatalogChange({ actor, catalog, note: `${archived ? 'archivován' : 'obnoven'} záznam „${rowLabel(columns, before)}“`, before: { id: before.id, archivedAt: before.archivedAt }, after: { id: before.id, archivedAt: stamp } });
