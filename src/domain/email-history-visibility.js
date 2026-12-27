@@ -49,6 +49,7 @@ export function sanitizeCampaign(campaign, perms) {
     failed_count: campaign.failed_count,
     simulated: campaign.simulated,
     created_at: campaign.created_at,
+    ...('read_count' in campaign ? { read_count: campaign.read_count } : {}), // Pošta Live
   };
 }
 
@@ -138,6 +139,25 @@ export function sanitizeCampaignDetail(detail, perms) {
 }
 
 /**
+ * Filters one Live Mail message row (campaign recipient or participant history) by column permissions (#526).
+ * Always removes temporary SQL join columns (`reg_first_name`, `reg_last_name`).
+ * @param {object} row
+ * @param {{ perms?: object | null, reg?: object | null }} [options={}]
+ * @returns {object}
+ */
+export function sanitizeLiveMailRow(row, { perms = null, reg = null } = {}) {
+  if (canSeeAllRegistrationColumns(perms)) {
+    const { reg_first_name: _rf, reg_last_name: _rl, ...cleanRow } = row;
+    return cleanRow;
+  }
+  const { recipient_email: _email, ...out } = sanitizeEmailLogRow(row, { perms, reg });
+  for (const key of ['read_at', 'is_read', 'has_nfc']) {
+    if (key in row) out[key] = row[key];
+  }
+  return out;
+}
+
+/**
  * Omits `bySubject` from sentMap when the actor may not read compiled email subjects.
  * @param {{ byTemplate?: Record<string, number[]>, bySubject?: Record<string, number[]> } | null | undefined} sentMap
  * @param {object | null | undefined} perms
@@ -151,7 +171,7 @@ export function sanitizeSentMap(sentMap, perms) {
 }
 
 /**
- * Strips `subject` from grid hover tooltip previews when compiled text is restricted.
+ * Strips `subject` (and the Live Mail `body`) from grid hover tooltip previews when compiled text is restricted.
  * @param {Array<{ id: number, subject?: string, template_name?: string, sent_at?: string, simulated?: boolean }>} preview
  * @param {object | null | undefined} perms
  * @returns {Array<object>}

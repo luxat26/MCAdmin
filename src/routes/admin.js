@@ -21,7 +21,7 @@ import { toCSV, toXLSX } from '../exporters.js';
 import { requestSync, runSync, exportViewToSheet, getExportSheetDefaults } from '../sheets.js';
 import { createTransporter } from '../email.js';
 import { getRegistrationEmailHistory, getEmailHistoryFilterOptions } from '../db/repos/email-history.repo.js';
-import { canSeeAllRegistrationColumns, sanitizeEmailLogRow } from '../domain/email-history-visibility.js';
+import { canSeeAllRegistrationColumns, sanitizeEmailLogRow, sanitizeLiveMailRow } from '../domain/email-history-visibility.js';
 import { allLiveMailTemplates, getRegistrationLiveMailHistory, getLiveMailFilterOptions } from '../db/repos/live-mail.repo.js';
 import { requireAuth, requireFeedbackAuth, requirePermission } from './admin/middleware.js';
 import { systemRouter } from './admin/system.routes.js';
@@ -182,7 +182,9 @@ adminRouter.get('/column-values', (req, res) => {
   }
 
   if (req.perms.canLiveMail || req.perms.superadmin) {
-    result._live_mail_history = getLiveMailFilterOptions(allLiveMailTemplates());
+    result._live_mail_history = getLiveMailFilterOptions(allLiveMailTemplates(), {
+      includeSubjects: canSeeAllRegistrationColumns(req.perms),
+    });
   }
 
   result._meta = buildColumnFilterMetadata(rows, req.perms.columns);
@@ -266,7 +268,8 @@ adminRouter.get('/registrations/:id', (req, res) => {
       .map((r) => sanitizeEmailLogRow(r, { kind: r.kind, perms: req.perms, reg: rec }));
   }
   if (req.perms.canLiveMail || req.perms.superadmin) {
-    projected.live_mail_history = getRegistrationLiveMailHistory(rec.id);
+    projected.live_mail_history = getRegistrationLiveMailHistory(rec.id)
+      .map((r) => sanitizeLiveMailRow(r, { perms: req.perms, reg: rec }));
   }
   for (const k of req.perms.columns) projected[k] = rec[k] ?? '';
   res.json(projected);
