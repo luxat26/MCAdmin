@@ -245,7 +245,8 @@ publicRouter.post('/api/register', ...jsonObject({ limit: '50kb' }), (req, res) 
   const fieldGroups = buildFieldGroups(FIELDS.filter((f) => f.key in input), form.fieldsConfig);
   const availableKeys = FIELDS.filter((field) => {
     const config = form.fieldsConfig?.[field.key] || {};
-    return !config.deleted && (config.enabled !== undefined ? config.enabled : field.defaultEnabled !== false);
+    return !INTERNAL_FIELD_KEYS.has(field.key)
+      && !config.deleted && (config.enabled !== undefined ? config.enabled : field.defaultEnabled !== false);
   }).map((field) => field.key);
   const ruled = resolveRules(withBuiltInRules(getFormRules(form.id), input, availableKeys), input, fieldGroups);
   const hiddenKeys = new Set([...ruled.hiddenFields, ...INTERNAL_FIELD_KEYS]);
