@@ -56,6 +56,36 @@ function parseColumns(json) {
   }
 }
 
+/** Klíče, které smí tělo úpravy a schválení obsahovat; neznámé se odmítnou, aby se právo tiše neztratilo. */
+const BODY_KEYS = new Set([
+  'role', 'status', 'columns',
+  'accessAdmin', 'accessDatabases', 'accessStudio', 'accessKiosk',
+  'canManageDatabases', 'canManageStudio', 'canEditKiosk',
+  'canExport', 'canEdit', 'canDelete', 'canCreate', 'canStats', 'canEmail', 'canLiveMail', 'canPayments', 'canPrint',
+  'canService', 'canSync', 'canBackups', 'canAudit', 'canCatalogs',
+]);
+const PATCH_BODY_KEYS = new Set([...BODY_KEYS, 'addColumns', 'removeColumns']);
+
+/** @returns {string|null} Chyba, pokud tělo obsahuje neznámé právo, nebo přidává neznámý sloupec. */
+function getUnknownKeyError(body, allowedKeys, storedColumns = []) {
+  const key = Object.keys(body).find((k) => !allowedKeys.has(k));
+  if (key) return `Neznámé oprávnění: ${key}.`;
+  const requested = [body.columns, body.addColumns].filter(Array.isArray).flat();
+  const column = requested.find((k) => !COLUMN_KEYS.includes(k) && !storedColumns.includes(k));
+  return column === undefined ? null : `Neznámý sloupec: ${column}.`;
+}
+
+/** Nový seznam sloupců: `columns` ho nahradí, `addColumns` / `removeColumns` upraví. Uložené klíče, které systém nezná, zůstanou. */
+function nextColumns(body, stored) {
+  if (Array.isArray(body.columns)) {
+    return [...new Set([...body.columns, ...stored.filter((k) => !COLUMN_KEYS.includes(k))])];
+  }
+  const add = Array.isArray(body.addColumns) ? body.addColumns : [];
+  const remove = Array.isArray(body.removeColumns) ? body.removeColumns : [];
+  if (!add.length && !remove.length) return stored;
+  return [...new Set([...stored, ...add])].filter((k) => !remove.includes(k));
+}
+
 /** Čtení, kontrola i zápis běží v jedné transakci; `mutate` vrací `{ status, error }`, nebo řádek uživatele. */
 const mutationHandler = (mutate) => (req, res) => {
   const { error, status, user } = tx(() => mutate(req));
@@ -78,8 +108,12 @@ usersRouter.patch('/:id', mutationHandler((req) => {
   const role = ['admin', 'superadmin'].includes(b.role) ? b.role : u.role;
   const status = ['pending', 'active', 'disabled'].includes(b.status) ? b.status : u.status;
   if (self && (role !== u.role || status !== u.status)) return { status: 400, error: 'Vlastní roli ani stav nelze měnit.' };
-  const columns = Array.isArray(b.columns) ? b.columns.filter((k) => COLUMN_KEYS.includes(k)) : parseColumns(u.columns);
+  const storedColumns = parseColumns(u.columns);
+  const unknownKeyError = getUnknownKeyError(b, PATCH_BODY_KEYS, storedColumns);
+  if (unknownKeyError) return { status: 400, error: unknownKeyError };
+  const columns = nextColumns(b, storedColumns);
   const nextService = b.canService === undefined ? (u.can_service || 0) : (b.canService ? 1 : 0);
+  const serviceChanged = nextService !== (u.can_service || 0);
   const next = {
     role,
     status,
@@ -95,9 +129,9 @@ usersRouter.patch('/:id', mutationHandler((req) => {
     can_edit: b.canEdit === undefined ? u.can_edit : b.canEdit ? 1 : 0,
     can_delete: b.canDelete === undefined ? u.can_delete : b.canDelete ? 1 : 0,
     can_create: b.canCreate === undefined ? (u.can_create || 0) : b.canCreate ? 1 : 0,
-    can_sync: b.canSync !== undefined ? (b.canSync ? 1 : 0) : (b.canService !== undefined ? nextService : (u.can_sync || 0)),
-    can_backups: b.canBackups !== undefined ? (b.canBackups ? 1 : 0) : (b.canService !== undefined ? nextService : (u.can_backups || 0)),
-    can_audit: b.canAudit !== undefined ? (b.canAudit ? 1 : 0) : (b.canService !== undefined ? nextService : (u.can_audit || 0)),
+    can_sync: b.canSync !== undefined ? (b.canSync ? 1 : 0) : (serviceChanged ? nextService : (u.can_sync || 0)),
+    can_backups: b.canBackups !== undefined ? (b.canBackups ? 1 : 0) : (serviceChanged ? nextService : (u.can_backups || 0)),
+    can_audit: b.canAudit !== undefined ? (b.canAudit ? 1 : 0) : (serviceChanged ? nextService : (u.can_audit || 0)),
     can_stats: b.canStats === undefined ? (u.can_stats || 0) : (b.canStats ? 1 : 0),
     can_email: b.canEmail === undefined ? (u.can_email || 0) : (b.canEmail ? 1 : 0),
     can_live_mail: b.canLiveMail === undefined ? (u.can_live_mail || 0) : (b.canLiveMail ? 1 : 0),
@@ -134,9 +168,11 @@ usersRouter.post('/:id/approve', mutationHandler((req) => {
   const deniedReason = getUserMutationDenialReason(req.user, req.perms, u, b.role);
   if (deniedReason) return { status: 403, error: deniedReason };
   if (id === req.user.id) return { status: 400, error: 'Vlastní účet nelze schválit.' };
+  const unknownKeyError = getUnknownKeyError(b, BODY_KEYS);
+  if (unknownKeyError) return { status: 400, error: unknownKeyError };
   const role = ['admin', 'superadmin'].includes(b.role) ? b.role : 'admin';
   const columns = Array.isArray(b.columns)
-    ? b.columns.filter((k) => COLUMN_KEYS.includes(k))
+    ? b.columns
     : COLUMNS.filter((c) => !c.sensitive).map((c) => c.key);
   const canService = b.canService ? 1 : 0;
   const grant = {
