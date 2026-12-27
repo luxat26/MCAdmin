@@ -12,6 +12,7 @@ import { loadProgramCatalogs, withPublicBedLabels } from './catalog-usage.repo.j
 import { eventDays } from '../../domain/edition-days.js';
 import { isNothingToPay, withShownPaymentStatus } from '../../domain/payment-status.js';
 import { getKioskLinks } from './kiosk-links.repo.js';
+import { canSeeKioskMessage } from './kiosk-message.repo.js';
 import { findFormById, getCurrentEditionFormId } from './forms.repo.js';
 import { buildKioskGuestProgram } from '../../domain/kiosk-guest-program.js';
 import {
@@ -94,7 +95,7 @@ export function filterKioskParticipantRow(row, allowedColumns = null) {
     nfc_uid: row.nfc_uid ?? '',
     checked_in_at: row.checked_in_at ?? '',
     tshirt_picked_up_at: row.tshirt_picked_up_at ?? '',
-    kiosk_message: row.kiosk_message ?? '',
+    kiosk_message: canSeeKioskMessage(row, allowedColumns) ? row.kiosk_message ?? '' : '',
     live_message_count: Number(row.live_message_count || (String(row.kiosk_message || '').trim() ? 1 : 0))
   };
 
@@ -387,7 +388,9 @@ export function updateKioskData(registrationId, options = {}) {
     if (resolvedKioskMessage !== undefined) {
       const cleanMsg = String(resolvedKioskMessage ?? '').trim().slice(0, 500);
       const oldMsg = String(existing.kiosk_message ?? '');
-      if (oldMsg !== cleanMsg) {
+      // Kdo současný text nevidí, nesmí z chybějícího zápisu poznat, že ho uhodl (ADR-003).
+      const isHidden = !canSeeKioskMessage(existing, allowedColumns);
+      if (oldMsg !== cleanMsg || isHidden) {
         db.prepare('UPDATE registrations SET kiosk_message = ?, updated_at = ? WHERE id = ?').run(cleanMsg, now, numId);
         audit({
           actor,
@@ -399,7 +402,7 @@ export function updateKioskData(registrationId, options = {}) {
           note: `${label}: Osobní vzkaz na kiosek`
         });
       }
-      upsertKioskSingleMessage({ registrationId: numId, message: cleanMsg, actor });
+      upsertKioskSingleMessage({ registrationId: numId, message: cleanMsg, actor, allowRepeat: isHidden });
     }
 
     if (resolvedCheckedIn !== undefined) {
