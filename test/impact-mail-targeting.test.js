@@ -54,7 +54,8 @@ function setup(t, { people = PEOPLE, permissions = { superadmin: true }, fail = 
       const page = p.get('pageSize') === 'all' ? hit : hit.slice(0, Number(p.get('pageSize')));
       const cols = p.get('columns').split(',');
       const rows = page.map((r) => Object.fromEntries(['id', 'form_id', ...cols].map((k) => [k, r[k]])));
-      body = { rows, columns: cols, total: hit.length, grandTotal: people.length, page: 1, pages: 1 };
+      body = { rows, columns: cols, total: hit.length, grandTotal: people.length, page: 1, pages: 1,
+        mailTargets: { matchedIds: hit.map((r) => r.id), allIds: people.map((r) => r.id), emailIds: people.filter((r) => r.email.trim()).map((r) => r.id) } };
     }
     if (u.pathname === '/api/admin/email/send-bulk') {
       state.sent.push(JSON.parse(opts.body).recipientIds);
