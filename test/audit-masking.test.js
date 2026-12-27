@@ -72,6 +72,7 @@ const SAMPLES = [
   row('lecturer_portal_submit', { actor: 'Lektor (TAJmail@x.cz)', field: 'lecturer_accounts', new_value: '{"accountId":1}', note: 'Odeslání lektorského portálu: TAJjmeno TAJprijmeni (2 workshopů)' }),
   row('lecturer_portal_update', { actor: 'Lektor (TAJmail@x.cz)', note: 'Aktualizace lektorského portálu: TAJjmeno TAJprijmeni' }),
   row('catalog_attachment_share', { field: 'catalog_attachments', note: 'Sdíleno s účastníky: „TAJprijmeni.pdf“ (workshop #3)' }),
+  row('catalog_attachment_delete', { field: 'catalog_attachments', note: 'Smazané přílohy: „TAJprijmeni.pdf“, „b.pdf“' }),
   row('catalog_change', { field: 'catalog:1:diets', old_value: '{"data":{"name":"TAJa"}}', new_value: '{"data":{"name":"TAJb"}}', note: 'Číselník „Strava“: upraven záznam „TAJb“' }),
   row('catalog_change', { field: 'catalog:1:lecturers', new_value: '{"data":{"name":"TAJjmeno"}}', note: 'Číselník „Lektoři“: přidán záznam „TAJjmeno“' }),
   row('catalog_change', { field: 'catalog:1:vlastni', new_value: '"TAJa"', note: 'Číselník „Vlastní“: přidán záznam „TAJa“' }),

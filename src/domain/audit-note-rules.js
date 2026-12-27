@@ -58,6 +58,7 @@ const SYSTEM_RULES = {
   lecturer_portal_submit: LECTURER_NAME,
   lecturer_portal_update: LECTURER_NAME,
   catalog_attachment_share: [[/^((?:Nesdíleno|Sdíleno) s účastníky: „)[\s\S]*(“ \(workshop #\d+\))$/, [], `$1${AUDIT_MASK}$2`, 'canCatalogs']],
+  catalog_attachment_delete: [[/^(Smazané přílohy: )[\s\S]*$/, [], `$1${AUDIT_MASK}`, 'canCatalogs']],
 };
 
 const OPEN_ACTIONS = new Set([
