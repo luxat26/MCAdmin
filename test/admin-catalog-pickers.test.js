@@ -5,7 +5,7 @@ import { db } from '../src/db.js';
 import { createForm, deleteForm, updateForm } from '../src/db/repos/forms.repo.js';
 import { buildLecturerMagicLinkEmail, buildLecturerConfirmationEmail } from '../src/services/lecturer-email.service.js';
 import {
-  setPickerOptions, pickerInputHtml, readPickerValue, pickerInputsError, clearedPickerKeys,
+  setPickerOptions, pickerInputHtml, readPickerValue, withoutFileKeys, pickerInputsError, clearedPickerKeys,
 } from '../public/js/admin/windows/catalog-pickers.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
@@ -110,7 +110,7 @@ test('Výběry v editoru lektorů a workshopů (HTML)', async (t) => {
     assert.match(pickerInputHtml(col('photo_attachment_id', { type: 'number' }), 7, 'f', ''), /value="7" readonly/);
   });
 
-  await t.test('Přílohy workshopu: názvy souborů ke stažení místo ID, hodnota se při uložení nemění', () => {
+  await t.test('Přílohy workshopu: názvy souborů ke stažení místo ID, ID souborů se při uložení neposílají', () => {
     const attachments = [
       { id: 5, filename: 'Program <b>.pdf', sizeBytes: 348160, mimeType: 'application/pdf' },
       { id: 9, filename: 'Cizí.pdf', sizeBytes: 10, mimeType: 'application/pdf' },
@@ -121,6 +121,9 @@ test('Výběry v editoru lektorů a workshopů (HTML)', async (t) => {
     assert.match(html, /<a class="win-btn catalog-attachment-link" href="\/api\/admin\/catalogs\/attachments\/5" download title="Stáhnout soubor">📎 Program &lt;b&gt;\.pdf <span class="catalog-muted">340 KB<\/span><\/a>/);
     assert.doesNotMatch(html, /attachments\/6|attachments\/9|readonly/, 'neznámé ID a cizí soubor se nevypíšou');
     assert.equal(readPickerValue({ dataset: { picker: 'attachments', value: '5, 6' } }), '5, 6');
+    const columns = [col('name'), col('attachment_ids'), col('photo_attachment_id')];
+    assert.deepEqual(withoutFileKeys({ name: 'A', attachment_ids: '5', photo_attachment_id: '7' }, columns), { name: 'A' });
+    assert.deepEqual(withoutFileKeys({ attachment_ids: 'x' }, [col('attachment_ids', { locked: false })]), { attachment_ids: 'x' }, 'vlastní sloupec se ukládá');
 
     assert.match(pickerInputHtml(col('attachment_ids'), '', 'f', 'data-k="attachment_ids"', { attachments }), /<span class="catalog-muted">—<\/span>/);
     assert.match(pickerInputHtml(col('attachment_ids'), '5', 'f', 'data-k="attachment_ids"'), /<span class="catalog-muted">—<\/span>/);
