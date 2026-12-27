@@ -227,20 +227,29 @@ export function hideLecturerPortalEditor() {
 }
 
 export async function saveLecturerPortalSchema() {
-  if (!portal.schema) return;
+  if (!portal.schema || portal.saving) return;
+  const btn = el('portalSaveBtn');
+  portal.saving = true;
+  if (btn) btn.disabled = true;
   try {
     await putSchema();
     renderPortalTables();
     showActionToast('Lektorský portál uložen – změny platí na /lektori');
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    portal.saving = false;
+    if (btn) btn.disabled = false;
   }
 }
 
 export async function toggleLecturerPortalOpen() {
-  if (!portal.schema) return;
+  if (!portal.schema || portal.toggling) return;
+  const btn = el('quickStatusToggleBtn');
   const formId = currentStudioFormId();
   const body = formId ? { formId, isOpen: !portal.schema.isOpen } : { isOpen: !portal.schema.isOpen };
+  portal.toggling = true;
+  if (btn) btn.disabled = true;
   try {
     const data = await portalAdminFetch('/api/admin/lecturer-portal/status', { method: 'PATCH', body });
     portal.schema.isOpen = data.isOpen;
@@ -248,6 +257,9 @@ export async function toggleLecturerPortalOpen() {
     showActionToast(data.isOpen ? 'Lektorský portál otevřen' : 'Lektorský portál uzavřen');
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    portal.toggling = false;
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -349,10 +361,12 @@ export async function submitLecturerPortalFieldModal(event) {
     return;
   }
 
+  if (portal.saving) return;
   const fields = portal.schema.fields;
   const draft = readModal({ key: '', order: Math.max(0, ...fields.map((f) => f.order || 0)) + 10 });
   const btn = el('pfSubmitBtn');
-  btn.disabled = true;
+  portal.saving = true;
+  if (btn) btn.disabled = true;
   fields.push(draft);
   try {
     await putSchema(); // jedna tx(): sloupec v číselníku + pole ve schématu (uloží i ostatní neuložené změny)
@@ -360,10 +374,12 @@ export async function submitLecturerPortalFieldModal(event) {
     renderPortalTables();
     showActionToast(`Otázka „${draft.label.cs}“ přidána do portálu i číselníku ${CATALOG_NAMES[draft.entity]}`);
   } catch (err) {
-    fields.splice(fields.indexOf(draft), 1);
+    const idx = fields.indexOf(draft);
+    if (idx >= 0) fields.splice(idx, 1);
     showActionToast(err.message, 'error');
   } finally {
-    btn.disabled = false;
+    portal.saving = false;
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -372,7 +388,8 @@ export function removeLecturerPortalField() {
   if (!editing || editing.isNew) return;
   const field = findField(editing.entity, editing.key);
   if (!field || isMandatory(field) || FIXED_TYPES.has(field.type)) return;
-  portal.schema.fields.splice(portal.schema.fields.indexOf(field), 1);
+  const idx = portal.schema.fields.indexOf(field);
+  if (idx >= 0) portal.schema.fields.splice(idx, 1);
   portal.dirty = true;
   closeLecturerPortalFieldModal();
   renderPortalTables();
