@@ -2934,51 +2934,6 @@ tr.selected .catalog-full { color: #fff; }
   }
 }
 
-/* Úzké displeje: drobné ovládací prvky se musí zalomit místo ořezu (issue #405). */
-@media (max-width: 900px) {
-  .filter-bar > div[style*="border-left"] {
-    display: none;
-  }
-  .filter-bar .win-switches-bar {
-    margin-left: 0 !important;
-  }
-  .win-dropdown-menu {
-    left: auto;
-    right: 0;
-    min-width: min(155px, calc(100vw - 24px));
-    max-width: calc(100vw - 24px);
-  }
-  .win-hover-tooltip {
-    max-width: calc(100vw - 24px);
-  }
-  .win-range-track {
-    height: 24px;
-    overflow: hidden;
-  }
-  .win-range-thumb {
-    width: 12px;
-  }
-  [id^="colFilterBtn_"] {
-    max-width: min(180px, 42vw);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  #colModalBackdrop > .win-window > div:last-child {
-    flex-wrap: wrap;
-  }
-}
-
-@media (max-width: 768px) {
-  #colChecklistModal {
-    max-height: none !important;
-  }
-  #tableContainer + div {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-}
-
 /* Číselníky a Tiskárna na mobilu (issue #416): dlouhé texty se lámou, nic nevyčnívá mimo okno */
 @media (max-width: 900px) {
   .catalogs-toolbar .win-select,
@@ -3074,5 +3029,38 @@ tr.selected .catalog-full { color: #fff; }
   .studio-page #builderSearchInput {
     flex: 1 1 120px;
     width: auto;
+  }
+}
+
+/* Úzké displeje: drobné ovládací prvky se musí zalomit místo ořezu (issue #405). */
+@media (max-width: 900px) {
+  .filter-bar > div[style*="border-left"] { display: none; }
+  .filter-bar .win-switches-bar { margin-left: 0 !important; }
+  .win-dropdown-menu {
+    left: auto;
+    right: 0;
+    min-width: min(155px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+  }
+  .win-hover-tooltip { max-width: calc(100vw - 24px); }
+  .win-range-track {
+    height: 24px;
+    overflow: hidden;
+  }
+  .win-range-thumb { width: 12px; }
+  [id^="colFilterBtn_"] {
+    max-width: min(180px, 42vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #colModalBackdrop > .win-window > div:last-child { flex-wrap: wrap; }
+}
+
+@media (max-width: 768px) {
+  #colChecklistModal { max-height: none !important; }
+  #tableContainer + div {
+    flex-wrap: wrap;
+    gap: 6px;
   }
 }
