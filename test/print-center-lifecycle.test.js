@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { adminState } from '../public/js/admin/core/index.js';
 import { closePrintCenter, openPrintCenter, printCurrentReport, setPrintOption } from '../public/js/admin/windows/print-center.js';
+import { SIGNATURE_WIDTH } from '../public/js/admin/windows/print-layout.js';
 import { renderPeopleTable } from '../public/js/admin/windows/print-people.js';
+import { renderRosterHtml } from '../public/js/admin/windows/workshop-logistics.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
@@ -113,23 +115,43 @@ test('#409: blokující print() vykreslí sestavu a po návratu je uklizeno', as
   assert.equal(s.printing(), false);
 });
 
-test('#409: tiskové tabulky bez sticky hlavičky a stínu, dlouhé texty se zalamují', () => {
-  const css = fs.readFileSync('public/css/win98.css', 'utf8').replace(/\r\n/g, '\n');
+const css = fs.readFileSync('public/css/win98.css', 'utf8').replace(/\r\n/g, '\n');
+const table = (count, value, options, rows = 1) => {
+  const columns = Array.from({ length: count }, (_, i) => ({ key: `c${i}`, label: `S${i}` }));
+  const html = renderPeopleTable(Array.from({ length: rows }, () => Object.fromEntries(columns.map((c) => [c.key, value]))), columns, options);
+  return { html, classes: html.match(/<table class="win-table ws-roster-table([^"]*)"/)[1].trim() };
+};
+
+test('#409: tiskové tabulky bez sticky hlavičky a stínu', () => {
   const cells = css.match(/#printArea \.win-table th,\n\s*#printArea \.win-table td \{([^}]*)\}/)?.[1] || '';
   for (const rule of ['position: static', 'box-shadow: none', 'max-width: none', 'white-space: normal']) assert.ok(cells.includes(rule), rule);
-  assert.match(css, /#printArea \.win-table \.print-long,[^{]*\{ overflow-wrap: anywhere; \}/);
+});
 
-  const html = renderPeopleTable([{ a: 'nekdo.dlouhy@priklad.example', b: 'Nováková-Svobodová' }], [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }]);
-  assert.match(html, /<td class="print-long">nekdo\.dlouhy@priklad\.example<\/td><td>Nováková-Svobodová<\/td>/);
+test('#409: co se vejde na A4, zůstane na jednom řádku; širší tabulka se zalomí, dlouhý text vždy', () => {
+  assert.match(css, /\.print-fit td:not\(\.print-long\) \{ white-space: nowrap; \}/);
+  assert.match(css, /\.print-long \{ overflow-wrap: anywhere;/);
+  assert.equal(table(4, 'Pokoj 1 / Lůžko 1').classes, 'print-fit');
+  assert.equal(table(9, 'Pokoj 1 / Lůžko 1', { orientation: 'portrait' }).classes, 'print-wide');
+  assert.equal(table(9, 'Pokoj 1 / Lůžko 1', { orientation: 'landscape' }).classes, 'print-fit', 'na šířku se vejde víc');
+  assert.equal(table(70, 'Ano').classes, 'print-wide print-dense');
+  assert.doesNotMatch(table(4, 'Nováková-Svobodová').html, /print-long/);
+  assert.match(table(4, 'dlouhá poznámka '.repeat(9)).html, /<td class="print-long">/);
+  assert.match(table(12, 'velmi.dlouhy.email.adresa@priklad.example').html, /<td class="print-long">/);
+  assert.equal(table(1, 'slovo '.repeat(60), {}, 3000).html.match(/<tr>/g).length, 3001, 'velká tabulka s dlouhými texty');
+});
 
-  const classes = (count, value) => {
-    const columns = Array.from({ length: count }, (_, i) => ({ key: `c${i}`, label: `S${i}` }));
-    return renderPeopleTable([Object.fromEntries(columns.map((c) => [c.key, value]))], columns).match(/<table class="([^"]*)"/)[1];
-  };
-  assert.equal(classes(4, 'Bartoloměj'), 'win-table ws-roster-table');
-  assert.equal(classes(12, 'Účastník'), 'win-table ws-roster-table print-wide');
-  assert.equal(classes(18, 'Vegetariánská'), 'win-table ws-roster-table print-wide print-tight', 'celá slova by přetekla přes papír');
+test('#409: sloupec Podpis má místo na podpis, ale nenutí ostatní buňky k zalomení', () => {
+  const rule = css.match(/#printArea \.ws-roster-table \.print-sign-col \{ width: (\d+)%; min-width: (\d+)px; \}/);
+  assert.ok(rule, 'tiskové pravidlo sloupce Podpis');
+  assert.ok(Number(rule[1]) <= 25, 'užší než na obrazovce (35 %)');
+  assert.equal(Number(rule[2]), SIGNATURE_WIDTH);
+  const signed = table(4, 'Pokoj 1 / Lůžko 1', { signature: true });
+  assert.equal(signed.classes, 'print-fit');
+  assert.match(signed.html, /<th class="print-sign-col">Podpis<\/th>/);
+  // Podpis se počítá do šířky papíru: 7 sloupců se vejde samo, s podpisem už ne.
+  assert.equal(table(7, 'x'.repeat(16)).classes, 'print-fit');
+  assert.notEqual(table(7, 'x'.repeat(16), { signature: true }).classes, 'print-fit');
 
-  const many = Array.from({ length: 3000 }, () => ({ c0: 'slovo '.repeat(60) }));
-  assert.equal(renderPeopleTable(many, [{ key: 'c0', label: 'Poznámka' }]).match(/<tr>/g).length, 3001, 'velká tabulka s dlouhými texty');
+  const roster = renderRosterHtml([{ termId: 1, workshopName: 'Hudba', taken: 1 }], { 1: [{ firstName: 'Eva', lastName: 'Malá' }] }, { signature: true });
+  assert.match(roster, /class="win-table ws-roster-table print-fit"/, 'jmenný rozpis má stejné rozvržení');
 });

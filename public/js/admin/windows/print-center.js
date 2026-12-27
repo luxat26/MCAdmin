@@ -139,14 +139,14 @@ function renderReportHtml() {
   const blocked = reportBlockReason(report);
   if (blocked) return `<p class="ws-log-empty">${escapeHtml(blocked)}</p>`;
   const entries = currentEntries();
-  const options = { signature: printState.signature };
+  const options = { signature: printState.signature, orientation: printState.orientation };
   if (report.source === 'people') {
     const { rows, columns } = printState.people;
     switch (report.id) {
       case 'accommodation': return renderAccommodationHtml(rows, columns, options);
-      case 'kitchen-counts': return renderKitchenCountsHtml(rows, columns);
+      case 'kitchen-counts': return renderKitchenCountsHtml(rows, columns, options);
       case 'kitchen-diets': return renderDietListHtml(rows, columns, options);
-      case 'tshirts': return renderTshirtMatrixHtml(rows, columns);
+      case 'tshirts': return renderTshirtMatrixHtml(rows, columns, options);
       default: return renderViewHtml(rows, columns, adminState.allMetaColumns, options);
     }
   }
