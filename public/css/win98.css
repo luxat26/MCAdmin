@@ -2535,6 +2535,7 @@ tr.selected .catalog-full { color: #fff; }
 .print-dishes { color: #404040; font-size: 11px; margin-top: 2px; }
 .ws-roster-table .print-sign-col { width: 35%; }
 #printContent .ws-door-card { border: 1px solid #808080; padding: 8px 12px; margin-bottom: 12px; text-align: center; }
+#printContent .ws-door-edition { font-size: 11px; color: #555; margin: 0 0 2px; overflow-wrap: anywhere; }
 #printContent .ws-door-card h1 { font-size: 22px; margin: 0 0 4px; }
 #printContent .ws-door-card h2 { font-size: 14px; margin: 8px 0 4px; border-bottom: 1px solid #000; }
 #printContent .ws-door-card table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -2584,7 +2585,8 @@ tr.selected .catalog-full { color: #fff; }
   body[data-print] > *:not(#printArea) { display: none !important; }
   body[data-print] { background: #fff !important; }
   body[data-print] #printArea { display: block; color: #000; font-family: Arial, sans-serif; }
-  #printArea .print-title { font-size: 18px; margin: 0 0 8px; }
+  #printArea .print-title { font-size: 18px; margin: 0 0 8px; overflow-wrap: anywhere; }
+  #printArea .print-edition { font-weight: normal; }
   /* Dlouhé texty se zalamují místo oříznutí; uprostřed slova jen tam, kde by se celé nevešlo. */
   #printArea { overflow-wrap: break-word; }
   #printArea .win-table th,
@@ -2627,8 +2629,9 @@ tr.selected .catalog-full { color: #fff; }
   #printArea .win-table .print-long { overflow-wrap: anywhere; min-width: var(--print-col, var(--print-cap)); }
   /* Podpis nesmí ubírat místo textu; 120 px má i SIGNATURE_WIDTH. */
   #printArea .ws-roster-table .print-sign-col { width: 20%; min-width: 120px; }
-  #printArea .ws-door-card { break-after: page; page-break-after: always; text-align: center; padding-top: 10mm; }
+  #printArea .ws-door-card { break-after: page; page-break-after: always; text-align: center; padding-top: 4mm; }
   #printArea .ws-door-card:last-child { break-after: auto; page-break-after: auto; }
+  #printArea .ws-door-edition { font-size: 12px; color: #404040; margin: 0 0 4px; overflow-wrap: anywhere; }
   #printArea .ws-door-card h1 { font-size: 44px; margin: 0 0 6px; }
   #printArea .ws-door-where { font-size: 18px; margin: 0 0 16px; }
   #printArea .ws-door-card h2 { font-size: 22px; margin: 14px 0 6px; border-bottom: 2px solid #000; }

@@ -133,6 +133,17 @@ function reportBlockReason(report) {
   return ready ? '' : LOADING_TEXT;
 }
 
+const formTitleById = (id) => {
+  const title = adminState.adminForms?.find((f) => f.id === id)?.title;
+  return title ? String(title).trim() : '';
+};
+
+function loadedEditionTitle(report) {
+  const loaded = report.source === 'people' ? printState.people : printState.data;
+  if (!loaded) return '';
+  return loaded.formTitle || formTitleById(loaded.formId) || (loaded.formId ? `#${loaded.formId}` : '');
+}
+
 /** HTML zvolené sestavy (náhled i tisk). */
 function renderReportHtml() {
   const report = currentReport();
@@ -154,7 +165,7 @@ function renderReportHtml() {
     case 'ws-names':
       return renderRosterHtml(entries, printState.roster.byTermId, options);
     case 'ws-doors':
-      return renderDoorCardsHtml(entries);
+      return renderDoorCardsHtml(entries, { edition: loadedEditionTitle(report) });
     case 'ws-blocks':
       return renderScheduleHtml(groupSchedule(entries, 'blocks'), 'blocks');
     default:
@@ -263,13 +274,13 @@ async function loadReportData() {
         const key = peopleKey();
         const data = await getJson(peopleUrl(report.id, formId, currentView()?.config));
         if (!isCurrent()) return;
-        printState.people = { key, rows: data.rows || [], columns: data.columns || [] };
+        printState.people = { key, formId, formTitle: formTitleById(formId), rows: data.rows || [], columns: data.columns || [] };
       }
     } else {
       if (!scheduleReady()) {
         const data = await getJson(`/api/admin/catalogs/program-schedule?formId=${formId}`);
         if (!isCurrent()) return;
-        printState.data = data;
+        printState.data = data ? { ...data, formTitle: data.formTitle || formTitleById(data.formId ?? formId) } : data;
       }
       if (report.roster && !rosterReady()) {
         const roster = await getJson(`/api/admin/catalogs/program-roster?formId=${formId}`);
@@ -385,7 +396,10 @@ export function printCurrentReport() {
     area.id = PRINT_AREA_ID;
     document.body.appendChild(area);
   }
-  area.innerHTML = (report.id === 'ws-doors' ? '' : `<h1 class="print-title">${escapeHtml(title)}${report.source === 'schedule' && printState.day ? ` – ${escapeHtml(printState.day)}` : ''}</h1>`)
+  const edition = loadedEditionTitle(report);
+  const dayPart = report.source === 'schedule' && printState.day ? ` – ${escapeHtml(printState.day)}` : '';
+  const editionPart = edition ? ` <span class="print-edition">· ${escapeHtml(edition)}</span>` : '';
+  area.innerHTML = (report.id === 'ws-doors' ? '' : `<h1 class="print-title">${escapeHtml(title)}${dayPart}${editionPart}</h1>`)
     + renderReportHtml();
   printJob = { report: report.id, css: pageStyleCss(printState.orientation) };
   applyPrintStyles();
