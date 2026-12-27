@@ -92,7 +92,7 @@ export function renderActiveColumnFiltersBar() {
         <span style="display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #000080; padding: 1px 6px;">
           <b>${escapeHtml(meta.label)}${isHiddenCol ? ' <span style="color:#666;font-weight:normal;">(skrytý)</span>' : ''}:</b>
           <span>${escapeHtml(sum)}</span>
-          <button type="button" class="win-btn" style="padding: 0 4px; font-size: 10px; line-height: 1.2;" onclick="removeSingleColumnFilter('${key}')" title="Zrušit filtr tohoto sloupce">×</button>
+          <button type="button" class="win-btn" data-col-key="${escapeHtml(key)}" style="padding: 0 4px; font-size: 10px; line-height: 1.2;" onclick="removeSingleColumnFilter(this.dataset.colKey)" title="Zrušit filtr tohoto sloupce">×</button>
         </span>
       `;
     }).join('')}
@@ -274,15 +274,15 @@ function renderColumnSelectorChecklist() {
       <div data-col-filter-row="${escapeHtml(key)}" style="border: 1px solid ${hasFilter ? '#000080' : '#dcdcdc'}; background: ${hasFilter ? '#f0f6ff' : '#fff'}; padding: 4px 6px;">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
           <label class="win-checkbox-label" style="font-size: 11px; flex: 1; font-weight: ${checked ? 'bold' : 'normal'};">
-            <input type="checkbox" class="win-checkbox col-check-item" value="${key}" ${checked} onchange="onToggleDraftColVisible('${key}', this.checked)">
+            <input type="checkbox" class="win-checkbox col-check-item" value="${escapeHtml(key)}" data-col-key="${escapeHtml(key)}" ${checked} onchange="onToggleDraftColVisible(this.dataset.colKey, this.checked)">
             <span>${escapeHtml(meta.label)} ${meta.sensitive ? '<span style="color:#b56500;" title="Citlivý údaj">⚠</span>' : ''}</span>
           </label>
           <div style="display: flex; align-items: center; gap: 3px;">
-            <button type="button" id="colFilterBtn_${escapeHtml(key)}" class="win-btn" style="padding: 1px 6px; font-size: 10px; ${hasFilter ? 'background: #dce8ff; font-weight: bold; color: #000080;' : ''}" onclick="toggleExpandColFilter('${key}')">
+            <button type="button" id="colFilterBtn_${escapeHtml(key)}" class="win-btn" data-col-key="${escapeHtml(key)}" style="padding: 1px 6px; font-size: 10px; ${hasFilter ? 'background: #dce8ff; font-weight: bold; color: #000080;' : ''}" onclick="toggleExpandColFilter(this.dataset.colKey)">
               🔍 ${hasFilter ? `Filtr: ${escapeHtml(summary)}` : 'Filtr'} ${isExpanded ? '▲' : '▼'}
             </button>
             ${hasFilter ? `
-              <button type="button" class="win-btn" style="padding: 1px 5px; font-size: 10px; color: #a00;" onclick="clearDraftColFilter('${key}')" title="Vymazat filtr">×</button>
+              <button type="button" class="win-btn" data-col-key="${escapeHtml(key)}" style="padding: 1px 5px; font-size: 10px; color: #a00;" onclick="clearDraftColFilter(this.dataset.colKey)" title="Vymazat filtr">×</button>
             ` : ''}
           </div>
         </div>
@@ -403,7 +403,7 @@ export function onDraftRangeChange(key, patch) {
 
   const summary = getColFilterSummary(key, adminState.draftColumnFilters);
   const hasFilter = !!summary;
-  const rowEl = document.querySelector(`[data-col-filter-row="${key}"]`);
+  const rowEl = document.querySelector(`[data-col-filter-row="${CSS.escape(key)}"]`);
   const btnEl = document.getElementById(`colFilterBtn_${key}`);
   const isExpanded = adminState.expandedFilterColKey === key;
   if (rowEl) {
@@ -442,7 +442,7 @@ export function onDraftColTextChange(key, textVal) {
       const safeKey = escapeHtml(key);
       const emptyHtml = emptyCount > 0 ? `
         <label class="win-checkbox-label" style="font-size: 11px;">
-          <input type="checkbox" class="win-checkbox" ${adminState.draftColumnFilters[key].includeEmpty ? 'checked' : ''} onchange="onToggleDraftColEmpty('${safeKey}', this.checked)">
+          <input type="checkbox" class="win-checkbox" data-col-key="${safeKey}" ${adminState.draftColumnFilters[key].includeEmpty ? 'checked' : ''} onchange="onToggleDraftColEmpty(this.dataset.colKey, this.checked)">
           <span>(Prázdné) <span style="color:#666; font-size:10px;">(${emptyCount})</span></span>
         </label>
       ` : '';
@@ -461,7 +461,7 @@ export function onDraftColTextChange(key, textVal) {
     adminState.draftColumnFilters[key].text = textVal;
     const summary = getColFilterSummary(key, adminState.draftColumnFilters);
     const hasFilter = !!summary;
-    const rowEl = document.querySelector(`[data-col-filter-row="${key}"]`);
+    const rowEl = document.querySelector(`[data-col-filter-row="${CSS.escape(key)}"]`);
     const btnEl = document.getElementById(`colFilterBtn_${key}`);
     if (rowEl) {
       rowEl.style.borderColor = hasFilter ? '#000080' : '#dcdcdc';

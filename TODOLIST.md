@@ -69,6 +69,7 @@
 ## 🏁 Posledních 5 dokončených PR
 | Issue / PR | Název úkolu | Výsledek |
 | :--- | :--- | :--- |
+| [#406](https://github.com/luxat26/MCAdmin/issues/406) / [PR #544](https://github.com/luxat26/MCAdmin/pull/544) | **Dynamické klíče sloupců neporuší HTML atributy, inline handlery ani selektory** | ✅ Merged |
 | [#459](https://github.com/luxat26/MCAdmin/issues/459) / [PR #542](https://github.com/luxat26/MCAdmin/pull/542) | **Obsazený termín workshopu nejde přesunout v detailu ani smazat přes API, rollback `409` neotráví `stateCache` a obnovení uvolní kolidující místnost s auditem** | ✅ Merged |
 | [#482](https://github.com/luxat26/MCAdmin/issues/482) / [PR #541](https://github.com/luxat26/MCAdmin/pull/541) | **Správce bez práva na povinnou citlivou otázku může založit registraci; skrytá pole se nevalidují, neprozradí a zůstanou prázdná** | ✅ Merged |
 | [#487](https://github.com/luxat26/MCAdmin/issues/487) / [PR #540](https://github.com/luxat26/MCAdmin/pull/540) | **Denní záloha přepočítá plán po posunu hodin zpět a omezí prodlevu časovače na nejvýš 25 hodin** | ✅ Merged |

@@ -246,7 +246,7 @@ export function renderTableHeaders(cols) {
 
   const headerCells = colsToShow.map((c) => {
     const baseTh = `
-      <th data-sort-key="${c.key}" onclick="changeSort('${c.key}')">
+      <th data-sort-key="${escapeHtml(c.key)}" onclick="changeSort(this.dataset.sortKey)">
         ${escapeHtml(c.label)}${sortArrow(c.key)}
       </th>
     `;
@@ -381,7 +381,7 @@ export function renderTableRows(rows, cols) {
         : '';
       const cellHtml = `
         <td class="${isEditable ? 'cell-editable' : ''}"
-            data-field="${key}"
+            data-field="${escapeHtml(key)}"
             data-raw-val="${escapeHtml(String(val))}">
           ${formatCellValue(key, val)}${siblingWarnBadge}${inlineNoteBadge}
         </td>
