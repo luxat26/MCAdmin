@@ -2846,6 +2846,7 @@ tr.selected .catalog-full { color: #fff; }
   .catalogs-item,
   .catalogs-new {
     width: auto;
+    flex-shrink: 0;
     white-space: nowrap;
     margin: 0;
   }
@@ -2908,6 +2909,68 @@ tr.selected .catalog-full { color: #fff; }
   }
   #manualSelectionBar {
     display: none !important;
+  }
+}
+
+/* Číselníky a Tiskárna na mobilu (issue #416): dlouhé texty se lámou, nic nevyčnívá mimo okno */
+@media (max-width: 900px) {
+  .catalogs-toolbar .win-select,
+  .catalogs-toolbar .win-input,
+  #importEditionSource,
+  .catalog-col-add .win-select,
+  .ws-detail-actions .win-select {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .catalogs-status {
+    flex-wrap: wrap;
+  }
+  .catalogs-status .win-status-pane {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .catalog-dialog-foot {
+    flex-wrap: wrap;
+  }
+  /* fieldset má výchozí min-width: min-content */
+  .ws-detail-section,
+  .catalog-dialog-body > .win-fieldset {
+    min-width: 0;
+  }
+  .ws-detail-card,
+  .ws-detail-card-head > div,
+  .ws-detail-lecturer-head > b,
+  .ws-detail-lecturer-head > span,
+  .catalog-form-row > label,
+  .catalog-multi span,
+  .catalog-impact-row,
+  .catalog-warn,
+  .catalog-dialog-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .catalog-meal-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  #printContent {
+    overflow-wrap: break-word;
+  }
+  #printContent .ws-log-table td,
+  #printContent .ws-door-card td:last-child {
+    overflow-wrap: anywhere;
+  }
+  #printContent .ws-log-table td {
+    max-width: none;
+    white-space: normal;
+  }
+}
+
+/* „Upravit“ nahrazuje dvojklik na dotyku; s myší zůstává lišta Číselníků bez něj (#327) */
+@media (min-width: 901px) and (pointer: fine) {
+  #catalogEditRowBtn {
+    display: none;
   }
 }
 

@@ -126,6 +126,36 @@ test('Mobilní UI – desktop zůstává 1:1, žádné mobilní pravidlo neunikl
   }
 });
 
+test('Mobilní UI – Číselníky a Tiskárna se vejdou na šířku a pravidla neplatí na desktopu (#416)', () => {
+  const css = readSource('public', 'css', 'win98.css');
+  const mobile = mediaBlocks(css, MEDIA_TABLET).join('\n');
+  const rules = [...mobile.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map(([, selectors, body]) => ({ selectors: selectors.split(',').map((s) => s.trim()), body }));
+  const has = (selector, declaration) => rules.some((r) => r.selectors.includes(selector) && r.body.includes(declaration));
+
+  for (const [selector, declaration] of [
+    ['.catalogs-item', 'flex-shrink: 0'],
+    ['.catalogs-new', 'flex-shrink: 0'],
+    ['.catalogs-toolbar .win-select', 'max-width: 100%'],
+    ['.catalogs-toolbar .win-input', 'max-width: 100%'],
+    ['#importEditionSource', 'max-width: 100%'],
+    ['.catalogs-status', 'flex-wrap: wrap'],
+    ['.catalog-dialog-foot', 'flex-wrap: wrap'],
+    ['.ws-detail-section', 'min-width: 0'],
+    ['.catalog-dialog-body > .win-fieldset', 'min-width: 0'],
+    ['.ws-detail-card-head > div', 'overflow-wrap: anywhere'],
+    ['.catalog-warn', 'overflow-wrap: anywhere'],
+    ['.catalog-meal-scroll', 'overflow-x: auto'],
+    ['#printContent', 'overflow-wrap: break-word'],
+    ['#printContent .ws-log-table td', 'white-space: normal']
+  ]) assert.ok(has(selector, declaration), `${selector} musí mít na mobilu ${declaration}`);
+
+  const desktopOnly = stripMediaBlocks(css);
+  for (const selector of ['.catalog-meal-scroll', '#importEditionSource', '#catalogEditRowBtn', '.catalogs-toolbar .win-select']) {
+    assert.ok(!desktopOnly.includes(selector), `selektor ${selector} nesmí platit mimo @media`);
+  }
+});
+
 test('Mobilní UI – desktopová JS logika hromadného výběru zůstala nedotčená', () => {
   const gridJs = readSource('public', 'js', 'admin', 'windows', 'registrations-grid.js');
   const selectionJs = readSource('public', 'js', 'admin', 'windows', 'registrations-selection.js');
