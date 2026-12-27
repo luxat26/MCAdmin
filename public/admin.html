@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=50">
+  <link rel="stylesheet" href="/css/win98.css?v=53">
 </head>
 <body>
 
@@ -1989,6 +1989,7 @@
           <div class="catalogs-toolbar">
             <select class="win-select" id="catalogsFormSelect" aria-label="Ročník / Databáze" onchange="onCatalogsFormChange(this.value)"></select>
             <button type="button" class="win-btn" id="catalogNewRowBtn" onclick="newCatalogRow()">➕ Nový záznam</button>
+            <button type="button" class="win-btn" id="catalogEditRowBtn" onclick="editSelectedCatalogRow()" disabled>✏️ Upravit</button>
             <button type="button" class="win-btn" id="catalogColumnsBtn" onclick="openCurrentCatalogColumns()">🧩 Sloupce…</button>
             <button type="button" class="win-btn" id="catalogDeleteTableBtn" onclick="deleteCurrentCatalog()" style="display: none;">❌ Smazat tabulku</button>
             <button type="button" class="win-btn" id="catalogLecturerReminderBtn" onclick="openLecturerReminder()" style="display: none;">✉️ Upomínka k registraci…</button>
@@ -2468,18 +2469,15 @@
 
   <script type="module" src="/js/admin/core/index.js?v=46"></script>
   <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=32"></script>
-  <script type="module" src="/js/admin/windows/nfc-scanner.js?v=30"></script>
-  <script type="module" src="/js/admin/windows/kiosk-live.js?v=29"></script>
+  <script type="module" src="/js/admin/windows/kiosk-live.js?v=30"></script>
   <script type="module" src="/js/admin/windows/service-logs.js?v=28"></script>
   <script type="module" src="/js/admin/windows/feedback-tickets.js?v=3"></script>
   <script type="module" src="/js/admin/windows/service-window.js?v=33"></script>
-  <script type="module" src="/js/admin/windows/email-history.js?v=31"></script>
-  <script type="module" src="/js/admin/windows/live-mail-history.js?v=2"></script>
   <script type="module" src="/js/admin/windows/users.js?v=2"></script>
   <script type="module" src="/js/admin/windows/sync.js?v=2"></script>
   <script type="module" src="/js/admin/windows/backups.js?v=1"></script>
   <script type="module" src="/js/admin/windows/audit.js?v=1"></script>
   <script type="module" src="/js/admin/windows/stats.js?v=2"></script>
-  <script type="module" src="/js/admin.js?v=61"></script>
+  <script type="module" src="/js/admin.js?v=62"></script>
 </body>
 </html>

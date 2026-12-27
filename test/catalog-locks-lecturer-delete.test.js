@@ -142,7 +142,9 @@ test('#327: API – zamčený sloupec nejde přejmenovat, smazání lektora i s 
 
 test('#327: UI – lišta bez Upravit/Smazat, Rozvrh jen u Workshopů, Smazat/Obnovit v dialogu', () => {
   const html = read('public/admin.html');
-  assert.ok(!html.includes('catalogEditRowBtn') && !html.includes('catalogDeleteRowBtn'));
+  assert.ok(!html.includes('catalogDeleteRowBtn'));
+  // „Upravit“ je jen náhrada dvojkliku na dotyku (#416), na PC s myší zůstává lišta bez něj.
+  assert.match(read('public/css/win98.css'), /@media \(min-width: 901px\) and \(pointer: fine\) \{\s*#catalogEditRowBtn \{\s*display: none;/);
   assert.match(html, /id="catalogArchivedToggle" style="display: none;"/);
   const catalogs = read('public/js/admin/windows/catalogs.js');
   assert.match(catalogs, /btn\('catalogPlannerBtn', isBoard\(\)\);/);
