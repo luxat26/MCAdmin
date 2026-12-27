@@ -6,6 +6,7 @@
 
 import { escapeHtml } from '../core/index.js';
 import { MEAL_TYPES, MEAL_DISH_FIELDS, parseMealEntitlements } from '../../shared/kiosk-meals.js';
+import { printLayout } from './print-layout.js';
 import { renderPeopleTable } from './print-people.js';
 
 export const KITCHEN_COLUMNS = ['first_name', 'last_name', 'diet', 'allergies', 'meals', 'sobotar_meals', 'lunch_friday', 'lunch_sunday'];
@@ -18,6 +19,8 @@ const PLAIN_DIETS = new Set(['', 'bez omezeni', 'bez omezení', 'normalni', 'nor
 const text = (v) => String(v ?? '').trim();
 const collator = new Intl.Collator('cs', { numeric: true, sensitivity: 'base' });
 const countSort = (map) => [...map].sort((a, b) => b[1] - a[1] || collator.compare(a[0], b[0]));
+/** Nejmenší šířka sloupce s počtem (`.print-num`). */
+const COUNT_WIDTH = 48;
 const cell = (v) => `<td class="print-num">${v || ''}</td>`;
 
 /**
@@ -64,17 +67,25 @@ export function countMeals(rows) {
  * Kuchyně – počty: tabulka den × jídlo s rozpadem podle diety, výběry obědů a součty podle diety.
  * @param {Array<Record<string, string>>} rows
  * @param {string[]} visibleColumns
+ * @param {{ orientation?: 'portrait'|'landscape' }} [options]
  */
-export function renderKitchenCountsHtml(rows, visibleColumns) {
+export function renderKitchenCountsHtml(rows, visibleColumns, { orientation } = {}) {
   const { days, diets } = countMeals(rows);
   if (!days.length) return '<p class="ws-log-empty">Nikdo nemá objednané jídlo.</p>';
   const showDiets = (visibleColumns || []).includes('diet');
-  const dietHead = showDiets ? diets.map((d) => `<th>${escapeHtml(d.label)}</th>`).join('') : '';
+  const dishText = (x) => `${x.label}: ${x.count}`;
+  const layout = printLayout([
+    { label: 'Den', values: days.map((d) => d.day) },
+    { label: 'Jídlo', values: days.flatMap((d) => d.meals.flatMap((m) => [m.label, ...m.dishes.map(dishText)])) },
+    { label: 'Celkem', min: COUNT_WIDTH },
+    ...(showDiets ? diets.map((d) => ({ label: d.label, min: COUNT_WIDTH })) : []),
+  ], orientation);
+  const dietHead = showDiets ? diets.map((d, i) => `<th${layout.th(d.label, i + 3)}>${escapeHtml(d.label)}</th>`).join('') : '';
   const body = days.map((d) => d.meals.map((m, i) => `<tr>${i === 0 ? `<th rowspan="${d.meals.length}">${escapeHtml(d.day)}</th>` : ''}`
-    + `<td>${escapeHtml(m.label)}${m.dishes.length ? `<div class="print-dishes">${m.dishes.map((x) => `${escapeHtml(x.label)}: <b>${x.count}</b>`).join('<br>')}</div>` : ''}</td>`
+    + `<td${m.dishes.map((x) => layout.td(dishText(x))).find(Boolean) || ''}>${escapeHtml(m.label)}${m.dishes.length ? `<div class="print-dishes">${m.dishes.map((x) => `${escapeHtml(x.label)}: <b>${x.count}</b>`).join('<br>')}</div>` : ''}</td>`
     + `<td class="print-num"><b>${m.total}</b></td>${showDiets ? diets.map((x) => cell(m.byDiet[x.label])).join('') : ''}</tr>`).join('')).join('');
   const meals = `<section class="ws-log-group"><h3 class="ws-log-group-title">Počty jídel po dnech</h3>`
-    + `<table class="win-table print-matrix" data-no-sort><thead><tr><th>Den</th><th>Jídlo</th><th>Celkem</th>${dietHead}</tr></thead><tbody>${body}</tbody></table></section>`;
+    + `<table class="win-table print-matrix${layout.classes}"${layout.style} data-no-sort><thead><tr><th>Den</th><th>Jídlo</th><th>Celkem</th>${dietHead}</tr></thead><tbody>${body}</tbody></table></section>`;
   if (!showDiets) return meals;
   const total = diets.reduce((n, d) => n + d.count, 0);
   return `${meals}<section class="ws-log-group"><h3 class="ws-log-group-title">Počty podle diety <span class="ws-log-group-sub">(lidé s objednaným jídlem)</span></h3>`
@@ -149,12 +160,14 @@ export function tshirtMatrix(rows, visibleColumns) {
 }
 
 /** Trička: matice velikost × barva se součty řádků i sloupců. */
-export function renderTshirtMatrixHtml(rows, visibleColumns) {
+export function renderTshirtMatrixHtml(rows, visibleColumns, { orientation } = {}) {
   const m = tshirtMatrix(rows, visibleColumns);
   if (!m.rows.length) return '<p class="ws-log-empty">Nikdo si neobjednal tričko.</p>';
   const colTotal = (c) => m.rows.reduce((n, r) => n + (r.byColor[c] || 0), 0);
   const total = m.rows.reduce((n, r) => n + r.total, 0);
-  return `<table class="win-table print-matrix" data-no-sort><thead><tr><th>Velikost</th>${m.colors.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}<th>Celkem</th></tr></thead><tbody>`
+  const layout = printLayout([{ label: 'Velikost', values: m.rows.map((r) => r.size) },
+    ...[...m.colors, 'Celkem'].map((label) => ({ label, min: COUNT_WIDTH }))], orientation);
+  return `<table class="win-table print-matrix${layout.classes}"${layout.style} data-no-sort><thead><tr><th>Velikost</th>${m.colors.map((c, i) => `<th${layout.th(c, i + 1)}>${escapeHtml(c)}</th>`).join('')}<th>Celkem</th></tr></thead><tbody>`
     + m.rows.map((r) => `<tr><th>${escapeHtml(r.size)}</th>${m.colors.map((c) => cell(r.byColor[c])).join('')}<td class="print-num"><b>${r.total}</b></td></tr>`).join('')
     + `<tr class="print-total"><th>Celkem</th>${m.colors.map((c) => cell(colTotal(c))).join('')}<td class="print-num"><b>${total}</b></td></tr></tbody></table>`;
 }
