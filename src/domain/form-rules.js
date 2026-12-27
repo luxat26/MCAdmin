@@ -36,7 +36,7 @@ const low = (v) => str(v).toLowerCase();
 const BED_FIELDS = ['accommodation_house', 'accommodation_bed'];
 
 /** Pole, která vyplňuje jen server nebo organizátor: z veřejného formuláře se neberou a pravidla je vidí prázdná. */
-export const INTERNAL_FIELD_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol']);
+export const INTERNAL_FIELD_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol', 'referral']);
 
 /**
  * Vestavěné podmínky platné i bez uložených pravidel – jediná definice pro prohlížeč i server (#375).
@@ -55,10 +55,12 @@ const BUILT_IN_RULES = [
  * @param {Array<object>|null|undefined} rules
  * @param {Record<string, unknown>} values odpovědi; klíč má každá otázka, která v ročníku je
  */
-export function withBuiltInRules(rules, values) {
+export function withBuiltInRules(rules, values, availableKeys = Object.keys(values || {})) {
   const always = { all: [] };
+  const available = new Set(availableKeys);
+  const availableRules = (rules || []).filter((rule) => conditionFields(rule?.when).every((key) => available.has(key)));
   return [
-    ...(rules || []),
+    ...availableRules,
     ...BUILT_IN_RULES.map((r) => (r.when.field in values ? r : { ...r, when: always })),
     ...('accommodation_house' in values ? [] : [{ id: '_bed_fields', when: always, then: [{ action: 'hide', fields: ['accommodation_house'] }] }]),
   ];
@@ -222,7 +224,7 @@ function applyOnce(rules, values, fieldGroups) {
       else if (a.action === 'hide_section') {
         const groups = FORM_SECTIONS.find((s) => s.id === a.section)?.groups || [];
         for (const [key, group] of Object.entries(fieldGroups)) if (groups.includes(group)) hiddenFields.add(key);
-      } else if (a.action === 'set') sets[a.field] = { value: a.value, lock: !!a.lock };
+      } else if (a.action === 'set') sets[a.field] = { value: a.value, lock: a.field === 'sibling_discount' ? false : !!a.lock };
       else if (a.action === 'discount') {
         discounts.push(a.percent !== undefined
           ? { label: a.label || '', percent: a.percent }

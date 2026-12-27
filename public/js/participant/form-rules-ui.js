@@ -89,7 +89,7 @@ export function readFormValues(form, fields) {
 function readRuleInput(form, formMeta) {
   const fields = formMeta?.fields || [];
   const values = readFormValues(form, fields);
-  return [withBuiltInRules(formMeta?.rules, values), values, buildFieldGroups(fields.filter((f) => f.key in values))];
+  return [withBuiltInRules(formMeta?.rules, values, fields.map((f) => f.key)), values, buildFieldGroups(fields.filter((f) => f.key in values))];
 }
 
 /**

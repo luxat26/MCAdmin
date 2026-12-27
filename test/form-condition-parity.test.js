@@ -369,6 +369,23 @@ test('#375 vstup pravidel je na stránce a na serveru stejný pro každý typ po
   });
 });
 
+test('#486 pravidlo nedostupné otázky neovlivní stránku ani server', () => {
+  const rules = [rule(when('referral', 'Ne'), { action: 'discount', amount: 1 })];
+  const input = { email: 'test@example.test' };
+  const resolved = resolveRules(withBuiltInRules(rules, input), input);
+  assert.equal(INTERNAL_FIELD_KEYS.has('referral'), true);
+  assert.deepEqual(resolved.discounts, []);
+});
+
+test('#486 pravidlo nemůže zamknout sourozeneckou slevu na Ano', () => {
+  const rules = [rule(when('gender', 'Žena'), set('sibling_discount', 'Ano', true))];
+  const resolved = resolveRules(withBuiltInRules(rules, { gender: 'Žena', sibling_discount: 'Ne' }), {
+    gender: 'Žena', sibling_discount: 'Ne',
+  });
+  assert.equal(resolved.sets.sibling_discount.lock, false);
+  assert.equal(resolved.values.sibling_discount, 'Ne');
+});
+
 test('#375 ubytování zamčené pravidlem zůstane, i když jiná akce skryje lůžko', async () => {
   const rules = [
     rule(when('participant_group', SATURDAY), set('accommodation_house', NO_BED.accommodation_house, true), hide('accommodation_bed')),
