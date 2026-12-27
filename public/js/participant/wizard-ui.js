@@ -115,6 +115,16 @@ export function renderFieldControl(f) {
 }
 
 /**
+ * Scrolls the step bar sideways so that the active step is in its middle. Unlike scrollIntoView() it never moves the page.
+ */
+export function centerActiveStep() {
+  const bar = document.getElementById('stepsProgressBar');
+  const pill = bar?.querySelector?.('.step-indicator.active')?.getBoundingClientRect?.();
+  const box = pill && bar.getBoundingClientRect();
+  if (box) bar.scrollLeft += pill.left + pill.width / 2 - box.left - box.width / 2;
+}
+
+/**
  * Updates wizard progress bar, visible section, navigation buttons, and finance tally.
  * @param {{ wizardSteps?: Array, currentStepIndex?: number, direction?: number, isStepComplete?: Function }} [opts={}]
  */
@@ -126,6 +136,7 @@ export function renderWizardStepView({ wizardSteps = [], currentStepIndex = 0, d
     const numContent = isCompleted ? '✓' : idx + 1;
     return `<div class="step-indicator ${stateClass}" onclick="jumpToWizardStep(${idx})"><span class="step-num">${numContent}</span><span>${escapeHtml(s.title)}</span></div>`;
   }).join('');
+  centerActiveStep();
 
   wizardSteps.forEach((s, idx) => {
     s.element.classList.remove('lg-step-anim-next', 'lg-step-anim-prev');
