@@ -22,10 +22,10 @@ onWindowLifecycle(MODAL_ID, { onHide: () => answerBulkSend(false) });
 
 /**
  * Asks before a bulk send. Every way of closing the dialog other than „Odeslat“ means no.
- * @param {{ windowName: string, templateName?: string, subject?: string, count: number, isSimulated?: boolean }} params
+ * @param {{ windowName: string, templateName?: string, subject?: string, count: number, isSimulated?: boolean }} params `isSimulated` undefined = no badge
  * @returns {Promise<boolean>}
  */
-export async function confirmBulkSend({ windowName, templateName = '', subject = '', count, isSimulated = false }) {
+export async function confirmBulkSend({ windowName, templateName = '', subject = '', count, isSimulated }) {
   await whenNavSettled(); // na mobilu by doběhnutí kroku zpět nový dialog hned zavřelo
   answerBulkSend(false);
   const setRow = (id, text) => {
@@ -34,7 +34,10 @@ export async function confirmBulkSend({ windowName, templateName = '', subject =
   };
   document.getElementById('bulkSendConfirmTitle').textContent = `Hromadné odeslání – ${windowName}`;
   document.getElementById('bulkSendConfirmCount').textContent = String(count);
-  document.getElementById('bulkSendConfirmSimulation').style.display = isSimulated ? 'inline-block' : 'none';
+  const badge = document.getElementById('bulkSendConfirmSimulation');
+  badge.textContent = isSimulated ? '🧪 Simulace' : '📤 Ostré odeslání';
+  badge.className = `badge-tag ${isSimulated ? 'badge-yellow' : 'badge-red'}`;
+  badge.style.display = isSimulated === undefined ? 'none' : 'inline-block';
   setRow('bulkSendConfirmTemplate', templateName || (subject ? '' : 'Vlastní zpráva'));
   setRow('bulkSendConfirmSubject', subject);
   return new Promise((resolve) => {

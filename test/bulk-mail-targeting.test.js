@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { insertRegistration, deleteRegistration, updateRegistrationField, db } from '../src/db.js';
-import { assertRecipientCount } from '../src/domain/recipient-count.js';
+import { assertRecipientCount, assertSimulationState } from '../src/domain/recipient-count.js';
 import { buildMailTargets } from '../src/services/registrations-query.service.js';
 import { adminState } from '../public/js/admin/core/index.js';
 import { loadRegistrations } from '../public/js/admin/windows/registrations-grid.js';
@@ -33,7 +33,7 @@ function setup(t, { mode = 'filtered', respond } = {}) {
     setAttribute() {}, appendChild() {}, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], focus() {}, remove() {},
   });
   const el = (id) => elements.get(id) || elements.set(id, make(id)).get(id);
-  const env = { mode, el, calls: [], accept: true, sentIds: [], rows: Array.from({ length: 120 }, (_, i) => ({ id: i + 1, email: (i + 1) % 10 ? `u${i + 1}@test.local` : '' })) };
+  const env = { mode, el, calls: [], accept: true, simulated: true, sentIds: [], rows: Array.from({ length: 120 }, (_, i) => ({ id: i + 1, email: (i + 1) % 10 ? `u${i + 1}@test.local` : '' })) };
   globalThis.document = {
     body: make('body'), createElement: () => make('created'), getElementById: el, querySelectorAll: () => [],
     querySelector: (sel) => (/TargetMode/.test(sel) ? { value: env.mode } : null),
@@ -64,7 +64,7 @@ function setup(t, { mode = 'filtered', respond } = {}) {
       const isMail = url.pathname.includes('/email/');
       const ids = body.recipientIds.filter((id) => env.rows.some((r) => r.id === id && (!isMail || r.email)))
         .filter((id) => !body.skipAlreadySent || !env.sentIds.includes(id));
-      try { assertRecipientCount(body.expectedCount, ids.length); } catch (err) { return reply({ error: err.message, code: err.code, count: err.count, simulated: isMail || undefined }, err.status); }
+      try { assertRecipientCount(body.expectedCount, ids.length); if (isMail) assertSimulationState(body.expectedSimulated, env.simulated, ids.length); } catch (err) { return reply({ error: err.message, code: err.code, count: err.count, simulated: isMail ? env.simulated : undefined }, err.status); }
       env.delivered = ids;
       return reply({ ok: true, sent: ids.length, total: ids.length, skipped: 0, simulated: true });
     }
@@ -305,7 +305,7 @@ for (const [name, w] of Object.entries(WINDOWS)) {
     await loadRegistrations();
     env.el(`${w.prefix}SubjectInput`).value = '<b>Info</b>';
     await w.send();
-    assert.deepEqual(env.dialogs, [{ title: `Hromadné odeslání – ${name}`, count: w.needsEmail ? 108 : 120, template: '', subject: '<b>Info</b>', isSimulated: w.needsEmail }]);
+    assert.deepEqual(env.dialogs, [{ title: `Hromadné odeslání – ${name}`, count: w.needsEmail ? 108 : 120, template: '', subject: '<b>Info</b>', badge: w.needsEmail ? '🧪 Simulace' : '' }]);
   });
 
   test(`#525 ${name}: výpadek při zjišťování počtu hlásí, že nic neodešlo, a nikoho neosloví`, async (t) => {
@@ -316,6 +316,29 @@ for (const [name, w] of Object.entries(WINDOWS)) {
     assert.equal(env.el(`${w.prefix}ProgressText`).textContent, 'Chyba: Server není dostupný. Nic nebylo odesláno.');
   });
 }
+
+test('#525 Pošta: simulace přepnutá mezi dialogem a potvrzením nic neodešle a dialog se ukáže znovu', async (t) => {
+  const env = setup(t, { mode: 'all' });
+  await loadRegistrations();
+  for (const before of [true, false]) {
+    Object.assign(env, { simulated: before, delivered: undefined, accept: null });
+    env.calls.length = 0;
+    env.dialogs.length = 0;
+    const waitForDialog = async (n) => { for (let i = 0; i < 100 && env.dialogs.length < n; i++) await Promise.resolve(); };
+    const sending = triggerBulkSend();
+    await waitForDialog(1);
+    env.simulated = !before;
+    answerBulkSend(true);
+    await waitForDialog(2);
+    const badges = before ? ['🧪 Simulace', '📤 Ostré odeslání'] : ['📤 Ostré odeslání', '🧪 Simulace'];
+    assert.deepEqual(env.dialogs.map((d) => [d.count, d.badge]), badges.map((badge) => [108, badge]));
+    assert.equal(env.delivered, undefined);
+    answerBulkSend(true);
+    await sending;
+    assert.equal(env.delivered.length, 108);
+    assert.deepEqual(env.sends('/api/admin/email/send-bulk').map((c) => c.body.expectedSimulated), [before, !before]);
+  }
+});
 
 test('#420 Pošta: s vynecháním duplicit tlačítko ukazuje počet bez těch, kdo už zprávu dostali na kterékoli stránce', async (t) => {
   const env = setup(t);

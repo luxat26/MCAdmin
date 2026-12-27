@@ -8,7 +8,7 @@ import {
 } from './db.js';
 import { insertServiceLog } from './db/repos/service-log.repo.js';
 import { recordEmailCampaign, getAlreadySentRegistrationIds } from './db/repos/email-history.repo.js';
-import { assertRecipientCount } from './domain/recipient-count.js';
+import { assertRecipientCount, assertSimulationState } from './domain/recipient-count.js';
 import { interpolateTemplate } from './domain/template-vars.js';
 import { parsePriceNumber } from './domain/payment-status.js';
 import { formatCzDate } from './domain/payment-matching.js';
@@ -420,6 +420,7 @@ export async function sendBulkEmails({
   skipAlreadySent = false,
   allowedColumns = null,
   expectedCount = null,
+  expectedSimulated = null,
   canSeeSubjects = true
 }) {
   const cfg = getEmailConfig();
@@ -450,7 +451,9 @@ export async function sendBulkEmails({
   }
   // ADR-003: kdo nevidí předměty odeslaných zpráv, porovnává počet před vynecháním podle předmětu.
   const isMatchedBySubject = !baseTpl.key || baseTpl.key === 'custom';
-  assertRecipientCount(expectedCount, canSeeSubjects || !isMatchedBySubject ? targetRecipients.length : recipients.length);
+  const comparedCount = canSeeSubjects || !isMatchedBySubject ? targetRecipients.length : recipients.length;
+  assertRecipientCount(expectedCount, comparedCount);
+  assertSimulationState(expectedSimulated, isEmailSimulated(cfg), comparedCount); // celá rozesílka běží s tímto `cfg`
 
   const results = {
     total: targetRecipients.length,

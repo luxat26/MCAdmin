@@ -77,7 +77,7 @@ const ASK_FOR_COUNT = -1;
 
 /**
  * Resolves the recipients, asks the user with the real count from the server and sends to exactly these people.
- * The question is repeated only when the count changes after it was confirmed.
+ * The question is repeated only when the count or the simulation state (Pošta) changes after it was confirmed.
  * @param {{ mode: 'selected'|'filtered'|'all', needsEmail?: boolean, url: string, payload: object,
  *   message: { windowName: string, templateName?: string, subject?: string }, onConfirmed?: () => void }} params
  * @returns {Promise<object|null>} Server result; null = no recipients or cancelled (`cancelled: true`)
@@ -86,14 +86,16 @@ export async function sendToRecipients({ mode, needsEmail = false, url, payload,
   const recipientIds = await captureRecipientQuery(mode, { needsEmail })();
   if (!recipientIds.length) return null;
   let expectedCount = ASK_FOR_COUNT;
+  let expectedSimulated; // jen Pošta, Pošta Live simulaci nemá
   for (;;) {
     const lostAnswer = expectedCount === ASK_FOR_COUNT ? UNREACHABLE : LOST_ANSWER;
-    const res = await fetchOrExplain(url, { method: 'POST', body: JSON.stringify({ ...payload, recipientIds, expectedCount }) }, lostAnswer);
+    const res = await fetchOrExplain(url, { method: 'POST', body: JSON.stringify({ ...payload, recipientIds, expectedCount, expectedSimulated }) }, lostAnswer);
     const data = await res.json().catch(() => ({}));
     if (res.ok) return data;
-    if (data.code !== 'RECIPIENT_COUNT_CHANGED') throw new Error(data.error || lostAnswer);
-    if (!(await confirmBulkSend({ ...message, count: data.count, isSimulated: Boolean(data.simulated) }))) return { cancelled: true };
+    if (!['RECIPIENT_COUNT_CHANGED', 'SIMULATION_CHANGED'].includes(data.code)) throw new Error(data.error || lostAnswer);
+    if (!(await confirmBulkSend({ ...message, count: data.count, isSimulated: data.simulated }))) return { cancelled: true };
     expectedCount = data.count;
+    expectedSimulated = data.simulated;
     onConfirmed?.();
   }
 }

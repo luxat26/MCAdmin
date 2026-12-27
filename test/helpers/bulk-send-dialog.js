@@ -16,7 +16,7 @@ export function autoAnswerBulkSend(el, answer = () => true) {
       const text = (key) => String(el(`bulkSendConfirm${key}`).textContent);
       dialogs.push({
         title: text('Title'), count: Number(text('Count')), template: text('Template'), subject: text('Subject'),
-        isSimulated: el('bulkSendConfirmSimulation').style.display !== 'none',
+        badge: el('bulkSendConfirmSimulation').style.display === 'none' ? '' : text('Simulation'),
       });
       queueMicrotask(async () => {
         const reply = await answer();
