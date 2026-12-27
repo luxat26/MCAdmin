@@ -17,6 +17,18 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+/**
+ * Strips query parameters from URLs while preserving `:line:col` stack suffixes and normal `?` prose.
+ * @param {unknown} str
+ * @returns {string}
+ */
+export function redactUrlQuery(str) {
+  return String(str ?? '').replace(
+    /((?:https?:\/\/|\/|[\w.-]+\.(?:html?|m?js|css))[^\s?#)'"]*)\?[^\s#)'"]*?(?=:\d+(?::\d+)?(?:[\s)'"]|$)|[\s#)'"]|$)/g,
+    '$1'
+  );
+}
+
 const reportedTroubleKeys = new Set();
 
 /**
@@ -29,9 +41,9 @@ const reportedTroubleKeys = new Set();
 export function reportClientTrouble(payload = {}) {
   try {
     if (typeof fetch !== 'function' || typeof window === 'undefined') return;
-    const message = String(payload.message || '').trim();
+    const message = redactUrlQuery(payload.message || '').trim();
     if (!message) return;
-    const path = String(payload.path || window.location?.pathname || '').slice(0, 200);
+    const path = redactUrlQuery(payload.path || window.location?.pathname || '').slice(0, 200);
     const dedupKey = `${payload.level || 'error'}|${path}|${message.slice(0, 140)}`;
     if (reportedTroubleKeys.has(dedupKey) || reportedTroubleKeys.size > 40) return;
     reportedTroubleKeys.add(dedupKey);
@@ -43,7 +55,7 @@ export function reportClientTrouble(payload = {}) {
       body: JSON.stringify({
         level: payload.level || 'error',
         message: message.slice(0, 800),
-        stack: String(payload.stack || '').slice(0, 4000),
+        stack: redactUrlQuery(payload.stack || '').slice(0, 4000),
         context: String(payload.context || 'admin').slice(0, 200),
         statusCode: payload.statusCode ?? null,
         path
@@ -55,11 +67,12 @@ export function reportClientTrouble(payload = {}) {
 if (typeof window !== 'undefined' && !window.__mcClientErrorListenerAttached) {
   window.__mcClientErrorListenerAttached = true;
   window.addEventListener('error', (event) => {
+    const safeFilename = redactUrlQuery(event?.filename || '');
     reportClientTrouble({
       level: 'error',
       context: 'admin:window.error',
       message: event?.message || 'Nezachycená JS chyba v administraci',
-      stack: event?.error?.stack || `${event?.filename || ''}:${event?.lineno || 0}:${event?.colno || 0}`
+      stack: event?.error?.stack || `${safeFilename}:${event?.lineno || 0}:${event?.colno || 0}`
     });
   });
   window.addEventListener('unhandledrejection', (event) => {
@@ -122,12 +135,13 @@ export async function apiFetch(url, options = {}) {
   }
 
   if (res.status >= 500 && !String(url).includes('/api/client-error')) {
+    const safeUrl = redactUrlQuery(String(url));
     reportClientTrouble({
       level: 'error',
       context: 'admin:apiFetch',
       statusCode: res.status,
-      path: String(url),
-      message: `API požadavek selhal (${res.status}) na ${method} ${url}`
+      path: safeUrl,
+      message: `API požadavek selhal (${res.status}) na ${method} ${safeUrl}`
     });
   }
   return res;
