@@ -139,7 +139,7 @@ export function buildLiveMailHoverTooltipHtml(row) {
       const snippet = rawBody.length > 80 ? `${rawBody.slice(0, 77)}…` : rawBody;
       return `
         <div class="win-hover-tooltip-mail-row">
-          <div class="win-hover-tooltip-mail-subj">${escapeHtml(item.subject || '(Bez předmětu)')}</div>
+          <div class="win-hover-tooltip-mail-subj">${escapeHtml(item.subject || item.template_name || 'Live zpráva')}</div>
           ${snippet ? `<div style="font-size: 10px; color: #333; margin-top: 1px;">${escapeHtml(snippet)}</div>` : ''}
           <div class="win-hover-tooltip-mail-meta">🕒 ${escapeHtml(item.sent_at || '')}</div>
         </div>

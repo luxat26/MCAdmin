@@ -64,6 +64,7 @@ export const adminState = {
   serviceFeedbackStatus: 'open',
   serviceFeedbackCategory: 'all',
   serviceFeedbackSearch: '',
+  userPermEdit: null,
   payments: { formId: null, overview: null, preview: null, file: null, decisions: {} }
 };
 

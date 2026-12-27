@@ -2,20 +2,26 @@
 //  Layer 0 Domain: Audit log visibility by column permissions (ADR-003)
 // =============================================================================
 
-import { FIELDS } from '../fields.js';
+import { COLUMN_KEYS, FIELDS } from '../fields.js';
 
 const MASK = '•••';
 // Vždy viditelné klíče řádku registrace (stejně jako v projectRegistrations).
 const ALWAYS_VISIBLE_KEYS = ['id', 'seq_id', 'form_id', 'internal_note'];
 // Provozní pole kiosku – nejsou sloupci s právy, v auditu zůstávají čitelná.
-const OPERATIONAL_FIELDS = new Set(['checked_in_at', 'tshirt_picked_up_at', 'nfc_uid', 'kiosk_message', 'kiosk_meal']);
+const OPERATIONAL_FIELDS = new Set(['checked_in_at', 'tshirt_picked_up_at', 'nfc_uid', 'kiosk_meal']);
+// Zpráva na kartě může obsahovat text z Pošty Live s hodnotami libovolných sloupců (#526).
+const CARD_MESSAGE_FIELD = 'kiosk_message';
+const LIVE_MAIL_DELETE_ACTIONS = new Set(['live_mail_message_delete', 'live_mail_history_delete']);
 // Technické klíče řádku registrace, které nejsou osobními údaji.
 const META_KEYS = new Set(['updated_at', 'created_at', 'gdpr_consent']);
 
 const allowedSet = (perms) => new Set([...ALWAYS_VISIBLE_KEYS, ...(perms?.columns || [])]);
 
+const seesAllColumns = (allowed) => COLUMN_KEYS.every((key) => allowed.has(key));
+
 const isFieldVisible = (field, allowed) =>
-  allowed.has(field) || OPERATIONAL_FIELDS.has(field) || String(field).startsWith('mode:');
+  allowed.has(field) || OPERATIONAL_FIELDS.has(field) || String(field).startsWith('mode:')
+  || (field === CARD_MESSAGE_FIELD && seesAllColumns(allowed));
 
 /**
  * Smí uživatel vidět (a tedy i vrátit) hodnoty pole v audit logu? (ADR-003)
@@ -73,7 +79,7 @@ const narrowSnapshot = (json, allowed) => {
 
 const hiddenValuesOf = (rec, allowed) => (rec && typeof rec === 'object'
   ? Object.entries(rec)
-    .filter(([k]) => !allowed.has(k) && !OPERATIONAL_FIELDS.has(k) && !META_KEYS.has(k))
+    .filter(([k]) => !isFieldVisible(k, allowed) && !META_KEYS.has(k))
     .map(([, v]) => v)
   : []);
 
@@ -88,7 +94,11 @@ const hiddenValuesOf = (rec, allowed) => (rec && typeof rec === 'object'
 export function maskAuditRows(rows, perms, recordsById = new Map()) {
   if (perms?.superadmin) return rows;
   const allowed = allowedSet(perms);
+  const canSeeSubjects = seesAllColumns(allowed);
   return rows.map((row) => {
+    if (LIVE_MAIL_DELETE_ACTIONS.has(row.action) && !canSeeSubjects) {
+      return { ...row, note: String(row.note ?? '').replace(/„[\s\S]*“/, `„${MASK}“`) };
+    }
     if (row.action === 'catalog_cascade' && row.old_value) {
       const items = parseJson(row.old_value);
       return Array.isArray(items)
