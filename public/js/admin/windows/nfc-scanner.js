@@ -3,10 +3,10 @@
 // =============================================================================
 
 import {
-  apiFetch, escapeHtml, showActionToast, adminState, updateAdminState
+  apiFetch, escapeHtml, showActionToast, adminState, updateAdminState, onWindowLifecycle
 } from '../core/index.js';
 import { extractKioskUidInput, loadKioskParticipants } from './nfc-kiosk.js';
-import { vibrateNfc, hasWebNfcSupport, extractUidFromNdefEvent } from './nfc-pairing.js';
+import { vibrateNfc, hasWebNfcSupport, extractUidFromNdefEvent, cancelPendingNfcPairing } from './nfc-pairing.js';
 import { canManageCustomModes } from './nfc-modes-modal.js';
 import { canEditKioskLinks } from './nfc-links-modal.js';
 import { MEAL_VIEW, loadMealSummary, postMealScan, renderMealResultDetails } from './nfc-meals.js';
@@ -149,6 +149,7 @@ export function switchKioskView(viewKey = 'list') {
     if (isList) {
       stopKioskWebNfcScanner();
     } else {
+      cancelPendingNfcPairing();
       renderKioskScannerHeader();
       renderKioskScanResultCard(null);
       if (nextView === MEAL_VIEW) loadMealSummary();
@@ -201,14 +202,17 @@ export async function toggleKioskWebNfcScanner() {
     return;
   }
 
+  // Set before scan() resolves: closing the window during the permission prompt must stop it too.
+  const controller = new AbortController();
+  activeNfcScanController = controller;
   try {
-    const controller = new AbortController();
     const ndef = new window.NDEFReader();
     await ndef.scan({ signal: controller.signal });
-    activeNfcScanController = controller;
+    if (controller.signal.aborted) return;
     updateWebNfcScannerButtonUI();
 
     ndef.onreading = (event) => {
+      if (controller.signal.aborted) return;
       const uid = extractUidFromNdefEvent(event);
       if (!uid) return;
       const nowMs = Date.now();
@@ -222,6 +226,7 @@ export async function toggleKioskWebNfcScanner() {
     };
     showActionToast('Mobilní NFC skener spuštěn — můžete přikládat karty!', 'success');
   } catch (err) {
+    if (controller.signal.aborted) return;
     activeNfcScanController = null;
     updateWebNfcScannerButtonUI();
     showActionToast(`Nepodařilo se spustit Web NFC: ${err.message}`, 'error');
@@ -366,6 +371,8 @@ function renderKioskScanHistory() {
     </div>`)
     .join('');
 }
+
+onWindowLifecycle('kioskAdminModalBackdrop', { onHide: stopKioskWebNfcScanner });
 
 if (typeof window !== 'undefined') {
   Object.assign(window, {
