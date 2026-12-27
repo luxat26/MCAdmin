@@ -6,12 +6,14 @@ import { escapeHtml, apiFetch, showActionToast, openModal, closeModal, adminStat
 import {
   getClientFilterKind,
   normalizeClientFiltersState,
-  buildActiveFiltersPayload,
   formatClientFilterSummary,
   renderExpandedColumnFilterPanel,
   hydrateExpandedRangeSliders
 } from '../core/filter-controls.js?v=37';
+import { isFilterKeyPermitted, getActiveFiltersPayload } from './registrations-query.js';
 import { loadRegistrations } from './registrations-grid.js';
+
+export { getActiveFiltersPayload };
 
 const PAYMENT_COLOR_OPTIONS = [
   { value: 'green', label: '🟢 Zaplaceno' },
@@ -24,19 +26,8 @@ const paymentColorOptions = () => (adminState.availableColumns.includes('created
   : [PAYMENT_COLOR_OPTIONS[0], { value: 'orange', label: '🟠 Nezaplaceno' }]);
 
 // ------------------------------------------------ Column Selector & Content Filters Modal ----
-function isFilterKeyPermitted(key) {
-  if (key === '_payment_color') return adminState.availableColumns.includes('payment_status');
-  if (key === '_email_history') return Boolean(adminState.currentUser?.permissions?.canEmail || adminState.currentUser?.permissions?.superadmin);
-  if (key === '_live_mail_history') return Boolean(adminState.currentUser?.permissions?.canLiveMail || adminState.currentUser?.permissions?.superadmin);
-  return adminState.availableColumns.includes(key);
-}
-
 export function normalizeFiltersState(rawFilters) {
   return normalizeClientFiltersState(rawFilters, isFilterKeyPermitted);
-}
-
-export function getActiveFiltersPayload(filtersSource = adminState.columnFilters) {
-  return buildActiveFiltersPayload(filtersSource, isFilterKeyPermitted);
 }
 
 function formatEmailTargetLabel(val) {
@@ -136,10 +127,12 @@ export async function openColumnSelectorModal() {
   renderColumnSelectorChecklist();
 
   try {
-    const formParam = adminState.currentFormId ? `?formId=${adminState.currentFormId}` : '';
-    const res = await apiFetch(`/api/admin/column-values${formParam}`);
+    const formId = adminState.currentFormId;
+    const res = await apiFetch(`/api/admin/column-values${formId ? `?formId=${formId}` : ''}`);
     if (res.ok) {
-      adminState.columnDistinctValues = await res.json();
+      const values = await res.json();
+      if (formId !== adminState.currentFormId) return;
+      adminState.columnDistinctValues = values;
       adminState.columnFilterMeta = adminState.columnDistinctValues._meta || {};
       renderColumnSelectorChecklist();
     }

@@ -19,6 +19,7 @@ export { applyKioskTheme, toggleKioskTheme, escapeHtml };
 
 export const KIOSK_AUTO_RESET_SECONDS = 25;
 const HID_BUFFER_TIMEOUT_MS = 2500;
+const DEFAULT_WINDOW_TITLE = 'Mission Camp';
 
 export const kioskState = {
   currentUid: '',
@@ -60,6 +61,15 @@ export function extractUidFromRawInput(rawInput) {
  */
 export function renderParticipantCardHtml(card = {}) {
   return renderCardHtml(card, kioskState);
+}
+
+/**
+ * Shows the edition of the open card in the header (default title when no card is open).
+ * @param {object|null} card
+ */
+export function syncKioskWindowTitle(card) {
+  const el = typeof document !== 'undefined' ? document.getElementById('kioskWindowTitle') : null;
+  if (el) el.textContent = card?.form_title || DEFAULT_WINDOW_TITLE;
 }
 
 function syncKioskDayToggle(card) {
@@ -208,6 +218,7 @@ export function resetKioskToWelcome() {
   }
   if (typeof document === 'undefined') return;
 
+  syncKioskWindowTitle(null);
   setKioskIdleMode(true);
   setElDisplay('kioskWelcomeView', 'flex');
   setElDisplay('kioskCardView', 'none');
@@ -231,6 +242,7 @@ function showKioskError(message) {
   setElDisplay('kioskCardView', 'none');
   syncKioskChrome(false);
   syncKioskDayToggle(null);
+  syncKioskWindowTitle(null);
   const errorMsgEl = document.getElementById('kioskErrorMessage');
   if (errorMsgEl) errorMsgEl.textContent = message || 'Visačka nebyla nalezena.';
   setElDisplay('kioskErrorBox', 'block');
@@ -297,6 +309,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
       const cardContentEl = document.getElementById('kioskCardContent');
       if (cardContentEl) cardContentEl.innerHTML = renderParticipantCardHtml(card);
       syncKioskDayToggle(card);
+      syncKioskWindowTitle(card);
       setElDisplay('kioskCardView', 'block');
       syncKioskChrome(!kioskState.isDirectPassMode && !fromStaff);
       if (fromStaff) setElDisplay('kioskTitleResetBtn', 'inline-flex');

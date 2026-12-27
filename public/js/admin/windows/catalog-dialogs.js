@@ -251,7 +251,7 @@ export async function deleteOrArchiveCatalogRow(target = null) {
     if (isImpactCatalog(detail)) {
       const impact = await requestJson(`${API}/${detail.id}/rows/${row.id}/impact?formId=${formId}`);
       const mailable = mailableImpactBlocks(impact, adminState.currentUser, adminState.availableColumns);
-      if (impact.totalAffected > 0) return openCatalogDialog('Workshop má přihlášené účastníky', renderImpactBodyHtml(name, impact, mailable.map((b) => b.fieldKey)), impactDialogButtons(archive, mailable));
+      if (impact.totalAffected > 0) return openCatalogDialog('Workshop má přihlášené účastníky', renderImpactBodyHtml(name, impact, mailable.map((b) => b.fieldKey)), impactDialogButtons(archive, mailable, impact.formId));
     }
     const usage = await requestJson(`${API}/${detail.id}/rows/${row.id}/usage`);
     if (usage.length) {

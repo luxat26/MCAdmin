@@ -94,19 +94,29 @@ export async function loadSavedViews() {
   }
 }
 
+/** Drops the active saved view: default columns, sorting and search, view picker back to the default. */
+export function resetToDefaultView() {
+  adminState.currentViewId = null;
+  adminState.selectedColumns = [...adminState.availableColumns];
+  adminState.columnFilters = {};
+  adminState.currentSort = 'id';
+  adminState.currentDir = 'asc';
+  adminState.currentPage = 1;
+  const sInput = document.getElementById('searchInput');
+  if (sInput) sInput.value = '';
+  const sel = document.getElementById('savedViewsSelect');
+  if (sel) sel.value = '';
+  const delBtn = document.getElementById('delViewBtn');
+  if (delBtn) delBtn.style.display = 'none';
+}
+
 export function onSelectView(viewId) {
   adminState.currentViewId = viewId ? Number(viewId) : null;
   const delBtn = document.getElementById('delViewBtn');
   if (delBtn) delBtn.style.display = adminState.currentViewId ? 'inline-block' : 'none';
 
   if (!adminState.currentViewId) {
-    adminState.selectedColumns = [...adminState.availableColumns];
-    adminState.columnFilters = {};
-    adminState.currentSort = 'id';
-    adminState.currentDir = 'asc';
-    adminState.currentPage = 1;
-    const sInput = document.getElementById('searchInput');
-    if (sInput) sInput.value = '';
+    resetToDefaultView();
     updateVisibleColBadge();
     renderActiveColumnFiltersBar();
     loadRegistrations();

@@ -7,6 +7,7 @@ import {
   buildImpactMailFilters,
   renderImpactBodyHtml,
   mailableImpactBlocks,
+  impactDialogButtons,
 } from '../public/js/admin/windows/catalog-impact-modal.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
@@ -133,9 +134,15 @@ test('Issue #145: UI – pomocné funkce hlídače dopadu', () => {
   assert.match(html, /value="ws_block4"[^>]*disabled/);
 
   const user = (perms) => ({ permissions: perms });
-  assert.deepEqual(mailableImpactBlocks(impact, user({ canEmail: true }), ['ws_block4']).map((b) => b.fieldKey), ['ws_block4']);
-  assert.deepEqual(mailableImpactBlocks(impact, user({ canEmail: false }), ['ws_block1', 'ws_block4']), []);
-  assert.equal(mailableImpactBlocks(impact, user({ superadmin: true }), ['ws_block1', 'ws_block4']).length, 2);
+  assert.deepEqual(mailableImpactBlocks(impact, user({ canEmail: true }), ['email', 'ws_block4']).map((b) => b.fieldKey), ['ws_block4']);
+  assert.deepEqual(mailableImpactBlocks(impact, user({ canEmail: false }), ['email', 'ws_block1', 'ws_block4']), []);
+  assert.equal(mailableImpactBlocks(impact, user({ superadmin: true }), ['email', 'ws_block1', 'ws_block4']).length, 2);
+  // #411: bez Administrativy nebo sloupce e-mailu se Pošta nenabízí; blok mimo načtené sloupce by filtr zahodil.
+  const cols = ['email', 'ws_block1', 'ws_block4'];
+  assert.deepEqual(mailableImpactBlocks(impact, user({ canEmail: true, canCatalogs: true, accessAdmin: false }), cols), []);
+  assert.deepEqual(mailableImpactBlocks(impact, user({ canEmail: true, accessAdmin: true }), ['ws_block1']), []);
+  assert.deepEqual(mailableImpactBlocks(impact, user({ superadmin: true }), ['email']), []);
+  assert.deepEqual(impactDialogButtons(async () => {}, [], 1).map((b) => b.label), ['Jen archivovat', 'Storno']);
 });
 
 test('Issue #145: UI – archivace workshopu nejdřív volá /impact a dialog jde přes openModal, bez confirm()', () => {

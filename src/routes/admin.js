@@ -44,7 +44,7 @@ import { hasForbiddenFilter, restrictViewFilters } from '../domain/view-permissi
 import { findCapacityWarnings, getCatalogState } from '../services/catalog-options.service.js';
 import { assignSharedPlace } from '../services/shared-room.service.js';
 import { withPublicBedLabels } from '../db/repos/catalog-usage.repo.js';
-import { queryRegistrations, projectRegistrations } from '../services/registrations-query.service.js';
+import { queryRegistrations, projectRegistrations, buildMailTargets } from '../services/registrations-query.service.js';
 import { broadcastPublicCardUpdate } from '../services/kiosk-events.service.js';
 import { jsonObject } from './json-body.js';
 
@@ -90,6 +90,7 @@ adminRouter.get('/registrations', (req, res) => {
     pages,
     pageSize,
     rows: projectRegistrations(req.query.print === '1' ? withPublicBedLabels(pageRows) : pageRows, cols, req.perms),
+    ...(req.query.mailTargets === '1' ? { mailTargets: buildMailTargets(req.perms, rows, formId) } : {}),
   });
 });
 
@@ -230,7 +231,7 @@ adminRouter.post('/export/sheets', async (req, res) => {
     audit({
       actor: actorOf(req.user),
       action: 'export_sheets',
-      note: `Export pohledu do Google Sheets (list „${out.tabName}“, ${out.rowsCount} řádků, 2-way sync aktivní, sloupce: ${cols.join(', ')})`,
+      note: `Export pohledu do Google Sheets (list „${out.tabName}“, ${out.rowsCount} řádků, jednosměrná synchronizace MCAdmin → Sheets, sloupce: ${cols.join(', ')})`,
     });
 
     res.json(out);

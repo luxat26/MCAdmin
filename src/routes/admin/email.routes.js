@@ -25,6 +25,7 @@ import {
   getSentRegistrationMap
 } from '../../db/repos/email-history.repo.js';
 import {
+  canSeeAllRegistrationColumns,
   sanitizeCampaign,
   sanitizeCampaignDetail,
   sanitizeSentMap
@@ -92,10 +93,7 @@ emailRouter.post('/email/config', requireEmailPerm, (req, res) => {
     }
   }
   // Ochrana hesla: Pokud je heslo prázdné nebo maskované (hvězdičky/tečky), ponecháme stávající uložené heslo!
-  const rawPass = (update.smtpPass || '').trim();
-  if (!rawPass || rawPass === '********' || rawPass === '••••••••••••••••' || rawPass === '••••••••') {
-    update.smtpPass = cur.smtpPass;
-  }
+  if (!isTypedSecret(update.smtpPass)) update.smtpPass = cur.smtpPass;
 
   const prevStored = kvGet('email_config', {});
   const prevSim = prevStored.simulationMode !== undefined ? Boolean(prevStored.simulationMode) : Boolean(cur.simulationMode);
@@ -351,13 +349,13 @@ emailRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
     return res.status(403).json({ error: 'Nemáte oprávnění k prohlížení a používání e-mailových adres.' });
   }
 
-  const { recipientIds, templateId, templateKey, customSubject, customBody, skipAlreadySent } = req.body || {};
+  const { recipientIds, templateId, templateKey, customSubject, customBody, skipAlreadySent, expectedCount } = req.body || {};
   if (!Array.isArray(recipientIds) || recipientIds.length === 0) {
     return res.status(400).json({ error: 'Nebyli vybráni žádní příjemci.' });
   }
 
   const recipients = [];
-  for (const id of recipientIds) {
+  for (const id of new Set(recipientIds.map(Number))) {
     const r = getRegistration(id);
     if (r && r.email && r.email.trim()) {
       recipients.push(r);
@@ -381,7 +379,9 @@ emailRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
       customBody,
       actor: actorOf(req.user),
       skipAlreadySent: Boolean(skipAlreadySent),
-      allowedColumns: req.perms?.columns || []
+      allowedColumns: req.perms?.columns || [],
+      expectedCount,
+      canSeeSubjects: canSeeAllRegistrationColumns(req.perms)
     });
 
     res.json({
@@ -389,7 +389,7 @@ emailRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
       ...result
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message, code: err.code, count: err.count });
   }
 });
 

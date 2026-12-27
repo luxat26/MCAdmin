@@ -4,7 +4,9 @@
 //  (jen čísla, ADR-003) a nabídne 1-klik filtr dotčeného bloku do Pošty.
 // =============================================================================
 
-import { adminState, escapeHtml, showActionToast } from '../core/index.js';
+import { adminState, escapeHtml, showActionToast, whenNavSettled } from '../core/index.js';
+import { getUserPermissionsFlags } from './auth-session.js';
+import { switchActiveForm, resetRegistrationsView, syncFormSelectors } from './forms-manager.js';
 
 const IMPACT_SLUGS = new Set(['workshops', 'workshop_terms']);
 
@@ -22,16 +24,16 @@ export function buildImpactMailFilters(block) {
 }
 
 /**
- * Bloky, které smí uživatel oslovit v Poště: potřebuje canEmail a právo na sloupec bloku,
- * jinak by server filtr zahodil a Pošta by cílila na všechny.
+ * Bloky, které smí uživatel oslovit v Poště: potřebuje Administrativu, Poštu, sloupec e-mailu
+ * a sloupec bloku. Bez sloupce bloku by se filtr zahodil a Pošta by cílila na všechny.
  * @param {{ blocks: Array<{ fieldKey: string }> }} impact
  * @param {{ permissions?: object }|null} user
  * @param {string[]} availableColumns
  */
 export function mailableImpactBlocks(impact, user, availableColumns = []) {
-  const p = user?.permissions || {};
-  if (!p.superadmin && !p.canEmail) return [];
-  return (impact?.blocks || []).filter((b) => p.superadmin || availableColumns.includes(b.fieldKey));
+  const flags = getUserPermissionsFlags(user);
+  if (!flags.accessAdmin || !flags.canEmail || !availableColumns.includes('email')) return [];
+  return (impact?.blocks || []).filter((b) => availableColumns.includes(b.fieldKey));
 }
 
 /**
@@ -52,7 +54,7 @@ export function renderImpactBodyHtml(name, impact, mailableKeys = []) {
   }).join('');
   const hint = mailableKeys.length
     ? '<p class="catalog-dialog-text">Vyberte blok, jehož účastníky chcete oslovit v Poště (filtr se nastaví na jeden blok).</p>'
-    : '<p class="catalog-dialog-text">Oslovení v Poště vyžaduje oprávnění k Poště a ke sloupci bloku.</p>';
+    : '<p class="catalog-dialog-text">Oslovení v Poště vyžaduje oprávnění k Administrativě, Poště, e-mailům a ke sloupci bloku.</p>';
   return `
     <div class="catalog-warn">⚠️ Na <b>„${escapeHtml(name)}“</b> je přihlášeno celkem <b>${Number(impact.totalAffected)}</b> přihlášek.
       Po archivaci zmizí z nabídky, ale účastníkům zůstane vybraný a měli by si zvolit náhradu.</div>
@@ -61,33 +63,48 @@ export function renderImpactBodyHtml(name, impact, mailableKeys = []) {
 }
 
 /**
- * Nastaví v adminState filtr dotčeného bloku, načte všechny odpovídající registrace
- * a přepne do Pošty s cílením na vyfiltrované účastníky.
+ * Otevře Poštu s cílením přesně na přihlášené v jednom bloku. Hledání, ostatní filtry, uložený pohled,
+ * ruční výběr i stránkování by příjemce tiše zúžily, proto se zahodí.
  * @param {{ fieldKey: string, blockCode: string, count: number, values: string[] }} block
+ * @param {number} formId ročník, za který se dopad počítal
  */
-export async function openMailForImpactBlock(block) {
+export async function openMailForImpactBlock(block, formId) {
+  window.closeCatalogsWindow?.();
+  await whenNavSettled(); // na mobilu by doběhnutí kroku zpět vrátilo záložku z Pošty na Registrace
+  if (!(await window.switchToTab?.('email'))) return;
+  switchActiveForm(formId);
+  syncFormSelectors();
+  resetRegistrationsView();
+  const search = document.getElementById('searchInput');
+  if (search) search.value = '';
+  // Pošta bere adresy z načtených řádků, bez sloupce e-mailu by neměla koho oslovit.
+  if (adminState.selectedColumns.length && !adminState.selectedColumns.includes('email')) {
+    adminState.selectedColumns = [...adminState.selectedColumns, 'email'];
+  }
   adminState.columnFilters = buildImpactMailFilters(block);
-  adminState.currentPage = 1;
   adminState.currentPageSize = 'all';
-  adminState.selectedRegistrationIds.clear();
-  adminState.onlySelectedFilterActive = false;
   const pageSize = document.getElementById('pageSizeSelect');
   if (pageSize) pageSize.value = 'all';
-  window.closeCatalogsWindow?.();
-  await window.switchToTab?.('email');
-  await window.loadRegistrations?.();
   const radio = document.querySelector('input[name="emailTargetMode"][value="filtered"]');
   if (radio) radio.checked = true;
   window.updateEmailRecipientTargets?.();
-  showActionToast(`Pošta: vyfiltrováni účastníci workshopu v ${block.blockCode || block.fieldKey} (${block.count})`);
+  await window.loadRegistrations?.();
+  window.renderEmailPreview?.();
+  // Neúspěšné načtení ohlásí jen stavový řádek tabulky; `block.count` příjemců by pak nebyla pravda.
+  const rows = adminState.currentRegistrations;
+  if (!rows.length) throw new Error('účastníky se nepodařilo načíst');
+  const targeted = rows.filter((r) => r.email?.trim()).length;
+  const missing = rows.length - targeted;
+  showActionToast(`Pošta: vyfiltrováni účastníci workshopu v ${block.blockCode || block.fieldKey} (${targeted}${missing ? `, bez e-mailu ${missing}` : ''})`);
 }
 
 /**
  * Tlačítka varovného dialogu pro sdílený dialog Číselníků.
  * @param {(archived: boolean) => Promise<void>} archive
  * @param {Array<{ fieldKey: string }>} mailable
+ * @param {number} formId ročník, za který se dopad počítal
  */
-export function impactDialogButtons(archive, mailable) {
+export function impactDialogButtons(archive, mailable, formId) {
   const buttons = [{ label: 'Jen archivovat', primary: !mailable.length, onClick: () => archive(true) }];
   if (mailable.length) {
     buttons.push({
@@ -98,7 +115,7 @@ export function impactDialogButtons(archive, mailable) {
         const block = mailable.find((b) => b.fieldKey === key) || mailable[0];
         await archive(true);
         // Dialog se při přechodu zavře, chybu proto hlásí toast (archivace už proběhla).
-        await openMailForImpactBlock(block).catch((err) => showActionToast(`Archivováno, ale Poštu se nepodařilo otevřít: ${err.message}`, 'error'));
+        await openMailForImpactBlock(block, formId).catch((err) => showActionToast(`Archivováno, ale příjemci v Poště nejsou připraveni: ${err.message}`, 'error'));
       },
     });
   }

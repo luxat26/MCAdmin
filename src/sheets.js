@@ -412,7 +412,7 @@ async function syncPass(force) {
   markUnfinished(revAtStart);
   running = true;
   const started = Date.now();
-  const stats = { mode: 'one-way', fromSheets: 0, toSheets: 0, newFromSheets: 0, appended: 0, restored: 0, deletedRows: 0, conflicts: 0, issues: 0 };
+  const stats = { mode: 'one-way', toSheets: 0, appended: 0, deletedRows: 0, issues: 0 };
   try {
     const forms = allForms();
     const targets = formSheetTargets();

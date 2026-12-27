@@ -435,10 +435,11 @@ export function deleteLiveMailMessage(messageId, actor = 'admin') {
 
 /**
  * Returns a Set of registration IDs that already received the specified Live template/subject.
- * @param {{ templateKey?: string, subject?: string }} [params={}]
+ * `literalOnly` ignores personalised subjects, so the result cannot reveal their hidden values (ADR-003).
+ * @param {{ templateKey?: string, subject?: string, literalOnly?: boolean }} [params={}]
  * @returns {Set<number>}
  */
-export function getAlreadySentLiveRegistrationIds({ templateKey = '', subject = '' } = {}) {
+export function getAlreadySentLiveRegistrationIds({ templateKey = '', subject = '', literalOnly = false } = {}) {
   const key = String(templateKey || '').trim();
   const subj = String(subject || '').trim().toLowerCase();
 
@@ -453,8 +454,9 @@ export function getAlreadySentLiveRegistrationIds({ templateKey = '', subject = 
     rows = db.prepare(`
       SELECT DISTINCT registration_id
       FROM live_mail_messages
-      WHERE registration_id IS NOT NULL AND lower(trim(subject)) = ?
-    `).all(subj);
+      WHERE registration_id IS NOT NULL AND lower(trim(subject)) = ?1
+        AND (?2 = 0 OR campaign_id IN (SELECT id FROM live_mail_campaigns WHERE kind = 'bulk' AND lower(trim(subject)) = ?1))
+    `).all(subj, literalOnly ? 1 : 0);
   }
 
   return new Set(rows.map((r) => Number(r.registration_id)).filter(Boolean));

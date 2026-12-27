@@ -386,10 +386,11 @@ export async function logout() {
 export async function switchToTab(view) {
   if (['service', 'logs', 'users', 'sync', 'backups', 'audit'].includes(view)) {
     openServiceWindow(view === 'service' ? 'logs' : view);
-    return;
+    return true;
   }
   const ok = await openAdminWorkspace();
-  if (!ok) return;
+  if (!ok) return false;
   const tab = document.querySelector(`#adminTabs .win-tab[data-view="${view}"]`);
   if (tab) tab.click();
+  return true;
 }

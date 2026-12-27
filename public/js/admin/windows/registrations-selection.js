@@ -69,9 +69,8 @@ export function toggleSelectAllVisibleRows(isChecked) {
   updateManualSelectionUI();
 }
 
-export function clearManualSelection() {
-  adminState.selectedRegistrationIds.clear();
-  adminState.onlySelectedFilterActive = false;
+/** Shows the table and the selection bar with nothing selected (state is cleared by the caller). */
+export function resetManualSelectionUI() {
   const toggleBtn = document.getElementById('btnToggleOnlySelected');
   if (toggleBtn) {
     toggleBtn.textContent = '👁️ Zobrazit jen vybrané';
@@ -85,6 +84,12 @@ export function clearManualSelection() {
     selectAll.indeterminate = false;
   }
   updateManualSelectionUI();
+}
+
+export function clearManualSelection() {
+  adminState.selectedRegistrationIds.clear();
+  adminState.onlySelectedFilterActive = false;
+  resetManualSelectionUI();
   if (adminState.currentRegistrations && adminState.currentRegistrations.length) {
     renderTableRows(adminState.currentRegistrations, adminState.selectedColumns);
   }
@@ -110,6 +115,8 @@ export function toggleOnlySelectedFilter() {
   }
 
   renderTableRows(adminState.currentRegistrations, adminState.selectedColumns);
+  updateEmailRecipientTargets();
+  updateLiveMailRecipientTargets();
 }
 
 export function updateManualSelectionUI() {
@@ -150,10 +157,7 @@ export function updateManualSelectionUI() {
   if (btnLiveMail) btnLiveMail.style.display = canLiveMail ? 'inline-block' : 'none';
 
   // Update target radio count in Pošta & Pošta Live
-  const emailSelectedCountEl = document.getElementById('emailTargetSelectedCount');
-  if (emailSelectedCountEl) {
-    emailSelectedCountEl.textContent = count;
-  }
+  updateEmailRecipientTargets();
   updateLiveMailRecipientTargets();
 
   // Update selectAll checkbox state
@@ -210,7 +214,8 @@ export function exportSelectedData(format) {
 
   const ids = Array.from(adminState.selectedRegistrationIds).join(',');
   const cols = adminState.selectedColumns.join(',');
-  const url = `/api/admin/export?format=${format}&ids=${encodeURIComponent(ids)}&columns=${encodeURIComponent(cols)}&sort=${adminState.currentSort}&dir=${adminState.currentDir}`;
+  const formParam = adminState.currentFormId ? `&formId=${encodeURIComponent(adminState.currentFormId)}` : '';
+  const url = `/api/admin/export?format=${format}&ids=${encodeURIComponent(ids)}&columns=${encodeURIComponent(cols)}&sort=${adminState.currentSort}&dir=${adminState.currentDir}${formParam}`;
 
   showActionToast(`Exportuji ${adminState.selectedRegistrationIds.size} vybraných do ${format.toUpperCase()}...`);
   const a = document.createElement('a');
