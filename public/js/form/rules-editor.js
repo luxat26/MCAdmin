@@ -31,7 +31,11 @@ function fieldOptionsHtml(selected) {
   const missing = selected && !state.fields.some((f) => f.key === selected)
     ? `<option value="${esc(selected)}" selected>⚠️ ${esc(selected)} (smazáno)</option>`
     : '';
-  return missing + state.fields.map((f) => `<option value="${esc(f.key)}" ${f.key === selected ? 'selected' : ''}>${esc(f.label || f.key)}${f.enabled ? '' : ' (vypnuto)'}</option>`).join('');
+  return missing + state.fields.map((f) => {
+    const unavailable = f.enabled === false || f.deleted;
+    const label = unavailable ? `⚠️ ${f.label || f.key} (nedostupná)` : (f.label || f.key);
+    return `<option value="${esc(f.key)}" ${f.key === selected ? 'selected' : ''}>${esc(label)}</option>`;
+  }).join('');
 }
 
 function valueControl(key, value, act, { multiple = false } = {}) {
