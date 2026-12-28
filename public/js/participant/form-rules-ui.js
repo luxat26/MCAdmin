@@ -78,7 +78,7 @@ function controlValue(el, field) {
 export function readFormValues(form, fields) {
   const values = {};
   for (const f of fields || []) {
-    if (INTERNAL_FIELD_KEYS.has(f.key)) continue;
+    if (INTERNAL_FIELD_KEYS.has(f.key) || f.enabled === false || f.deleted) continue;
     const el = form.elements[f.key] || {}; // otázka, kterou stránka nezobrazuje, je nevyplněná
     values[f.key] = el.dataset?.ruleOwnValue ?? controlValue(el, f);
   }
@@ -89,7 +89,8 @@ export function readFormValues(form, fields) {
 function readRuleInput(form, formMeta) {
   const fields = formMeta?.fields || [];
   const values = readFormValues(form, fields);
-  return [withBuiltInRules(formMeta?.rules, values), values, buildFieldGroups(fields.filter((f) => f.key in values))];
+  const availableKeys = fields.filter((f) => !INTERNAL_FIELD_KEYS.has(f.key) && f.enabled !== false && !f.deleted).map((f) => f.key);
+  return [withBuiltInRules(formMeta?.rules, values, availableKeys), values, buildFieldGroups(fields.filter((f) => f.key in values))];
 }
 
 /**

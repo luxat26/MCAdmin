@@ -4,7 +4,7 @@
 //  Ukládá se samostatně přes PUT /api/admin/forms/:id/rules (validuje server).
 // ==========================================================================
 
-import { FORM_SECTIONS } from '../shared/form-rules.js';
+import { FORM_SECTIONS, INTERNAL_FIELD_KEYS, conditionFields } from '../shared/form-rules.js';
 
 const OP_LABELS = { eq: 'je', neq: 'není', in: 'je jedna z', contains: 'obsahuje', empty: 'je prázdné', not_empty: 'je vyplněné' };
 const ACTION_LABELS = { hide: 'Skrýt otázky', hide_section: 'Skrýt celou sekci', set: 'Vyplnit otázku', discount: 'Přidat slevu' };
@@ -20,6 +20,13 @@ const esc = (s) => String(s ?? '')
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
 
+function isFieldUnavailable(key) {
+  if (!key) return false;
+  if (INTERNAL_FIELD_KEYS.has(key)) return true;
+  const f = state.fields.find((x) => x.key === key);
+  return !f || f.enabled === false || !!f.deleted;
+}
+
 function optionsOf(key) {
   const f = state.fields.find((x) => x.key === key);
   if (!f) return [];
@@ -31,7 +38,11 @@ function fieldOptionsHtml(selected) {
   const missing = selected && !state.fields.some((f) => f.key === selected)
     ? `<option value="${esc(selected)}" selected>⚠️ ${esc(selected)} (smazáno)</option>`
     : '';
-  return missing + state.fields.map((f) => `<option value="${esc(f.key)}" ${f.key === selected ? 'selected' : ''}>${esc(f.label || f.key)}${f.enabled ? '' : ' (vypnuto)'}</option>`).join('');
+  return missing + state.fields.map((f) => {
+    const unavailable = f.enabled === false || !!f.deleted || INTERNAL_FIELD_KEYS.has(f.key);
+    const label = unavailable ? `⚠️ ${f.label || f.key} (nedostupná)` : (f.label || f.key);
+    return `<option value="${esc(f.key)}" ${f.key === selected ? 'selected' : ''}>${esc(label)}</option>`;
+  }).join('');
 }
 
 function valueControl(key, value, act, { multiple = false } = {}) {
@@ -52,7 +63,9 @@ function valueControl(key, value, act, { multiple = false } = {}) {
 const isLeaf = (c) => Boolean(c && c.field !== undefined);
 
 function defaultLeaf() {
-  const first = state.fields.find((f) => optionsOf(f.key).length) || state.fields[0];
+  const first = state.fields.find((f) => !isFieldUnavailable(f.key) && optionsOf(f.key).length)
+    || state.fields.find((f) => !isFieldUnavailable(f.key))
+    || state.fields[0];
   return { field: first?.key || '', op: 'eq', value: '' };
 }
 
@@ -132,10 +145,14 @@ function ruleHtml(rule, ri) {
       </div>`;
     }).join('');
   }
+  const hasUnavailable = conditionFields(rule.when).some((k) => isFieldUnavailable(k));
+  const unavailableBadge = hasUnavailable
+    ? ' <span class="badge-tag badge-yellow" data-role="unavailable-badge" title="Pravidlo se neuplatní – odkazuje na otázku nedostupnou v tomto ročníku">⚠️ Neplatí (nedostupná otázka)</span>'
+    : '';
   return `<div class="rules-card" data-ri="${ri}" style="border: 1px solid #7f9db9; background: ${rule.enabled === false ? '#f2f2f2' : '#fff'}; padding: 6px; margin-bottom: 6px;">
     <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
       <label style="font-size: 11px;"><input type="checkbox" class="win-checkbox" data-act="toggle" ${rule.enabled === false ? '' : 'checked'} ${dis}> Zapnuto</label>
-      ${whenHeaderHtml}
+      ${whenHeaderHtml}${unavailableBadge}
       ${state.canEdit ? `<button type="button" class="win-btn" data-act="del-rule" style="margin-left: auto;" title="Smazat podmínku (do uložení lze vrátit znovunačtením)">🗑 Smazat</button>` : ''}
     </div>
     ${whenRowsHtml}
