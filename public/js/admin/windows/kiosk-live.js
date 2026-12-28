@@ -2,7 +2,7 @@
 //  Win98 Admin Window: Real-Time SSE Live Sync for NFC Kiosk & Prezence
 // =============================================================================
 
-import { adminState, onWindowLifecycle } from '../core/index.js';
+import { onWindowLifecycle } from '../core/index.js';
 import { loadKioskParticipants } from './nfc-kiosk.js';
 import { loadKioskModes, loadSelectedParticipantModes } from './nfc-scanner.js';
 
@@ -31,8 +31,8 @@ export function scheduleKioskLiveRefresh() {
     refreshTimer = null;
     if (!isKioskWindowOpen()) return;
     const tasks = [loadKioskParticipants(), loadKioskModes()];
-    if (adminState.kioskSelectedId && isBackdropVisible('kioskParticipantModesModalBackdrop')) {
-      tasks.push(loadSelectedParticipantModes(adminState.kioskSelectedId));
+    if (isBackdropVisible('kioskParticipantModesModalBackdrop')) {
+      tasks.push(loadSelectedParticipantModes());
     }
     Promise.all(tasks).catch(() => {});
   }, 150);

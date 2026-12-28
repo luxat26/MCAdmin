@@ -2234,7 +2234,7 @@
                 <fieldset class="win-fieldset" style="padding: 8px;">
                   <legend class="win-legend">🪪 NFC karta</legend>
                   <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
-                    <button type="button" class="win-btn btn-default kiosk-one-tap-btn" id="kioskPairOneTapBtn" onclick="pairSelectedParticipantNfcTag()">
+                    <button type="button" class="win-btn btn-default kiosk-one-tap-btn" id="kioskPairOneTapBtn" onclick="pairSelectedParticipantNfcTag(event)">
                       📡 Přiřadit NFC
                     </button>
                     <div id="kioskPairSuccessFlash" class="kiosk-pair-success-flash" style="display: none;">
@@ -2426,7 +2426,7 @@
         </div>
 
         <div style="display: flex; justify-content: flex-end; gap: 6px; border-top: 1px solid #808080; padding-top: 8px; margin-top: 4px;">
-          <button type="submit" class="win-btn btn-default">💾 Vytvořit</button>
+          <button type="submit" class="win-btn btn-default" id="kioskCreateModeSubmitBtn">💾 Vytvořit</button>
         </div>
       </form>
     </div>
@@ -2503,8 +2503,7 @@
   </div>
 
   <script type="module" src="/js/admin/core/index.js?v=47"></script>
-  <script type="module" src="/js/admin/windows/nfc-kiosk.js?v=32"></script>
-  <script type="module" src="/js/admin/windows/kiosk-live.js?v=30"></script>
+  <script type="module" src="/js/admin/windows/kiosk-live.js?v=31"></script>
   <script type="module" src="/js/admin/windows/service-logs.js?v=28"></script>
   <script type="module" src="/js/admin/windows/feedback-tickets.js?v=3"></script>
   <script type="module" src="/js/admin/windows/service-window.js?v=33"></script>

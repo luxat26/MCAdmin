@@ -248,6 +248,8 @@ function showKioskError(message) {
   setElDisplay('kioskErrorBox', 'block');
 }
 
+let lookupSeq = 0;
+
 /**
  * Fetches participant card data from `GET /api/kiosk/lookup?uid=<code >` and renders Mode 2.
  * @param {string} rawInput
@@ -262,10 +264,11 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
     return null;
   }
 
+  const seq = ++lookupSeq; // odpověď na dřívější visačku nesmí přepsat pozdější
   const isGuest = isKioskGuestUid(uid);
   if (!isGuest && !skipStaff && typeof window !== 'undefined' && typeof window.__kioskStaffInterceptUid === 'function') {
     const handled = await window.__kioskStaffInterceptUid(uid);
-    if (handled) return null;
+    if (handled || seq !== lookupSeq) return null;
   }
   setElDisplay('kioskStaffResultView', 'none');
 
@@ -275,6 +278,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
   try {
     const res = await fetch(isGuest ? `/api/kiosk/guest?_t=${Date.now()}` : `/api/kiosk/lookup?uid=${encodeURIComponent(uid)}&_t=${Date.now()}`);
     const data = await res.json();
+    if (seq !== lookupSeq) return null;
     if (!res.ok || !data?.card) {
       showKioskError(data?.error || 'Visačka s tímto kódem nebyla nalezena.');
       return null;
@@ -282,6 +286,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
     card = data.card;
     if (canCache) saveKioskCardCache(uid, card);
   } catch (err) {
+    if (seq !== lookupSeq) return null;
     const cached = canCache ? loadKioskCardCache(uid) : null;
     if (!cached) {
       showKioskError(`Chyba komunikace se serverem: ${err.message}`);
@@ -315,6 +320,7 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
       if (fromStaff) setElDisplay('kioskTitleResetBtn', 'inline-flex');
       if (!offlineSavedAt) await markKioskLiveMessagesReadIfVisible(kioskState);
     }
+    if (seq !== lookupSeq || kioskState.currentUid !== uid) return card; // mezitím zavřená nebo vystřídaná karta
 
     if (kioskState.isDirectPassMode || fromStaff) stopKioskCountdown();
     else startKioskCountdown(KIOSK_AUTO_RESET_SECONDS);

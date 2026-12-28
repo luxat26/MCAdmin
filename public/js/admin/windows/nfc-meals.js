@@ -8,36 +8,57 @@ import { MEAL_TYPES, MEAL_DAYS, defaultMealDay, defaultMealType } from '../../sh
 
 export const MEAL_VIEW = 'meal';
 
-const mealState = { day: '', type: '', manual: false, eventDays: [], issued: null };
+const mealState = { formId: null, loaded: false, day: '', type: '', manual: false, eventDays: [], issued: null };
+let mealSummarySeq = 0;
 
-function formParam() {
+function currentEdition() {
   const raw = adminState.currentFormId;
-  return raw && raw !== 'all' ? `formId=${encodeURIComponent(String(raw))}&` : '';
+  return raw && raw !== 'all' ? String(raw) : '';
+}
+
+/** Den, jídlo i počet patří jednomu ročníku: po jeho přepnutí začíná volba znovu. */
+function syncMealEdition() {
+  const formId = currentEdition();
+  if (mealState.formId === formId) return;
+  mealSummarySeq += 1;
+  Object.assign(mealState, { formId, loaded: false, day: '', type: '', manual: false, eventDays: [], issued: null });
+  renderMealControls();
 }
 
 /** Nastaví výchozí den a jídlo podle času, pokud je obsluha ručně nepřepnula. */
 export function applyMealDefaults(now = new Date()) {
   if (mealState.manual && mealState.day && mealState.type) return mealState;
-  mealState.day = defaultMealDay(mealState.eventDays, now);
-  mealState.type = defaultMealType(now);
+  const day = defaultMealDay(mealState.eventDays, now);
+  const type = defaultMealType(now);
+  if (day !== mealState.day || type !== mealState.type) mealState.issued = null;
+  Object.assign(mealState, { day, type });
   return mealState;
 }
 
 /** Načte dny akce a počet vydaných porcí pro aktuální volbu. */
 export async function loadMealSummary() {
+  syncMealEdition();
+  if (mealState.day) applyMealDefaults();
+  const seq = ++mealSummarySeq;
+  const isStale = () => seq !== mealSummarySeq || mealState.formId !== currentEdition();
   try {
+    const formParam = mealState.formId ? `formId=${encodeURIComponent(mealState.formId)}&` : '';
     const choice = mealState.day && mealState.type ? `day=${encodeURIComponent(mealState.day)}&type=${mealState.type}` : '';
-    const res = await apiFetch(`/api/admin/kiosk/meals/summary?${formParam()}${choice}`);
-    const data = await res.json();
-    if (res.ok) {
+    const res = await apiFetch(`/api/admin/kiosk/meals/summary?${formParam}${choice}`);
+    const data = await res.json().catch(() => null);
+    if (isStale()) return mealState;
+    if (res.ok && data) {
       mealState.eventDays = Array.isArray(data.eventDays) ? data.eventDays : [];
+      mealState.loaded = true;
       if (!mealState.day) {
         applyMealDefaults();
         return loadMealSummary();
       }
       mealState.issued = data.issued;
     }
-  } catch {}
+  } catch {
+    if (isStale()) return mealState;
+  }
   renderMealControls();
   return mealState;
 }
@@ -63,6 +84,7 @@ export function renderMealControls() {
 
 /** Ruční přepnutí dne a/nebo jídla (null = beze změny). */
 export function setKioskMealChoice(day, type) {
+  syncMealEdition();
   if (day) mealState.day = day;
   if (type) mealState.type = type;
   mealState.manual = true;
@@ -81,24 +103,34 @@ export function resetKioskMealChoice() {
 /**
  * Pípnutí na výdeji: před skenem obnoví automatickou volbu (např. po 10:30 přepne na oběd).
  * @param {string} uid
- * @param {boolean} [force=false]
+ * @param {{ day: string, type: string }|null} [shownMeal] „Přesto vydat“ vydává přesně to jídlo,
+ *   které ukázala karta, i když se volba mezitím změnila
  * @returns {Promise<{ res: Response, data: object }>}
  */
-export async function postMealScan(uid, force = false) {
-  // „Přesto vydat“ vydává přesně to jídlo, které ukázala karta (bez přepočtu podle času).
-  if (!force) {
+export async function postMealScan(uid, shownMeal = null) {
+  if (!shownMeal) {
+    syncMealEdition();
+    if (!mealState.loaded) await loadMealSummary(); // bez dnů akce by se den hádal z kalendáře
+    if (!mealState.loaded || mealState.formId !== currentEdition()) {
+      return { res: { ok: false, status: 503 }, data: { error: 'Nepodařilo se načíst dny akce. Zkuste skenovat znovu.' } };
+    }
     const before = `${mealState.day}:${mealState.type}`;
     applyMealDefaults();
     if (`${mealState.day}:${mealState.type}` !== before) renderMealControls();
   }
+  const { day, type } = shownMeal || mealState;
+  const { formId } = mealState;
   const res = await apiFetch('/api/admin/kiosk/meals/scan', {
     method: 'POST',
-    body: JSON.stringify({ nfcUid: uid, day: mealState.day, type: mealState.type, force })
+    body: JSON.stringify({ nfcUid: uid, day, type, force: Boolean(shownMeal) })
   });
-  const data = await res.json();
-  if (res.ok && data.status === 'ok') {
-    mealState.issued = (Number(mealState.issued) || 0) + 1;
-    renderMealControls();
+  const data = await res.json().catch(() => null);
+  if (res.ok && data?.status === 'ok') {
+    if (mealState.formId === formId && mealState.day === day && mealState.type === type && mealState.issued !== null) {
+      mealState.issued += 1;
+      renderMealControls();
+    }
+    loadMealSummary(); // dřív odeslaný dotaz na počet tento výdej nemusí znát
   }
   return { res, data };
 }
