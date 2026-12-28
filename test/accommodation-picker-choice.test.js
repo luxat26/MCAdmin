@@ -279,6 +279,7 @@ test('#376 jen objekt: zámek, který závisí na výběru ubytování, nechá �
     'zvolený objekt': [[lockGym(isHotel)], '', GYM.name],
     'zájem i zvolený objekt': [[lockGym(wantsStay), lockGym(isHotel)], '', GYM.name],
     'skupina podmínek': [[lockGym(is('gender', 'Žena'), isHotel)], '', GYM.name],
+    'přes jiné pravidlo': [[{ when: { field: 'accommodation_house', op: 'not_empty' }, then: [{ action: 'hide', fields: ['gender'] }] }, lockGym({ field: 'gender', op: 'empty' })], '', GYM.name, GYM.name],
     'přes nedostupné interní pole se neuplatní': [[{ when: { field: 'accommodation_house', op: 'not_empty' }, then: [{ action: 'set', field: 'referral', value: 'Web', lock: true }] }, lockGym(is('referral', 'Web'))], '', HOTEL.name, NONE.name],
     'nezávislý zámek a sleva podle zájmu': [[lockGym(is('gender', 'Muž')), { when: wantsStay, then: [{ action: 'discount', label: 'Sleva', amount: 40 }] }], GYM.name, GYM.name, GYM.name, 40],
   };

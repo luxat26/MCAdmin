@@ -243,12 +243,7 @@ publicRouter.post('/api/register', ...jsonObject({ limit: '50kb' }), (req, res) 
   // Skrytí, vyplnění i slevy vycházejí z jednoho vyhodnocení nad stejnými odpověďmi, jaké vyhodnotila stránka (#351, #375).
   const input = normalizeFormInput(body, form.fieldsConfig, { catalogState, excludeKeys: INTERNAL_FIELD_KEYS });
   const fieldGroups = buildFieldGroups(FIELDS.filter((f) => f.key in input), form.fieldsConfig);
-  const availableKeys = FIELDS.filter((field) => {
-    const config = form.fieldsConfig?.[field.key] || {};
-    return !INTERNAL_FIELD_KEYS.has(field.key)
-      && !config.deleted && (config.enabled !== undefined ? config.enabled : field.defaultEnabled !== false);
-  }).map((field) => field.key);
-  const ruled = resolveRules(withBuiltInRules(getFormRules(form.id), input, availableKeys), input, fieldGroups);
+  const ruled = resolveRules(withBuiltInRules(getFormRules(form.id), input), input, fieldGroups);
   const hiddenKeys = new Set([...ruled.hiddenFields, ...INTERNAL_FIELD_KEYS]);
   // Ročník bez ubytovacích objektů (#457): není z čeho vybrat, prázdná pole ubytování proto nejsou povinná.
   // Vyplněný objekt (stránka otevřená před archivací) dál odmítne checkAccommodationChoice().

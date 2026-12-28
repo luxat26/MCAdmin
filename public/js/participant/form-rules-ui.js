@@ -78,7 +78,7 @@ function controlValue(el, field) {
 export function readFormValues(form, fields) {
   const values = {};
   for (const f of fields || []) {
-    if (INTERNAL_FIELD_KEYS.has(f.key)) continue;
+    if (INTERNAL_FIELD_KEYS.has(f.key) || f.enabled === false || f.deleted) continue;
     const el = form.elements[f.key] || {}; // otázka, kterou stránka nezobrazuje, je nevyplněná
     values[f.key] = el.dataset?.ruleOwnValue ?? controlValue(el, f);
   }

@@ -224,7 +224,7 @@ function applyOnce(rules, values, fieldGroups) {
       else if (a.action === 'hide_section') {
         const groups = FORM_SECTIONS.find((s) => s.id === a.section)?.groups || [];
         for (const [key, group] of Object.entries(fieldGroups)) if (groups.includes(group)) hiddenFields.add(key);
-      } else if (a.action === 'set') sets[a.field] = { value: a.value, lock: a.field === 'sibling_discount' ? false : !!a.lock };
+      } else if (a.action === 'set') sets[a.field] = { value: a.value, lock: a.field === 'sibling_discount' && low(a.value) === 'ano' ? false : !!a.lock };
       else if (a.action === 'discount') {
         discounts.push(a.percent !== undefined
           ? { label: a.label || '', percent: a.percent }
@@ -237,7 +237,7 @@ function applyOnce(rules, values, fieldGroups) {
   return { hiddenFields, sets, discounts };
 }
 
-const conditionFields = (cond) => (cond?.all || cond?.any)?.flatMap(conditionFields) ?? [cond?.field];
+export const conditionFields = (cond) => (cond?.all || cond?.any)?.flatMap(conditionFields) ?? [cond?.field];
 
 /** Je pole v podmínce pravidla (vč. skupin all/any)? */
 export const dependsOnField = (rule, key) => conditionFields(rule?.when).includes(key);
