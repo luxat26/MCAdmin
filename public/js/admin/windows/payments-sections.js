@@ -32,7 +32,8 @@ function renderPersonSection(key) {
   const def = PERSON_SECTIONS[key];
   // Server posílá jen sekce a údaje, na které má správce právo.
   if (key === 'overdue' && !adminState.payments.overview.overdue) return '';
-  const showMail = Boolean(adminState.payments.overview.templateKeys);
+  const canEmail = Boolean(adminState.currentUser?.permissions?.canEmail || adminState.currentUser?.permissions?.superadmin);
+  const showMail = canEmail && Boolean(adminState.payments.overview.templateKeys);
   const items = sectionItems(key);
   const rows = items.map((it) => {
     const mailed = it.mailEligible === false;

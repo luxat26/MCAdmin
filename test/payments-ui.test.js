@@ -87,6 +87,7 @@ test('#190 moduly Platby: pravidla projektu', async (t) => {
     assert.match(sources['payments.js'], /paySaveDueBtn[\s\S]*?finally[\s\S]*?payRecheckBtn/);
     assert.match(sources['payments.js'], /payPreview button\[data-pay-action="apply"\]/);
     assert.match(sources['payments-sections.js'], /action === 'ignore'[\s\S]*?btn\.disabled = true/);
+    assert.match(sources['payments-sections.js'], /canEmail[\s\S]*?showMail = canEmail/);
     assert.match(sources['payments-assign.js'], /ctx\.amounts\.has\(r\.id\)/);
     assert.match(sources['payments-assign.js'], /ctx\.formId !== 'all'/);
   });
