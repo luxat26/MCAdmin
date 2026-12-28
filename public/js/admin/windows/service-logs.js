@@ -40,10 +40,12 @@ async function copyTextToClipboard(text) {
     ta.style.position = 'fixed';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
-    ta.select?.();
-    const ok = Boolean(document.execCommand?.('copy'));
-    try { document.body.removeChild(ta); } catch {}
-    return ok;
+    try {
+      ta.select?.();
+      return Boolean(document.execCommand?.('copy'));
+    } finally {
+      try { document.body.removeChild(ta); } catch {}
+    }
   }
   return false;
 }
