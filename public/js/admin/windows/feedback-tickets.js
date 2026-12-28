@@ -4,11 +4,13 @@
 
 import { apiFetch, escapeHtml, fmtDate, showActionToast, adminState, updateAdminState, openImageLightbox, closeImageLightbox } from '../core/index.js';
 import { saveFeedbackDraft, restoreFeedbackDraft, bindFeedbackDraftInputs } from './feedback-draft.js';
+import { compressFeedbackImageFile, addFeedbackDraftFiles as addAttachmentFiles } from './feedback-attachments.js';
 
-const MAX_ATTACHMENTS = 3;
-const MAX_IMAGE_DIM = 1600;
-const MAX_DATA_URL_LEN = 2_100_000;
 const SAFE_DATA_IMG_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+let serviceFeedbackLoadSeq = 0;
+let serviceFeedbackSelectionSeq = 0;
+let serviceFeedbackDebounce;
+let feedbackSubmitInFlight = false;
 const CATEGORY_LABELS = { idea: '💡 Nápad', bug: '🐛 Chyba', change: '🔧 Úprava' };
 const STATUS_LABELS = { new: '🆕 Nový', in_progress: '⏳ V řešení', resolved: '✅ Vyřešeno', rejected: '❌ Zamítnuto' };
 
@@ -26,15 +28,6 @@ function loadImageElement(src) {
     el.onload = () => resolve(el);
     el.onerror = () => reject(new Error('Obrázek se nepodařilo dekódovat.'));
     el.src = src;
-  });
-}
-
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Nepodařilo se načíst obrázek.'));
-    reader.readAsDataURL(file);
   });
 }
 
@@ -107,35 +100,7 @@ export function switchDesktopFeedbackTab(tab = 'new') {
  * @param {File|Blob} file
  * @returns {Promise<{ name: string, mimeType: string, dataUrl: string }>}
  */
-export async function compressFeedbackImageFile(file) {
-  if (!file || !String(file.type || '').startsWith('image/')) {
-    throw new Error('Vybraný soubor není podporovaný obrázek.');
-  }
-  const rawUrl = await readFileAsDataUrl(file);
-  const baseName = String(file.name || 'screenshot.jpg').slice(0, 120);
-  if (typeof document === 'undefined' || typeof Image === 'undefined') {
-    return { name: baseName, mimeType: file.type || 'image/jpeg', dataUrl: rawUrl };
-  }
-  try {
-    const img = await loadImageElement(rawUrl);
-    const w = img.naturalWidth || img.width || 0;
-    const h = img.naturalHeight || img.height || 0;
-    const scale = Math.max(w, h) > MAX_IMAGE_DIM ? MAX_IMAGE_DIM / Math.max(w, h) : 1;
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext?.('2d');
-    if (!ctx || !w || !h) return { name: baseName, mimeType: file.type || 'image/jpeg', dataUrl: rawUrl };
-    canvas.width = Math.max(1, Math.round(w * scale));
-    canvas.height = Math.max(1, Math.round(h * scale));
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const jpegUrl = canvas.toDataURL('image/jpeg', 0.82);
-    if (SAFE_DATA_IMG_RE.test(jpegUrl) && (jpegUrl.length <= rawUrl.length || scale < 1 || rawUrl.length > MAX_DATA_URL_LEN)) {
-      return { name: `${baseName.replace(/\.[^.]+$/, '')}.jpg`, mimeType: 'image/jpeg', dataUrl: jpegUrl };
-    }
-  } catch {}
-  return { name: baseName, mimeType: file.type || 'image/png', dataUrl: rawUrl };
-}
+export { compressFeedbackImageFile } from './feedback-attachments.js';
 
 /**
  * Adds up to 3 image files into feedbackDraftAttachments after client-side compression.
@@ -143,31 +108,7 @@ export async function compressFeedbackImageFile(file) {
  * @returns {Promise<number>}
  */
 export async function addFeedbackDraftFiles(fileList) {
-  const files = Array.from(fileList || []).filter((f) => String(f?.type || '').startsWith('image/'));
-  if (!files.length) return 0;
-  const current = Array.isArray(adminState.feedbackDraftAttachments) ? [...adminState.feedbackDraftAttachments] : [];
-  let added = 0;
-  for (const file of files) {
-    if (current.length >= MAX_ATTACHMENTS) {
-      showActionToast('Lze přiložit maximálně 3 obrázky.', 'error');
-      break;
-    }
-    try {
-      const item = await compressFeedbackImageFile(file);
-      if (item.dataUrl.length > MAX_DATA_URL_LEN) {
-        showActionToast(`Obrázek "${item.name}" je příliš velký i po kompresi.`, 'error');
-        continue;
-      }
-      current.push(item);
-      added++;
-    } catch (err) {
-      showActionToast(err.message || 'Zpracování obrázku selhalo.', 'error');
-    }
-  }
-  updateAdminState({ feedbackDraftAttachments: current });
-  renderFeedbackDraftAttachments();
-  if (added > 0) showActionToast(`Přiloženo obrázků: ${added}`);
-  return added;
+  return addAttachmentFiles(fileList, renderFeedbackDraftAttachments);
 }
 
 /** Handles file picker selection inside the desktop feedback form. @param {Event} event */
@@ -230,6 +171,10 @@ export async function submitDesktopFeedbackTicket(event) {
   const description = String(descEl?.value || '').trim();
   if (subject.length < 2) { showActionToast('Vyplňte předmět ticketu (alespoň 2 znaky).', 'error'); return null; }
   if (description.length < 3) { showActionToast('Vyplňte popis zpětné vazby.', 'error'); return null; }
+  const submitBtn = event?.submitter || document.querySelector?.('#desktopFeedbackWindow button[type="submit"]');
+  if (feedbackSubmitInFlight || submitBtn?.disabled) return null;
+  feedbackSubmitInFlight = true;
+  if (submitBtn) submitBtn.disabled = true;
 
   const context = {
     path: window.location?.pathname || '/admin',
@@ -254,6 +199,9 @@ export async function submitDesktopFeedbackTicket(event) {
   } catch (err) {
     showActionToast(`Chyba odeslání ticketu: ${err.message}`, 'error');
     return null;
+  } finally {
+    feedbackSubmitInFlight = false;
+    if (submitBtn) submitBtn.disabled = false;
   }
 }
 
@@ -381,9 +329,11 @@ export async function loadServiceFeedbackTickets(showToastOnDone = false) {
   if (search) qs.set('q', search);
 
   try {
+    const requestSeq = ++serviceFeedbackLoadSeq;
     const qStr = qs.toString();
     const res = await apiFetch(qStr ? `/api/admin/feedback?${qStr}` : '/api/admin/feedback');
     const data = await res.json();
+    if (requestSeq !== serviceFeedbackLoadSeq) return null;
     if (!res.ok) { showActionToast(data?.error || 'Nepodařilo se načíst tickety.', 'error'); return null; }
     const rows = Array.isArray(data.rows) ? data.rows : [];
     const summary = data.summary || { total: rows.length, newCount: 0, inProgressCount: 0, resolvedCount: 0, rejectedCount: 0 };
@@ -410,7 +360,8 @@ export async function loadServiceFeedbackTickets(showToastOnDone = false) {
 
 /** Reloads feedback tickets when any Service filter changes. */
 export function onServiceFeedbackFilterChange() {
-  loadServiceFeedbackTickets(false);
+  clearTimeout(serviceFeedbackDebounce);
+  serviceFeedbackDebounce = setTimeout(() => loadServiceFeedbackTickets(false), 200);
 }
 
 /** Clears the search filter input in Service Tickets and reloads. */
@@ -425,6 +376,7 @@ export function clearServiceFeedbackSearch() {
 /** Selects a ticket row, fetches full detail + aiPrompt, and renders detail pane. @param {number} id */
 export async function selectServiceFeedbackTicket(id) {
   const numId = Number(id);
+  const requestSeq = ++serviceFeedbackSelectionSeq;
   updateAdminState({ serviceFeedbackSelectedId: numId });
   const tbody = typeof document !== 'undefined' ? document.getElementById('srvFbTableBody') : null;
   const rows = tbody?.querySelectorAll?.('tr[data-ticket-id]');
@@ -436,6 +388,7 @@ export async function selectServiceFeedbackTicket(id) {
   try {
     const res = await apiFetch(`/api/admin/feedback/${numId}`);
     const data = await res.json();
+    if (requestSeq !== serviceFeedbackSelectionSeq || Number(adminState.serviceFeedbackSelectedId) !== numId) return;
     if (!res.ok) { showActionToast(data?.error || 'Nepodařilo se načíst detail ticketu.', 'error'); return; }
     renderServiceFeedbackDetail(data.ticket, data.aiPrompt || '');
   } catch (err) {
