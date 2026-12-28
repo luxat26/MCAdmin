@@ -54,14 +54,19 @@ async function copyStudioShareLink() {
   showActionToast(copyLinkToast(result, 'Odkaz pro účastníky'));
 }
 
+let isTogglingFormActive = false;
+
 async function toggleFormActiveQuick() {
   if (isLecturerPortalActive()) return toggleLecturerPortalOpen();
-  if (!studio.currentForm) return;
+  if (!studio.currentForm || isTogglingFormActive) return;
   if (!hasStudioManagePerm()) {
     showActionToast('Nemáte oprávnění měnit stav formuláře', 'error');
     return;
   }
+  const btn = document.getElementById('quickStatusToggleBtn');
   const nextActive = studio.currentForm.is_active ? 0 : 1;
+  isTogglingFormActive = true;
+  if (btn) btn.disabled = true;
   try {
     const res = await fetch(`/api/admin/forms/${studio.currentForm.id}`, {
       method: 'PATCH',
@@ -71,7 +76,7 @@ async function toggleFormActiveQuick() {
       },
       body: JSON.stringify({ isActive: !!nextActive }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Chyba při změně stavu');
     studio.currentForm = data.form;
     const idx = studio.availableForms.findIndex((f) => f.id === studio.currentForm.id);
@@ -82,6 +87,9 @@ async function toggleFormActiveQuick() {
     showActionToast(studio.currentForm.is_active ? 'Formulář otevřen pro veřejnost' : 'Formulář uzavřen pro veřejnost');
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    isTogglingFormActive = false;
+    if (btn) btn.disabled = false;
   }
 }
 
