@@ -135,6 +135,9 @@ export function onPaymentsEditionChange() {
 }
 
 async function saveDueDays() {
+  const btn = $('paySaveDueBtn');
+  if (btn?.disabled) return;
+  if (btn) btn.disabled = true;
   try {
     const dueDays = Number($('payDueDays').value);
     await callApi('settings', { method: 'PUT', body: { dueDays } });
@@ -142,10 +145,15 @@ async function saveDueDays() {
     await loadOverview();
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
 async function recheck() {
+  const btn = $('payRecheckBtn');
+  if (btn?.disabled) return;
+  if (btn) btn.disabled = true;
   try {
     const formId = formIdParam();
     const data = await callApi('recheck', { method: 'POST', body: { formId } });
@@ -154,6 +162,8 @@ async function recheck() {
     showActionToast(`Kontrola hotova${n ? ` (${n} upozornění u ručních stavů)` : ''}`, 'success');
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -269,6 +279,17 @@ export function renderPreview() {
 }
 
 async function applyImport() {
+  const btn = document.querySelector('#payPreview button[data-pay-action="apply"]');
+  if (btn?.disabled) return;
+  if (btn) btn.disabled = true;
+  try {
+    await applyImportRequest();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function applyImportRequest() {
   const { file, decisions } = adminState.payments;
   if (!file) return;
   const payload = Object.entries(decisions).map(([fingerprint, d]) => (

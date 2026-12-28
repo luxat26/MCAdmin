@@ -82,6 +82,14 @@ test('#190 moduly Platby: pravidla projektu', async (t) => {
   await t.test('styl přeškrtnutých (již mailovaných) řádků v win98.css', () => {
     assert.match(winCss, /\.pay-row-muted td \{ color: #808080; \}/);
   });
+
+  await t.test('#427 zbylé opravy plateb chrání před dvojklikem a zachovají ruční částku', () => {
+    assert.match(sources['payments.js'], /paySaveDueBtn[\s\S]*?finally[\s\S]*?payRecheckBtn/);
+    assert.match(sources['payments.js'], /payPreview button\[data-pay-action="apply"\]/);
+    assert.match(sources['payments-sections.js'], /action === 'ignore'[\s\S]*?btn\.disabled = true/);
+    assert.match(sources['payments-assign.js'], /ctx\.amounts\.has\(r\.id\)/);
+    assert.match(sources['payments-assign.js'], /ctx\.formId !== 'all'/);
+  });
 });
 
 test('#190 API: GET /js/shared/payment-matching.js vrací sdílený modul', async () => {

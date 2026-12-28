@@ -169,6 +169,7 @@ function selectSection(key) {
 }
 
 async function mailSection(key) {
+  if (!adminState.currentUser?.permissions?.canEmail && !adminState.currentUser?.permissions?.superadmin) return;
   const { selected } = selectSection(key);
   if (!selected) {
     showActionToast('Žádný účastník nemá e-mail k odeslání (všichni ho dostali nedávno).', 'error');
@@ -245,6 +246,7 @@ export async function handleOverviewClick(event, reload) {
   const action = btn.dataset.payAction;
   const key = btn.dataset.section;
   try {
+    if (action === 'ignore') btn.disabled = true;
     if (action === 'copy') await copySection(key);
     else if (action === 'mark') {
       const { selected, skipped } = selectSection(key);
@@ -259,5 +261,7 @@ export async function handleOverviewClick(event, reload) {
     } else if (action === 'revert') await revertImport(btn, reload);
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    if (action === 'ignore') btn.disabled = false;
   }
 }
