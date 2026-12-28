@@ -126,6 +126,15 @@ test('Mobilní UI – desktop zůstává 1:1, žádné mobilní pravidlo neunikl
   }
 });
 
+test('Mobilní UI – servisní okno zalamuje dlouhé hodnoty (#440)', () => {
+  const css = readSource('public', 'css', 'win98.css');
+  const mobile = mediaBlocks(css, MEDIA_TABLET).join('\n');
+  assert.match(mobile, /#serviceWindow \.win-fieldset[^{]*\{[^}]*min-width: 0/);
+  assert.match(mobile, /#srvFbDetailPane[^{]*\{[^}]*overflow-wrap: anywhere/);
+  assert.match(mobile, /#driveStatusText[^{]*\{[^}]*overflow-wrap: anywhere/);
+  assert.match(mobile, /#srvDetailMeta[^{]*\{[^}]*white-space: normal/);
+});
+
 test('Mobilní UI – Číselníky a Tiskárna se vejdou na šířku a pravidla neplatí na desktopu (#416)', () => {
   const css = readSource('public', 'css', 'win98.css');
   const mobile = mediaBlocks(css, MEDIA_TABLET).join('\n');
@@ -190,5 +199,5 @@ test('Mobilní UI – úzké Registrace a Sloupce a filtry se nezkracují (#405)
   assert.match(tablet, /\[id\^="colFilterBtn_"\]\s*\{[^}]*text-overflow\s*:\s*ellipsis/);
   assert.match(phone, /#colChecklistModal\s*\{[^}]*max-height\s*:\s*none\s*!important/);
   assert.match(phone, /#tableContainer \+ div\s*\{[^}]*flex-wrap\s*:\s*wrap/);
-  assert.match(admin, /win98\.css\?v=54/);
+  assert.match(admin, /win98\.css\?v=55/);
 });

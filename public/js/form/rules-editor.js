@@ -51,13 +51,13 @@ function valueControl(key, value, act, { multiple = false } = {}) {
   if (!opts.length) {
     const text = Array.isArray(value) ? value.join(', ') : (value ?? '');
     const hint = multiple ? 'hodnoty oddělte čárkou' : 'hodnota';
-    return `<input type="text" class="win-input" data-act="${act}" value="${esc(text)}" placeholder="${hint}" style="width: 180px;" ${dis}>`;
+    return `<input type="text" class="win-input rules-value-input" data-act="${act}" value="${esc(text)}" placeholder="${hint}" ${dis}>`;
   }
   const chosen = new Set((Array.isArray(value) ? value : [value]).map(String));
   const extra = [...chosen].filter((v) => v && !opts.includes(v));
   const all = [...opts, ...extra];
   const blank = multiple ? '' : '<option value="">– vyberte –</option>';
-  return `<select class="win-select" data-act="${act}" ${multiple ? `multiple size="${Math.min(4, all.length)}"` : ''} style="max-width: 240px;" ${dis}>${blank}${all.map((o) => `<option value="${esc(o)}" ${chosen.has(String(o)) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  return `<select class="win-select rules-value-select" data-act="${act}" ${multiple ? `multiple size="${Math.min(4, all.length)}"` : ''} ${dis}>${blank}${all.map((o) => `<option value="${esc(o)}" ${chosen.has(String(o)) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
 }
 
 const isLeaf = (c) => Boolean(c && c.field !== undefined);
@@ -102,7 +102,7 @@ function actionHtml(a, ai) {
     const known = new Set(state.fields.map((f) => f.key));
     const missing = [...chosen].filter((k) => k && !known.has(k))
       .map((k) => `<option value="${esc(k)}" selected>⚠️ ${esc(k)} (smazáno)</option>`).join('');
-    params = `<select class="win-select" data-act="hide-fields" multiple size="4" style="min-width: 220px;" ${dis}>${missing}${state.fields.map((f) => `<option value="${esc(f.key)}" ${chosen.has(f.key) ? 'selected' : ''}>${esc(f.label || f.key)}</option>`).join('')}</select>`;
+    params = `<select class="win-select rules-hide-fields" data-act="hide-fields" multiple size="4" ${dis}>${missing}${state.fields.map((f) => `<option value="${esc(f.key)}" ${chosen.has(f.key) ? 'selected' : ''}>${esc(f.label || f.key)}</option>`).join('')}</select>`;
   } else if (a.action === 'hide_section') {
     params = `<select class="win-select" data-act="section" ${dis}>${FORM_SECTIONS.map((s) => `<option value="${esc(s.id)}" ${s.id === a.section ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select>`;
   } else if (a.action === 'set') {
@@ -112,9 +112,9 @@ function actionHtml(a, ai) {
         <input type="checkbox" class="win-checkbox" data-act="set-lock" ${a.lock ? 'checked' : ''} ${dis}> 🔒 zamknout</label>`;
   } else if (a.action === 'discount') {
     const isPercent = a.percent !== undefined;
-    params = `<input type="number" class="win-input" data-act="discount-value" value="${esc(isPercent ? a.percent : (a.amount ?? ''))}" min="1" max="${isPercent ? 100 : 100000}" step="1" style="width: 72px;" ${dis}>
+    params = `<input type="number" class="win-input rules-discount-value" data-act="discount-value" value="${esc(isPercent ? a.percent : (a.amount ?? ''))}" min="1" max="${isPercent ? 100 : 100000}" step="1" ${dis}>
       <select class="win-select" data-act="discount-mode" ${dis}><option value="amount" ${isPercent ? '' : 'selected'}>Kč</option><option value="percent" ${isPercent ? 'selected' : ''}>%</option></select>
-      <input type="text" class="win-input" data-act="discount-label" value="${esc(a.label ?? '')}" placeholder="název slevy (např. Student)" maxlength="200" style="width: 170px;" ${dis}>`;
+      <input type="text" class="win-input rules-discount-label" data-act="discount-label" value="${esc(a.label ?? '')}" placeholder="název slevy (např. Student)" maxlength="200" ${dis}>`;
   }
   return `<div class="rules-action" data-ai="${ai}" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 0 24px;">
     <span>→</span>${typeSel}${params}

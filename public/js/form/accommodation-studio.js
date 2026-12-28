@@ -311,7 +311,7 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
 
   root.innerHTML = `
     ${selectionBannerHtml}
-    <div class="acc-house-selector" style="margin-bottom: 6px;">
+    <div class="acc-house-tiles" style="margin-bottom: 6px;">
       ${houseTilesHtml}
     </div>
     ${canvasHtml}

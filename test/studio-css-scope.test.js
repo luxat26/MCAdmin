@@ -38,3 +38,17 @@ test('Issue #170 – CSS studia je scoped pod .studio-page', async (t) => {
     assert.equal(adminHtml.includes('studio-page'), false);
   });
 });
+
+test('Issue #440 – Studio má mobilní výšku, scroll a responsivní pravidla', () => {
+  const js = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'form', 'accommodation-studio.js'), 'utf8');
+  const rules = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'form', 'rules-editor.js'), 'utf8');
+  const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
+  assert.match(js, /class="acc-house-tiles"/);
+  assert.doesNotMatch(js, /class="acc-house-selector"/);
+  assert.match(css, /\.studio-page \.app-window\s*\{[^}]*height: 100vh !important;\s*height: 100dvh !important;/s);
+  assert.match(css, /#editFieldModalBackdrop[^{]*\{[^}]*max-height: 80vh;/s);
+  assert.match(css, /\.studio-page \.studio-mode-switch[^{]*\{[^}]*flex-wrap: wrap;/s);
+  assert.match(rules, /rules-value-input/);
+  assert.doesNotMatch(rules, /style="width: 180px;"/);
+  assert.match(indexHtml, /win98\.css\?v=55/);
+});
