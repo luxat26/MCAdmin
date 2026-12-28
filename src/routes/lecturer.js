@@ -15,9 +15,10 @@ import { findFormById, getCurrentEditionFormId } from '../db/repos/forms.repo.js
 import {
   findLecturerAccountByEmail, findLecturerSessionByToken, issueLecturerLookupToken, deleteLecturerLookupToken,
   promoteLecturerLookupToken, createLecturerSubmission, updateLecturerSubmission, createCatalogAttachment,
-  findCatalogAttachmentById, listCatalogAttachmentsByOwner, deleteCatalogAttachment, setWorkshopAttachmentsShared,
+  findCatalogAttachmentById, listCatalogAttachmentsByOwner, setWorkshopAttachmentsShared,
   signAttachmentClaim, verifyAttachmentClaim,
 } from '../db/repos/lecturer-portal.repo.js';
+import { releaseCatalogAttachments } from '../db/repos/catalog-attachments.repo.js';
 import {
   buildLecturerEditUrl, sendLecturerConfirmationEmail, sendLecturerMagicLinkEmail,
 } from '../services/lecturer-email.service.js';
@@ -371,6 +372,10 @@ lecturerRouter.put('/api/lecturer-portal/session', ...jsonObject({ limit: '100kb
     if (body.workshops !== undefined && !Array.isArray(body.workshops)) {
       throw new CatalogError('Neplatný formát seznamu workshopů.', 400);
     }
+    const sentWorkshopIds = (body.workshops || []).filter((item) => item?.id).map((item) => Number(item.id));
+    if (new Set(sentWorkshopIds).size !== sentWorkshopIds.length) {
+      throw new CatalogError('Stejný workshop je v požadavku víckrát.', 400);
+    }
     const hasLecturer = body.lecturer !== undefined && body.lecturer !== null;
     const schemaClean = applyPortalSchema({
       lecturer: hasLecturer ? body.lecturer : null,
@@ -391,7 +396,8 @@ lecturerRouter.put('/api/lecturer-portal/session', ...jsonObject({ limit: '100kb
     });
 
     tx(() => {
-      promoteLecturerLookupToken(token, { actor: `Lektor (${session.account.email})`, expectedFormId: session.account.formId });
+      const actor = `Lektor (${session.account.email})`;
+      promoteLecturerLookupToken(token, { actor, expectedFormId: session.account.formId });
       const prevLecAtts = validLecturer
         ? listCatalogAttachmentsByOwner({ ownerSlug: 'lecturers', ownerRowId: session.account.lecturerRowId })
         : [];
@@ -408,23 +414,25 @@ lecturerRouter.put('/api/lecturer-portal/session', ...jsonObject({ limit: '100kb
         lecturerRowId: session.account.lecturerRowId,
         lecturer: validLecturer,
         workshops: validWorkshops,
-        actor: `Lektor (${session.account.email})`,
+        actor,
         updateWorkshopRow: updateRowWithCascade,
       });
 
       if (validLecturer) {
         const keepPhotoId = Number(updated.lecturer?.data?.photo_attachment_id) || null;
-        for (const att of prevLecAtts) if (att.id !== keepPhotoId) deleteCatalogAttachment(att.id);
+        const unused = prevLecAtts.filter((att) => att.id !== keepPhotoId).map((att) => att.id);
+        releaseCatalogAttachments({ ownerRowIds: [updated.lecturer.id], attachmentIds: unused, actor });
       }
       for (const ws of updated.workshops) {
         const prevList = prevWsAtts.get(ws.id);
         if (!prevList) continue;
         const keepIds = parseIdSet(ws.data?.attachment_ids);
-        for (const att of prevList) if (!keepIds.has(att.id)) deleteCatalogAttachment(att.id);
+        const unused = prevList.filter((att) => !keepIds.has(att.id)).map((att) => att.id);
+        releaseCatalogAttachments({ ownerRowIds: [ws.id], attachmentIds: unused, actor });
       }
       const sharedIds = readSharedAttachmentIds(body);
       if (sharedIds) {
-        setWorkshopAttachmentsShared({ workshopRowIds: updated.workshops.map((w) => w.id), sharedIds, actor: `Lektor (${session.account.email})` });
+        setWorkshopAttachmentsShared({ workshopRowIds: updated.workshops.map((w) => w.id), sharedIds, actor });
       }
     });
 

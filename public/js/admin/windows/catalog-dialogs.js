@@ -12,7 +12,7 @@ import {
 } from '../core/index.js';
 import { showCatalogColumnsDialog } from './catalog-columns.js';
 import { isImpactCatalog, renderImpactBodyHtml, impactDialogButtons, mailableImpactBlocks } from './catalog-impact-modal.js';
-import { pickerInputHtml, readPickerValue, clearedPickerKeys, pickerInputsError, wirePickers } from './catalog-pickers.js';
+import { pickerInputHtml, readPickerValue, withoutFileKeys, clearedPickerKeys, pickerInputsError, wirePickers } from './catalog-pickers.js';
 
 const API = '/api/admin/catalogs';
 const isEmpty = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
@@ -155,7 +155,7 @@ const usageLabel = (u, list = []) => USAGE_LABELS[list.find((c) => c.id === u.ca
 async function saveCatalogRow(detail, row) {
   const { catalogsState, requestJson, refreshAfterWrite } = getCtx();
   assertCatalogInputsValid();
-  const data = readCatalogInputs(detail);
+  const data = withoutFileKeys(readCatalogInputs(detail), detail.columns);
   const saved = await requestJson(row ? `${API}/${detail.id}/rows/${row.id}` : `${API}/${detail.id}/rows`, {
     method: row ? 'PATCH' : 'POST',
     body: JSON.stringify({ data })

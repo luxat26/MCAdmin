@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   db, tx, getCurrentEditionFormId, insertRegistration, deleteRegistration, runMigrations, getAppliedMigrations, MIGRATIONS,
 } from '../src/db.js';
-import { createRow, deleteRow } from '../src/db/repos/catalog-rows.repo.js';
+import { createRow, deleteRow, updateRow } from '../src/db/repos/catalog-rows.repo.js';
 import { listRows, requireCatalog } from '../src/db/repos/catalogs.repo.js';
 import {
   createCatalogAttachment, deleteCatalogAttachment, deleteLecturerAccount, findCatalogAttachmentById,
@@ -53,6 +53,8 @@ const blockId = (code) => listRows(requireCatalog('blocks', { formId: FORM_ID })
 function addPdf(ownerRowId, filename, ids) {
   const att = createCatalogAttachment({ ownerSlug: 'workshops', ownerRowId, filename, mimeType: 'application/pdf', dataBase64: pdfBytes(filename).toString('base64') });
   ids.push(att.id);
+  const listed = listRows(requireCatalog('workshops', { formId: FORM_ID }).id).find((r) => r.id === ownerRowId).data.attachment_ids;
+  updateRow('workshops', ownerRowId, { attachment_ids: [listed, att.id].filter(Boolean).join(',') }, 'Test', { formId: FORM_ID });
   return att;
 }
 

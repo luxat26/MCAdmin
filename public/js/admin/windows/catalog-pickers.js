@@ -93,7 +93,7 @@ function slotsHtml(id, k, value) {
 
 /**
  * Soubory workshopu jako odkazy ke stažení s přepínačem sdílení s účastníky v Kiosku (#322);
- * uložená hodnota (ID) se při uložení vrací beze změny, sdílení čte `readSharedAttachmentIds()`.
+ * seznam ID se při uložení neposílá (`withoutFileKeys()`), sdílení čte `readSharedAttachmentIds()`.
  */
 function attachmentsHtml(id, k, value, attachments = []) {
   const ids = String(value ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
@@ -155,6 +155,16 @@ export function readPickerValue(el) {
     case 'attachments': return el.dataset.value ?? '';
     default: return undefined;
   }
+}
+
+/**
+ * Data k uložení bez ID souborů: ty se v dialogu měnit nedají a starší hodnota z dlouho otevřeného
+ * okna by na serveru smazala soubor, který lektor mezitím nahrál (#354).
+ * @param {Record<string, unknown>} data @param {object[]} columns
+ */
+export function withoutFileKeys(data, columns) {
+  const drop = new Set(columns.filter((c) => c.locked && (READONLY_KEYS.has(c.key) || c.key === 'attachment_ids')).map((c) => c.key));
+  return Object.fromEntries(Object.entries(data).filter(([key]) => !drop.has(key)));
 }
 
 /**

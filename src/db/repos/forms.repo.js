@@ -5,6 +5,7 @@
 import { db, tx, audit, kvGet, kvSet, bumpSheetsSyncRevision } from '../../db.js';
 import { nowLocal } from '../../validate.js';
 import { cloneCatalogStructure, seedFormCatalogStructure } from './catalog-clone.repo.js';
+import { releaseCatalogAttachments } from './catalog-attachments.repo.js';
 import { deleteRegistration } from './registrations.repo.js';
 import { normalizeEventDates } from '../../domain/edition-days.js';
 import { parseSpreadsheetId } from '../../domain/sheet-targets.js';
@@ -296,17 +297,11 @@ export function deleteForm(id, { actor = 'Systém' } = {}) {
     throw new Error('Aktuální ročník nelze smazat — nejdřív přepněte aktuální ročník na jinou databázi.');
   }
   tx(() => {
-    db.prepare(`
-      DELETE FROM catalog_attachments
-      WHERE owner_row_id IN (
-        SELECT r.id FROM catalog_rows r
-        JOIN catalogs c ON c.id = r.catalog_id
-        WHERE c.form_id = ?
-      )
-    `).run(numId);
+    const catalogRowIds = db.prepare('SELECT r.id FROM catalog_rows r JOIN catalogs c ON c.id = r.catalog_id WHERE c.form_id = ?').all(numId).map((r) => r.id);
     db.prepare('DELETE FROM lecturer_accounts WHERE form_id = ?').run(numId);
     db.prepare('DELETE FROM catalog_columns WHERE catalog_id IN (SELECT id FROM catalogs WHERE form_id = ?)').run(numId);
     db.prepare('DELETE FROM catalogs WHERE form_id = ?').run(numId);
+    releaseCatalogAttachments({ ownerRowIds: catalogRowIds, actor });
     db.prepare('DELETE FROM kv WHERE key = ?').run(`lecturer_portal_schema:${numId}`);
     db.prepare('DELETE FROM kv WHERE key = ?').run(`kiosk_links:${numId}`);
     const regs = db.prepare('SELECT * FROM registrations WHERE form_id = ?').all(numId);
