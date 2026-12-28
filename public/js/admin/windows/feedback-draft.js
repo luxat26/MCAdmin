@@ -49,7 +49,7 @@ export function restoreFeedbackDraft(storage = defaultStorage()) {
   let draft;
   try { draft = JSON.parse(storage.getItem(key) || 'null') || {}; } catch { return; }
   const category = byId(FIELD_IDS.category);
-  if (category && draft.category) category.value = draft.category;
+  if (category) category.value = draft.category || 'idea';
   const subject = byId(FIELD_IDS.subject);
   if (subject) subject.value = String(draft.subject || '');
   const description = byId(FIELD_IDS.description);

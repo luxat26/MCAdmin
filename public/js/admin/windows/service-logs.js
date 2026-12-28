@@ -19,6 +19,8 @@ const SOURCE_LABELS = {
   db: '🗄️ Databáze',
   system: '⚙️ Systém'
 };
+let serviceLogsLoadSeq = 0;
+let serviceLogsDebounce;
 
 /**
  * Copies text to the system clipboard with a Win98-compatible textarea fallback.
@@ -38,10 +40,12 @@ async function copyTextToClipboard(text) {
     ta.style.position = 'fixed';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
-    ta.select?.();
-    const ok = Boolean(document.execCommand?.('copy'));
-    document.body.removeChild(ta);
-    return ok;
+    try {
+      ta.select?.();
+      return Boolean(document.execCommand?.('copy'));
+    } finally {
+      try { document.body.removeChild(ta); } catch {}
+    }
   }
   return false;
 }
@@ -181,8 +185,10 @@ export async function loadServiceLogs(showToastOnSuccess = false) {
   if (search) qs.set('q', search);
 
   try {
+    const requestSeq = ++serviceLogsLoadSeq;
     const res = await apiFetch(`/api/admin/service-logs?${qs.toString()}`);
     const data = await res.json();
+    if (requestSeq !== serviceLogsLoadSeq) return null;
     if (!res.ok) {
       showActionToast(data?.error || 'Nemáte servisní oprávnění k zobrazení logů.', 'error');
       return null;
@@ -235,7 +241,8 @@ export function selectServiceLog(id) {
  * Triggers reload when level/source/search filters change.
  */
 export function onServiceLogsFilterChange() {
-  loadServiceLogs(false);
+  clearTimeout(serviceLogsDebounce);
+  serviceLogsDebounce = setTimeout(() => loadServiceLogs(false), 200);
 }
 
 /**
@@ -255,9 +262,9 @@ export function clearServiceLogsSearch() {
  * @returns {Promise<string>}
  */
 export async function copyServiceErrorLog() {
-  const level = adminState.serviceLogsLevel || 'all';
-  const source = adminState.serviceLogsSource || 'all';
-  const search = adminState.serviceLogsSearch || '';
+  const level = document.getElementById('srvFilterLevel')?.value || adminState.serviceLogsLevel || 'all';
+  const source = document.getElementById('srvFilterSource')?.value || adminState.serviceLogsSource || 'all';
+  const search = document.getElementById('srvFilterSearch')?.value.trim() || adminState.serviceLogsSearch || '';
 
   const qs = new URLSearchParams({ limit: '50' });
   if (level && level !== 'all') qs.set('level', level);
