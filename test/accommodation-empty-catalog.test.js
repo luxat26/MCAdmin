@@ -206,8 +206,33 @@ test('#457 všechny objekty archivované se chovají jako prázdný číselník'
   });
 });
 
+test('#483 omezený objekt bez pokojů se nenabízí, pokud existuje jiný objekt s pokoji', async (t) => {
+  await t.test('samotný objekt bez pokojů se chová jako prázdný číselník', async () => {
+    await withEdition({ catalog: [NO_ROOMS], fieldsConfig: REQUIRED_PICKER }, async ({ slug, stamp, rows }) => {
+      await withPage(slug, async (page) => {
+        page.fill(`acc483.${stamp}@test.local`);
+        await page.submit();
+        assert.equal(page.responses[0]?.status, 200);
+        assertStoredWithoutAccommodation(rows()[0]);
+      });
+    });
+  });
+  await t.test('objekt bez pokojů se vynechá vedle objektu s lůžky', async () => {
+    await withEdition({ catalog: [NO_ROOMS, HOTEL], fieldsConfig: REQUIRED_PICKER }, async ({ slug, stamp, rows }) => {
+      await withPage(slug, async (page) => {
+        assert.deepEqual(participantAccState.houses.map((h) => h.name), [HOTEL.name]);
+        page.fill(`acc483.2.${stamp}@test.local`);
+        await page.submit();
+        assert.equal(page.posts.length, 0);
+        assert.equal(isStepComplete(page.accIndex), false);
+        assert.equal(rows().length, 0);
+      });
+    });
+  });
+});
+
 test('#457 s aspoň jedním objektem je výběr dál povinný', async (t) => {
-  for (const [label, catalog] of [['objekt s lůžky', [HOTEL]], ['objekt bez pokojů', [NO_ROOMS]], ['jen „Nepotřebuji ubytování“', [NO_LODGING]]]) {
+  for (const [label, catalog] of [['objekt s lůžky', [HOTEL]], ['jen „Nepotřebuji ubytování“', [NO_LODGING]]]) {
     await t.test(label, async () => {
       await withEdition({ catalog }, async ({ slug, stamp, rows }) => {
         await withPage(slug, async (page) => {

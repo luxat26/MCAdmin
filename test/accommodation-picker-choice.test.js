@@ -216,9 +216,8 @@ const houseError = (page) => page.document.getElementById('err-accommodation_hou
 test('#376 jen objekt: vybírá se bez lůžek a karta, výběr, živá cena, shrnutí i uložená cena se shodují', async (t) => {
   const FULL = { name: 'Plný dům', price_czk: 250, price_eur: 10, rooms: [{ name: 'Pokoj 9', beds: 1, price_czk: 990 }] };
   const WOMEN = { name: 'Dívčí dům', price_czk: 300, price_eur: 12, rooms: [{ name: 'Pokoj 8', beds: 2, audience: 'Jen ženy' }] };
-  const EMPTY = { name: "Dům bez pokojů d'Arc", price_czk: 100, price_eur: 4 };
   const GYM = { name: 'Tělocvična', price_czk: 150, price_eur: 6, unlimited: true, rooms: [{ name: 'Vlastní ubytování', beds: 50, price_czk: 999 }] };
-  const houses = [HOTEL, OWN, FREE, NONE, FULL, WOMEN, EMPTY, GYM];
+  const houses = [HOTEL, OWN, FREE, NONE, FULL, WOMEN, GYM];
   const lockBed = [{ when: { field: 'gender', op: 'eq', value: 'Muž' }, then: [{ action: 'set', field: 'accommodation_bed', value: 'Pokoj 2 / Lůžko 1', lock: true }] }];
   const cases = {
     'vypnuté lůžko': { fieldsConfig: { accommodation_bed: off } },
