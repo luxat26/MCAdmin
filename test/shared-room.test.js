@@ -17,12 +17,29 @@ import { compileLiveMessage } from '../src/services/live-mail.service.js';
 import { participantAccState, renderAccommodationPicker } from '../public/js/participant/accommodation-picker.js';
 import { peopleUrl } from '../public/js/admin/windows/print-center.js';
 import { admin, withEdition, withPage } from './helpers/participant-page.js';
+import { findRoomBed } from '../src/domain/pricing.js';
+import { formatRoomBedLabel, houseRoomLabel } from '../src/domain/room-beds.js';
 
 const KEY = SHARED_ROOM_COLUMN.key;
 const SCHOOL = 'Škola';
 const DORM = 'Tělocvična';
 const NONE = 'Nepotřebuji ubytování';
 const off = { enabled: false };
+
+test('#483 popisky a výklad pokojů odolají kolizi názvů a archivaci', () => {
+  const ordinary = { name: 'X', bedsCount: 2 };
+  const shared = { name: 'X / Lůžko 2', bedsCount: 3, shared: true };
+  const house = { rooms: [ordinary, shared] };
+  assert.equal(findRoomBed(house, 'X / Lůžko 2').room, shared);
+
+  const archived = { name: 'Pokoj 1', bedsCount: 2, shared: true, archived: true };
+  const active = { name: 'Pokoj 1', bedsCount: 2 };
+  assert.equal(houseRoomLabel({ rooms: [active, archived] }, active), 'Pokoj 1');
+
+  const label = formatRoomBedLabel('A'.repeat(70), 1);
+  assert.equal(label.length, 80);
+  assert.equal(label, `${'A'.repeat(70)} / Lůžko 1`);
+});
 
 /** Live edition: a house with a shared room (`places`) next to an ordinary room, and a house with ordinary beds only. */
 async function withDorm({ places = 3, dorm = {}, ...edition }, fn) {
