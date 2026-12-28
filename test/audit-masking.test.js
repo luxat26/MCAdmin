@@ -72,7 +72,7 @@ const SAMPLES = [
   row('lecturer_portal_submit', { actor: 'Lektor (TAJmail@x.cz)', field: 'lecturer_accounts', new_value: '{"accountId":1}', note: 'Odeslání lektorského portálu: TAJjmeno TAJprijmeni (2 workshopů)' }),
   row('lecturer_portal_update', { actor: 'Lektor (TAJmail@x.cz)', note: 'Aktualizace lektorského portálu: TAJjmeno TAJprijmeni' }),
   row('catalog_attachment_share', { field: 'catalog_attachments', note: 'Sdíleno s účastníky: „TAJprijmeni.pdf“ (workshop #3)' }),
-  row('catalog_attachment_delete', { field: 'catalog_attachments', note: 'Smazané přílohy: „TAJprijmeni.pdf“, „b.pdf“' }),
+  row('catalog_attachment_delete', { field: 'catalog_attachments', old_value: '[{"id":1,"filename":"TAJprijmeni.pdf","sizeBytes":123}]', note: 'Smazané přílohy: „TAJprijmeni.pdf“, „b.pdf“' }),
   row('catalog_change', { field: 'catalog:1:diets', old_value: '{"data":{"name":"TAJa"}}', new_value: '{"data":{"name":"TAJb"}}', note: 'Číselník „Strava“: upraven záznam „TAJb“' }),
   row('catalog_change', { field: 'catalog:1:lecturers', new_value: '{"data":{"name":"TAJjmeno"}}', note: 'Číselník „Lektoři“: přidán záznam „TAJjmeno“' }),
   row('catalog_change', { field: 'catalog:1:vlastni', new_value: '"TAJa"', note: 'Číselník „Vlastní“: přidán záznam „TAJa“' }),
@@ -111,6 +111,10 @@ test('Audit: skryje se jen to, co patří ke skrytému sloupci', () => {
   const diets = SAMPLES.find((r) => r.field === 'catalog:1:diets');
   assert.deepEqual(maskOne(diets, without('phone')), diets);
   assert.equal(maskOne(diets, without('diet')).note, `Číselník „Strava“: ${MASK}`);
+  const delAtt = SAMPLES.find((r) => r.action === 'catalog_attachment_delete');
+  assert.equal(maskOne(delAtt, { columns: [], canCatalogs: false }).old_value, MASK);
+  assert.equal(maskOne(delAtt, { columns: [], canCatalogs: false }).note, `Smazané přílohy: ${MASK}`);
+  assert.deepEqual(maskOne(delAtt, { columns: [], canCatalogs: true }), delAtt);
 });
 
 test('Audit: kaskáda ukáže jen část za viditelné sloupce včetně počtu', () => {

@@ -161,6 +161,9 @@ export function maskAuditRows(rows, perms) {
     }
     if (canSeeNotes) return row;
     if (row.action === 'catalog_change') return maskCatalogChange(row, isVisible);
+    if (row.action === 'catalog_attachment_delete' && !perms?.canCatalogs) {
+      return { ...row, old_value: maskValue(row.old_value), new_value: maskValue(row.new_value), note: maskAuditNote(row, isVisible, perms) };
+    }
     return { ...row, note: maskAuditNote(row, isVisible, perms) };
   };
   return rows.map((row) => ({ ...maskRow(row), actor: maskActor(row.actor, perms) }));
