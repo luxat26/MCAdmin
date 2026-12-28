@@ -176,7 +176,7 @@ async function mailSection(key) {
     showActionToast('Žádný účastník nemá e-mail k odeslání (všichni ho dostali nedávno).', 'error');
     return;
   }
-  openMailForSelected();
+  await openMailForSelected();
   const found = await preselectEmailTemplateByKey(adminState.payments.overview?.templateKeys?.[key]);
   if (!found) showActionToast('Šablona nenalezena, vyberte ji ručně', 'error');
 }
