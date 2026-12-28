@@ -17,11 +17,38 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-const URL_BASE_RE = /^[\w.-]+\.(?:html?|m?js|css|json)$/i;
-const STACK_FRAME_RE = /^\s*at\s|@/;
+const SCHEME_RE = /^https?:\/\//i;
+const FILE_EXT_RE = /\.(?:html?|m?js|css|json)$/i;
+const PATH_CHAR_RE = /^[\w./-]+$/;
 
 function isUrlBase(base) {
-  return base.startsWith('http://') || base.startsWith('https://') || base.startsWith('/') || URL_BASE_RE.test(base);
+  if (!base) return false;
+  if (SCHEME_RE.test(base) || base.startsWith('/')) return true;
+  return PATH_CHAR_RE.test(base) && FILE_EXT_RE.test(base);
+}
+
+function findUrlStart(beforeQ) {
+  const lower = beforeQ.toLowerCase();
+  const httpIdx = Math.max(lower.lastIndexOf('https://'), lower.lastIndexOf('http://'));
+  if (httpIdx >= 0) return httpIdx;
+  for (let i = beforeQ.length - 1; i >= 0; i -= 1) {
+    if ('(\'"<[{@=:,;'.includes(beforeQ[i])) return i + 1;
+  }
+  return 0;
+}
+
+function isStackFrameLine(line) {
+  const trimmed = line.trimStart();
+  if (trimmed.startsWith('at ')) return true;
+  const at = trimmed.indexOf('@');
+  if (at < 0 || /\s/.test(trimmed.slice(0, at))) return false;
+  const rest = trimmed.slice(at + 1);
+  if (SCHEME_RE.test(rest) || rest.startsWith('/')) return true;
+  const q = rest.indexOf('?');
+  const colon = rest.indexOf(':');
+  const stop = q >= 0 && (colon < 0 || q < colon) ? q : colon;
+  const base = stop >= 0 ? rest.slice(0, stop) : rest;
+  return PATH_CHAR_RE.test(base) && FILE_EXT_RE.test(base);
 }
 
 /**
@@ -37,10 +64,9 @@ export function redactUrlQuery(str, { preserveLineCol = false } = {}) {
   return text.replace(/[^\s#]+/g, (chunk) => {
     const q = chunk.indexOf('?');
     if (q <= 0 || q === chunk.length - 1) return chunk;
-    let start = 0;
-    while (start < q && '(\'"<'.includes(chunk[start])) start += 1;
+    const start = findUrlStart(chunk.slice(0, q));
     let end = chunk.length;
-    while (end > q + 1 && ')\'">,.;'.includes(chunk[end - 1])) end -= 1;
+    while (end > q + 1 && ')]\'">},.;'.includes(chunk[end - 1])) end -= 1;
     const body = chunk.slice(start, end);
     const relQ = body.indexOf('?');
     if (relQ <= 0 || relQ === body.length - 1) return chunk;
@@ -55,7 +81,7 @@ function redactStack(stack) {
   const text = String(stack ?? '');
   if (!text.includes('?')) return text;
   return text.split('\n')
-    .map((line) => redactUrlQuery(line, { preserveLineCol: STACK_FRAME_RE.test(line) }))
+    .map((line) => redactUrlQuery(line, { preserveLineCol: isStackFrameLine(line) }))
     .join('\n');
 }
 
