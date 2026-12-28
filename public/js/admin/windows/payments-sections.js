@@ -32,7 +32,8 @@ function renderPersonSection(key) {
   const def = PERSON_SECTIONS[key];
   // Server posílá jen sekce a údaje, na které má správce právo.
   if (key === 'overdue' && !adminState.payments.overview.overdue) return '';
-  const showMail = Boolean(adminState.payments.overview.templateKeys);
+  const canEmail = Boolean(adminState.currentUser?.permissions?.canEmail || adminState.currentUser?.permissions?.superadmin);
+  const showMail = canEmail && Boolean(adminState.payments.overview.templateKeys);
   const items = sectionItems(key);
   const rows = items.map((it) => {
     const mailed = it.mailEligible === false;
@@ -169,12 +170,13 @@ function selectSection(key) {
 }
 
 async function mailSection(key) {
+  if (!adminState.currentUser?.permissions?.canEmail && !adminState.currentUser?.permissions?.superadmin) return;
   const { selected } = selectSection(key);
   if (!selected) {
     showActionToast('Žádný účastník nemá e-mail k odeslání (všichni ho dostali nedávno).', 'error');
     return;
   }
-  openMailForSelected();
+  await openMailForSelected();
   const found = await preselectEmailTemplateByKey(adminState.payments.overview?.templateKeys?.[key]);
   if (!found) showActionToast('Šablona nenalezena, vyberte ji ručně', 'error');
 }
@@ -245,6 +247,7 @@ export async function handleOverviewClick(event, reload) {
   const action = btn.dataset.payAction;
   const key = btn.dataset.section;
   try {
+    if (action === 'ignore') btn.disabled = true;
     if (action === 'copy') await copySection(key);
     else if (action === 'mark') {
       const { selected, skipped } = selectSection(key);
@@ -259,5 +262,7 @@ export async function handleOverviewClick(event, reload) {
     } else if (action === 'revert') await revertImport(btn, reload);
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    if (action === 'ignore') btn.disabled = false;
   }
 }

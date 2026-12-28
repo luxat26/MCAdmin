@@ -195,6 +195,7 @@ describe('platby: práva, symboly, bezplatné registrace a návraty (#381)', () 
       for (const label of ['nespárováno', 'možná dvojí platba', 'přiřazeno smazané registraci', 'chybí 2']) assert.ok(box.innerHTML.includes(label), label);
       assert.equal(box.innerHTML.split('data-pay-action="ignore"').length - 1, 3, 'rozdělenou platbu nejde ignorovat i s tím, kdo zůstal');
       context.adminState.payments.overview = { underpaid: [{ ...item, lastMailAt: '', mailEligible: true }], overdue: [], templateKeys: {} };
+      context.adminState.currentUser = { permissions: { canEmail: true } };
       context.renderOverviewSections();
       assert.match(box.innerHTML, /Po splatnosti \(0\)[\s\S]*Poslední e-mail/);
       assert.match(box.innerHTML, /Do Pošty/);

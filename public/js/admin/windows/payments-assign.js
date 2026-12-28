@@ -73,8 +73,11 @@ function renderAmounts() {
     box.innerHTML = '';
     return;
   }
-  const parts = splitAmount(ctx.amount, regs.map(remainingOf));
-  regs.forEach((r, i) => ctx.amounts.set(r.id, String(Math.round(parts[i] * 100) / 100)));
+  const known = regs.filter((r) => ctx.amounts.has(r.id));
+  const fresh = regs.filter((r) => !ctx.amounts.has(r.id));
+  const reserved = known.reduce((sum, r) => sum + toNumber(ctx.amounts.get(r.id)), 0);
+  const parts = splitAmount(Math.max(0, ctx.amount - reserved), fresh.map(remainingOf));
+  fresh.forEach((r, i) => ctx.amounts.set(r.id, String(Math.round(parts[i] * 100) / 100)));
   box.innerHTML = `<div style="font-weight:bold; margin-bottom:4px;">Rozdělení částky ${escapeHtml(formatCzk(ctx.amount))}:</div>` + regs.map((r) => `
     <div class="pay-amount-row">
       <span class="pay-amount-name">${escapeHtml(r.name)}</span>
@@ -95,7 +98,7 @@ async function runSearch(query) {
     return;
   }
   const params = new URLSearchParams({ q });
-  if (ctx.formId) params.set('formId', String(ctx.formId));
+  if (ctx.formId && ctx.formId !== 'all') params.set('formId', String(ctx.formId));
   try {
     const res = await apiFetch(`/api/admin/payments/registrations?${params}`);
     const data = await res.json().catch(() => ({}));
