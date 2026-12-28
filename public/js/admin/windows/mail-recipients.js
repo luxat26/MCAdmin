@@ -4,9 +4,11 @@
 
 import { apiFetch, adminState } from '../core/index.js';
 import { registrationFilterQuery, formParam } from './registrations-query.js';
+import { confirmBulkSend } from './bulk-send-confirm.js';
 
 /** The request may have reached the server, so the message must not claim that nothing was sent. */
 const LOST_ANSWER = 'Server neodpověděl. Zda se zpráva odeslala, ověřte v Historii.';
+const UNREACHABLE = 'Server není dostupný. Nic nebylo odesláno.';
 
 /** `apiFetch` whose network failure carries the given Czech message instead of the browser's one. */
 export async function fetchOrExplain(url, options, message) {
@@ -58,7 +60,7 @@ function captureRecipientQuery(mode, { needsEmail = false } = {}) {
   const onlySelected = mode === 'filtered' && adminState.onlySelectedFilterActive;
   const url = `/api/admin/registrations?pageSize=10000&columns=${needsEmail ? 'id,email' : 'id'}${mode === 'filtered' ? registrationFilterQuery() : formParam()}`;
   return async () => {
-    const res = await fetchOrExplain(url, {}, 'Server není dostupný. Nic nebylo odesláno.');
+    const res = await fetchOrExplain(url, {}, UNREACHABLE);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`${data.error || `Příjemce se nepodařilo načíst (${res.status}).`} Nic nebylo odesláno.`);
     if (!Array.isArray(data.rows) || data.rows.length !== data.total) {
@@ -70,24 +72,30 @@ function captureRecipientQuery(mode, { needsEmail = false } = {}) {
   };
 }
 
+/** Expected count that never matches: the server only answers with the real count and sends nothing. */
+const ASK_FOR_COUNT = -1;
+
 /**
- * Resolves the recipients now and sends to them. When the real count differs from the one shown on the button,
- * the server refuses and nothing goes out until the user confirms the real number.
- * @param {{ mode: 'selected'|'filtered'|'all', needsEmail?: boolean, shownCount: string|number, url: string, payload: object }} params
+ * Resolves the recipients, asks the user with the real count from the server and sends to exactly these people.
+ * The question is repeated only when the count or the simulation state (Pošta) changes after it was confirmed.
+ * @param {{ mode: 'selected'|'filtered'|'all', needsEmail?: boolean, url: string, payload: object,
+ *   message: { windowName: string, templateName?: string, subject?: string }, onConfirmed?: () => void }} params
  * @returns {Promise<object|null>} Server result; null = no recipients or cancelled (`cancelled: true`)
  */
-export async function sendToRecipients({ mode, needsEmail = false, shownCount, url, payload }) {
-  const resolveIds = captureRecipientQuery(mode, { needsEmail });
-  let expectedCount = Number(shownCount);
-  if (Number.isNaN(expectedCount)) expectedCount = -1; // neznámý počet nesmí projít bez potvrzení
+export async function sendToRecipients({ mode, needsEmail = false, url, payload, message, onConfirmed }) {
+  const recipientIds = await captureRecipientQuery(mode, { needsEmail })();
+  if (!recipientIds.length) return null;
+  let expectedCount = ASK_FOR_COUNT;
+  let expectedSimulated; // jen Pošta, Pošta Live simulaci nemá
   for (;;) {
-    const recipientIds = await resolveIds();
-    if (!recipientIds.length) return null;
-    const res = await fetchOrExplain(url, { method: 'POST', body: JSON.stringify({ ...payload, recipientIds, expectedCount }) }, LOST_ANSWER);
+    const lostAnswer = expectedCount === ASK_FOR_COUNT ? UNREACHABLE : LOST_ANSWER;
+    const res = await fetchOrExplain(url, { method: 'POST', body: JSON.stringify({ ...payload, recipientIds, expectedCount, expectedSimulated }) }, lostAnswer);
     const data = await res.json().catch(() => ({}));
     if (res.ok) return data;
-    if (data.code !== 'RECIPIENT_COUNT_CHANGED') throw new Error(data.error || LOST_ANSWER);
-    if (!confirm(`Zpráva půjde ${data.count} příjemcům (tlačítko ukazovalo ${expectedCount < 0 ? shownCount : expectedCount}).\n\nOdeslat?`)) return { cancelled: true };
+    if (!['RECIPIENT_COUNT_CHANGED', 'SIMULATION_CHANGED'].includes(data.code)) throw new Error(data.error || lostAnswer);
+    if (!(await confirmBulkSend({ ...message, count: data.count, isSimulated: data.simulated, isRetry: expectedCount !== ASK_FOR_COUNT }))) return { cancelled: true };
     expectedCount = data.count;
+    expectedSimulated = data.simulated;
+    onConfirmed?.();
   }
 }

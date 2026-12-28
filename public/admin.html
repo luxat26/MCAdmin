@@ -2110,6 +2110,27 @@
     </div>
   </div>
 
+  <!-- ================= MODAL: POTVRZENÍ HROMADNÉ ROZESÍLKY (Pošta, Pošta Live) ================= -->
+  <div class="win-modal-backdrop" id="bulkSendConfirmBackdrop" style="display: none;">
+    <div class="win-window modal-content-window catalog-dialog" style="width: 400px;" role="dialog" aria-modal="true" aria-labelledby="bulkSendConfirmTitle">
+      <div class="win-titlebar">
+        <div class="win-titlebar-title"><span>📧</span><span id="bulkSendConfirmTitle"></span></div>
+        <div class="win-titlebar-controls">
+          <button type="button" class="win-btn-control" onclick="closeModal('bulkSendConfirmBackdrop')" title="Zavřít" aria-label="Zavřít">×</button>
+        </div>
+      </div>
+      <div class="catalog-dialog-body" style="overflow-wrap: anywhere;">
+        <div>Počet příjemců: <span class="badge-tag badge-blue" id="bulkSendConfirmCount"></span> <span class="badge-tag" id="bulkSendConfirmSimulation" style="display: none;"></span></div>
+        <div id="bulkSendConfirmTemplateRow">Šablona: <b id="bulkSendConfirmTemplate"></b></div>
+        <div id="bulkSendConfirmSubjectRow">Předmět: <b id="bulkSendConfirmSubject"></b></div>
+      </div>
+      <div class="catalog-dialog-foot">
+        <button type="button" class="win-btn" id="bulkSendConfirmSend" onclick="answerBulkSend(true, event)">🚀 Odeslat</button>
+        <button type="button" class="win-btn btn-default" id="bulkSendConfirmCancel" onclick="answerBulkSend(false)">Zrušit</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= FULLSCREEN WINDOW: NFC KIOSEK & PREZENCE ================= -->
   <div class="win-modal-backdrop fullscreen-modal-backdrop" id="kioskAdminModalBackdrop" style="display: none;">
     <div class="win-window fullscreen-workspace-window" id="kioskAdminWindow">
@@ -2492,6 +2513,6 @@
   <script type="module" src="/js/admin/windows/backups.js?v=1"></script>
   <script type="module" src="/js/admin/windows/audit.js?v=1"></script>
   <script type="module" src="/js/admin/windows/stats.js?v=2"></script>
-  <script type="module" src="/js/admin.js?v=62"></script>
+  <script type="module" src="/js/admin.js?v=63"></script>
 </body>
 </html>

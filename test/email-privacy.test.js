@@ -318,4 +318,29 @@ test('Náhled a testovací e-mail neprozradí skryté sloupce (#367)', async (t)
       }
     }
   });
+
+  await t.test('#525: rozesílka potvrzená v jiném režimu simulace nic neodešle, bez pole běží jako dosud', async (st) => {
+    const relay = await startRelay(st);
+    process.env.EMAIL_RELAY_URL = relay.url;
+    process.env.EMAIL_RELAY_SECRET = RELAY_SECRET;
+    const campaigns = () => db.prepare('SELECT COUNT(*) AS n FROM email_campaigns').get().n;
+    const send = (extra) => post('/email/send-bulk', { recipientIds: [student], customSubject: 'Info', customBody: 'x', ...extra }, admin('email'));
+    for (const simulationMode of [false, true]) {
+      saveEmailConfig({ simulationMode: !simulationMode, sendMethod: 'relay', relays: {} });
+      const asked = await send({ expectedCount: -1 });
+      assert.deepEqual([asked.status, asked.data.simulated], [409, !simulationMode]);
+      saveEmailConfig({ simulationMode, sendMethod: 'relay', relays: {} }); // jiný správce přepnul simulaci při otevřeném dialogu
+      const before = campaigns();
+      relay.received.length = 0;
+      const refused = await send({ expectedCount: 1, expectedSimulated: asked.data.simulated });
+      assert.deepEqual([refused.status, refused.data.code, refused.data.count, refused.data.simulated], [409, 'SIMULATION_CHANGED', 1, simulationMode]);
+      assert.deepEqual([relay.received.length, campaigns()], [0, before], 'nic neodešlo ani se nezapsalo');
+      for (const extra of [{ expectedCount: 1, expectedSimulated: simulationMode }, {}]) {
+        const res = await send(extra);
+        deleteEmailCampaign(res.data.campaignId, 'test-525');
+        assert.deepEqual([res.data.sent, res.data.simulated], [1, simulationMode]);
+      }
+      assert.equal(relay.received.length, simulationMode ? 0 : 2);
+    }
+  });
 });

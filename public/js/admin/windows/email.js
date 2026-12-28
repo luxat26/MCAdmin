@@ -307,10 +307,10 @@ async function sendTestEmail() {
 }
 
 async function sendBulkEmail(mode) {
-  const shownCount = document.getElementById('emailSendCountBadge')?.textContent || '?';
   const subject = document.getElementById('emailSubjectInput')?.value || '';
   const body = document.getElementById('emailBodyInput')?.value || '';
   const tplId = document.getElementById('emailTemplateSelect')?.value;
+  const template = emailTemplates.find((t) => String(t.id) === String(tplId));
   const skipAlreadySent = Boolean(document.getElementById('emailSkipAlreadySent')?.checked);
 
   const progBox = document.getElementById('emailSendingProgressBar');
@@ -319,17 +319,22 @@ async function sendBulkEmail(mode) {
   const progInner = document.getElementById('emailProgressInner');
 
   if (progBox) progBox.style.display = 'block';
-  if (progText) progText.textContent = `Odesílám e-maily...`;
-  if (progInner) progInner.style.width = '30%';
-  if (progPct) progPct.textContent = '30 %';
+  if (progText) progText.textContent = 'Zjišťuji počet příjemců...';
+  if (progInner) progInner.style.width = '10%';
+  if (progPct) progPct.textContent = '10 %';
 
   try {
     const data = await sendToRecipients({
       mode,
       needsEmail: true,
-      shownCount,
       url: '/api/admin/email/send-bulk',
       payload: { templateId: tplId, customSubject: subject, customBody: body, skipAlreadySent },
+      message: { windowName: 'Pošta', templateName: template?.name, subject: subject || template?.subject || 'Zpráva z MC 2026' },
+      onConfirmed: () => {
+        if (progText) progText.textContent = 'Odesílám e-maily...';
+        if (progInner) progInner.style.width = '30%';
+        if (progPct) progPct.textContent = '30 %';
+      },
     });
     if (!data || data.cancelled) {
       if (progBox) progBox.style.display = 'none';

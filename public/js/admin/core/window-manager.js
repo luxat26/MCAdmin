@@ -264,7 +264,7 @@ export function closeServiceWindowDom() {
 export function showDesktop() {
   if (typeof document === 'undefined') return;
   // Modals first, so their nav steps are dropped before the windows below them.
-  for (const id of ['workshopPlannerBackdrop', 'printCenterBackdrop', 'catalogDialogBackdrop', 'catalogsModalBackdrop', 'kioskAdminModalBackdrop', 'formsManagerModalBackdrop']) {
+  for (const id of ['bulkSendConfirmBackdrop', 'workshopPlannerBackdrop', 'printCenterBackdrop', 'catalogDialogBackdrop', 'catalogsModalBackdrop', 'kioskAdminModalBackdrop', 'formsManagerModalBackdrop']) {
     closeModal(id);
   }
   minimizeAdminWindow();
