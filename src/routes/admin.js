@@ -21,7 +21,7 @@ import { toCSV, toXLSX } from '../exporters.js';
 import { requestSync, runSync, exportViewToSheet, getExportSheetDefaults } from '../sheets.js';
 import { createTransporter } from '../email.js';
 import { getRegistrationEmailHistory, getEmailHistoryFilterOptions } from '../db/repos/email-history.repo.js';
-import { canSeeAllRegistrationColumns, sanitizeEmailLogRow } from '../domain/email-history-visibility.js';
+import { canSeeAllRegistrationColumns, sanitizeEmailLogRow, sanitizeLiveMailRow } from '../domain/email-history-visibility.js';
 import { allLiveMailTemplates, getRegistrationLiveMailHistory, getLiveMailFilterOptions } from '../db/repos/live-mail.repo.js';
 import { requireAuth, requireFeedbackAuth, requirePermission } from './admin/middleware.js';
 import { systemRouter } from './admin/system.routes.js';
@@ -182,7 +182,9 @@ adminRouter.get('/column-values', (req, res) => {
   }
 
   if (req.perms.canLiveMail || req.perms.superadmin) {
-    result._live_mail_history = getLiveMailFilterOptions(allLiveMailTemplates());
+    result._live_mail_history = getLiveMailFilterOptions(allLiveMailTemplates(), {
+      includeSubjects: canSeeAllRegistrationColumns(req.perms),
+    });
   }
 
   result._meta = buildColumnFilterMetadata(rows, req.perms.columns);
@@ -203,11 +205,12 @@ adminRouter.post('/export/sheets', async (req, res) => {
   }
   try {
     const body = req.body || {};
-    // Propojený list se dál plní bez zakázaného filtru, proto takový export odmítnout (#344).
+    // List se dál plní stejným dotazem: filtr, který nejde vyhodnotit, by ho rovnou pozastavil (#344, #485).
     if (hasForbiddenFilter(body.filters, req.perms)) {
-      return res.status(403).json({ error: 'Pohled filtruje podle údaje, ke kterému nemáte přístup. Zrušte tento filtr a export opakujte.' });
+      return res.status(403).json({ error: 'Pohled filtruje podle smazané otázky nebo údaje, ke kterému nemáte přístup. Zrušte tento filtr a export opakujte.' });
     }
-    const { cols, rows } = queryRegistrations(req.perms, body);
+    const formId = Number(body.formId) || 1;
+    const { cols, rows } = queryRegistrations(req.perms, { ...body, formId, ids: undefined });
     const exportRows = rows.map((r) => ({ ...r, id: r.seq_id || r.id }));
     const columns = [{ key: 'id', label: 'ID' }, ...cols.map((k) => COLUMN_BY_KEY[k]).filter(Boolean)];
 
@@ -220,7 +223,7 @@ adminRouter.post('/export/sheets', async (req, res) => {
         viewId: getViewOwnerId(body.viewId) === req.user.id ? body.viewId : null,
         ownerUserId: req.user.id,
         allowedColumns: [...req.perms.columns],
-        formId: body.formId || 1,
+        formId,
         filters: restrictViewFilters(body.filters, req.perms),
         q: body.q || '',
         sort: body.sort || 'id',
@@ -266,7 +269,8 @@ adminRouter.get('/registrations/:id', (req, res) => {
       .map((r) => sanitizeEmailLogRow(r, { kind: r.kind, perms: req.perms, reg: rec }));
   }
   if (req.perms.canLiveMail || req.perms.superadmin) {
-    projected.live_mail_history = getRegistrationLiveMailHistory(rec.id);
+    projected.live_mail_history = getRegistrationLiveMailHistory(rec.id)
+      .map((r) => sanitizeLiveMailRow(r, { perms: req.perms, reg: rec }));
   }
   for (const k of req.perms.columns) projected[k] = rec[k] ?? '';
   res.json(projected);
@@ -280,7 +284,10 @@ adminRouter.post('/registrations', (req, res) => {
   const formId = Number(req.body?.formId || req.body?.form_id || input.form_id || 1);
   const form = getForm(formId) || getForm(1);
   const catalogState = getCatalogState(form.id, form?.fieldsConfig);
-  const v = validateRegistration(input, form?.fieldsConfig, { catalogState });
+  const v = validateRegistration(input, form?.fieldsConfig, {
+    catalogState,
+    allowedKeys: req.perms.superadmin ? null : req.perms.columns,
+  });
   if (!v.ok) return res.status(400).json({ error: 'Formulář obsahuje chyby', errors: v.errors });
   const warnings = findCapacityWarnings(form.id, v.data, null, form.fieldsConfig);
   const outcome = tx(() => {

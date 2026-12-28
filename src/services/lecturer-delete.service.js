@@ -9,7 +9,7 @@ import { tx } from '../db.js';
 import { CatalogError } from '../domain/catalog-values.js';
 import { findCatalog, requireCatalog, listRows } from '../db/repos/catalogs.repo.js';
 import { deleteRow, updateRow } from '../db/repos/catalog-rows.repo.js';
-import { getProgramRowImpact } from './catalog-options.service.js';
+import { getCatalogOccupancy, getProgramRowImpact } from './catalog-options.service.js';
 
 const workshopName = (row) => String(row.data?.name ?? '').trim() || `#${row.id}`;
 
@@ -53,6 +53,15 @@ export function getLecturerDeletePlan(catalogId, rowId, { formId } = {}) {
 export function deleteCatalogRowWithLecturerWorkshops(catalogId, rowId, actor, { formId } = {}) {
   return tx(() => {
     const catalog = requireCatalog(catalogId, { formId });
+    if (catalog.slug === 'workshop_terms') {
+      const termId = Number(rowId);
+      if (listRows(catalog.id).some((r) => r.id === termId)) {
+        const taken = Number(getCatalogOccupancy('workshop_terms', catalog.formId)[termId]) || 0;
+        if (taken > 0) {
+          throw new CatalogError(`Termín #${termId} už má přihlášky (${taken}) – nelze ho trvale smazat. Můžete ho archivovat.`, 409);
+        }
+      }
+    }
     if (catalog.slug !== 'lecturers') return deleteRow(catalog.id, rowId, actor);
     const plan = getLecturerDeletePlan(catalog.id, rowId);
     if (plan.blocked.length) {

@@ -19,6 +19,9 @@ let liveMailFallbackPollTimer = null;
 let liveMailVisibilityBound = false;
 let liveMailSyncWanted = false;
 
+/** Title of a campaign or message; without the subject (hidden by column permissions) the template name. */
+const messageTitle = (m) => m.subject || m.template_name || (m.kind === 'kiosk_single' ? 'Osobní vzkaz' : 'Live zpráva');
+
 /**
  * Loads recorded Live Mail campaigns and already-sent lookup maps from the backend.
  * @returns {Promise<void>}
@@ -82,7 +85,7 @@ export function renderLiveMailHistoryCampaignsList() {
            data-live-campaign-id="${c.id}"
            onclick="selectLiveMailHistoryCampaign(${c.id})">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 4px;">
-          <b style="font-size: 11px; line-height: 1.25;">${kindIcon} ${escapeHtml(c.subject || '(Bez předmětu)')}</b>
+          <b style="font-size: 11px; line-height: 1.25;">${kindIcon} ${escapeHtml(messageTitle(c))}</b>
         </div>
         <div style="font-size: 10px; margin-top: 3px; opacity: 0.85; display: flex; justify-content: space-between; gap: 6px;">
           <span>${escapeHtml(c.created_at || '')}</span>
@@ -91,7 +94,7 @@ export function renderLiveMailHistoryCampaignsList() {
             <span style="${allRead ? 'color: #007000; font-weight: bold;' : ''}">👁️ ${readCount}/${totalCount}</span>
           </span>
         </div>
-        ${c.template_name ? `<div style="font-size: 10px; opacity: 0.75; margin-top: 1px;">📋 ${escapeHtml(c.template_name)}</div>` : ''}
+        ${c.subject && c.template_name ? `<div style="font-size: 10px; opacity: 0.75; margin-top: 1px;">📋 ${escapeHtml(c.template_name)}</div>` : ''}
       </div>
     `;
   }).join('');
@@ -158,12 +161,12 @@ export function renderLiveMailHistoryDetailPane() {
       <div style="background: #ece9d8; border: 1px solid #808080; padding: 8px; flex-shrink: 0;">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
           <div>
-            <div style="font-size: 12px; font-weight: bold; color: #000080;">${escapeHtml(c.subject || '(Bez předmětu)')}</div>
+            <div style="font-size: 12px; font-weight: bold; color: #000080;">${escapeHtml(messageTitle(c))}</div>
             <div style="font-size: 11px; color: #333; margin-top: 3px;">
               <b>Kdy:</b> ${escapeHtml(c.created_at || '—')} &nbsp;|&nbsp;
               <b>Odeslal:</b> ${escapeHtml(c.actor || '—')} &nbsp;|&nbsp;
               <b>Typ:</b> ${kindLabel}
-              ${c.template_name ? ` &nbsp;|&nbsp; <b>Šablona:</b> ${escapeHtml(c.template_name)}` : ''}
+              ${c.subject && c.template_name ? ` &nbsp;|&nbsp; <b>Šablona:</b> ${escapeHtml(c.template_name)}` : ''}
             </div>
             <div style="font-size: 11px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
               <span class="badge-tag badge-green">📡 Doručeno na karty: <b>${Number(c.recipient_count || totalCount)}</b></span>
@@ -174,10 +177,11 @@ export function renderLiveMailHistoryDetailPane() {
         </div>
       </div>
 
+      ${typeof c.body === 'string' ? `
       <details id="liveMailHistoryBodyDetails" style="flex-shrink: 0; border: 1px solid #808080; background: #fff; padding: 4px 8px;">
         <summary style="cursor: pointer; font-size: 11px; font-weight: bold; color: #000080;">📄 Zobrazit text odeslané zprávy</summary>
         <pre style="margin: 6px 0 2px 0; padding: 6px; background: #fafafa; border: 1px inset #ddd; white-space: pre-wrap; font-family: monospace; font-size: 11px; max-height: 150px; overflow-y: auto;">${escapeHtml(c.body || '(Text šablony není uložen)')}</pre>
-      </details>
+      </details>` : ''}
 
       <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0;">
         <label for="liveMailHistoryRecipientSearch" style="font-size: 11px; font-weight: bold;">🔍 Příjemci (${totalCount}):</label>
@@ -392,7 +396,7 @@ export function renderParticipantLiveMailHistory(liveMailHistory, canLiveMail) {
     return `
       <div class="participant-email-item">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;">
-          <b style="font-size: 11px; color: #000080;">${escapeHtml(item.subject || '(Bez předmětu)')}</b>
+          <b style="font-size: 11px; color: #000080;">${escapeHtml(messageTitle(item))}</b>
           <div style="display: flex; align-items: center; gap: 4px;">
             <span class="badge-tag badge-green">📡 Na kartě</span>
             <button type="button" class="win-btn" style="padding: 0 5px; font-size: 10px; color: #a00;" onclick="deleteSingleLiveMailMessage(${Number(item.id)}, ${Number(item.registration_id || 0)})" title="Smazat tuto Live zprávu">🗑️</button>

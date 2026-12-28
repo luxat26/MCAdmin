@@ -186,11 +186,28 @@ export function openSelectedKioskCardPreview() {
   showActionToast('🖥️ Otevřen živý náhled karty účastníka', 'success');
 }
 
+export const AUTO_ADVANCE_PAIR_GUARD_MS = 500;
+let autoAdvancedUntil = 0;
+
+/** Marks that selection auto-advanced (e.g. after leaving unpaired filter) to ignore a trailing click. */
+export function markKioskSelectionAutoAdvanced() {
+  autoAdvancedUntil = Date.now() + AUTO_ADVANCE_PAIR_GUARD_MS;
+}
+
+/** Clears the auto-advance guard when the user explicitly selects a participant row. */
+export function clearKioskSelectionAutoAdvance() {
+  autoAdvancedUntil = 0;
+}
+
 /**
  * 1-tap mobile pairing: generates/uses MC-XXXXXXXX, writes NDEF URL onto the NFC tag via Web NFC, and saves to DB.
+ * @param {Event|null} [event=null]
  * @returns {Promise<string|null>}
  */
-export async function pairSelectedParticipantNfcTag() {
+export async function pairSelectedParticipantNfcTag(event = null) {
+  if (event?.detail > 1) return null;
+  if (Date.now() < autoAdvancedUntil) return null;
+
   const p = getSelectedKioskParticipant();
   if (!p) {
     showActionToast('Nejprve vyberte účastníka v seznamu vlevo.', 'error');
@@ -201,7 +218,7 @@ export async function pairSelectedParticipantNfcTag() {
     cancelPendingNfcPairing();
     return null;
   }
-  if (pairInFlight?.run === pairRunSeq && pairInFlight.id === p.id) return null;
+  if (pairInFlight && (!hasWebNfcSupport() || (pairInFlight.run === pairRunSeq && pairInFlight.id === p.id))) return null;
 
   const run = ++pairRunSeq;
   pairInFlight = { run, id: p.id };

@@ -5,15 +5,9 @@
 import { adminState } from '../core/index.js';
 import { buildActiveFiltersPayload } from '../core/filter-controls.js?v=37';
 
-export function isFilterKeyPermitted(key) {
-  if (key === '_payment_color') return adminState.availableColumns.includes('payment_status');
-  if (key === '_email_history') return Boolean(adminState.currentUser?.permissions?.canEmail || adminState.currentUser?.permissions?.superadmin);
-  if (key === '_live_mail_history') return Boolean(adminState.currentUser?.permissions?.canLiveMail || adminState.currentUser?.permissions?.superadmin);
-  return adminState.availableColumns.includes(key);
-}
-
+/** Sends every active filter: the server answers one it cannot evaluate with nothing, dropping it here would show everybody (#485). */
 export function getActiveFiltersPayload(filtersSource = adminState.columnFilters) {
-  return buildActiveFiltersPayload(filtersSource, isFilterKeyPermitted);
+  return buildActiveFiltersPayload(filtersSource);
 }
 
 /** Edition part of the query; empty = all editions. */

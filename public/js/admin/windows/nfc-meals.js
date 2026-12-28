@@ -45,9 +45,9 @@ export async function loadMealSummary() {
     const formParam = mealState.formId ? `formId=${encodeURIComponent(mealState.formId)}&` : '';
     const choice = mealState.day && mealState.type ? `day=${encodeURIComponent(mealState.day)}&type=${mealState.type}` : '';
     const res = await apiFetch(`/api/admin/kiosk/meals/summary?${formParam}${choice}`);
-    const data = await res.json();
+    const data = await res.json().catch(() => null);
     if (isStale()) return mealState;
-    if (res.ok) {
+    if (res.ok && data) {
       mealState.eventDays = Array.isArray(data.eventDays) ? data.eventDays : [];
       mealState.loaded = true;
       if (!mealState.day) {
@@ -111,6 +111,9 @@ export async function postMealScan(uid, shownMeal = null) {
   if (!shownMeal) {
     syncMealEdition();
     if (!mealState.loaded) await loadMealSummary(); // bez dnů akce by se den hádal z kalendáře
+    if (!mealState.loaded || mealState.formId !== currentEdition()) {
+      return { res: { ok: false, status: 503 }, data: { error: 'Nepodařilo se načíst dny akce. Zkuste skenovat znovu.' } };
+    }
     const before = `${mealState.day}:${mealState.type}`;
     applyMealDefaults();
     if (`${mealState.day}:${mealState.type}` !== before) renderMealControls();
@@ -121,8 +124,8 @@ export async function postMealScan(uid, shownMeal = null) {
     method: 'POST',
     body: JSON.stringify({ nfcUid: uid, day, type, force: Boolean(shownMeal) })
   });
-  const data = await res.json();
-  if (res.ok && data.status === 'ok') {
+  const data = await res.json().catch(() => null);
+  if (res.ok && data?.status === 'ok') {
     if (mealState.formId === formId && mealState.day === day && mealState.type === type && mealState.issued !== null) {
       mealState.issued += 1;
       renderMealControls();

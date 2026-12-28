@@ -130,7 +130,7 @@ export function renderFormBuilder() {
           <input type="checkbox" class="win-checkbox b-enabled" ${f.enabled ? 'checked' : ''} ${isAlwaysOn ? 'disabled title="Základní identifikační pole je vždy zapnuté"' : ''} onchange="onBuilderRowToggle(this)">
         </td>
         <td style="text-align: center;">
-          <input type="checkbox" class="win-checkbox b-required" ${f.required ? 'checked' : ''} ${!f.enabled ? 'disabled' : ''}>
+          <input type="checkbox" class="win-checkbox b-required" ${f.required ? 'checked' : ''} ${!f.enabled || isAlwaysOn ? 'disabled' : ''}>
         </td>
         <td style="font-size: 11px;">${escapeHtml(GROUP_LABELS[f.group] || f.group)}</td>
         <td>
@@ -188,11 +188,14 @@ export function builderToggleAllFields(state) {
   showActionToast(state ? 'Všechna pole zapnuta' : 'Volitelná pole vypnuta');
 }
 
-export async function saveFormBuilderConfig() {
-  if (!studio.currentForm) return;
+let editModalGroupState = { originalGroup: null, mappedGroup: null };
+let isSavingBuilderConfig = false;
+
+export async function saveFormBuilderConfig({ patchKey = null, patchValue = null, silent = false } = {}) {
+  if (!studio.currentForm || isSavingBuilderConfig) return false;
   if (!hasStudioManagePerm()) {
     showActionToast('Nemáte oprávnění upravovat šablonu formuláře', 'error');
-    return;
+    return false;
   }
   const title = document.getElementById('builderFormTitle')?.value.trim();
   const description = document.getElementById('builderFormDesc')?.value.trim() || '';
@@ -201,7 +204,7 @@ export async function saveFormBuilderConfig() {
 
   if (!title) {
     showActionToast('Zadejte prosím název formuláře', 'error');
-    return;
+    return false;
   }
 
   const fieldsConfig = { ...(studio.currentForm.fieldsConfig || {}) };
@@ -227,7 +230,11 @@ export async function saveFormBuilderConfig() {
       deleted: !!existingCfg.deleted,
     };
   });
+  if (patchKey) fieldsConfig[patchKey] = patchValue;
 
+  const saveBtn = document.querySelector('button[onclick="saveFormBuilderConfig()"]');
+  isSavingBuilderConfig = true;
+  if (saveBtn) saveBtn.disabled = true;
   try {
     const res = await fetch(`/api/admin/forms/${studio.currentForm.id}`, {
       method: 'PATCH',
@@ -243,7 +250,7 @@ export async function saveFormBuilderConfig() {
         fieldsConfig,
       }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Chyba při ukládání nastavení formuláře');
 
     studio.currentForm = data.form;
@@ -251,9 +258,14 @@ export async function saveFormBuilderConfig() {
     if (idx >= 0) studio.availableForms[idx] = studio.currentForm;
 
     await loadPublicForms();
-    showActionToast('Nastavení formuláře uloženo!');
+    if (!silent) showActionToast('Nastavení formuláře uloženo!');
+    return true;
   } catch (err) {
     showActionToast(err.message, 'error');
+    return false;
+  } finally {
+    isSavingBuilderConfig = false;
+    if (saveBtn) saveBtn.disabled = false;
   }
 }
 
@@ -288,6 +300,7 @@ export function openEditFieldModal(key) {
   else if (['workshops', 'groups'].includes(grp)) grp = 'workshops';
   else if (['finance', 'discounts', 'merch', 'volunteer'].includes(grp)) grp = 'finance';
   else grp = 'other';
+  editModalGroupState = { originalGroup: f.group || 'other', mappedGroup: grp };
 
   const groupSelect = document.getElementById('editFieldGroup');
   if (groupSelect) groupSelect.value = grp;
@@ -347,8 +360,7 @@ export function openEditFieldModal(key) {
 export function updateOptionsCounter(val = '') {
   const counterEl = document.getElementById('editFieldOptionsCount');
   if (!counterEl) return;
-  const lines = String(val).includes('\n') ? String(val).split('\n') : String(val).split(',');
-  const count = lines.map((x) => x.trim()).filter(Boolean).length;
+  const count = String(val ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).length;
   let word = 'možností';
   if (count === 1) word = 'možnost';
   else if (count >= 2 && count <= 4) word = 'možnosti';
@@ -383,7 +395,10 @@ export async function submitEditFieldModal(e) {
   if (!key) return;
 
   const label = document.getElementById('editFieldLabel')?.value.trim();
-  const group = document.getElementById('editFieldGroup')?.value || 'other';
+  const selectedGroup = document.getElementById('editFieldGroup')?.value || 'other';
+  const group = (editModalGroupState.originalGroup && selectedGroup === editModalGroupState.mappedGroup)
+    ? editModalGroupState.originalGroup
+    : selectedGroup;
   const type = document.getElementById('editFieldType')?.value || 'text';
   const placeholder = document.getElementById('editFieldPlaceholder')?.value.trim() || '';
   const enabled = !!document.getElementById('editFieldEnabled')?.checked;
@@ -393,7 +408,7 @@ export async function submitEditFieldModal(e) {
   const fromCatalog = optionsSource === 'catalog';
   const options = type !== 'select' ? []
     : fromCatalog ? getManualOptionsList()
-      : (rawOpts.includes('\n') ? rawOpts.split('\n') : rawOpts.split(',')).map((x) => x.trim()).filter(Boolean);
+      : String(rawOpts).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
 
   if (!label) {
     showActionToast('Zadejte prosím popisek otázky', 'error');
@@ -415,9 +430,8 @@ export async function submitEditFieldModal(e) {
     customCatalogPatch = { catalogSource: (type === 'select' && fromCatalog) ? catalogSource : null };
   }
 
-  if (!studio.currentForm.fieldsConfig) studio.currentForm.fieldsConfig = {};
-  studio.currentForm.fieldsConfig[key] = {
-    ...(studio.currentForm.fieldsConfig[key] || {}),
+  const nextFieldPatch = {
+    ...(studio.currentForm?.fieldsConfig?.[key] || {}),
     label,
     formLabel: type === 'bool' ? label : undefined,
     group,
@@ -431,11 +445,17 @@ export async function submitEditFieldModal(e) {
     deleted: false,
   };
 
-  closeEditFieldModal();
-  renderFormBuilder();
-  await saveFormBuilderConfig();
-  clearCatalogSourceCache(studio.currentForm?.id);
-  showActionToast(`Otázka „${label}“ byla upravena.`);
+  const submitBtn = e.submitter || document.querySelector('#editFieldModalBackdrop button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const ok = await saveFormBuilderConfig({ patchKey: key, patchValue: nextFieldPatch, silent: true });
+    if (!ok) return;
+    closeEditFieldModal();
+    clearCatalogSourceCache(studio.currentForm?.id);
+    showActionToast(`Otázka „${label}“ byla upravena.`);
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
 }
 
 export async function deleteFieldFromBuilder(key) {
@@ -448,7 +468,6 @@ export async function deleteFieldFromBuilder(key) {
     return;
   }
   const f = getEffectiveFieldsForCurrentForm().find((x) => x.key === key);
-  const label = f?.label || key;
 
   if (f?.isCustom) {
     try {
@@ -466,14 +485,11 @@ export async function deleteFieldFromBuilder(key) {
     }
   }
 
-  if (!studio.currentForm.fieldsConfig) studio.currentForm.fieldsConfig = {};
-  studio.currentForm.fieldsConfig[key] = {
-    ...(studio.currentForm.fieldsConfig[key] || {}),
+  const nextFieldPatch = {
+    ...(studio.currentForm?.fieldsConfig?.[key] || {}),
     deleted: true,
     enabled: false,
   };
-
-  closeEditFieldModal();
-  renderFormBuilder();
-  await saveFormBuilderConfig();
+  const ok = await saveFormBuilderConfig({ patchKey: key, patchValue: nextFieldPatch });
+  if (ok) closeEditFieldModal();
 }

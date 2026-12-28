@@ -355,15 +355,16 @@ describe('Issue #424: NFC kiosek při pomalých, přeházených a chybných odpo
       }
     });
 
-    it('selže-li novější sken, výsledek dřívějšího se ukáže; po přepnutí režimu ne', async () => {
+    it('selže-li novější sken, chyba zůstane na kartě i po pozdní odpovědi staršího; po přepnutí režimu ne', async () => {
       scanner.switchKioskView('checkin');
       scanner.executeKioskModeScan('A');
       scanner.executeKioskModeScan('B');
       await tick();
       const [a, b] = waiting('/scan');
       await answer(b, new TypeError('síť'));
+      assert.match(card(), /Skenování se nezdařilo/);
       await answer(a, ok('Adam'));
-      assert.match(card(), /Adam/);
+      assert.ok(/Skenování se nezdařilo/.test(card()) && !/Adam/.test(card()));
 
       scanner.executeKioskModeScan('C');
       await tick();

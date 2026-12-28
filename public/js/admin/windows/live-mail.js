@@ -224,10 +224,10 @@ let isLiveMailSending = false;
 export async function triggerLiveMailBulkSend() {
   if (isLiveMailSending) return;
   const mode = document.querySelector('input[name="liveMailTargetMode"]:checked')?.value || 'filtered';
-  const shownCount = document.getElementById('liveMailSendCountBadge')?.textContent || '?';
   const subject = document.getElementById('liveMailSubjectInput')?.value || '';
   const body = document.getElementById('liveMailBodyInput')?.value || '';
   const tplId = document.getElementById('liveMailTemplateSelect')?.value;
+  const template = liveMailTemplates.find((t) => String(t.id) === String(tplId));
   const skipAlreadySent = Boolean(document.getElementById('liveMailSkipAlreadySent')?.checked);
 
   const btn = document.getElementById('liveMailSendBulkBtn');
@@ -239,16 +239,21 @@ export async function triggerLiveMailBulkSend() {
   isLiveMailSending = true;
   if (btn) btn.disabled = true;
   if (progBox) progBox.style.display = 'block';
-  if (progText) progText.textContent = `Odesílám Live zprávy...`;
-  if (progInner) progInner.style.width = '40%';
-  if (progPct) progPct.textContent = '40 %';
+  if (progText) progText.textContent = 'Zjišťuji počet příjemců...';
+  if (progInner) progInner.style.width = '10%';
+  if (progPct) progPct.textContent = '10 %';
 
   try {
     const data = await sendToRecipients({
       mode,
-      shownCount,
       url: '/api/admin/live-mail/send-bulk',
       payload: { templateId: tplId, customSubject: subject, customBody: body, skipAlreadySent },
+      message: { windowName: 'Pošta Live', templateName: template?.name, subject: subject.trim() || template?.subject || 'Zpráva z MC 2026' },
+      onConfirmed: () => {
+        if (progText) progText.textContent = 'Odesílám Live zprávy...';
+        if (progInner) progInner.style.width = '40%';
+        if (progPct) progPct.textContent = '40 %';
+      },
     });
     if (!data || data.cancelled) {
       if (progBox) progBox.style.display = 'none';

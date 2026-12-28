@@ -227,7 +227,7 @@ test('Live Mail API, RBAC, bulk rozesílka, filtry, mazání, Time-Travel, veře
       const appRes = await apiReq(`/api/admin/users/${pendId}/approve`, {
         method: 'POST',
         cookie: superCookie,
-        body: { role: 'admin', columns: ['first_name', 'custom_shirt_note'], accessAdmin: true, canEmail: true, canLiveMail: true },
+        body: { role: 'admin', columns: ['first_name'], accessAdmin: true, canEmail: true, canLiveMail: true },
       });
       assert.equal(appRes.status, 200);
       const row = db.prepare('SELECT can_live_mail, status FROM users WHERE id = ?').get(pendId);
@@ -353,8 +353,11 @@ test('Live Mail API, RBAC, bulk rozesílka, filtry, mazání, Time-Travel, veře
     assert.equal(colValsPepik._live_mail_history, undefined);
 
     const sentFilter = encodeURIComponent(JSON.stringify({ _live_mail_history: { mode: 'sent', values: [`subj:Druhá zpráva ${ts}`] } }));
-    const filteredSent = await (await fetch(`${BASE}/api/admin/registrations?ids=${regPairedId},${regUnpairedId}&filters=${sentFilter}`, { headers: { Cookie: liveAdminCookie } })).json();
+    const filteredSent = await (await fetch(`${BASE}/api/admin/registrations?ids=${regPairedId},${regUnpairedId}&filters=${sentFilter}`, { headers: { Cookie: superCookie } })).json();
     assert.deepEqual(filteredSent.rows.map((r) => r.id), [regPairedId]);
+    // Správce bez všech sloupců podle předmětu nefiltruje: předmět může nést skrytou hodnotu (#526).
+    const filteredLimited = await (await fetch(`${BASE}/api/admin/registrations?ids=${regPairedId},${regUnpairedId}&filters=${sentFilter}`, { headers: { Cookie: liveAdminCookie } })).json();
+    assert.deepEqual(filteredLimited.rows, []);
 
     const tplFilter = encodeURIComponent(JSON.stringify({ _live_mail_history: { mode: 'sent', values: [`tpl:${customTplKey}`] } }));
     const filteredTpl = await (await fetch(`${BASE}/api/admin/registrations?ids=${regPairedId},${regUnpairedId}&filters=${tplFilter}`, { headers: { Cookie: liveAdminCookie } })).json();

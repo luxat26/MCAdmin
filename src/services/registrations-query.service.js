@@ -77,7 +77,9 @@ export function queryRegistrations(perms, params) {
       const mode = f.mode === 'sent' ? 'sent' : 'not_sent';
       const vals = Array.isArray(f) ? f : (Array.isArray(f.values) ? f.values : []);
       if (vals.length) {
-        rows = filterRowsByLiveMailHistory(rows, { mode, values: vals });
+        rows = filterRowsByLiveMailHistory(rows, { mode, values: vals }, {
+          allowSubjectFilter: canSeeAllRegistrationColumns(perms),
+        });
       }
       continue;
     }
@@ -273,7 +275,7 @@ export const projectRegistrations = (rows, cols, perms) => {
       ] : []),
       ...(canSeeLiveMail ? [
         ['live_mail_count', liveMailInfo?.count || 0],
-        ['live_mail_preview', liveMailInfo?.preview || []],
+        ['live_mail_preview', sanitizeEmailPreviewList(liveMailInfo?.preview || [], perms)],
         ['has_nfc', Boolean(String(r.nfc_uid || '').trim())],
       ] : []),
       ...(siblingWarn ? [['sibling_warning', siblingWarn]] : []),

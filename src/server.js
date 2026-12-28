@@ -80,6 +80,7 @@ app.use((req, res, next) => {
     const reqPath = req.originalUrl || req.url || '';
     if (status < 400) return;
     if (res.locals?.serviceLogged) return;
+    if (capturedErrorBody?.code === 'RECIPIENT_COUNT_CHANGED') return; // běžný dotaz na počet před potvrzením rozesílky
     if (reqPath.startsWith('/api/client-error')) return;
     if (reqPath.startsWith('/auth/google')) return; // auth.js loguje detailně samo
 

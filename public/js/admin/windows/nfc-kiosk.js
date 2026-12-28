@@ -5,6 +5,7 @@
 import {
   apiFetch, escapeHtml, showActionToast, adminState, updateAdminState, openModal, closeModal, pushNavStep
 } from '../core/index.js';
+import { markKioskSelectionAutoAdvanced, clearKioskSelectionAutoAdvance } from './nfc-pairing.js';
 
 const KIOSK_SEARCH_DEBOUNCE_MS = 200;
 
@@ -216,9 +217,13 @@ export async function loadKioskParticipants(options = {}) {
     }
 
     const participants = Array.isArray(data.participants) ? data.participants : [];
-    let selectedId = adminState.kioskSelectedId;
+    const prevSelectedId = adminState.kioskSelectedId;
+    let selectedId = prevSelectedId;
     if (!participants.some((p) => Number(p.id) === Number(selectedId))) {
       selectedId = participants.length > 0 ? participants[0].id : null;
+      if (prevSelectedId !== null && selectedId !== null && Number(prevSelectedId) !== Number(selectedId)) {
+        markKioskSelectionAutoAdvanced();
+      }
     }
 
     updateAdminState({
@@ -302,6 +307,7 @@ export async function clearKioskSearch() {
  * @param {number} id
  */
 export function selectKioskParticipant(id) {
+  clearKioskSelectionAutoAdvance();
   showKioskAdminError('');
   const numId = Number(id);
   updateAdminState({ kioskSelectedId: numId });

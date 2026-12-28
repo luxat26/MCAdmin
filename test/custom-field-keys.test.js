@@ -247,7 +247,8 @@ test('#357 smazaná nepoužívaná otázka zmizí z práv, pohledů a listů She
   assert.equal(storedColumns(users.broken), `["${key}"`);
   assert.equal(storedColumns(users.nullish), 'null');
 
-  const filters = { [similar]: { text: key }, city: { text: 'Brno' } };
+  // The filter stays: without it the view and its sheet would show everybody (#485).
+  const filters = { [key]: { values: ['Ano'] }, [similar]: { text: key }, city: { text: 'Brno' } };
   assert.deepEqual(JSON.parse(viewConfig(views.mixed)), { formId: a, columns: ['city', similar], filters, sortBy: 'id', sortDir: 'asc', q: key });
   assert.deepEqual(JSON.parse(viewConfig(views.only)), { formId: b, columns: ['id'], filters: {}, sortBy: similar, sortDir: 'desc' });
   assert.deepEqual({ broken: viewConfig(views.broken), nullish: viewConfig(views.nullish) }, before);
@@ -406,7 +407,7 @@ test('#357 list Sheets bez vlastníka po smazání otázky nezapíše nikoho nav
       assert.equal((await write(sv))?.length ?? null, before, `${name}: před smazáním`);
       assert.equal(deleteCustomField(key, { formId: a }).removed, true);
       const [stored] = kvGet(SYNCED);
-      assert.ok(!JSON.stringify(stored).includes(key), `${name}: klíč zmizel`);
+      assert.ok(!JSON.stringify({ ...stored, filters: {} }).includes(key), `${name}: klíč zmizel`);
       return { stored, rows: await write(stored), again: () => write(kvGet(SYNCED)[0]), tab };
     };
     const filters = (key) => ({ [key]: { text: 'Ano' } });
@@ -426,11 +427,11 @@ test('#357 list Sheets bez vlastníka po smazání otázky nezapíše nikoho nav
     const total = db.prepare('SELECT COUNT(*) AS n FROM registrations WHERE form_id = ?').get(a).n;
     assert.equal((await run('column', { sheet: (key) => ({ columns: ['first_name', key] }), before: total + 1 })).rows.length, total + 1);
     assert.equal((await run('q', { sheet: () => ({ q: 'alfa' }), before: 2 })).rows.length, 2);
-    // A sheet with an owner behaves as before this change: the filter ends, the owner's columns decide.
+    // A sheet with an owner must not lose the filter either (#485).
     const ownerUserId = addUser('owner', JSON.stringify(['first_name']));
-    const owned = await run('owned', { sheet: (key) => ({ ownerUserId, filters: filters(key) }), before: total + 1 });
+    const owned = await run('owned', { sheet: (key) => ({ ownerUserId, filters: { [key]: { mode: 'empty' } } }), before: null });
     assert.equal(owned.stored.needsNewExport, undefined);
-    assert.equal(owned.rows.length, total + 1);
+    assert.equal(owned.rows, null);
   });
 }));
 

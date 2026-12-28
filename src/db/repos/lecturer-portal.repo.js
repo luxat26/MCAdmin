@@ -10,11 +10,23 @@ import { fold, nowLocal } from '../../validate.js';
 import { CatalogError } from '../../domain/catalog-values.js';
 import { listRows, requireCatalog } from './catalogs.repo.js';
 import { createRow, setRowArchived, updateRow } from './catalog-rows.repo.js';
+import { listedAttachmentIds } from './catalog-attachments.repo.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SENSITIVE_KEYS = new Set(['email', 'token', 'token_hash', 'tokenHash']);
 const ATTACHMENT_CLAIM_KEY = 'catalog_attachment_claim_key';
 const ATTACHMENT_META_COLS = 'id, owner_slug, owner_row_id, filename, mime_type, size_bytes, created_at, shared_with_participants';
+
+const MAX_ATTACHMENT_FILENAME = 200;
+
+/** Zkrátí dlouhý název souboru; přípona zůstane. */
+function clampFilename(filename) {
+  const name = String(filename ?? '').trim();
+  const chars = [...name];
+  if (chars.length <= MAX_ATTACHMENT_FILENAME) return name;
+  const ext = [...(/\.[^.\s]{1,10}$/.exec(name)?.[0] ?? '')];
+  return chars.slice(0, MAX_ATTACHMENT_FILENAME - ext.length).join('') + ext.join('');
+}
 
 const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase();
 
@@ -418,7 +430,7 @@ export function pruneStagedCatalogAttachments({ maxAgeMs = 86400_000, now = new 
  * @returns {ReturnType<typeof mapAttachmentMeta>}
  */
 export function createCatalogAttachment({ ownerSlug = '', ownerRowId = null, filename, mimeType, dataBase64 } = {}) {
-  const cleanName = String(filename ?? '').trim();
+  const cleanName = clampFilename(filename);
   const cleanMime = String(mimeType ?? '').trim();
   const cleanBase64 = String(dataBase64 ?? '').trim();
   if (!cleanName) throw new CatalogError('Chybí název souboru přílohy.', 400);
@@ -518,6 +530,7 @@ export function setWorkshopAttachmentsShared({ workshopRowIds = [], sharedIds = 
 
 /**
  * Sdílené materiály workshopů pro kartu účastníka v Kiosku (jen metadata, bez obsahu).
+ * Jen přílohy, které workshop pořád uvádí v `attachment_ids` (#354).
  * @param {number[]} workshopRowIds
  * @returns {Map<number, Array<{ id: number, filename: string, sizeBytes: number }>>}
  */
@@ -525,8 +538,9 @@ export function listSharedWorkshopMaterials(workshopRowIds) {
   const ids = toRowIds(workshopRowIds);
   const out = new Map();
   if (!ids.length) return out;
-  const rows = db.prepare(`SELECT id, owner_row_id, filename, size_bytes FROM catalog_attachments WHERE owner_slug = 'workshops' AND shared_with_participants = 1 AND owner_row_id IN (${ids.map(() => '?').join(',')}) ORDER BY id ASC`).all(...ids);
+  const rows = db.prepare(`SELECT a.id, a.owner_row_id, a.filename, a.size_bytes, r.data FROM catalog_attachments a JOIN catalog_rows r ON r.id = a.owner_row_id WHERE a.owner_slug = 'workshops' AND a.shared_with_participants = 1 AND a.owner_row_id IN (${ids.map(() => '?').join(',')}) ORDER BY a.id ASC`).all(...ids);
   for (const r of rows) {
+    if (!listedAttachmentIds('workshops', JSON.parse(r.data || '{}')).has(r.id)) continue;
     if (!out.has(r.owner_row_id)) out.set(r.owner_row_id, []);
     out.get(r.owner_row_id).push({ id: r.id, filename: r.filename, sizeBytes: r.size_bytes });
   }

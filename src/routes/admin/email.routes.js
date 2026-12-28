@@ -349,7 +349,7 @@ emailRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
     return res.status(403).json({ error: 'Nemáte oprávnění k prohlížení a používání e-mailových adres.' });
   }
 
-  const { recipientIds, templateId, templateKey, customSubject, customBody, skipAlreadySent, expectedCount } = req.body || {};
+  const { recipientIds, templateId, templateKey, customSubject, customBody, skipAlreadySent, expectedCount, expectedSimulated } = req.body || {};
   if (!Array.isArray(recipientIds) || recipientIds.length === 0) {
     return res.status(400).json({ error: 'Nebyli vybráni žádní příjemci.' });
   }
@@ -381,6 +381,7 @@ emailRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
       skipAlreadySent: Boolean(skipAlreadySent),
       allowedColumns: req.perms?.columns || [],
       expectedCount,
+      expectedSimulated,
       canSeeSubjects: canSeeAllRegistrationColumns(req.perms)
     });
 
@@ -389,7 +390,7 @@ emailRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
       ...result
     });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message, code: err.code, count: err.count });
+    res.status(err.status || 500).json({ error: err.message, code: err.code, count: err.count, simulated: isEmailSimulated(getEmailConfig()) });
   }
 });
 

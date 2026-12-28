@@ -101,7 +101,7 @@ describe('Issue #121 PR2: pravidla ve veřejném formuláři (form-rules-ui.js)'
     f.elements.accommodation_house = { value: 'Hotel Rada' };
     f.elements.total_price = { value: '900' };
     const photo = { key: 'photo', type: 'bool' };
-    assert.deepEqual(readFormValues(f, [photo, { key: 'total_price' }, { key: 'referral' }, { key: 'extra', type: 'bool' }]), { photo: 'Ano', referral: '', extra: 'Ne' });
+    assert.deepEqual(readFormValues(f, [photo, { key: 'total_price' }, { key: 'referral' }, { key: 'extra', type: 'bool' }]), { photo: 'Ano', extra: 'Ne' });
     assert.equal(readFormValues(f, [photo, { key: 'accommodation_house' }]).accommodation_house, 'Hotel Rada');
   });
 

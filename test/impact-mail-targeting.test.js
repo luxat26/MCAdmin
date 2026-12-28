@@ -4,6 +4,7 @@ import { adminState } from '../public/js/admin/core/index.js';
 import { impactDialogButtons } from '../public/js/admin/windows/catalog-impact-modal.js';
 import { loadRegistrations } from '../public/js/admin/windows/registrations-grid.js';
 import { updateEmailRecipientTargets, triggerBulkSend } from '../public/js/admin/windows/email.js';
+import { autoAnswerBulkSend } from './helpers/bulk-send-dialog.js';
 import { switchToTab } from '../public/js/admin/windows/auth-session.js';
 
 // #411: „Archivovat a oslovit v Poště“ musí cílit přesně na přihlášené v bloku, ať bylo předtím v tabulce cokoli.
@@ -58,7 +59,11 @@ function setup(t, { people = PEOPLE, permissions = { superadmin: true }, fail = 
         mailTargets: { matchedIds: hit.map((r) => r.id), allIds: people.map((r) => r.id), emailIds: people.filter((r) => r.email.trim()).map((r) => r.id) } };
     }
     if (u.pathname === '/api/admin/email/send-bulk') {
-      state.sent.push(JSON.parse(opts.body).recipientIds);
+      const { recipientIds, expectedCount } = JSON.parse(opts.body);
+      if (expectedCount !== recipientIds.length) {
+        return { ok: false, status: 409, json: async () => ({ code: 'RECIPIENT_COUNT_CHANGED', count: recipientIds.length, simulated: true }) };
+      }
+      state.sent.push(recipientIds);
       body = { sent: 0, total: 0, simulated: true };
     }
     return { ok: true, status: 200, json: async () => body };
@@ -83,7 +88,7 @@ function setup(t, { people = PEOPLE, permissions = { superadmin: true }, fail = 
     assert.deepEqual(archived, [true]);
     return el('winActionToast').textContent || el('winActionToast').innerHTML;
   };
-  return { el, state, run, filteredRadio };
+  return { el, state, run, filteredRadio, dialogs: autoAnswerBulkSend(el) };
 }
 
 async function assertTargets(ctx, ids) {
@@ -91,6 +96,7 @@ async function assertTargets(ctx, ids) {
   assert.equal(ctx.el('emailTargetFilteredCount').textContent, ids.length);
   await triggerBulkSend();
   assert.deepEqual(ctx.state.sent, [ids]);
+  assert.deepEqual(ctx.dialogs.map((d) => d.count), [ids.length]);
 }
 
 const LEFTOVERS = {

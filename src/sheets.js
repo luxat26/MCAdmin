@@ -24,8 +24,9 @@ import { resolveFormSheetTarget, buildWorkshopSheet, withUniqueLabels, normalize
 import { findCatalog, listColumns, listRows } from './db/repos/catalogs.repo.js';
 import { listLecturerEmailsByRowIds } from './db/repos/lecturer-portal.repo.js';
 import {
-  matchesViewFilters, autoDiscoverExistingSavedViewTabs, inspectExportedViewSheet,
+  autoDiscoverExistingSavedViewTabs, inspectExportedViewSheet,
   writeToExportedViewSheet, removeSyncedViewByViewId, updateSyncedViewConfig, exportViewToSheet,
+  hasOutdatedViewRows, listPausedViews,
 } from './services/sheets-views.js';
 
 /** Odstup opakování po chybě: 30 s, pak dvojnásobek až do 30 minut (kvóta Google API). */
@@ -62,6 +63,7 @@ export function sheetsStatus() {
     serviceAccountEmail: serviceAccountEmail(),
     running,
     ...syncStatus,
+    pausedViews: listPausedViews(),
     dirty: getSheetsSyncRevision() > (Number(syncStatus.lastSyncedRev) || 0),
   };
 }
@@ -403,7 +405,8 @@ async function syncPass(force) {
   const revAtStart = getSheetsSyncRevision();
   const prevStatus = kvGet('sync_status', {});
   const lastSyncedRev = Number(prevStatus.lastSyncedRev) || 0;
-  if (!force && revAtStart <= lastSyncedRev) {
+  // Po chybě bez opakování (403/404) se čeká na změnu dat nebo ruční běh, ne na každou minutu.
+  if (!force && revAtStart <= lastSyncedRev && (prevStatus.lastResult === 'error' || !hasOutdatedViewRows())) {
     return { skipped: true, reason: 'Žádné změny od poslední synchronizace' };
   }
   if (!force && prevStatus.retry?.rev === revAtStart && Date.now() < prevStatus.retry.at) {
@@ -495,7 +498,6 @@ export {
   isTransientSheetsError,
   executeWithSheetsRetry,
   getExportSheetDefaults,
-  matchesViewFilters,
   removeSyncedViewByViewId,
   updateSyncedViewConfig,
   exportViewToSheet,

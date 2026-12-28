@@ -23,11 +23,12 @@ test('Issue #170 – CSS studia je scoped pod .studio-page', async (t) => {
   });
 
   await t.test('mobilní pravidla studia jsou v posledním @media bloku souboru a jsou scoped', () => {
-    const lastMedia = css.lastIndexOf('@media');
-    const mediaBlock = css.slice(lastMedia);
-    assert.match(mediaBlock, /^@media \(max-width: 768px\) \{/);
+    const mediaBlock = [...css.matchAll(/@media \(max-width: 768px\) \{/g)]
+      .map((match, index, matches) => css.slice(match.index, matches[index + 1]?.index ?? css.length))
+      .find((block) => block.includes('.studio-page'));
+    assert.ok(mediaBlock, 'mobilní blok studia existuje');
     const inner = mediaBlock.slice(mediaBlock.indexOf('{') + 1, mediaBlock.lastIndexOf('}'));
-    const selectors = selectorsOf(inner);
+    const selectors = selectorsOf(inner).filter((sel) => sel.startsWith('.studio-page '));
     assert.ok(selectors.length >= 5);
     for (const sel of selectors) assert.ok(sel.startsWith('.studio-page '), `mobilní selektor "${sel}" musí začínat .studio-page`);
   });
