@@ -44,7 +44,7 @@ describe('Issue #121 PR3: editor podmínek ve Form Studiu (rules-editor.js)', ()
     assert.equal((root.innerHTML.match(/class="rules-card"/g) || []).length, 1);
     assert.match(root.innerHTML, /Pohlaví &lt;b&gt;/);
     assert.doesNotMatch(root.innerHTML, /Pohlaví <b>/);
-    assert.match(root.innerHTML, /Poznámka \(vypnuto\)/);
+    assert.match(root.innerHTML, /Poznámka \(nedostupná\)/);
   });
 
   it('nová podmínka a uložení posílá PUT s X-Requested-With', async () => {
@@ -163,5 +163,24 @@ describe('Issue #121 PR3: editor podmínek ve Form Studiu (rules-editor.js)', ()
     assert.equal(put.opts.headers['X-Requested-With'], 'fetch');
     const sent = JSON.parse(put.opts.body).rules;
     assert.deepEqual(sent[0].then[0], { action: 'discount', label: 'Student <img src=x onerror=alert(1)>', percent: 25 });
+  });
+
+  it('označí otázku vypnutou v ročníku jako nedostupnou a přidá štítek pravidlu', async () => {
+    globalThis.fetch = async () => new Response(JSON.stringify({ rules: [{ id: 'r1', enabled: true, when: { field: 'deleted_question', op: 'eq', value: 'Ano' }, then: [{ action: 'hide', fields: ['note'] }] }] }), { status: 200 });
+    await renderRulesEditor({ form: { id: 908, slug: 'test-editor-8' }, fields: [{ key: 'deleted_question', label: 'Smazaná otázka', enabled: false }, ...FIELDS], canEdit: true });
+    assert.match(root.innerHTML, /⚠️ Smazaná otázka \(nedostupná\)/);
+    assert.match(root.innerHTML, /data-role="unavailable-badge"[^>]*>⚠️ Neplatí \(nedostupná otázka\)<\/span>/);
+  });
+
+  it('označí interní pole referral v podmínce jako nedostupné, ale platné pravidlo bez štítku', async () => {
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      rules: [
+        { id: 'r1', enabled: true, when: { field: 'referral', op: 'neq', value: 'Ne' }, then: [{ action: 'discount', label: 'Ref', amount: 100 }] },
+        { id: 'r2', enabled: true, when: { field: 'gender', op: 'eq', value: 'Muž' }, then: [{ action: 'hide', fields: ['note'] }] },
+      ],
+    }), { status: 200 });
+    await renderRulesEditor({ form: { id: 909, slug: 'test-editor-9' }, fields: [{ key: 'referral', label: 'Doporučení', enabled: true }, ...FIELDS], canEdit: true });
+    assert.match(root.innerHTML, /⚠️ Doporučení \(nedostupná\)/);
+    assert.equal((root.innerHTML.match(/data-role="unavailable-badge"/g) || []).length, 1);
   });
 });

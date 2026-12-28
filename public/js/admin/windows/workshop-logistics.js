@@ -102,10 +102,12 @@ export function renderScheduleHtml(groups, mode = 'rooms') {
 /**
  * Karty na dveře: jedna stránka na místnost s programem po dnech (bez počtů a techniky).
  * @param {Array<object>} entries už vyfiltrované položky
+ * @param {{ edition?: string }} [options]
  */
-export function renderDoorCardsHtml(entries) {
+export function renderDoorCardsHtml(entries, { edition = '' } = {}) {
   const rooms = groupSchedule((entries || []).filter((e) => e.roomName), 'rooms');
   if (!rooms.length) return '<p>Žádné místnosti s přiřazeným workshopem.</p>';
+  const editionHtml = edition ? `<p class="ws-door-edition">${escapeHtml(edition)}</p>` : '';
   return rooms.map((g) => {
     const days = new Map();
     for (const e of g.entries) {
@@ -116,7 +118,7 @@ export function renderDoorCardsHtml(entries) {
       <h2>${escapeHtml(day || 'Program')}</h2>
       <table><tbody>${list.map((e) => `<tr><td class="ws-door-time">${escapeHtml(e.time || e.blockCode)}</td>`
         + `<td><b>${escapeHtml(e.workshopName)}</b>${e.lecturers?.length ? `<br>${escapeHtml(e.lecturers.join(', '))}` : ''}</td></tr>`).join('')}</tbody></table>`).join('');
-    return `<article class="ws-door-card"><h1>${escapeHtml(g.title)}</h1>`
+    return `<article class="ws-door-card">${editionHtml}<h1>${escapeHtml(g.title)}</h1>`
       + `${g.subtitle ? `<p class="ws-door-where">📍 ${escapeHtml(g.subtitle)}</p>` : ''}${program}</article>`;
   }).join('');
 }

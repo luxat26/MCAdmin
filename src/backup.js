@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { db, allRegistrations, audit } from './db.js';
 import { COLUMNS } from './fields.js';
-import { backupDelay, isBackupName, nextBackupTime, parseBackupTime } from './domain/backup-policy.js';
+import { backupAnchor, backupDelay, isBackupDue, isBackupName, nextBackupTime, parseBackupTime } from './domain/backup-policy.js';
 import { toCSV } from './exporters.js';
 import { getDriveBackupPublicStatus, uploadBackupToDrive } from './services/drive-backup.service.js';
 
@@ -59,6 +60,27 @@ function writeBackupFiles(dir, d) {
   // 1) Kompletní konzistentní kopie databáze (lze z ní vše obnovit).
   const dbFile = path.join(dir, 'database.sqlite');
   db.exec(`VACUUM INTO '${dbFile.replace(/'/g, "''")}'`);
+  // OAuth refresh token is runtime-only; never include it in downloadable backup snapshots.
+  const snapshot = new DatabaseSync(dbFile);
+  try {
+    snapshot.exec('PRAGMA secure_delete = ON');
+    const configRow = snapshot.prepare("SELECT value FROM kv WHERE key = 'drive_backup_config'").get();
+    if (configRow) {
+      const driveConfig = JSON.parse(configRow.value);
+      driveConfig.refreshToken = '';
+      snapshot.prepare("UPDATE kv SET value = ? WHERE key = 'drive_backup_config'").run(JSON.stringify(driveConfig));
+    }
+    const statusRow = snapshot.prepare("SELECT value FROM kv WHERE key = 'drive_backup_status'").get();
+    if (statusRow) {
+      const driveStatus = JSON.parse(statusRow.value);
+      driveStatus.lastUploadOk = false;
+      driveStatus.lastUploadError = 'Po obnově zálohy znovu připojte Google Disk.';
+      snapshot.prepare("UPDATE kv SET value = ? WHERE key = 'drive_backup_status'").run(JSON.stringify(driveStatus));
+    }
+    snapshot.exec('VACUUM');
+  } finally {
+    snapshot.close();
+  }
 
   // 2) CSV + 3) JSON – čitelné, normované formáty registrací.
   const rows = allRegistrations();
@@ -156,12 +178,17 @@ export async function createBackupWithDriveSync(reason = 'manual') {
  * @returns {Date} Čas další zálohy
  */
 export function scheduleDailyBackup(lastRun = new Date(0)) {
-  const next = nextBackupTime(config.backupHour, new Date(Math.max(Date.now(), lastRun.getTime())));
+  const now = new Date();
+  const next = nextBackupTime(config.backupHour, backupAnchor(now, lastRun));
   setTimeout(() => {
+    if (!isBackupDue(next, new Date())) {
+      scheduleDailyBackup();
+      return;
+    }
     createBackupWithDriveSync('auto')
       .then(({ name }) => console.log(`[záloha] vytvořena ${name}`))
       .catch((e) => console.error('[záloha] chyba:', e));
     scheduleDailyBackup(next);
-  }, backupDelay(next)).unref?.();
+  }, backupDelay(next, now)).unref?.();
   return next;
 }

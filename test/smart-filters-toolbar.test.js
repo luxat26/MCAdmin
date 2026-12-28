@@ -539,3 +539,29 @@ test('XSS & Edge-case Regression: data-* filter handlers and empty inline slider
     globalThis.document = prevDoc;
   }
 });
+
+test('XSS: dynamické klíče sloupců zůstávají mimo inline JavaScript a CSS selektory', () => {
+  const hostileKey = `city\" onmouseover=\"alert(1)\" data-x=\"'`;
+  const panelHtml = renderExpandedColumnFilterPanel({
+    key: hostileKey,
+    colMeta: { key: hostileKey, type: 'text' },
+    filterMeta: { kind: 'text' },
+    curFilter: {},
+  });
+
+  assert.ok(panelHtml.includes(`data-col-key="${hostileKey.replaceAll('"', '&quot;').replaceAll("'", '&#39;')}"`));
+  assert.ok(panelHtml.includes('oninput="onDraftColTextChange(this.dataset.colKey, this.value)"'));
+  assert.equal(panelHtml.includes(`onDraftColTextChange('${hostileKey}`), false);
+
+  const gridJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'registrations-grid.js'), 'utf8');
+  assert.ok(gridJs.includes('data-sort-key="${escapeHtml(c.key)}"'));
+  assert.ok(gridJs.includes('onclick="changeSort(this.dataset.sortKey)"'));
+  assert.ok(gridJs.includes('data-field="${escapeHtml(key)}"'));
+
+  const modalJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'column-filters-modal.js'), 'utf8');
+  assert.ok(modalJs.includes('toggleExpandColFilter(this.dataset.colKey)'));
+  assert.ok(modalJs.includes('onToggleDraftColVisible(this.dataset.colKey, this.checked)'));
+  assert.ok(modalJs.includes('removeSingleColumnFilter(this.dataset.colKey)'));
+  assert.ok(modalJs.includes('CSS.escape(key)'));
+  assert.equal(modalJs.includes('[data-col-filter-row="${key}"]'), false);
+});

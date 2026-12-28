@@ -38,10 +38,36 @@ export function nextBackupTime(hour, after) {
   return next;
 }
 
+/** Největší prodleva časovače (25 h kryje i podzimní změnu času a nikdy nepřeteče 32bit setTimeout). */
+export const MAX_BACKUP_DELAY_MS = 25 * 3600_000;
+/** Tolerance předčasného probuzení časovače Node.js (ochrana #371 proti dvojí záloze). */
+export const EARLY_WAKE_MS = 60_000;
+
 /**
- * Prodleva časovače do termínu, nejméně 1 s.
+ * Základní čas pro výpočet další zálohy: `lastRun` se použije jen při drobném předčasném probuzení
+ * (#371), jinak se bere `now`, aby posun hodin zpět nezastavil zálohy.
+ * @param {Date} [now=new Date()]
+ * @param {Date} [lastRun=new Date(0)]
+ * @returns {Date}
+ */
+export function backupAnchor(now = new Date(), lastRun = new Date(0)) {
+  const nowMs = now.getTime();
+  const lastMs = lastRun.getTime();
+  return lastMs > nowMs && lastMs - nowMs <= EARLY_WAKE_MS ? new Date(lastMs) : new Date(nowMs);
+}
+
+/**
+ * Nastala už doba plánované zálohy (s tolerancí předčasného probuzení)?
+ * @param {Date} target
+ * @param {Date} [now=new Date()]
+ * @returns {boolean}
+ */
+export const isBackupDue = (target, now = new Date()) => target.getTime() - now.getTime() <= EARLY_WAKE_MS;
+
+/**
+ * Prodleva časovače do termínu, v rozmezí 1 s až MAX_BACKUP_DELAY_MS.
  * @param {Date} next
  * @param {Date} [now=new Date()]
  * @returns {number}
  */
-export const backupDelay = (next, now = new Date()) => Math.max(1000, next.getTime() - now.getTime());
+export const backupDelay = (next, now = new Date()) => Math.min(MAX_BACKUP_DELAY_MS, Math.max(1000, next.getTime() - now.getTime()));

@@ -177,3 +177,18 @@ test('Mobilní UI – cache-buster admin.html bumpnutý', () => {
 
   assert.ok(adminVersion >= 39, `admin.html musí mít win98.css?v >= 39, má ${adminVersion}`);
 });
+
+test('Mobilní UI – úzké Registrace a Sloupce a filtry se nezkracují (#405)', () => {
+  const css = readSource('public', 'css', 'win98.css');
+  const phone = mediaBlocks(css, MEDIA_PHONE).join('\n');
+  const tablet = mediaBlocks(css, MEDIA_TABLET).join('\n');
+  const admin = readSource('public', 'admin.html');
+
+  assert.match(tablet, /\.win-dropdown-menu\s*\{[^}]*right\s*:\s*0/);
+  assert.match(tablet, /\.win-hover-tooltip\s*\{[^}]*max-width\s*:\s*calc\(100vw\s*-\s*24px\)/);
+  assert.match(tablet, /\.win-range-track\s*\{[^}]*overflow\s*:\s*hidden/);
+  assert.match(tablet, /\[id\^="colFilterBtn_"\]\s*\{[^}]*text-overflow\s*:\s*ellipsis/);
+  assert.match(phone, /#colChecklistModal\s*\{[^}]*max-height\s*:\s*none\s*!important/);
+  assert.match(phone, /#tableContainer \+ div\s*\{[^}]*flex-wrap\s*:\s*wrap/);
+  assert.match(admin, /win98\.css\?v=54/);
+});

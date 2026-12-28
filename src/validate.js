@@ -193,11 +193,17 @@ export function normalizeFormInput(input, fieldsConfig = null, { catalogState = 
  * `hiddenKeys` (pole skrytá podmíněnou logikou, issue #121) se berou jako vypnutá: nejsou povinná a ukládají se prázdná.
  * `enforceRequiredBools` (veřejný formulář, #351): povinné zaškrtávátko musí být „Ano“. Admin ho nevynucuje,
  * aby šlo zapsat a upravit i účastníka, který souhlas nedal.
+ * `allowedKeys` (omezený správce, #482): pole mimo seznam oprávnění se nevalidují, neblokují založení a ukládají se prázdná.
  */
-export function validateRegistration(input, fieldsConfig = null, { hiddenKeys = null, catalogState = null, enforceRequiredBools = false } = {}) {
+export function validateRegistration(input, fieldsConfig = null, { hiddenKeys = null, catalogState = null, enforceRequiredBools = false, allowedKeys = null } = {}) {
   const data = {};
   const errors = {};
+  const allowed = allowedKeys ? new Set(allowedKeys) : null;
   for (const f of FIELDS) {
+    if (allowed && !allowed.has(f.key)) {
+      data[f.key] = '';
+      continue;
+    }
     const fc = fieldsConfig && typeof fieldsConfig === 'object' ? fieldsConfig[f.key] : null;
     if (!isFieldEnabled(f, fc) || hiddenKeys?.has(f.key)) {
       // Vlastní otázka jiného ročníku zůstává prázdná, aby se sloupec dal po smazání uklidit (#196).
