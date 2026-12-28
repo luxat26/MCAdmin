@@ -2987,6 +2987,16 @@ tr.selected .catalog-full { color: #fff; }
     max-width: none;
     white-space: normal;
   }
+  #serviceWindow .win-fieldset,
+  #srvFbDetailPane,
+  #driveStatusText,
+  #syncStatusBox {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  #srvDetailMeta {
+    white-space: normal !important;
+  }
 }
 
 /* „Upravit“ nahrazuje dvojklik na dotyku; s myší zůstává lišta Číselníků bez něj (#327) */
@@ -3062,5 +3072,45 @@ tr.selected .catalog-full { color: #fff; }
   #tableContainer + div {
     flex-wrap: wrap;
     gap: 6px;
+  }
+  .studio-page .app-window {
+    height: 100vh !important;
+    height: 100dvh !important;
+  }
+  .studio-page .studio-mode-switch,
+  .studio-page .portal-check-row,
+  .studio-page .portal-modal-actions {
+    flex-wrap: wrap;
+  }
+  .studio-page .form-grid,
+  .studio-page #editFieldModalBackdrop .form-grid,
+  .studio-page #addCustomFieldModalBackdrop .form-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .studio-page #editFieldModalBackdrop .modal-content-window,
+  .studio-page #addCustomFieldModalBackdrop .modal-content-window {
+    max-height: 80vh;
+    max-height: 80dvh;
+    overflow-y: auto;
+  }
+  .studio-page .rules-action,
+  .studio-page .rules-cond {
+    margin-left: 0 !important;
+  }
+  .studio-page .rules-value-input,
+  .studio-page .rules-value-select,
+  .studio-page .rules-hide-fields,
+  .studio-page .rules-discount-label {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .studio-page .rules-discount-value {
+    width: 72px;
+    max-width: 100%;
+  }
+  .studio-page .studio-fields-table input,
+  .studio-page .studio-fields-table select {
+    min-width: 130px;
   }
 }
