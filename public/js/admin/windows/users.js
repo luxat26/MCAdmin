@@ -13,16 +13,60 @@ import {
   closeModal
 } from '../core/index.js';
 
+/** Permission key → checkbox id in the permissions dialog. */
+const PERM_CHECKBOX_IDS = {
+  accessAdmin: 'permAccessAdmin',
+  canCreate: 'permUserCanCreate',
+  canEdit: 'permUserCanEdit',
+  canDelete: 'permUserCanDelete',
+  canExport: 'permUserCanExport',
+  canStats: 'permUserCanStats',
+  canEmail: 'permUserCanEmail',
+  canLiveMail: 'permUserCanLiveMail',
+  canPayments: 'permUserCanPayments',
+  canPrint: 'permUserCanPrint',
+  canService: 'permUserCanService',
+  canSync: 'permUserCanSync',
+  canBackups: 'permUserCanBackups',
+  canAudit: 'permUserCanAudit',
+  accessKiosk: 'permAccessKiosk',
+  canEditKiosk: 'permCanEditKiosk',
+  accessDatabases: 'permAccessDatabases',
+  canManageDatabases: 'permCanManageDatabases',
+  accessStudio: 'permAccessStudio',
+  canManageStudio: 'permCanManageStudio',
+  canCatalogs: 'permUserCanCatalogs',
+};
+
+/** Rights that only work inside a module; without the module they are saved as off. */
+const MODULE_RIGHTS = {
+  accessAdmin: ['canCreate', 'canEdit', 'canDelete', 'canExport', 'canStats', 'canEmail', 'canLiveMail', 'canPayments', 'canPrint'],
+  accessKiosk: ['canEditKiosk'],
+  accessDatabases: ['canManageDatabases'],
+  accessStudio: ['canManageStudio'],
+};
+
+/** Rights implied by canService; without it they work on their own. */
+const SERVICE_RIGHTS = ['canSync', 'canBackups', 'canAudit'];
+
+/** Calls the users API and returns the parsed body; any failure ends as an Error with a Czech message. */
+async function requestUsersApi(path, options, fallbackError) {
+  let res;
+  try {
+    res = await apiFetch(`/api/admin/users${path}`, options);
+  } catch (err) {
+    throw err instanceof TypeError ? new Error('Server není dostupný, zkuste to znovu.') : err;
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw new Error(data?.error || fallbackError);
+  return data;
+}
+
 export async function loadUsers(isManual = false) {
   try {
-    const res = await apiFetch('/api/admin/users');
-    const users = await res.json();
+    const users = await requestUsersApi('', undefined, 'Nepodařilo se načíst uživatele.');
     const tbody = document.getElementById('usersTableBody');
     if (!tbody) return;
-    if (!res.ok) {
-      showActionToast(users?.error || 'Nepodařilo se načíst uživatele.', 'error');
-      return;
-    }
     if (isManual) showActionToast('Seznam uživatelů obnoven');
 
     const actorIsRootOwner = isRootOwnerUser(adminState.currentUser);
@@ -74,7 +118,10 @@ export async function loadUsers(isManual = false) {
               ${hasDbMod && canManageDb ? '<span class="badge-tag" title="Zakládání a mazání databází">📁 Správa DB</span> ' : ''}
               ${hasStudioMod && canManageStudio ? '<span class="badge-tag" title="Úprava otázek ve studiu">📝 Edit Studio</span>' : ''}
               ${canCatalogs ? '<span class="badge-tag" title="Správa číselníků">📚 Číselníky</span>' : ''}
-              ${(!hasAdminMod || (!u.canCreate && !u.canEdit && !u.canDelete && !u.canExport && !u.canStats && !u.canEmail && !u.canLiveMail && !u.canPayments && !u.canPrint)) && !(hasKioskMod && canEditKiosk) && !(hasDbMod && canManageDb) && !(hasStudioMod && canManageStudio) && !canCatalogs ? '<span style="color:#888;">Pouze čtení</span>' : ''}
+              ${!hasServiceMod && u.canSync ? '<span class="badge-tag" title="Synchronizace">🔄 Sync</span>' : ''}
+              ${!hasServiceMod && u.canBackups ? '<span class="badge-tag" title="Zálohy">💾 Zálohy</span>' : ''}
+              ${!hasServiceMod && u.canAudit ? '<span class="badge-tag" title="Audit">📜 Audit</span>' : ''}
+              ${(!hasAdminMod || (!u.canCreate && !u.canEdit && !u.canDelete && !u.canExport && !u.canStats && !u.canEmail && !u.canLiveMail && !u.canPayments && !u.canPrint)) && !(hasKioskMod && canEditKiosk) && !(hasDbMod && canManageDb) && !(hasStudioMod && canManageStudio) && !canCatalogs && !u.canSync && !u.canBackups && !u.canAudit ? '<span style="color:#888;">Pouze čtení</span>' : ''}
             `}
           </td>
           <td style="font-size: 11px;">
@@ -91,18 +138,18 @@ export async function loadUsers(isManual = false) {
             ${isLockedForActor ? `
               <span class="badge-tag" style="background:#eee;color:#555;border:1px solid #999;">🔒</span>
             ` : isPending ? `
-              <button class="win-btn btn-default" style="padding: 1px 6px; font-weight: bold; background: #c6efce;" data-action="approve-user" data-user-id="${uid}" onclick="openUserPermModal(${uid}, true)">
+              <button class="win-btn btn-default" style="padding: 1px 6px; font-weight: bold; background: #c6efce;" data-action="approve-user" data-user-id="${uid}">
                 ✔ Schválit přístup
               </button>
-              <button class="win-btn" style="padding: 1px 5px; margin-left: 2px;" data-action="delete-user" data-user-id="${uid}" onclick="deleteUser(${uid})" title="Zamítnout a smazat žádost">
+              <button class="win-btn" style="padding: 1px 5px; margin-left: 2px;" data-action="delete-user" data-user-id="${uid}" title="Zamítnout a smazat žádost">
                 ❌ Zamítnout
               </button>
             ` : `
-              <button class="win-btn" style="padding: 1px 6px;" data-action="edit-perm" data-user-id="${uid}" onclick="openUserPermModal(${uid}, false)">
+              <button class="win-btn" style="padding: 1px 6px;" data-action="edit-perm" data-user-id="${uid}">
                 ⚙️ Nastavit práva
               </button>
               ${uid !== adminState.currentUser?.id ? `
-                <button class="win-btn" style="padding: 1px 5px; margin-left: 2px;" data-action="delete-user" data-user-id="${uid}" onclick="deleteUser(${uid})" title="Smazat uživatele">
+                <button class="win-btn" style="padding: 1px 5px; margin-left: 2px;" data-action="delete-user" data-user-id="${uid}" title="Smazat uživatele">
                   🗑️
                 </button>
               ` : ''}
@@ -113,10 +160,10 @@ export async function loadUsers(isManual = false) {
     }).join('');
   } catch (err) {
     console.error('loadUsers error:', err);
+    showActionToast(err.message, 'error');
   }
 }
 
-let cachedUserForPerm = null;
 function setDetailContainerDisabled(boxId, disabled) {
   const box = document.getElementById(boxId);
   if (!box) return;
@@ -126,36 +173,121 @@ function setDetailContainerDisabled(boxId, disabled) {
   });
 }
 
-export function onModulePermToggle() {
-  const roleVal = document.getElementById('permUserRole')?.value;
-  const isSuperRole = roleVal === 'superadmin';
-  const adminOn = isSuperRole || Boolean(document.getElementById('permAccessAdmin')?.checked);
-  const kioskOn = isSuperRole || Boolean(document.getElementById('permAccessKiosk')?.checked);
-  const dbOn = isSuperRole || Boolean(document.getElementById('permAccessDatabases')?.checked);
-  const studioOn = isSuperRole || Boolean(document.getElementById('permAccessStudio')?.checked);
+const permCheckbox = (key) => document.getElementById(PERM_CHECKBOX_IDS[key]);
+const permKeys = Object.keys(PERM_CHECKBOX_IDS);
 
-  if (isSuperRole) {
-    for (const id of ['permAccessAdmin', 'permUserCanService', 'permAccessKiosk', 'permAccessDatabases', 'permAccessStudio']) {
-      const el = document.getElementById(id);
-      if (el) el.checked = true;
+function setPermChecks(checks) {
+  for (const [key, value] of Object.entries(checks)) {
+    const el = permCheckbox(key);
+    if (el) el.checked = Boolean(value);
+  }
+}
+
+/** Current state of the dialog: `{ checks: { [permissionKey]: boolean }, columns: string[] }`. */
+function readPermForm() {
+  return {
+    checks: Object.fromEntries(permKeys.map((key) => [key, Boolean(permCheckbox(key)?.checked)])),
+    columns: [...document.querySelectorAll('.user-perm-col-check')].filter((cb) => cb.checked).map((cb) => cb.value),
+  };
+}
+
+function setPermColumns(isChecked) {
+  document.querySelectorAll('.user-perm-col-check').forEach((cb) => {
+    cb.checked = isChecked(cb.value);
+  });
+}
+
+export function onModulePermToggle() {
+  const edit = adminState.userPermEdit;
+  const isSuperRole = document.getElementById('permUserRole')?.value === 'superadmin';
+  const locked = isSuperRole || Boolean(edit?.isSelf);
+
+  if (edit && isSuperRole && !edit.adminForm) {
+    edit.adminForm = readPermForm();
+    setPermChecks(Object.fromEntries(permKeys.map((key) => [key, true])));
+    setPermColumns(() => true);
+  } else if (edit?.adminForm && !isSuperRole) {
+    const { checks, columns } = edit.adminForm;
+    edit.adminForm = null;
+    setPermChecks(checks);
+    setPermColumns((key) => columns.includes(key));
+  }
+
+  const isOn = (key) => Boolean(permCheckbox(key)?.checked);
+  const serviceOn = isOn('canService');
+  if (edit && !isSuperRole) {
+    if (serviceOn) {
+      edit.withoutService ??= Object.fromEntries(SERVICE_RIGHTS.map((key) => [key, isOn(key)]));
+      setPermChecks(Object.fromEntries(SERVICE_RIGHTS.map((key) => [key, true])));
+    } else if (edit.withoutService) {
+      setPermChecks(edit.withoutService);
+      edit.withoutService = null;
     }
   }
 
-  setDetailContainerDisabled('permAdminDetailsBox', !adminOn || isSuperRole);
-  setDetailContainerDisabled('permKioskDetailsBox', !kioskOn || isSuperRole);
-  setDetailContainerDisabled('permDatabasesDetailsBox', !dbOn || isSuperRole);
-  setDetailContainerDisabled('permStudioDetailsBox', !studioOn || isSuperRole);
+  for (const key of [...Object.keys(MODULE_RIGHTS), 'canService', 'canCatalogs']) {
+    const el = permCheckbox(key);
+    if (el) el.disabled = locked;
+    if (el?.parentElement) el.parentElement.style.opacity = locked ? '0.45' : '1';
+  }
+  setDetailContainerDisabled('permAdminDetailsBox', !isOn('accessAdmin') || locked);
+  setDetailContainerDisabled('permServiceDetailsBox', serviceOn || locked);
+  setDetailContainerDisabled('permKioskDetailsBox', !isOn('accessKiosk') || locked);
+  setDetailContainerDisabled('permDatabasesDetailsBox', !isOn('accessDatabases') || locked);
+  setDetailContainerDisabled('permStudioDetailsBox', !isOn('accessStudio') || locked);
 }
 
-export async function openUserPermModal(userId, isApproving = false) {
+/** Values to save. For the superadmin role the original rights stay stored, the role itself grants everything. */
+function collectPermValues(edit) {
+  const { checks, columns } = edit.adminForm || readPermForm();
+  const rights = { ...checks };
+  for (const [moduleKey, keys] of Object.entries(MODULE_RIGHTS)) {
+    if (!rights[moduleKey]) for (const key of keys) rights[key] = false;
+  }
+  return {
+    role: document.getElementById('permUserRole').value,
+    status: document.getElementById('permUserStatus').value,
+    rights,
+    columns,
+  };
+}
+
+/**
+ * Body for PATCH: only what changed in the dialog since it was opened, so rights and columns
+ * it does not show, or that another admin changed meanwhile, stay as they are.
+ */
+function buildPermChanges(before, after) {
+  const body = {};
+  if (after.role !== before.role) body.role = after.role;
+  if (after.status !== before.status) body.status = after.status;
+  const changed = new Set(permKeys.filter((key) => after.rights[key] !== before.rights[key]));
+  // A switched module decides about its whole group.
+  for (const [moduleKey, keys] of Object.entries({ ...MODULE_RIGHTS, canService: SERVICE_RIGHTS })) {
+    if (changed.has(moduleKey)) keys.forEach((key) => changed.add(key));
+  }
+  if (after.rights.canService && !changed.has('canService')) SERVICE_RIGHTS.forEach((key) => changed.delete(key));
+  for (const key of changed) body[key] = after.rights[key];
+  const addColumns = after.columns.filter((key) => !before.columns.includes(key));
+  const removeColumns = before.columns.filter((key) => !after.columns.includes(key));
+  if (addColumns.length) body.addColumns = addColumns;
+  if (removeColumns.length) body.removeColumns = removeColumns;
+  return body;
+}
+
+export async function openUserPermModal(userId, approveRequested = false) {
+  const edit = { userId, isSelf: userId === adminState.currentUser?.id, isApproving: false, adminForm: null, withoutService: null, saving: false };
+  adminState.userPermEdit = edit;
   try {
-    const res = await apiFetch('/api/admin/users');
-    const users = await res.json();
+    const users = await requestUsersApi('', undefined, 'Nepodařilo se načíst uživatele.');
+    if (adminState.userPermEdit !== edit) return;
     const u = users.find((x) => x.id === userId);
     if (!u) {
       showActionToast('Uživatel s ID ' + userId + ' nebyl nalezen.', 'error');
       return;
     }
+    // Someone else may have handled the request since the list was loaded.
+    const isApproving = approveRequested && u.status === 'pending';
+    edit.isApproving = isApproving;
 
     const actorIsRootOwner = isRootOwnerUser(adminState.currentUser);
     if (isRootOwnerUser(u)) {
@@ -167,7 +299,6 @@ export async function openUserPermModal(userId, isApproving = false) {
       return;
     }
 
-    cachedUserForPerm = u;
     const p = u.permissions || {};
     document.getElementById('permUserId').value = userId;
     document.getElementById('userPermModalTitle').textContent = isApproving
@@ -179,8 +310,13 @@ export async function openUserPermModal(userId, isApproving = false) {
       roleSel.value = u.role;
       const superOpt = roleSel.querySelector('option[value="superadmin"]');
       if (superOpt) superOpt.disabled = !actorIsRootOwner;
+      roleSel.disabled = edit.isSelf;
     }
-    document.getElementById('permUserStatus').value = isApproving ? 'active' : u.status;
+    const statusSel = document.getElementById('permUserStatus');
+    statusSel.value = isApproving ? 'active' : u.status;
+    statusSel.disabled = edit.isSelf;
+    const saveBtn = document.getElementById('permUserSaveBtn');
+    if (saveBtn) saveBtn.disabled = edit.isSelf;
 
     const setChk = (id, val) => {
       const el = document.getElementById(id);
@@ -203,6 +339,9 @@ export async function openUserPermModal(userId, isApproving = false) {
     setChk('permUserCanPayments', isApproving ? true : !!u.canPayments);
     setChk('permUserCanPrint', !!u.canPrint);
     setChk('permUserCanService', !!u.canService);
+    setChk('permUserCanSync', !!u.canSync);
+    setChk('permUserCanBackups', !!u.canBackups);
+    setChk('permUserCanAudit', !!u.canAudit);
     setChk('permUserCanCatalogs', !!u.canCatalogs);
 
     setChk('permAccessKiosk', accessKiosk);
@@ -226,6 +365,9 @@ export async function openUserPermModal(userId, isApproving = false) {
     `;
     }).join('');
 
+    // Rights stored next to canService only mirror it, so switching Servis off starts from none.
+    if (u.canService) edit.withoutService = Object.fromEntries(SERVICE_RIGHTS.map((key) => [key, false]));
+    edit.before = collectPermValues(edit);
     onModulePermToggle();
     openModal('userPermModalBackdrop');
   } catch (err) {
@@ -235,7 +377,7 @@ export async function openUserPermModal(userId, isApproving = false) {
 
 export function closeUserPermModal() {
   closeModal('userPermModalBackdrop');
-  cachedUserForPerm = null;
+  adminState.userPermEdit = null;
 }
 
 export function setUserColsPreset(preset, silent = false) {
@@ -255,70 +397,43 @@ export function setUserColsPreset(preset, silent = false) {
 }
 
 export async function saveUserPermChanges() {
-  const userId = document.getElementById('permUserId').value;
-  if (!userId) return;
+  const edit = adminState.userPermEdit;
+  if (!edit?.before || edit.saving || edit.isSelf) return;
 
-  const cols = [];
-  document.querySelectorAll('.user-perm-col-check:checked').forEach((cb) => cols.push(cb.value));
-
-  const accessAdmin = !!document.getElementById('permAccessAdmin')?.checked;
-  const canService = !!document.getElementById('permUserCanService')?.checked;
-  const accessKiosk = !!document.getElementById('permAccessKiosk')?.checked;
-  const accessDatabases = !!document.getElementById('permAccessDatabases')?.checked;
-  const accessStudio = !!document.getElementById('permAccessStudio')?.checked;
-
-  const body = {
-    role: document.getElementById('permUserRole').value,
-    status: document.getElementById('permUserStatus').value,
-    accessAdmin,
-    canCreate: accessAdmin && !!document.getElementById('permUserCanCreate')?.checked,
-    canEdit: accessAdmin && !!document.getElementById('permUserCanEdit')?.checked,
-    canDelete: accessAdmin && !!document.getElementById('permUserCanDelete')?.checked,
-    canExport: accessAdmin && !!document.getElementById('permUserCanExport')?.checked,
-    canStats: accessAdmin && !!document.getElementById('permUserCanStats')?.checked,
-    canEmail: accessAdmin && !!document.getElementById('permUserCanEmail')?.checked,
-    canLiveMail: accessAdmin && !!document.getElementById('permUserCanLiveMail')?.checked,
-    canPayments: accessAdmin && !!document.getElementById('permUserCanPayments')?.checked,
-    canPrint: accessAdmin && !!document.getElementById('permUserCanPrint')?.checked,
-    canService,
-    canSync: canService,
-    canBackups: canService,
-    canAudit: canService,
-    accessKiosk,
-    canEditKiosk: accessKiosk && !!document.getElementById('permCanEditKiosk')?.checked,
-    accessDatabases,
-    canManageDatabases: accessDatabases && !!document.getElementById('permCanManageDatabases')?.checked,
-    accessStudio,
-    canManageStudio: accessStudio && !!document.getElementById('permCanManageStudio')?.checked,
-    canCatalogs: !!document.getElementById('permUserCanCatalogs')?.checked,
-    columns: cols,
-  };
-
-  try {
-    const res = await apiFetch(`/api/admin/users/${userId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Chyba při ukládání');
-    }
-    showActionToast('Oprávnění uživatele uložena');
+  const after = collectPermValues(edit);
+  const body = edit.isApproving
+    ? { role: after.role, status: after.status, ...after.rights, columns: after.columns }
+    : buildPermChanges(edit.before, after);
+  if (!Object.keys(body).length) {
+    showActionToast('Oprávnění beze změny');
     closeUserPermModal();
+    return;
+  }
+
+  const saveBtn = document.getElementById('permUserSaveBtn');
+  edit.saving = true;
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    const approves = edit.isApproving && after.status === 'active';
+    await requestUsersApi(`/${edit.userId}${approves ? '/approve' : ''}`, {
+      method: approves ? 'POST' : 'PATCH',
+      body: JSON.stringify(body),
+    }, 'Oprávnění se nepodařilo uložit.');
+    showActionToast('Oprávnění uživatele uložena');
+    if (adminState.userPermEdit === edit) closeUserPermModal();
     loadUsers();
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    edit.saving = false;
+    if (saveBtn && (!adminState.userPermEdit || adminState.userPermEdit === edit)) saveBtn.disabled = false;
   }
 }
 
 export async function deleteUser(userId) {
   if (!confirm('Opravdu si přejete smazat tohoto uživatele ze systému?')) return;
   try {
-    const res = await apiFetch(`/api/admin/users/${userId}`, { method: 'DELETE' });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Chyba při mazání');
-    }
+    await requestUsersApi(`/${userId}`, { method: 'DELETE' }, 'Uživatele se nepodařilo smazat.');
     showActionToast('Uživatel byl smazán');
     loadUsers();
   } catch (err) {

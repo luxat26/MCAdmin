@@ -248,7 +248,7 @@ export async function triggerLiveMailBulkSend() {
       mode,
       url: '/api/admin/live-mail/send-bulk',
       payload: { templateId: tplId, customSubject: subject, customBody: body, skipAlreadySent },
-      message: { windowName: 'Pošta Live', templateName: template?.name, subject: subject.trim() || template?.subject },
+      message: { windowName: 'Pošta Live', templateName: template?.name, subject: subject.trim() || template?.subject || 'Zpráva z MC 2026' },
       onConfirmed: () => {
         if (progText) progText.textContent = 'Odesílám Live zprávy...';
         if (progInner) progInner.style.width = '40%';

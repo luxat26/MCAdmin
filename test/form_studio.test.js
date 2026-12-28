@@ -178,7 +178,7 @@ test('Form Studio & Vyčištěné formuláře (v1.8.0)', async (t) => {
       assert.ok(indexHtml.includes('id="editFieldOptions" class="win-textarea" rows="6"'), 'Textarea musí mít rows="6"');
       assert.ok(indexHtml.includes('min-height: 140px; font-family: monospace;'), 'Textarea musí mít min-height 140px a monospace font');
       assert.ok(formJs.includes('updateOptionsCounter'), 'form.js musí obsahovat updateOptionsCounter');
-      assert.ok(formJs.includes("rawOpts.includes('\\n') ? rawOpts.split('\\n') : rawOpts.split(',')"), 'form.js musí podporovat oddělení novým řádkem i čárkou');
+      assert.ok(formJs.includes('String(rawOpts).split(/\\r?\\n/)'), 'form.js musí oddělovat možnosti novým řádkem bez rozdělení čárky uvnitř volby (#434)');
     });
 
     await t2.test('Kategorie v zobrazení Všechna pole jsou řazeny striktně 1 -> 2 -> 3 -> 4 -> 5 -> 6', () => {

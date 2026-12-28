@@ -329,7 +329,7 @@ async function sendBulkEmail(mode) {
       needsEmail: true,
       url: '/api/admin/email/send-bulk',
       payload: { templateId: tplId, customSubject: subject, customBody: body, skipAlreadySent },
-      message: { windowName: 'Pošta', templateName: template?.name, subject: subject || template?.subject },
+      message: { windowName: 'Pošta', templateName: template?.name, subject: subject || template?.subject || 'Zpráva z MC 2026' },
       onConfirmed: () => {
         if (progText) progText.textContent = 'Odesílám e-maily...';
         if (progInner) progInner.style.width = '30%';

@@ -10,6 +10,7 @@ import { CatalogError, buildRowData, findUniqueViolation } from '../../domain/ca
 import {
   auditCatalogChange, listColumns, listRows, mapRow, requireCatalog,
 } from './catalogs.repo.js';
+import { listedAttachmentIds, releaseCatalogAttachments } from './catalog-attachments.repo.js';
 
 /** Čitelný název řádku pro hlášky (první vyplněný textový povinný sloupec). */
 function rowLabel(columns, row) {
@@ -82,7 +83,7 @@ export function createRow(catalogId, input, actor, { formId, allowedArchivedIds 
   });
 }
 
-/** Upraví řádek; nevyplněné sloupce zůstanou beze změny. */
+/** Upraví řádek; nevyplněné sloupce zůstanou beze změny. Přílohy odebrané ze seznamu řádku smaže (#354). */
 export function updateRow(catalogId, rowId, input, actor, { formId } = {}) {
   return tx(() => {
     const catalog = requireCatalog(catalogId, { formId });
@@ -92,16 +93,29 @@ export function updateRow(catalogId, rowId, input, actor, { formId } = {}) {
     db.prepare('UPDATE catalog_rows SET data = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(data), nowLocal(), before.id);
     const row = requireRow(catalog.id, before.id);
     auditCatalogChange({ actor, catalog, note: `upraven záznam „${rowLabel(columns, row)}“`, before: { id: before.id, data: before.data }, after: { id: row.id, data } });
+    // Jen dosud uvedené přílohy: soubor nahraný k řádku, ale lektorem ještě neuložený, zůstává.
+    const kept = listedAttachmentIds(catalog.slug, data);
+    const dropped = [...listedAttachmentIds(catalog.slug, before.data)].filter((id) => !kept.has(id));
+    releaseCatalogAttachments({ ownerRowIds: [row.id], attachmentIds: dropped, actor });
     return row;
   });
 }
 
 /** Archivuje nebo obnoví řádek (archivovaný zmizí z nabídek, data zůstanou). */
-export function setRowArchived(catalogId, rowId, archived, actor, { formId } = {}) {
+export function setRowArchived(catalogId, rowId, archived, actor, { formId, ignoreRoomConflictIds = [] } = {}) {
   return tx(() => {
     const catalog = requireCatalog(catalogId, { formId });
     const columns = listColumns(catalog.id);
     const before = requireRow(catalog.id, rowId);
+    if (!archived && catalog.slug === 'workshop_terms' && before.archived && before.data?.room && before.data?.block) {
+      const ignored = new Set(ignoreRoomConflictIds);
+      const roomTaken = listRows(catalog.id).some(
+        (r) => !r.archived && r.id !== before.id && !ignored.has(r.id)
+          && Number(r.data?.block) === Number(before.data.block)
+          && Number(r.data?.room) === Number(before.data.room),
+      );
+      if (roomTaken) updateRow(catalog.id, before.id, { room: null }, actor);
+    }
     const stamp = archived ? (before.archivedAt || nowLocal()) : '';
     db.prepare('UPDATE catalog_rows SET archived_at = ?, updated_at = ? WHERE id = ?').run(stamp, nowLocal(), before.id);
     auditCatalogChange({ actor, catalog, note: `${archived ? 'archivován' : 'obnoven'} záznam „${rowLabel(columns, before)}“`, before: { id: before.id, archivedAt: before.archivedAt }, after: { id: before.id, archivedAt: stamp } });
@@ -133,7 +147,7 @@ export function getRowUsage(catalogId, rowId, { formId } = {}) {
   return usage;
 }
 
-/** Smaže nepoužívaný řádek; použitý je potřeba archivovat. Snapshot jde do auditu. */
+/** Smaže nepoužívaný řádek i s jeho přílohami; použitý je potřeba archivovat. Snapshot jde do auditu. */
 export function deleteRow(catalogId, rowId, actor, { formId } = {}) {
   return tx(() => {
     const catalog = requireCatalog(catalogId, { formId });
@@ -146,6 +160,7 @@ export function deleteRow(catalogId, rowId, actor, { formId } = {}) {
     }
     db.prepare('DELETE FROM catalog_rows WHERE id = ?').run(row.id);
     auditCatalogChange({ actor, catalog, note: `smazán záznam „${rowLabel(columns, row)}“`, before: { id: row.id, data: row.data } });
+    releaseCatalogAttachments({ ownerRowIds: [row.id], actor });
     return { ok: true };
   });
 }

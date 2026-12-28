@@ -93,7 +93,7 @@ export async function sendToRecipients({ mode, needsEmail = false, url, payload,
     const data = await res.json().catch(() => ({}));
     if (res.ok) return data;
     if (!['RECIPIENT_COUNT_CHANGED', 'SIMULATION_CHANGED'].includes(data.code)) throw new Error(data.error || lostAnswer);
-    if (!(await confirmBulkSend({ ...message, count: data.count, isSimulated: data.simulated }))) return { cancelled: true };
+    if (!(await confirmBulkSend({ ...message, count: data.count, isSimulated: data.simulated, isRetry: expectedCount !== ASK_FOR_COUNT }))) return { cancelled: true };
     expectedCount = data.count;
     expectedSimulated = data.simulated;
     onConfirmed?.();

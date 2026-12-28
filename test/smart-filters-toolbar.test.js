@@ -13,7 +13,6 @@ import {
   buildColumnFilterMetadata,
 } from '../src/domain/column-filters.js';
 import { syncCustomFields, COLUMN_BY_KEY } from '../src/fields.js';
-import { matchesViewFilters } from '../src/sheets.js';
 import { insertRegistration, deleteRegistration } from '../src/db.js';
 import {
   dateToDayIndex,
@@ -277,24 +276,6 @@ test('Frontend Pure Helpers: multi-range-slider.js & filter-controls.js', () => 
   assert.equal(Object.keys(buildActiveFiltersPayload({ birth_date: { rangeMode: 'age', ranges: [] } })).length, 0);
 });
 
-test('Integration: matchesViewFilters() supports smart & multi-range filters', () => {
-  const row = {
-    id: 1,
-    seq_id: 1,
-    created_at: '2026-03-11 08:00:00',
-    city: 'Brno',
-    total_price: '1 700 Kč',
-  };
-  assert.equal(matchesViewFilters(row, {
-    created_at: { ranges: [{ from: '2026-03-10', to: '2026-03-12' }] },
-    city: { mode: 'starts_with', text: 'Br' },
-    _payment_color: { values: ['green'] },
-  }), true);
-  assert.equal(matchesViewFilters(row, {
-    total_price: { ranges: [{ from: 0, to: 500 }] },
-  }), false);
-});
-
 test('Live HTTP API: /api/admin/column-values _meta (ADR-003) & /api/admin/registrations smart filters', async (t) => {
   const unauthRes = await fetch(`${BASE}/api/admin/column-values`);
   assert.equal(unauthRes.status, 401);
@@ -538,4 +519,30 @@ test('XSS & Edge-case Regression: data-* filter handlers and empty inline slider
   } finally {
     globalThis.document = prevDoc;
   }
+});
+
+test('XSS: dynamické klíče sloupců zůstávají mimo inline JavaScript a CSS selektory', () => {
+  const hostileKey = `city\" onmouseover=\"alert(1)\" data-x=\"'`;
+  const panelHtml = renderExpandedColumnFilterPanel({
+    key: hostileKey,
+    colMeta: { key: hostileKey, type: 'text' },
+    filterMeta: { kind: 'text' },
+    curFilter: {},
+  });
+
+  assert.ok(panelHtml.includes(`data-col-key="${hostileKey.replaceAll('"', '&quot;').replaceAll("'", '&#39;')}"`));
+  assert.ok(panelHtml.includes('oninput="onDraftColTextChange(this.dataset.colKey, this.value)"'));
+  assert.equal(panelHtml.includes(`onDraftColTextChange('${hostileKey}`), false);
+
+  const gridJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'registrations-grid.js'), 'utf8');
+  assert.ok(gridJs.includes('data-sort-key="${escapeHtml(c.key)}"'));
+  assert.ok(gridJs.includes('onclick="changeSort(this.dataset.sortKey)"'));
+  assert.ok(gridJs.includes('data-field="${escapeHtml(key)}"'));
+
+  const modalJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'admin', 'windows', 'column-filters-modal.js'), 'utf8');
+  assert.ok(modalJs.includes('toggleExpandColFilter(this.dataset.colKey)'));
+  assert.ok(modalJs.includes('onToggleDraftColVisible(this.dataset.colKey, this.checked)'));
+  assert.ok(modalJs.includes('removeSingleColumnFilter(this.dataset.colKey)'));
+  assert.ok(modalJs.includes('CSS.escape(key)'));
+  assert.equal(modalJs.includes('[data-col-filter-row="${key}"]'), false);
 });

@@ -4,6 +4,7 @@
 
 import { db, tx } from '../../db.js';
 import { nowLocal } from '../../validate.js';
+import { LECTURER_ACTOR_PREFIX, MASKED_LECTURER_ACTOR } from '../../domain/audit-visibility.js';
 import {
   findRegistrationById,
   updateRegistrationField,
@@ -15,10 +16,11 @@ import {
 
 /**
  * Paginated query of audit_log entries with optional registrationId and actor filters.
- * @param {{ page?: number, pageSize?: number, registrationId?: number|string, actor?: string }} [filters={}]
+ * With `maskLecturerActors` the actor filter sees only what the admin does, so the count cannot confirm an e-mail (ADR-003).
+ * @param {{ page?: number, pageSize?: number, registrationId?: number|string, actor?: string, maskLecturerActors?: boolean }} [filters={}]
  * @returns {{ total: number, page: number, pages: number, rows: object[] }}
  */
-export function queryAuditLogs({ page = 1, pageSize = 100, registrationId = null, actor = null } = {}) {
+export function queryAuditLogs({ page = 1, pageSize = 100, registrationId = null, actor = null, maskLecturerActors = false } = {}) {
   const safePage = Math.max(1, Number(page) || 1);
   const safePageSize = Math.max(1, Number(pageSize) || 100);
   const where = [];
@@ -28,7 +30,10 @@ export function queryAuditLogs({ page = 1, pageSize = 100, registrationId = null
     where.push('registration_id = ?');
     args.push(Number(registrationId));
   }
-  if (actor) {
+  if (actor && maskLecturerActors) {
+    where.push('(CASE WHEN substr(actor, 1, length(?)) = ? THEN ? ELSE actor END) LIKE ?');
+    args.push(LECTURER_ACTOR_PREFIX, LECTURER_ACTOR_PREFIX, MASKED_LECTURER_ACTOR, `%${actor}%`);
+  } else if (actor) {
     where.push('actor LIKE ?');
     args.push(`%${actor}%`);
   }
@@ -89,32 +94,6 @@ export function listRollbackEntries(targetId) {
       ))
     ORDER BY id DESC
   `).all(Number(targetId), Number(targetId));
-}
-
-/**
- * Data registrací pro maskování auditu (ADR-003): aktuální řádek, u smazaných poslední snapshot.
- * @param {number[]} ids
- * @returns {Map<number, object>}
- */
-export function getAuditRegistrationRecords(ids) {
-  const unique = [...new Set(ids.map(Number).filter((n) => n > 0))];
-  const out = new Map();
-  if (!unique.length) return out;
-  const marks = unique.map(() => '?').join(',');
-  for (const r of db.prepare(`SELECT * FROM registrations WHERE id IN (${marks})`).all(...unique)) out.set(r.id, r);
-  const missing = unique.filter((id) => !out.has(id));
-  if (missing.length) {
-    const snaps = db.prepare(`
-      SELECT registration_id, old_value FROM audit_log
-      WHERE action = 'delete' AND old_value IS NOT NULL AND registration_id IN (${missing.map(() => '?').join(',')})
-      ORDER BY id DESC
-    `).all(...missing);
-    for (const s of snaps) {
-      if (out.has(s.registration_id)) continue;
-      try { out.set(s.registration_id, JSON.parse(s.old_value)); } catch {}
-    }
-  }
-  return out;
 }
 
 /**

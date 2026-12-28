@@ -39,8 +39,25 @@ function setup(t, { mode = 'filtered', respond } = {}) {
     querySelector: (sel) => (/TargetMode/.test(sel) ? { value: env.mode } : null),
   };
   globalThis.window = {};
+  const timers = new Map();
+  let nextTimerId = 1;
+  env.timers = timers;
+  env.flushTimers = () => {
+    for (const [id, fn] of [...timers.entries()]) {
+      timers.delete(id);
+      fn();
+    }
+  };
   env.dialogs = autoAnswerBulkSend(el, () => env.accept);
-  t.mock.method(globalThis, 'setTimeout', () => 0);
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => {
+    if (ms > 0) {
+      const id = nextTimerId++;
+      timers.set(id, fn);
+      return id;
+    }
+    return 0;
+  });
+  t.mock.method(globalThis, 'clearTimeout', (id) => { timers.delete(id); });
 
   globalThis.fetch = async (rawUrl, opts = {}) => {
     const url = new URL(String(rawUrl), 'http://test.local');
@@ -283,7 +300,7 @@ for (const [name, w] of Object.entries(WINDOWS)) {
     }
   });
 
-  test(`#525 ${name}: druhý dialog jen když se počet změní až po potvrzení; dvojklik na Odeslat pošle jednou`, async (t) => {
+  test(`#525 ${name}: druhý dialog jen když se počet změní až po potvrzení; dvojklik na Odeslat ho nepotvrdí`, async (t) => {
     const env = setup(t, { mode: 'selected' });
     adminState.selectedRegistrationIds = new Set([1, 2, 3]);
     await loadRegistrations();
@@ -291,11 +308,20 @@ for (const [name, w] of Object.entries(WINDOWS)) {
     const sending = w.send();
     for (let i = 0; i < 100 && !env.dialogs.length; i++) await Promise.resolve();
     env.rows = env.rows.filter((r) => r.id !== 2);
-    env.accept = true;
+    answerBulkSend(true, { detail: 2 });
+    assert.equal(env.sends(w.url).length, 0, 'event.detail > 1 se ignoruje');
     answerBulkSend(true);
+    answerBulkSend(true);
+    for (let i = 0; i < 100 && env.dialogs.length < 2; i++) await Promise.resolve();
+    assert.deepEqual(env.dialogs.map((d) => d.count), [3, 2]);
+    assert.equal(env.el('bulkSendConfirmSend').disabled, true, 'tlačítko Odeslat je u 2. dialogu dočasně zamčené');
+    answerBulkSend(true);
+    answerBulkSend(true, { detail: 2 });
+    assert.equal(env.delivered, undefined, 'okamžité potvrzení 2. dialogu je blokováno');
+    env.flushTimers();
+    assert.equal(env.el('bulkSendConfirmSend').disabled, false);
     answerBulkSend(true);
     await sending;
-    assert.deepEqual(env.dialogs.map((d) => d.count), [3, 2]);
     assert.deepEqual(env.delivered, [1, 3]);
     assert.equal(env.sends(w.url).length, 2);
   });
@@ -306,6 +332,10 @@ for (const [name, w] of Object.entries(WINDOWS)) {
     env.el(`${w.prefix}SubjectInput`).value = '<b>Info</b>';
     await w.send();
     assert.deepEqual(env.dialogs, [{ title: `Hromadné odeslání – ${name}`, count: w.needsEmail ? 108 : 120, template: '', subject: '<b>Info</b>', badge: w.needsEmail ? '🧪 Simulace' : '' }]);
+    env.dialogs.length = 0;
+    env.el(`${w.prefix}SubjectInput`).value = '';
+    await w.send();
+    assert.equal(env.dialogs[0].subject, 'Zpráva z MC 2026', 'prázdný předmět ukáže výchozí předmět serveru');
   });
 
   test(`#525 ${name}: výpadek při zjišťování počtu hlásí, že nic neodešlo, a nikoho neosloví`, async (t) => {
@@ -332,7 +362,11 @@ test('#525 Pošta: simulace přepnutá mezi dialogem a potvrzením nic neodešle
     await waitForDialog(2);
     const badges = before ? ['🧪 Simulace', '📤 Ostré odeslání'] : ['📤 Ostré odeslání', '🧪 Simulace'];
     assert.deepEqual(env.dialogs.map((d) => [d.count, d.badge]), badges.map((badge) => [108, badge]));
+    assert.equal(env.el('bulkSendConfirmSend').disabled, true);
+    answerBulkSend(true);
     assert.equal(env.delivered, undefined);
+    env.flushTimers();
+    assert.equal(env.el('bulkSendConfirmSend').disabled, false);
     answerBulkSend(true);
     await sending;
     assert.equal(env.delivered.length, 108);
@@ -430,9 +464,12 @@ test('#420 server: cíle přes všechny stránky dle práv a odmítnutí jiného
     const sent = await (await api(url, superCookie, { ...payload, expectedCount: real })).json();
     assert.equal(sent.sent, real);
     campaigns.push([table, sent.campaignId]);
-    // Druhé odeslání s původním počtem: všichni už zprávu dostali, nic neodejde.
+    // Druhé odeslání s původním počtem: všichni už zprávu dostali, nic neodejde ani do auditu.
+    const auditAction = url.includes('live-mail') ? 'live_mail_bulk' : 'email_bulk';
+    const auditBefore = db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?').get(auditAction).n;
     const again = await (await api(url, superCookie, { ...payload, expectedCount: real })).json();
     assert.deepEqual([again.sent, again.skipped], [0, real]);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?').get(auditAction).n, auditBefore, '0 příjemců nesmí zapsat prázdný audit');
     const twice = await (await api(url, superCookie, { ...payload, recipientIds: [ids[1], ids[1], String(ids[1])], customSubject: `${mark} dvakrát`, expectedCount: 1 })).json();
     assert.equal(twice.sent, 1, 'opakované ID se osloví jednou');
     campaigns.push([table, twice.campaignId]);

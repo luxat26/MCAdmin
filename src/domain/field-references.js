@@ -3,6 +3,7 @@
 //  Every function returns its input unchanged (same reference) when it does not mention the key.
 // =============================================================================
 
+import { isColumnFilterActive } from './column-filters.js';
 import { evaluateCondition, FORM_SECTIONS } from './form-rules.js';
 
 const withoutKey = (obj, key) => Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key));
@@ -93,7 +94,8 @@ export function removeFieldFromRules(rules, key, { emptyValue = '', group = '' }
 }
 
 /**
- * Removes the question from a saved view config or a synced Google Sheets tab record.
+ * Removes the question from a saved view config or a synced Google Sheets tab record. A filter by the question stays,
+ * because without it the view would show everybody; hasForbiddenFilter() then stops the view and its tab (#485).
  * @param {object} config
  * @param {string} key
  * @param {{ sortKey: string, dirKey: string }} names property names of the sort column and direction
@@ -107,7 +109,7 @@ export function removeFieldFromView(config, key, { sortKey, dirKey }) {
   }
   // An empty column list means "all columns", so a view that showed only this question keeps just the ID.
   if (patch.columns?.length === 0) patch.columns = ['id'];
-  if (isObject(config.filters) && Object.hasOwn(config.filters, key)) patch.filters = withoutKey(config.filters, key);
+  if (isObject(config.filters) && Object.hasOwn(config.filters, key) && !isColumnFilterActive(key, config.filters[key])) patch.filters = withoutKey(config.filters, key);
   if (config[sortKey] === key) Object.assign(patch, { [sortKey]: 'id', [dirKey]: 'asc' });
   if (isObject(config.rowSnapshots) && Object.values(config.rowSnapshots).some((r) => isObject(r) && Object.hasOwn(r, key))) {
     patch.rowSnapshots = Object.fromEntries(Object.entries(config.rowSnapshots).map(([id, r]) => [id, isObject(r) ? withoutKey(r, key) : r]));

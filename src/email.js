@@ -558,13 +558,15 @@ export async function sendBulkEmails({
     results.campaignId = camp.campaignId;
   }
 
-  audit({
-    actor,
-    action: 'email_bulk',
-    note: `${results.simulated
-      ? `[Simulace] Hromadný e-mail: nic neodesláno, simulováno ${results.sent} z ${results.total} příjemců`
-      : `Hromadný e-mail: úspěšně odesláno ${results.sent} z ${results.total} příjemců`}${skipped ? ` (vynecháno duplicit: ${skipped})` : ''}`
-  });
+  if (results.total > 0) {
+    audit({
+      actor,
+      action: 'email_bulk',
+      note: `${results.simulated
+        ? `[Simulace] Hromadný e-mail: nic neodesláno, simulováno ${results.sent} z ${results.total} příjemců`
+        : `Hromadný e-mail: úspěšně odesláno ${results.sent} z ${results.total} příjemců`}${skipped ? ` (vynecháno duplicit: ${skipped})` : ''}`
+    });
+  }
 
   return results;
 }

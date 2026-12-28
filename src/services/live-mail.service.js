@@ -166,11 +166,13 @@ export function sendBulkLiveMessages({
     affectedUids = camp.affectedUids;
   }
 
-  audit({
-    actor,
-    action: 'live_mail_bulk',
-    note: `Pošta Live: odesláno ${items.length} účastníkům (s NFC: ${pairedCount})${skipped ? `, vynecháno duplicit: ${skipped}` : ''}`,
-  });
+  if (items.length > 0) {
+    audit({
+      actor,
+      action: 'live_mail_bulk',
+      note: `Pošta Live: odesláno ${items.length} účastníkům (s NFC: ${pairedCount})${skipped ? `, vynecháno duplicit: ${skipped}` : ''}`,
+    });
+  }
 
   if (affectedUids.length > 0) {
     broadcastPublicCardUpdate(affectedUids);

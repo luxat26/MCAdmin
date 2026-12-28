@@ -186,7 +186,7 @@ test('#408: rychlé přepínání sestav a pohledů – platí poslední volba',
   first.resolve(null);
   await second;
   const html = clickPrint(s) || '';
-  assert.match(html, /<h1 class="print-title">První<\/h1>/);
+  assert.match(html, /<h1 class="print-title">První <span class="print-edition">· Ročník A<\/span><\/h1>/);
   assert.match(html, /Osoba-1-prvni/);
 });
 

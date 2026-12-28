@@ -4,20 +4,28 @@
 //  Ukládá se samostatně přes PUT /api/admin/forms/:id/rules (validuje server).
 // ==========================================================================
 
-import { FORM_SECTIONS } from '../shared/form-rules.js';
+import { FORM_SECTIONS, INTERNAL_FIELD_KEYS, conditionFields } from '../shared/form-rules.js';
 
 const OP_LABELS = { eq: 'je', neq: 'není', in: 'je jedna z', contains: 'obsahuje', empty: 'je prázdné', not_empty: 'je vyplněné' };
 const ACTION_LABELS = { hide: 'Skrýt otázky', hide_section: 'Skrýt celou sekci', set: 'Vyplnit otázku', discount: 'Přidat slevu' };
 const VALUELESS = new Set(['empty', 'not_empty']);
 const CLICK_ACTS = new Set(['add-rule', 'save', 'del-rule', 'add-action', 'del-action', 'add-cond', 'del-cond']);
 
-const state = { formId: null, slug: '', loadedFor: null, rules: [], fields: [], canEdit: false, dirty: false, error: '' };
+const state = { formId: null, slug: '', loadedFor: null, rules: [], fields: [], canEdit: false, dirty: false, saving: false, error: '' };
+let saveSeq = 0;
 
 const esc = (s) => String(s ?? '')
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
+
+function isFieldUnavailable(key) {
+  if (!key) return false;
+  if (INTERNAL_FIELD_KEYS.has(key)) return true;
+  const f = state.fields.find((x) => x.key === key);
+  return !f || f.enabled === false || !!f.deleted;
+}
 
 function optionsOf(key) {
   const f = state.fields.find((x) => x.key === key);
@@ -27,7 +35,14 @@ function optionsOf(key) {
 }
 
 function fieldOptionsHtml(selected) {
-  return state.fields.map((f) => `<option value="${esc(f.key)}" ${f.key === selected ? 'selected' : ''}>${esc(f.label || f.key)}${f.enabled ? '' : ' (vypnuto)'}</option>`).join('');
+  const missing = selected && !state.fields.some((f) => f.key === selected)
+    ? `<option value="${esc(selected)}" selected>⚠️ ${esc(selected)} (smazáno)</option>`
+    : '';
+  return missing + state.fields.map((f) => {
+    const unavailable = f.enabled === false || !!f.deleted || INTERNAL_FIELD_KEYS.has(f.key);
+    const label = unavailable ? `⚠️ ${f.label || f.key} (nedostupná)` : (f.label || f.key);
+    return `<option value="${esc(f.key)}" ${f.key === selected ? 'selected' : ''}>${esc(label)}</option>`;
+  }).join('');
 }
 
 function valueControl(key, value, act, { multiple = false } = {}) {
@@ -48,7 +63,9 @@ function valueControl(key, value, act, { multiple = false } = {}) {
 const isLeaf = (c) => Boolean(c && c.field !== undefined);
 
 function defaultLeaf() {
-  const first = state.fields.find((f) => optionsOf(f.key).length) || state.fields[0];
+  const first = state.fields.find((f) => !isFieldUnavailable(f.key) && optionsOf(f.key).length)
+    || state.fields.find((f) => !isFieldUnavailable(f.key))
+    || state.fields[0];
   return { field: first?.key || '', op: 'eq', value: '' };
 }
 
@@ -82,7 +99,10 @@ function actionHtml(a, ai) {
   let params = '';
   if (a.action === 'hide') {
     const chosen = new Set(a.fields || []);
-    params = `<select class="win-select" data-act="hide-fields" multiple size="4" style="min-width: 220px;" ${dis}>${state.fields.map((f) => `<option value="${esc(f.key)}" ${chosen.has(f.key) ? 'selected' : ''}>${esc(f.label || f.key)}</option>`).join('')}</select>`;
+    const known = new Set(state.fields.map((f) => f.key));
+    const missing = [...chosen].filter((k) => k && !known.has(k))
+      .map((k) => `<option value="${esc(k)}" selected>⚠️ ${esc(k)} (smazáno)</option>`).join('');
+    params = `<select class="win-select" data-act="hide-fields" multiple size="4" style="min-width: 220px;" ${dis}>${missing}${state.fields.map((f) => `<option value="${esc(f.key)}" ${chosen.has(f.key) ? 'selected' : ''}>${esc(f.label || f.key)}</option>`).join('')}</select>`;
   } else if (a.action === 'hide_section') {
     params = `<select class="win-select" data-act="section" ${dis}>${FORM_SECTIONS.map((s) => `<option value="${esc(s.id)}" ${s.id === a.section ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select>`;
   } else if (a.action === 'set') {
@@ -125,10 +145,14 @@ function ruleHtml(rule, ri) {
       </div>`;
     }).join('');
   }
+  const hasUnavailable = conditionFields(rule.when).some((k) => isFieldUnavailable(k));
+  const unavailableBadge = hasUnavailable
+    ? ' <span class="badge-tag badge-yellow" data-role="unavailable-badge" title="Pravidlo se neuplatní – odkazuje na otázku nedostupnou v tomto ročníku">⚠️ Neplatí (nedostupná otázka)</span>'
+    : '';
   return `<div class="rules-card" data-ri="${ri}" style="border: 1px solid #7f9db9; background: ${rule.enabled === false ? '#f2f2f2' : '#fff'}; padding: 6px; margin-bottom: 6px;">
     <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
       <label style="font-size: 11px;"><input type="checkbox" class="win-checkbox" data-act="toggle" ${rule.enabled === false ? '' : 'checked'} ${dis}> Zapnuto</label>
-      ${whenHeaderHtml}
+      ${whenHeaderHtml}${unavailableBadge}
       ${state.canEdit ? `<button type="button" class="win-btn" data-act="del-rule" style="margin-left: auto;" title="Smazat podmínku (do uložení lze vrátit znovunačtením)">🗑 Smazat</button>` : ''}
     </div>
     ${whenRowsHtml}
@@ -148,8 +172,8 @@ function draw() {
     ${state.error ? `<div style="color: #b00000; font-size: 11px; margin-bottom: 6px;">❌ ${esc(state.error)}</div>` : ''}
     ${state.canEdit ? `<div style="display: flex; gap: 6px; align-items: center;">
       <button type="button" class="win-btn" data-act="add-rule">➕ Nová podmínka</button>
-      <button type="button" class="win-btn btn-default" data-act="save">💾 Uložit podmínky</button>
-      ${state.dirty ? '<span style="font-size: 11px; color: #a05a00;">Neuložené změny</span>' : ''}
+      <button type="button" class="win-btn btn-default" data-act="save"${state.saving ? ' disabled' : ''}>💾 Uložit podmínky</button>
+      <span data-role="dirty-badge" style="font-size: 11px; color: #a05a00;"${state.dirty ? '' : ' hidden'}>${state.dirty ? 'Neuložené změny' : ''}</span>
     </div>` : (state.loadedFor === state.formId ? '<div style="font-size: 11px; color: #777;">Podmínky může upravovat jen správce formulářů.</div>' : '')}`;
 }
 
@@ -171,23 +195,34 @@ function readValue(el, op) {
 }
 
 async function save() {
+  if (!state.canEdit || state.saving || state.formId == null) return;
+  const savedFormId = state.formId;
+  const seq = ++saveSeq;
+  state.saving = true;
+  const saveBtn = document.getElementById('rulesEditorRoot')?.querySelector?.('button[data-act="save"]');
+  if (saveBtn) saveBtn.disabled = true;
   try {
-    const res = await fetch(`/api/admin/forms/${state.formId}/rules`, {
+    const res = await fetch(`/api/admin/forms/${savedFormId}/rules`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
       body: JSON.stringify({ rules: state.rules }),
     });
+    if (state.formId !== savedFormId) return;
     const data = await res.json().catch(() => ({}));
+    if (state.formId !== savedFormId) return;
     if (!res.ok) throw new Error(data.error || 'Uložení podmínek se nezdařilo.');
     state.rules = data.rules || [];
     state.dirty = false;
     state.error = '';
     window.showActionToast?.('Podmínky uloženy');
   } catch (e) {
+    if (state.formId !== savedFormId) return;
     state.error = e.message;
     window.showActionToast?.(e.message, 'error');
+  } finally {
+    if (seq === saveSeq) state.saving = false;
+    if (state.formId === savedFormId) draw();
   }
-  draw();
 }
 
 function onEvent(e) {
@@ -282,7 +317,14 @@ function onEvent(e) {
       default: return;
     }
     if (!redraw) {
-      if (!state.dirty) { state.dirty = true; draw(); }
+      if (!state.dirty) {
+        state.dirty = true;
+        const badge = document.getElementById('rulesEditorRoot')?.querySelector?.('[data-role="dirty-badge"]');
+        if (badge) {
+          badge.textContent = 'Neuložené změny';
+          badge.hidden = false;
+        }
+      }
       return;
     }
   }
@@ -308,7 +350,8 @@ export async function renderRulesEditor({ form, fields, canEdit }) {
   const syncEditable = () => { state.canEdit = !!canEdit && state.loadedFor === state.formId; };
   if (state.loadedFor !== form.id) {
     // Editace je povolená až po úspěšném načtení – jinak by uložení přepsalo pravidla prázdným seznamem.
-    Object.assign(state, { formId: form.id, slug: form.slug, loadedFor: null, rules: [], dirty: false, error: '' });
+    saveSeq += 1;
+    Object.assign(state, { formId: form.id, slug: form.slug, loadedFor: null, rules: [], dirty: false, saving: false, error: '' });
     syncEditable();
     draw();
     try {
