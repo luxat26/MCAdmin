@@ -2,16 +2,14 @@
 //  Synchronizace a export uložených pohledů do Google Sheets (MCAdmin DB -> Sheets)
 // =============================================================================
 import { config } from '../config.js';
-import { db, tx, audit, allForms, allRegistrations, kvGet, kvSet, bumpSheetsSyncRevision } from '../db.js';
+import { db, tx, audit, allForms, kvGet, kvSet, bumpSheetsSyncRevision } from '../db.js';
 import { getUserById } from '../db/repos/users.repo.js';
 import { getViewOwnerId } from '../db/repos/views.repo.js';
 import { COLUMNS, COLUMN_BY_KEY } from '../fields.js';
-import { fold } from '../validate.js';
-import { matchesColumnFilter } from '../domain/column-filters.js';
-import { withShownPaymentStatus } from '../domain/payment-status.js';
 import { permissions } from '../domain/auth-policy.js';
-import { canSyncViews } from '../domain/view-permissions.js';
+import { canSyncViews, hasForbiddenFilter } from '../domain/view-permissions.js';
 import { isReservedSheetTab, normalizeCell } from '../domain/sheet-targets.js';
+import { queryRegistrations } from './registrations-query.service.js';
 import {
   ACTOR, API, q as quoteSheetTab, enc, serviceAccountEmail, requestSheetsApi, checkServiceAccount, gridOf, replaceTabValues, enqueueSheetsJob,
 } from './sheets-client.js';
@@ -20,55 +18,60 @@ import {
 const isEditionTab = (spreadsheetId, tabName, forms = allForms()) =>
   isReservedSheetTab({ spreadsheetId, tabName, forms, defaultSheetId: config.sheetId, defaultTab: config.sheetTab });
 
-/**
- * Checks whether a registration row matches the given saved-view filters and search query.
- * @param {Record<string, any>} r
- * @param {Record<string, any>} [filters={}]
- * @param {string} [searchQuery='']
- * @param {string[] | null} [allowedColumns=null] Filters and search ignore all other columns (null = no restriction)
- * @returns {boolean}
- */
-export function matchesViewFilters(r, filters = {}, searchQuery = '', allowedColumns = null) {
-  for (const [key, f] of Object.entries(filters || {})) {
-    if (!f) continue;
-    if (key.startsWith('_')) continue;
-    if (allowedColumns && !allowedColumns.includes(key)) continue;
-    if (!matchesColumnFilter(r, key, f)) return false;
-  }
+const PAUSE_REASONS = {
+  editionTab: 'list patří ročníku a pohled by ho přepsal. Vyexportujte pohled do listu s jiným názvem.',
+  owner: 'vlastník pohledu nemá právo exportu nebo ho nelze určit. Synchronizaci obnoví vrácení práva nebo nový export pohledu.',
+  filter: 'pohled filtruje podle smazané otázky nebo podle údaje, ke kterému jeho vlastník nemá přístup. Synchronizaci obnoví uložení pohledu bez tohoto filtru nebo nový export.',
+};
 
-  const qtext = String(searchQuery ?? '').trim();
-  if (qtext) {
-    const needle = fold(qtext);
-    const matchesQ =
-      String(r.seq_id || r.id) === qtext ||
-      COLUMNS.some((c) => (!allowedColumns || allowedColumns.includes(c.key)) && fold(r[c.key] || '').includes(needle));
-    if (!matchesQ) return false;
-  }
-  return true;
+/** Rows of a synced view: the same query as the registrations grid and the export (#485). */
+function queryViewRows(sv, perms, overrides = {}) {
+  return queryRegistrations(perms, {
+    formId: Number(sv.formId) || 1, filters: sv.filters, q: sv.q, sort: sv.sort || 'id', dir: sv.dir, ...overrides,
+  }).rows;
 }
 
 /**
- * Resolves the columns a synced view may use (ADR-003), or null when it must not be written.
+ * Resolves whose permissions decide what a synced view writes (ADR-003), or why it must not be written.
  * The owner's current permissions win over the `allowedColumns` stored at export time.
  * @param {Record<string, any>} sv
- * @returns {string[] | null}
+ * @returns {{ perms?: Record<string, any>, pauseReason?: string }}
  */
-function resolveAllowedColumns(sv) {
+function resolveViewAccess(sv) {
   const ownerId = sv.ownerUserId || getViewOwnerId(sv.viewId);
+  let perms;
   if (ownerId) {
-    const perms = permissions(getUserById(ownerId));
-    return canSyncViews(perms) ? perms.columns : null;
+    perms = permissions(getUserById(ownerId));
+    if (!canSyncViews(perms)) return { pauseReason: PAUSE_REASONS.owner };
+  } else {
+    // `needsNewExport`: a deleted question decided which rows were written, see removeCustomFieldReferences() (#357).
+    if (sv.viewId || sv.needsNewExport) return { pauseReason: PAUSE_REASONS.owner };
+    // Records from before #345 exported without a saved view have no known owner. Their columns were
+    // already restricted at export time, so keep syncing as long as the rows depend on nothing else.
+    perms = { columns: sv.allowedColumns || sv.columns || [] };
   }
-  // `needsNewExport`: a deleted question decided which rows were written, see removeCustomFieldReferences() (#357).
-  if (sv.viewId || sv.needsNewExport) return null;
+  if (hasForbiddenFilter(sv.filters, perms)) return { pauseReason: PAUSE_REASONS.filter };
+  if (!ownerId && String(sv.q ?? '').trim()) {
+    const idsFor = (columns) => queryViewRows(sv, { columns }, { sort: 'id' }).map((r) => r.id).join();
+    if (idsFor(perms.columns) !== idsFor(COLUMNS.map((c) => c.key))) return { pauseReason: PAUSE_REASONS.owner };
+  }
+  return { perms };
+}
 
-  // Records from before #345 exported without a saved view have no known owner. Their columns were
-  // already restricted at export time, so keep syncing as long as the rows depend on nothing else.
-  const exported = sv.allowedColumns || sv.columns || [];
-  const dependsOnHiddenColumn = allRegistrations(Number(sv.formId) || 1).map(withShownPaymentStatus).some((r) =>
-    matchesViewFilters(r, sv.filters, sv.q) !== matchesViewFilters(r, sv.filters, sv.q, exported)
-  );
-  return dependsOnHiddenColumn ? null : exported;
+/**
+ * Whether a view would now write other people than last time although no registration changed: a message was sent,
+ * a payment became overdue, somebody had a birthday or the owner's permissions changed (#485).
+ * @returns {boolean}
+ */
+export function hasOutdatedViewRows() {
+  return kvGet('synced_view_sheets', []).some((sv) => {
+    if (!sv?.rowSnapshots || sv.paused) return false;
+    const { perms } = resolveViewAccess(sv);
+    if (!perms) return true;
+    const seqIds = new Set(queryViewRows(sv, perms).map((r) => String(r.seq_id || r.id)));
+    const written = Object.keys(sv.rowSnapshots);
+    return written.length !== seqIds.size || written.some((id) => !seqIds.has(id));
+  });
 }
 
 /**
@@ -85,12 +88,14 @@ function patchSyncedView(sv, patch) {
   });
 }
 
-/** Zastaví zápis do listu pohledu; propojení zůstává, audit se zapíše jen jednou. */
+/** Zastaví zápis do listu pohledu; propojení i obsah listu zůstává, audit se zapíše jen jednou. */
 function pauseSyncedView(sv, reason) {
-  if (sv.paused) return;
-  sv.paused = true;
+  if (sv.paused && sv.pausedReason === reason) return;
+  const isNew = !sv.paused;
+  Object.assign(sv, { paused: true, pausedReason: reason });
   tx(() => {
-    patchSyncedView(sv, { paused: true });
+    patchSyncedView(sv, { paused: true, pausedReason: reason });
+    if (!isNew) return;
     audit({
       actor: ACTOR,
       action: 'view_sync_paused',
@@ -99,45 +104,22 @@ function pauseSyncedView(sv, reason) {
   });
 }
 
+/**
+ * Tabs whose synchronization is stopped, for the sync status in the Service window.
+ * @returns {Array<{ tabName: string, reason: string }>}
+ */
+export function listPausedViews() {
+  return kvGet('synced_view_sheets', [])
+    .filter((sv) => sv?.paused)
+    .map((sv) => ({ tabName: String(sv.tabName || ''), reason: String(sv.pausedReason || '') }));
+}
+
 /** Vyhodnotí povolené sloupce a vyfiltrované/seřazené řádky pro synchronizovaný pohled. */
-function evaluateViewRows(sv, allowedColumns) {
-  const formId = Number(sv.formId) || 1;
-  let rows = allRegistrations(formId).map(withShownPaymentStatus).filter((r) =>
-    matchesViewFilters(r, sv.filters, sv.q, allowedColumns)
-  );
-
+function evaluateViewRows(sv, perms) {
   const colKeys = (Array.isArray(sv.columns) && sv.columns.length ? sv.columns : COLUMNS.map((c) => c.key))
-    .filter((k) => COLUMN_BY_KEY[k] && allowedColumns.includes(k));
-
-  const sort = COLUMN_BY_KEY[sv.sort] && allowedColumns.includes(sv.sort) ? sv.sort : 'id';
-  const dir = sv.dir === 'desc' ? -1 : 1;
-  const colMeta = COLUMN_BY_KEY[sort];
-  const coll = new Intl.Collator('cs', { numeric: true, sensitivity: 'base' });
-
-  rows.sort((a, b) => {
-    const aSeq = Number(a.seq_id || a.id);
-    const bSeq = Number(b.seq_id || b.id);
-    if (sort === 'id') return (aSeq - bSeq) * dir;
-    const va = String(a[sort] ?? '');
-    const vb = String(b[sort] ?? '');
-
-    if (colMeta?.type === 'date' || colMeta?.type === 'datetime') {
-      if (!va && !vb) return 0;
-      if (!va) return 1;
-      if (!vb) return -1;
-      return va.localeCompare(vb) * dir;
-    }
-    if (colMeta?.type === 'zip') {
-      const na = parseInt(va.replace(/\s/g, ''), 10) || 0;
-      const nb = parseInt(vb.replace(/\s/g, ''), 10) || 0;
-      return (na - nb || aSeq - bSeq) * dir;
-    }
-    const c = coll.compare(va, vb);
-    return (c || aSeq - bSeq) * dir;
-  });
-
-  const colDefs = [{ key: 'id', label: 'ID' }, ...colKeys.map((k) => COLUMN_BY_KEY[k]).filter(Boolean)];
-  return { colKeys, colDefs, rows };
+    .filter((k) => COLUMN_BY_KEY[k] && perms.columns.includes(k));
+  const colDefs = [{ key: 'id', label: 'ID' }, ...colKeys.map((k) => COLUMN_BY_KEY[k])];
+  return { colKeys, colDefs, rows: queryViewRows(sv, perms) };
 }
 
 /**
@@ -269,20 +251,21 @@ function normalizeSheetMatrix(rows, width) {
  */
 export async function writeToExportedViewSheet({ sv, actualTabName, grid, currentSheetRows = [], stats } = {}) {
   if (isEditionTab(sv.spreadsheetId, actualTabName)) {
-    pauseSyncedView(sv, 'list patří ročníku a pohled by ho přepsal. Vyexportujte pohled do listu s jiným názvem.');
+    pauseSyncedView(sv, PAUSE_REASONS.editionTab);
     return;
   }
-  const allowedColumns = resolveAllowedColumns(sv);
-  if (!allowedColumns) {
-    pauseSyncedView(sv, 'jeho vlastník nemá právo exportu nebo ho nelze určit. Obnoví ji vrácení práva nebo nový export pohledu.');
+  const { perms, pauseReason } = resolveViewAccess(sv);
+  if (!perms) {
+    pauseSyncedView(sv, pauseReason);
     return;
   }
   if (sv.paused) {
     delete sv.paused;
-    patchSyncedView(sv, { paused: undefined });
+    delete sv.pausedReason;
+    patchSyncedView(sv, { paused: undefined, pausedReason: undefined });
   }
 
-  const { colKeys, colDefs, rows } = evaluateViewRows(sv, allowedColumns);
+  const { colKeys, colDefs, rows } = evaluateViewRows(sv, perms);
   const headerRow = colDefs.map((c) => c.label);
   const dataRows = rows.map((r) =>
     colDefs.map((c) => (c.key === 'id' ? String(r.seq_id || r.id) : String(r[c.key] ?? '')))

@@ -10,7 +10,7 @@ import {
   renderExpandedColumnFilterPanel,
   hydrateExpandedRangeSliders
 } from '../core/filter-controls.js?v=37';
-import { isFilterKeyPermitted, getActiveFiltersPayload } from './registrations-query.js';
+import { getActiveFiltersPayload } from './registrations-query.js';
 import { loadRegistrations } from './registrations-grid.js';
 
 export { getActiveFiltersPayload };
@@ -27,7 +27,7 @@ const paymentColorOptions = () => (adminState.availableColumns.includes('created
 
 // ------------------------------------------------ Column Selector & Content Filters Modal ----
 export function normalizeFiltersState(rawFilters) {
-  return normalizeClientFiltersState(rawFilters, isFilterKeyPermitted);
+  return normalizeClientFiltersState(rawFilters);
 }
 
 function formatEmailTargetLabel(val) {
