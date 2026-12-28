@@ -284,7 +284,10 @@ adminRouter.post('/registrations', (req, res) => {
   const formId = Number(req.body?.formId || req.body?.form_id || input.form_id || 1);
   const form = getForm(formId) || getForm(1);
   const catalogState = getCatalogState(form.id, form?.fieldsConfig);
-  const v = validateRegistration(input, form?.fieldsConfig, { catalogState });
+  const v = validateRegistration(input, form?.fieldsConfig, {
+    catalogState,
+    allowedKeys: req.perms.superadmin ? null : req.perms.columns,
+  });
   if (!v.ok) return res.status(400).json({ error: 'Formulář obsahuje chyby', errors: v.errors });
   const warnings = findCapacityWarnings(form.id, v.data, null, form.fieldsConfig);
   const outcome = tx(() => {

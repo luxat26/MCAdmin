@@ -9,9 +9,8 @@ import {
   clearAllAuditLogs,
   findAuditEntry,
   listRollbackEntries,
-  getAuditRegistrationRecords,
 } from '../../db/repos/audit.repo.js';
-import { maskAuditRows, canSeeAuditField, redactRevertResult } from '../../domain/audit-visibility.js';
+import { maskAuditRows, canSeeAuditField, canSeeLecturerActor, redactRevertResult } from '../../domain/audit-visibility.js';
 import {
   queryServiceLogs,
   formatServiceLogsForCopy,
@@ -129,12 +128,10 @@ systemRouter.get(
       page: req.query.page,
       pageSize: 100,
       registrationId: req.query.registrationId,
-      actor: req.query.actor
+      actor: req.query.actor,
+      maskLecturerActors: !canSeeLecturerActor(req.perms)
     });
-    const records = req.perms.superadmin
-      ? new Map()
-      : getAuditRegistrationRecords(result.rows.map((r) => r.registration_id).filter((id) => id != null));
-    res.json({ ...result, rows: maskAuditRows(result.rows, req.perms, records) });
+    res.json({ ...result, rows: maskAuditRows(result.rows, req.perms) });
   }
 );
 

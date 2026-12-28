@@ -38,8 +38,11 @@ export function onCustomFieldTypeChange(type) {
   if (type === 'select') setupNewCustomFieldCatalogUI({ formId: studio.currentForm?.id || null });
 }
 
+let isSubmittingCustomField = false;
+
 export async function submitAddCustomField(e) {
   e.preventDefault();
+  if (isSubmittingCustomField) return;
   const label = document.getElementById('cfLabel').value.trim();
   const type = document.getElementById('cfType').value;
   const group = document.getElementById('cfGroup').value;
@@ -65,8 +68,11 @@ export async function submitAddCustomField(e) {
   }
 
   const btn = document.getElementById('cfSubmitBtn');
-  btn.disabled = true;
-  btn.textContent = '⏳ Vytvářím sloupec...';
+  isSubmittingCustomField = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Vytvářím sloupec...';
+  }
 
   try {
     const res = await fetch('/api/admin/custom-fields', {
@@ -87,7 +93,7 @@ export async function submitAddCustomField(e) {
         sensitive,
       }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Chyba při vytváření vlastní otázky');
 
     closeAddCustomFieldModal();
@@ -96,23 +102,32 @@ export async function submitAddCustomField(e) {
   } catch (err) {
     showActionToast(err.message, 'error');
   } finally {
-    btn.disabled = false;
-    btn.textContent = '💾 Vytvořit otázku & sloupec';
+    isSubmittingCustomField = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '💾 Vytvořit otázku & sloupec';
+    }
   }
 }
 
+let isDeletingCustomField = false;
+
 export async function deleteCustomQuestion(key) {
+  if (isDeletingCustomField) return;
   if (!confirm('Opravdu chcete odstranit tuto vlastní otázku z formulářů?')) return;
+  isDeletingCustomField = true;
   try {
     const res = await fetch(`/api/admin/custom-fields/${encodeURIComponent(key)}?formId=${encodeURIComponent(studio.currentForm?.id || '')}`, {
       method: 'DELETE',
       headers: { 'X-Requested-With': 'fetch' },
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Chyba při mazání otázky');
     await loadPublicForms();
     showActionToast('Vlastní otázka odstraněna');
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    isDeletingCustomField = false;
   }
 }

@@ -369,6 +369,74 @@ test('#375 vstup pravidel je na stránce a na serveru stejný pro každý typ po
   });
 });
 
+test('#486 pravidlo nedostupné otázky neovlivní stránku ani server (vč. obnovení)', async () => {
+  const rules = [rule(when('first_time', 'Ano', 'neq'), { action: 'discount', label: 'Nováček bonus', amount: 150 })];
+  await withEdition({ fieldsConfig: { first_time: { enabled: false, deleted: true } }, rules, prices: PRICES }, async (edition) => {
+    await withPage(edition, async (page) => {
+      const shownOff = page.price();
+      const offRes = await page.submit();
+      assert.equal(offRes.status, 200, JSON.stringify(offRes.body));
+      assert.equal(offRes.body.totalPrice, PRICES.fee_standard, 'vypnutá/smazaná otázka nesmí spustit slevu „není Ano“');
+      assert.equal(String(offRes.body.totalPrice), shownOff);
+    });
+    tx(() => db.prepare('UPDATE forms SET fields_config = ? WHERE id = ?').run(JSON.stringify({ first_time: on }), edition.formId));
+    await withPage(edition, async (page) => {
+      const shownOn = page.price();
+      const onRes = await page.submit();
+      assert.equal(onRes.status, 200, JSON.stringify(onRes.body));
+      assert.equal(onRes.body.totalPrice, PRICES.fee_standard - 150, 'obnovená otázka pravidlo zase zapne');
+      assert.equal(String(onRes.body.totalPrice), shownOn);
+    });
+  });
+});
+
+test('#486 interní pole referral nemůže spustit pravidlo ani přes přímý POST', async () => {
+  const rules = [
+    rule(when('referral', 'Ne', 'neq'), { action: 'discount', label: 'Ref neq', amount: 100 }),
+    rule(when('referral', 'Web', 'eq'), { action: 'discount', label: 'Ref eq', amount: 200 }),
+  ];
+  await withEdition({ fieldsConfig: { referral: on }, rules, prices: PRICES }, async (edition) => {
+    await withPage(edition, async (page) => {
+      const shown = page.price();
+      const pageRes = await page.submit();
+      assert.equal(pageRes.status, 200, JSON.stringify(pageRes.body));
+      assert.equal(pageRes.body.totalPrice, PRICES.fee_standard);
+      assert.equal(String(pageRes.body.totalPrice), shown);
+    });
+    const directRes = await edition.post({ ...NO_BED, referral: 'Web' });
+    assert.equal(directRes.status, 200, JSON.stringify(directRes.body));
+    assert.equal(directRes.body.totalPrice, PRICES.fee_standard, 'přímý POST s referral=Web nesmí spustit slevu');
+    assert.equal(directRes.row.referral, '');
+  });
+});
+
+test('#486 pravidlo nemůže zamknout sourozeneckou slevu na Ano, ale zámek na Ne dál platí', async () => {
+  const lockYes = [rule(when('gender', 'Žena'), set('sibling_discount', 'Ano', true))];
+  const resolvedYes = resolveRules(withBuiltInRules(lockYes, { gender: 'Žena', sibling_discount: 'Ne' }), {
+    gender: 'Žena', sibling_discount: 'Ne',
+  });
+  assert.equal(resolvedYes.sets.sibling_discount.lock, false);
+  assert.equal(resolvedYes.values.sibling_discount, 'Ne');
+
+  await withEdition({ fieldsConfig: { gender: on, sibling_discount: on, sibling_first_name: on, sibling_last_name: on }, rules: lockYes, prices: PRICES }, async (edition) => {
+    const res = await edition.post({ ...NO_BED, gender: 'Žena', sibling_discount: 'Ne' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.row.sibling_discount, 'Ne');
+  });
+
+  const lockNo = [rule(when('gender', 'Muž'), set('sibling_discount', 'Ne', true))];
+  const resolvedNo = resolveRules(withBuiltInRules(lockNo, { gender: 'Muž', sibling_discount: 'Ano' }), {
+    gender: 'Muž', sibling_discount: 'Ano',
+  });
+  assert.equal(resolvedNo.sets.sibling_discount.lock, true);
+  assert.equal(resolvedNo.values.sibling_discount, 'Ne');
+  await withEdition({ fieldsConfig: { gender: on, sibling_discount: on }, rules: lockNo, prices: PRICES }, async (edition) => {
+    const res = await edition.post({ ...NO_BED, gender: 'Muž', sibling_discount: 'Ano' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.row.sibling_discount, 'Ne');
+  });
+});
+
 test('#375 ubytování zamčené pravidlem zůstane, i když jiná akce skryje lůžko', async () => {
   const rules = [
     rule(when('participant_group', SATURDAY), set('accommodation_house', NO_BED.accommodation_house, true), hide('accommodation_bed')),

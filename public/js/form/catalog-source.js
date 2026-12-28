@@ -10,7 +10,7 @@ import { studio } from './studio-state.js';
 const CATALOG_NAMES = { workshop_terms: 'Termíny workshopů', diets: 'Strava', tshirts: 'Trička', houses: 'Ubytovací objekty' };
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const parseList = (raw) => (String(raw).includes('\n') ? String(raw).split('\n') : String(raw).split(',')).map((x) => x.trim()).filter(Boolean);
+const parseList = (raw) => String(raw ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
 
 /** Pole právě otevřené v editoru a jeho ruční seznam (pro přepnutí zpět). */
 const sourceState = { field: null, override: null, manualList: [], formId: null, formSlug: '', lastSource: null };

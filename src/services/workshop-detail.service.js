@@ -58,36 +58,38 @@ export function saveWorkshopDetail(formId, input, actor) {
   if (!isPlainObject(input) || !isPlainObject(input.workshop) || !isPlainObject(input.workshop.data)) {
     throw new CatalogError('Chybí údaje workshopu.');
   }
-  const saved = tx(() => {
-    const catalogs = Object.fromEntries(['workshops', 'workshop_terms', 'lecturers', 'rooms']
-      .map((slug) => [slug, requireCatalog(slug, { formId })]));
-    const cascade = [];
-    const collect = (r) => { cascade.push(...r.cascade); return r.id; };
+  try {
+    return tx(() => {
+      const catalogs = Object.fromEntries(['workshops', 'workshop_terms', 'lecturers', 'rooms']
+        .map((slug) => [slug, requireCatalog(slug, { formId })]));
+      const cascade = [];
+      const collect = (r) => { cascade.push(...r.cascade); return r.id; };
 
-    const lecturerIds = (Array.isArray(input.lecturers) ? input.lecturers : [])
-      .map((entry) => collect(saveLinkedRow(catalogs.lecturers, entry, actor)));
-    const workshopId = collect(upsertRow(catalogs.workshops, toId(input.workshop.id),
-      { ...input.workshop.data, lecturers: [...new Set(lecturerIds)] }, actor));
-    if (Array.isArray(input.sharedAttachmentIds)) {
-      setWorkshopAttachmentsShared({ workshopRowIds: [workshopId], sharedIds: input.sharedAttachmentIds, actor });
-    }
-    const term = isPlainObject(input.term) ? input.term : {};
-    const termId = toId(term.id);
-    const blockId = toId(term.block);
-    if (!blockId) {
-      if (termId) throw new CatalogError('Termín musí mít blok. Termín zrušíte tlačítkem Smazat.');
-      if (input.room) throw new CatalogError('Místnost patří k termínu – vyberte nejdřív blok.');
-      return { formId, workshopId, termId: null, cascade };
-    }
-    if (termId) {
-      const current = listRows(catalogs.workshop_terms.id).find((r) => r.id === termId);
-      if (current && Number(current.data?.workshop) !== workshopId) throw new CatalogError('Termín patří jinému workshopu.', 409);
-    }
-    const roomId = input.room ? collect(saveLinkedRow(catalogs.rooms, input.room, actor)) : null;
-    const savedTermId = collect(upsertRow(catalogs.workshop_terms, termId,
-      { block: blockId, workshop: workshopId, room: roomId, capacity: term.capacity ?? null }, actor));
-    return { formId, workshopId, termId: savedTermId, cascade };
-  });
-  invalidateCatalogState(formId);
-  return saved;
+      const lecturerIds = (Array.isArray(input.lecturers) ? input.lecturers : [])
+        .map((entry) => collect(saveLinkedRow(catalogs.lecturers, entry, actor)));
+      const workshopId = collect(upsertRow(catalogs.workshops, toId(input.workshop.id),
+        { ...input.workshop.data, lecturers: [...new Set(lecturerIds)] }, actor));
+      if (Array.isArray(input.sharedAttachmentIds)) {
+        setWorkshopAttachmentsShared({ workshopRowIds: [workshopId], sharedIds: input.sharedAttachmentIds, actor });
+      }
+      const term = isPlainObject(input.term) ? input.term : {};
+      const termId = toId(term.id);
+      const blockId = toId(term.block);
+      if (!blockId) {
+        if (termId) throw new CatalogError('Termín musí mít blok. Termín zrušíte tlačítkem Smazat.');
+        if (input.room) throw new CatalogError('Místnost patří k termínu – vyberte nejdřív blok.');
+        return { formId, workshopId, termId: null, cascade };
+      }
+      if (termId) {
+        const current = listRows(catalogs.workshop_terms.id).find((r) => r.id === termId);
+        if (current && Number(current.data?.workshop) !== workshopId) throw new CatalogError('Termín patří jinému workshopu.', 409);
+      }
+      const roomId = input.room ? collect(saveLinkedRow(catalogs.rooms, input.room, actor)) : null;
+      const savedTermId = collect(upsertRow(catalogs.workshop_terms, termId,
+        { block: blockId, workshop: workshopId, room: roomId, capacity: term.capacity ?? null }, actor));
+      return { formId, workshopId, termId: savedTermId, cascade };
+    });
+  } finally {
+    invalidateCatalogState(formId);
+  }
 }
