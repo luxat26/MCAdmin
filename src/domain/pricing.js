@@ -225,11 +225,15 @@ export function findRoomBed(house, bedLabel) {
   const findRoom = (name) => rooms.find((r) => bedKey(r.name) === name)
     || rooms.find((r) => bedKey(cleanRoomName(r.name)) === bedKey(cleanRoomName(name)));
 
+  // An exact room name wins over the "room / bed" syntax. This keeps a room
+  // named like another room's bed label from being parsed as that bed.
+  const exactRoom = findRoom(full);
+  if (exactRoom) return { room: exactRoom, bedIndex: null };
+
   const [, name, index] = /^(.+) \/ lůžko ([1-9]\d*)$/.exec(full) || [];
   const room = name ? findRoom(name) : null;
   if (room && (room.shared || Number(index) <= bedsCountOf(room))) return { room, bedIndex: Number(index) };
-  const wholeRoom = findRoom(full);
-  return wholeRoom ? { room: wholeRoom, bedIndex: null } : null;
+  return null;
 }
 
 const NO_LODGING_NAME = 'nepotřebuji ubytování';

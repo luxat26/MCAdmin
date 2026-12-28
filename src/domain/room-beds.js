@@ -9,18 +9,24 @@ export { bedKey, bedsCountOf, cleanRoomName, findRoomBed } from './pricing.js';
 
 /** Popisek lůžka pro zobrazení i uložení do `accommodation_bed`. */
 export function formatRoomBedLabel(roomName, bedIndex, unlimited = false) {
-  return unlimited ? String(roomName ?? '').trim() : `${cleanRoomName(roomName)} / Lůžko ${bedIndex}`;
+  if (unlimited) return String(roomName ?? '').trim();
+  const suffix = ` / Lůžko ${bedIndex}`;
+  return `${cleanRoomName(roomName).slice(0, Math.max(0, 80 - suffix.length))}${suffix}`;
 }
 
 /** Popisek pokoje v rámci objektu; shodují-li se zkrácené názvy dvou pokojů, zůstane celý název. */
 export function houseRoomLabel(house, room) {
   const clean = bedKey(cleanRoomName(room.name));
-  const clash = (house.rooms || []).some((r) => r !== room && bedKey(cleanRoomName(r.name)) === clean);
+  const clash = (house.rooms || []).some((r) => r !== room && !r.archived && bedKey(cleanRoomName(r.name)) === clean);
   return clash ? String(room.name).trim() : cleanRoomName(room.name);
 }
 
 /** Popisek lůžka v rámci objektu. */
-export const houseBedLabel = (house, room, bedIndex) => `${houseRoomLabel(house, room)} / Lůžko ${bedIndex}`;
+export const houseBedLabel = (house, room, bedIndex) => {
+  const roomLabel = houseRoomLabel(house, room);
+  const suffix = ` / Lůžko ${bedIndex}`;
+  return `${roomLabel.slice(0, Math.max(0, 80 - suffix.length))}${suffix}`;
+};
 
 /**
  * Text pro účastníka a tisk: u společné místnosti (#477) jen její název bez interního čísla místa, jinak uložený popisek.

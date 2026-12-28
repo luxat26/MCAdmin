@@ -483,7 +483,10 @@ export function getAccommodationConfigs(formId, fieldsConfig = {}, catalogState 
 /** Živá obsazenost pokojů a lůžek pro veřejný formulář (`/api/forms/:slug/rooms`). */
 export function getAccommodationHouses(formId, fieldsConfig = {}) {
   const targetFormId = normalizeFormId(formId);
-  return buildLiveAccommodationHouses(getAccommodationConfigs(targetFormId, fieldsConfig), listOccupiedBeds(targetFormId)).houses;
+  const state = getCatalogState(targetFormId, fieldsConfig);
+  const houses = buildLiveAccommodationHouses(getAccommodationConfigs(targetFormId, fieldsConfig, state), listOccupiedBeds(targetFormId)).houses;
+  return usesCatalog(state, FIELDS.find((f) => f.key === 'accommodation_house'), fieldsConfig?.accommodation_house)
+    ? offeredAccommodationHouses(houses) : houses;
 }
 
 /**
@@ -493,8 +496,15 @@ export function getAccommodationHouses(formId, fieldsConfig = {}) {
  * @returns {Array<object>}
  */
 export function getAccommodationPricingHouses(formId, fieldsConfig = {}) {
-  return getAccommodationConfigs(normalizeFormId(formId), fieldsConfig);
+  const targetFormId = normalizeFormId(formId);
+  const state = getCatalogState(targetFormId, fieldsConfig);
+  const houses = getAccommodationConfigs(targetFormId, fieldsConfig, state);
+  return usesCatalog(state, FIELDS.find((f) => f.key === 'accommodation_house'), fieldsConfig?.accommodation_house)
+    ? offeredAccommodationHouses(houses) : houses;
 }
+
+/** Limited objects without rooms cannot be selected and must not make accommodation required. */
+const offeredAccommodationHouses = (houses) => (houses || []).filter((house) => house.unlimited || (house.rooms || []).length > 0);
 
 /**
  * Ceník ročníku pro výpočet ceny (#243): `priceList` je null, dokud není vyplněná cena Standard;
