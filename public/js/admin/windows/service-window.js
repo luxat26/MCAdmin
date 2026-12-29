@@ -15,6 +15,7 @@ import {
 } from '../core/index.js';
 import { loadServiceLogs } from './service-logs.js';
 import { loadServiceFeedbackTickets } from './feedback-tickets.js';
+import { stopSyncTimer } from './sync.js';
 
 const VALID_SERVICE_TABS = new Set(['logs', 'tickets', 'users', 'sync', 'backups', 'audit']);
 let activeServiceTab = 'logs';
@@ -54,6 +55,7 @@ export function openServiceWindow(initialTab = 'logs') {
  * Closes the standalone Service window and hides its taskbar button.
  */
 export function closeServiceWindow() {
+  stopSyncTimer();
   closeServiceWindowDom();
 }
 
@@ -83,6 +85,7 @@ export function toggleServiceMinimize() {
  */
 export function switchServiceTab(tabName = 'logs') {
   const resolved = VALID_SERVICE_TABS.has(tabName) ? tabName : 'logs';
+  if (resolved !== 'sync') stopSyncTimer();
   activeServiceTab = resolved;
 
   if (typeof document !== 'undefined') {
