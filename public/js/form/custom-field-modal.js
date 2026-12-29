@@ -16,7 +16,7 @@ export function openAddCustomFieldModal() {
   }
   document.getElementById('cfLabel').value = '';
   document.getElementById('cfType').value = 'text';
-  document.getElementById('cfGroup').value = 'event';
+  document.getElementById('cfGroup').value = 'other';
   document.getElementById('cfOptions').value = '';
   document.getElementById('cfPlaceholder').value = '';
   document.getElementById('cfRequired').checked = false;
@@ -27,7 +27,6 @@ export function openAddCustomFieldModal() {
   openModal('addCustomFieldModalBackdrop');
   document.getElementById('cfLabel').focus();
 }
-
 export function closeAddCustomFieldModal() {
   closeModal('addCustomFieldModalBackdrop');
 }
@@ -105,29 +104,7 @@ export async function submitAddCustomField(e) {
     isSubmittingCustomField = false;
     if (btn) {
       btn.disabled = false;
-      btn.textContent = '💾 Vytvořit otázku & sloupec';
+      btn.textContent = '💾 Vytvořit';
     }
-  }
-}
-
-let isDeletingCustomField = false;
-
-export async function deleteCustomQuestion(key) {
-  if (isDeletingCustomField) return;
-  if (!confirm('Opravdu chcete odstranit tuto vlastní otázku z formulářů?')) return;
-  isDeletingCustomField = true;
-  try {
-    const res = await fetch(`/api/admin/custom-fields/${encodeURIComponent(key)}?formId=${encodeURIComponent(studio.currentForm?.id || '')}`, {
-      method: 'DELETE',
-      headers: { 'X-Requested-With': 'fetch' },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Chyba při mazání otázky');
-    await loadPublicForms();
-    showActionToast('Vlastní otázka odstraněna');
-  } catch (err) {
-    showActionToast(err.message, 'error');
-  } finally {
-    isDeletingCustomField = false;
   }
 }

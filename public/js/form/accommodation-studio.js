@@ -70,7 +70,7 @@ export function selectInternalHouse(houseId, targetRootId, isBuilderMode) {
 
 export function selectInternalBed(houseName, bedLabel, priceCzk, priceEur, roomName, targetRootId, isBuilderMode) {
   selectedInternalBed = { houseName, bedLabel, roomName, priceCzk: Number(priceCzk || 0), priceEur: Number(priceEur || 0) };
-  renderInternalAccommodationPicker('builderAccommodationPickerRoot', true);
+  renderInternalAccommodationPicker(targetRootId || 'builderAccommodationPickerRoot', isBuilderMode);
 
   if (isBuilderMode) {
     showActionToast(`Vybráno: ${bedLabel} (${houseName})`);
@@ -79,7 +79,7 @@ export function selectInternalBed(houseName, bedLabel, priceCzk, priceEur, roomN
 
 export function clearInternalSelectedBed(targetRootId, isBuilderMode) {
   selectedInternalBed = null;
-  renderInternalAccommodationPicker('builderAccommodationPickerRoot', true);
+  renderInternalAccommodationPicker(targetRootId || 'builderAccommodationPickerRoot', isBuilderMode);
 }
 
 export function toggleBuilderAccommodationMap(forceState) {
@@ -235,9 +235,8 @@ export function renderInternalAccommodationPicker(targetRootId = 'builderAccommo
          selectedInternalBed.houseName === curHouse.shortName ||
          selectedInternalBed.houseName === curHouse.id) &&
         (
-          (selectedInternalBed.roomName && (selectedInternalBed.roomName === r.name || r.name.includes(selectedInternalBed.roomName) || selectedInternalBed.roomName.includes(r.name))) ||
-          (selectedInternalBed.bedLabel && (selectedInternalBed.bedLabel.startsWith(r.name) || selectedInternalBed.bedLabel.includes(r.name) || r.name.includes(selectedInternalBed.bedLabel.split('/')[0]?.trim()))) ||
-          (r.beds && r.beds.some((b) => b.bedLabel === selectedInternalBed.bedLabel || (selectedInternalBed.bedLabel && b.bedLabel.toLowerCase() === selectedInternalBed.bedLabel.toLowerCase())))
+          (selectedInternalBed.roomName === r.name) ||
+          (r.beds && r.beds.some((b) => b.bedLabel === selectedInternalBed.bedLabel || b.bedLabel?.toLowerCase() === selectedInternalBed.bedLabel?.toLowerCase()))
         )
       );
 
