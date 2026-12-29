@@ -96,8 +96,6 @@ export function renderFormBuilder() {
   if (titleInput) titleInput.value = studio.currentForm.title || '';
   const descInput = document.getElementById('builderFormDesc');
   if (descInput) descInput.value = studio.currentForm.description || '';
-  const layoutInput = document.getElementById('builderLayoutMode');
-  if (layoutInput) layoutInput.value = 'steps';
   const activeInput = document.getElementById('builderIsActive');
   if (activeInput) activeInput.value = String(studio.currentForm.is_active ? 1 : 0);
 

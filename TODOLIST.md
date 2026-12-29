@@ -34,6 +34,7 @@
 > **Produkční tickety (2026-12-17):** uzavřené `#9–#32`, `#35`; otevřené `#33`, `#34`, `#36`–`#40` → **hotové zadání (rozhodnutí, `file:line`, testy, AC) v [`docs/TICKETS-2026-12.md`](docs/TICKETS-2026-12.md)**, řádky 🎫 níže. Přepisy porad: `porady/` (mimo Git).
 
 ### P1 – Nejvyšší priorita (produkční opravy)
+* **Issue #435 – Form Studio:** opravená výchozí sekce vlastní otázky, odstraněné mrtvé reference a přesné zvýraznění vybraného pokoje; implementováno ve větvi `fix/issue-435-form-studio`, čeká na review.
 * **Issue #440 – Form Studio & Servis / Mobil:** opravená třída ubytování, `100dvh`, přetékání pravidel/modálů a dlouhé hodnoty v servisním okně; připraveno k review.
 * **Issue #427 – Platby (doplňující oprava):** PR #494 už skryl „Do Pošty“ bez `canEmail`; tato větev zachovává ruční částky při přiřazení, vynechá `formId=all` a zamyká import/splatnost/kontrolu/ignorování proti dvojkliku.
 * **🎫 Ticket #39 – moduly adminu se načítají 2× (Tier 1):** 11 modulů v `admin.html` má `<script …?v=N>` a zároveň import bez `?v` → dvě instance se stavem; v historii Pošty klik na kampaň vymaže seznam. (`kiosk.js` v `kiosk.html` už hotové v #394.) Smazat zdvojené tagy + test na jedinou URL modulu (a upravit 5 testů, které `?v=` vyžadují). [Zadání §1](docs/TICKETS-2026-12.md)

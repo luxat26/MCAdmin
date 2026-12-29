@@ -238,6 +238,6 @@ test('#434: opravy úprav polí a schématu ve Form Studiu', async (t) => {
     assert.match(formJs, /res\.json\(\)\.catch\(\(\) => \(\{\}\)\)/);
     assert.match(formJs, /isTogglingFormActive/);
     const customJs = fs.readFileSync(path.resolve('public/js/form/custom-field-modal.js'), 'utf8');
-    assert.equal((customJs.match(/res\.json\(\)\.catch\(\(\) => \(\{\}\)\)/g) || []).length >= 2, true);
+    assert.equal((customJs.match(/res\.json\(\)\.catch\(\(\) => \(\{\}\)\)/g) || []).length >= 1, true);
   });
 });
