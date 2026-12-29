@@ -1379,7 +1379,7 @@
               <div>
                 <h3 style="margin: 0;">💾 Zálohy</h3>
               </div>
-              <button type="button" class="win-btn btn-default" onclick="createBackupNow()">
+              <button type="button" class="win-btn btn-default" id="createBackupBtn" onclick="createBackupNow()">
                 <span>📦 Nová záloha</span>
               </button>
             </div>
@@ -1423,7 +1423,7 @@
                     </label>
                     <div class="drive-config-row">
                       <input type="text" id="driveFolderInput" class="win-input" placeholder="https://drive.google.com/drive/folders/..." style="flex: 1; min-width: 220px;">
-                      <button type="button" class="win-btn btn-default" onclick="saveDriveBackupConfig()">💾 Uložit</button>
+                      <button type="button" class="win-btn btn-default" id="saveDriveBackupConfigBtn" onclick="saveDriveBackupConfig()">💾 Uložit</button>
                     </div>
                   </div>
                   <label class="win-checkbox-label">
