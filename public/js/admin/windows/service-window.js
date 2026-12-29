@@ -205,7 +205,7 @@ function renderDriveBackupPanel(drive = {}) {
 export async function loadDriveBackupStatus() {
   try {
     const res = await apiFetch('/api/admin/backups/drive-status');
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       showActionToast(data?.error || 'Nepodařilo se načíst stav Google Disku.', 'error');
       return null;
@@ -325,7 +325,7 @@ export async function triggerServiceSeed500() {
       method: 'POST',
       body: JSON.stringify({ count: 500 })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error || 'Generování testovacích dat selhalo.');
     showActionToast(`Vygenerováno ${data.count ?? 500} testovacích účastníků!`, 'success');
     if (typeof window?.reloadAdminDataIfLoaded === 'function') {

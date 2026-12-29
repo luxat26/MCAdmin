@@ -105,6 +105,7 @@ export async function loadAuditLog(isManual = false) {
     }).join('');
   } catch (err) {
     console.error('loadAuditLog error:', err);
+    showActionToast(`Chyba načtení auditu: ${err.message}`, 'error');
   }
 }
 
