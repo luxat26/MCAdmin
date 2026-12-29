@@ -639,6 +639,7 @@ input, select, textarea, button {
 .badge-red { background: #ffc7ce; color: #9c0006; border: 1px solid #c2999e; }
 .badge-yellow { background: #ffeb9c; color: #9c6500; border: 1px solid #c9b97b; }
 .badge-blue { background: #d9e1f2; color: #1f4e78; border: 1px solid #a3b2ce; }
+.badge-purple { background: #e4d7f5; color: #5b2c83; border: 1px solid #b9a2d0; }
 
 /* Responsive adjustments */
 @media (max-width: 768px) {

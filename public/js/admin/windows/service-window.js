@@ -205,7 +205,7 @@ function renderDriveBackupPanel(drive = {}) {
 export async function loadDriveBackupStatus() {
   try {
     const res = await apiFetch('/api/admin/backups/drive-status');
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       showActionToast(data?.error || 'Nepodařilo se načíst stav Google Disku.', 'error');
       return null;
@@ -225,6 +225,9 @@ export async function loadDriveBackupStatus() {
  * @returns {Promise<object|null>}
  */
 export async function saveDriveBackupConfig() {
+  const button = document.querySelector('[onclick="saveDriveBackupConfig()"]');
+  if (button?.disabled) return null;
+  if (button) button.disabled = true;
   const folderInput = document.getElementById('driveFolderInput')?.value?.trim() ?? '';
   const autoUpload = Boolean(document.getElementById('driveAutoUploadCheck')?.checked);
 
@@ -233,7 +236,7 @@ export async function saveDriveBackupConfig() {
       method: 'POST',
       body: JSON.stringify({ folderInput, autoUpload })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error || 'Uložení nastavení Google Disku selhalo.');
     const drive = data.drive || {};
     updateAdminState({ driveBackup: drive });
@@ -243,6 +246,8 @@ export async function saveDriveBackupConfig() {
   } catch (err) {
     showActionToast(err.message, 'error');
     return null;
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
@@ -251,9 +256,12 @@ export async function saveDriveBackupConfig() {
  * @returns {Promise<object|null>}
  */
 export async function disconnectDriveBackup() {
+  const button = document.getElementById('driveDisconnectBtn');
+  if (button?.disabled) return null;
+  if (button) button.disabled = true;
   try {
     const res = await apiFetch('/api/admin/backups/drive-disconnect', { method: 'POST' });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error || 'Odpojení Google Disku selhalo.');
     const drive = data.drive || {};
     updateAdminState({ driveBackup: drive });
@@ -264,6 +272,8 @@ export async function disconnectDriveBackup() {
   } catch (err) {
     showActionToast(err.message, 'error');
     return null;
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
@@ -274,12 +284,15 @@ export async function disconnectDriveBackup() {
  */
 export async function uploadBackupToDriveNow(backupName) {
   if (!backupName) return null;
+  const button = document.querySelector(`[data-backup-upload="${CSS.escape(backupName)}"]`);
+  if (button?.disabled) return null;
+  if (button) button.disabled = true;
   showActionToast(`Nahrávám zálohu ${backupName} na Google Disk...`, 'loading');
   try {
     const res = await apiFetch(`/api/admin/backups/${encodeURIComponent(backupName)}/upload-drive`, {
       method: 'POST'
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error || 'Nahrání zálohy na Google Disk selhalo.');
     if (data.drive) {
       updateAdminState({ driveBackup: data.drive });
@@ -291,6 +304,8 @@ export async function uploadBackupToDriveNow(backupName) {
     showActionToast(`Chyba nahrání na Disk: ${err.message}`, 'error');
     await loadDriveBackupStatus();
     return null;
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
@@ -310,7 +325,7 @@ export async function triggerServiceSeed500() {
       method: 'POST',
       body: JSON.stringify({ count: 500 })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error || 'Generování testovacích dat selhalo.');
     showActionToast(`Vygenerováno ${data.count ?? 500} testovacích účastníků!`, 'success');
     if (typeof window?.reloadAdminDataIfLoaded === 'function') {

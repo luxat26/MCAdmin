@@ -6,7 +6,8 @@ import {
   apiFetch,
   api,
   escapeHtml,
-  showActionToast
+  showActionToast,
+  adminState
 } from '../core/index.js';
 import { loadDriveBackupStatus, uploadBackupToDriveNow } from './service-window.js';
 
@@ -35,7 +36,7 @@ export function renderBackupsTable(backups = lastLoadedBackups) {
     return;
   }
 
-  const driveConnected = Boolean(window?.MCAdminCore?.adminState?.driveBackup?.connected);
+  const driveConnected = Boolean(adminState.driveBackup?.connected);
 
   tbody.innerHTML = rows.map((b) => `
     <tr>
@@ -56,21 +57,28 @@ export function renderBackupsTable(backups = lastLoadedBackups) {
 export async function loadBackups() {
   try {
     const res = await apiFetch('/api/admin/backups');
-    const backups = await res.json();
+    const backups = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(backups.error || 'Nepodařilo se načíst zálohy.');
     lastLoadedBackups = Array.isArray(backups) ? backups : [];
     renderBackupsTable(lastLoadedBackups);
   } catch (err) {
     console.error('loadBackups error:', err);
+    showActionToast(`Chyba načtení záloh: ${err.message}`, 'error');
   }
 }
 
 export async function createBackupNow() {
+  const button = document.getElementById('createBackupBtn');
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
   try {
     const res = await apiFetch('/api/admin/backups', { method: 'POST' });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error);
     if (data.drive?.ok) {
       showActionToast(`Záloha ${data.name} vytvořena a nahrána na Google Disk`);
+    } else if (data.drive?.ok === false) {
+      showActionToast(`Záloha ${data.name} vytvořena, ale nahrání na Disk selhalo.`, 'error');
     } else {
       showActionToast(`Záloha ${data.name} vytvořena`);
     }
@@ -80,6 +88,8 @@ export async function createBackupNow() {
     }
   } catch (err) {
     showActionToast('Chyba při vytváření zálohy: ' + err.message, 'error');
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 

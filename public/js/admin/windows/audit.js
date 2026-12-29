@@ -13,7 +13,8 @@ import {
 export async function loadAuditLog(isManual = false) {
   try {
     const res = await apiFetch('/api/admin/audit');
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Nepodařilo se načíst audit log.');
     const tbody = document.getElementById('auditTableBody');
     if (!tbody) return;
     if (isManual) showActionToast('Audit log obnoven');
@@ -104,13 +105,17 @@ export async function loadAuditLog(isManual = false) {
     }).join('');
   } catch (err) {
     console.error('loadAuditLog error:', err);
+    showActionToast(`Chyba načtení auditu: ${err.message}`, 'error');
   }
 }
 
 export async function revertAuditEntry(id) {
+  const button = document.querySelector(`[data-audit-action="revert"][data-audit-id="${id}"]`);
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
   try {
     const res = await apiFetch(`/api/admin/audit/${id}/revert`, { method: 'POST' });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Chyba při vracení akce');
 
     showActionToast('Změna byla úspěšně vrácena');
@@ -118,6 +123,8 @@ export async function revertAuditEntry(id) {
     await window.reloadAdminDataIfLoaded?.();
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
@@ -125,9 +132,12 @@ export async function rollbackToAuditEntry(targetId, ts) {
   if (!confirm(`Opravdu si přejete provést hromadný návrat v čase k bodu #${targetId} (${ts})?\n\nVšechny úpravy, nově přidaní účastníci i smazání, které se staly od tohoto okamžiku po současnost, budou vráceny zpět.`)) {
     return;
   }
+  const button = document.querySelector(`[data-audit-action="rollback"][data-audit-id="${targetId}"]`);
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
   try {
     const res = await apiFetch(`/api/admin/audit/${targetId}/rollback-to`, { method: 'POST' });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Chyba při hromadném návratu v čase');
 
     const count = data.result?.count ?? 0;
@@ -137,37 +147,48 @@ export async function rollbackToAuditEntry(targetId, ts) {
     await window.reloadAdminDataIfLoaded?.();
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
 export async function deleteAuditEntry(id) {
   if (!confirm(`Opravdu si přejete smazat auditní záznam #${id}?`)) return;
+  const button = document.querySelector(`[data-audit-action="delete"][data-audit-id="${id}"]`);
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
   try {
     const res = await apiFetch(`/api/admin/audit/${id}`, { method: 'DELETE' });
     if (!res.ok) {
-      const err = await res.json();
+      const err = await res.json().catch(() => ({}));
       throw new Error(err.error || 'Chyba při mazání záznamu');
     }
     showActionToast('Záznam byl smazán');
     loadAuditLog();
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
 export async function clearAllAuditLog() {
   if (!confirm('Opravdu si přejete smazat audit log? Zálohy smazaných účastníků zůstanou pro obnovu zachovány. Ostatní záznamy smažete nevratně.')) return;
+  const button = document.getElementById('clearAuditLogBtn');
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
   try {
     const res = await apiFetch('/api/admin/audit', { method: 'DELETE' });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Chyba při mazání audit logu');
-    }
     const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Chyba při mazání audit logu');
+    }
     showActionToast(data.kept ? `Audit log byl promazán (ponecháno ${data.kept} záloh smazaných účastníků)` : 'Audit log byl promazán');
     loadAuditLog();
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
