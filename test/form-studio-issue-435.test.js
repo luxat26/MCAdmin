@@ -4,11 +4,13 @@ import fs from 'node:fs';
 
 test('Issue #435: Form Studio uses the valid default group and removes dead references', () => {
   const customModal = fs.readFileSync('public/js/form/custom-field-modal.js', 'utf8');
+  const formRoot = fs.readFileSync('public/js/form.js', 'utf8');
   const builderFields = fs.readFileSync('public/js/form/builder-fields.js', 'utf8');
 
   assert.match(customModal, /getElementById\('cfGroup'\)\.value = 'other'/);
   assert.match(customModal, /btn\.textContent = '💾 Vytvořit'/);
   assert.doesNotMatch(customModal, /deleteCustomQuestion|confirm\(/);
+  assert.doesNotMatch(formRoot, /deleteCustomQuestion/);
   assert.doesNotMatch(builderFields, /builderLayoutMode/);
 });
 

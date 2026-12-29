@@ -13,7 +13,7 @@ import { hasStudioAccessPerm, hasStudioManagePerm, studio } from './form/studio-
 import { focusApp, closeApp, minimizeApp, toggleMaximizeApp, loadPublicForms, updateFormHeaderInfo, onSelectPublicForm, onSelectStudioMode } from './form/studio-shell.js';
 import { loadInternalAccommodation, selectInternalHouse, selectInternalBed, clearInternalSelectedBed, toggleBuilderAccommodationMap, renderInternalAccommodationPicker } from './form/accommodation-studio.js';
 import { filterBuilderByCategory, filterBuilderFields, renderFormBuilder, onBuilderRowToggle, builderToggleAllFields, saveFormBuilderConfig, openEditFieldModal, updateOptionsCounter, closeEditFieldModal, onEditFieldTypeChange, onModalDeleteFieldClick, submitEditFieldModal, deleteFieldFromBuilder } from './form/builder-fields.js';
-import { openAddCustomFieldModal, closeAddCustomFieldModal, onCustomFieldTypeChange, submitAddCustomField, deleteCustomQuestion } from './form/custom-field-modal.js';
+import { openAddCustomFieldModal, closeAddCustomFieldModal, onCustomFieldTypeChange, submitAddCustomField } from './form/custom-field-modal.js';
 import { initLecturerPortalStudio, isLecturerPortalActive, openLecturerPortalPreview, toggleLecturerPortalOpen } from './form/lecturer-portal-studio.js';
 
 window.showActionToast = showActionToast;
@@ -184,7 +184,6 @@ window.onModalDeleteFieldClick = onModalDeleteFieldClick;
 window.submitEditFieldModal = submitEditFieldModal;
 window.updateOptionsCounter = updateOptionsCounter;
 window.deleteFieldFromBuilder = deleteFieldFromBuilder;
-window.deleteCustomQuestion = deleteCustomQuestion;
 window.toggleBuilderAccommodationMap = toggleBuilderAccommodationMap;
 window.selectInternalHouse = selectInternalHouse;
 window.selectInternalBed = selectInternalBed;
