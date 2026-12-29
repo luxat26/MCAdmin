@@ -12,11 +12,19 @@ import {
 let syncIntervalSec = 60;
 let syncCountdownRemaining = 60;
 let syncTimerHandle = null;
+let syncActionRunning = false;
+
+const SYNC_BUTTON_LABELS = {
+  sync: '⚡ Synchronizovat',
+  forcePush: '⚠️ Přepsat Sheets'
+};
 
 export async function loadSyncStatus() {
   try {
     const res = await apiFetch('/api/admin/sync/status');
-    const s = await res.json();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Stav synchronizace se nepodařilo načíst.');
+    const s = data;
 
     const titleEl = document.getElementById('syncStateTitle');
     const detailsEl = document.getElementById('syncDetails');
@@ -51,7 +59,7 @@ export async function loadSyncStatus() {
         ${(s.pausedViews || []).map((v) => `
           <div style="margin-bottom: 2px;">• <b>List pohledu „${escapeHtml(v.tabName)}“:</b> <span style="color:#b00; font-weight:bold;">POZASTAVENO</span>${v.reason ? ` – ${escapeHtml(v.reason)}` : ''}</div>
         `).join('')}
-        <div style="margin-bottom: 2px;">• <b>Poslední proběhlá synchronizace:</b> <b>${escapeHtml(s.lastSyncAt || 'Zatím neproběhla')}</b> (Stav: <span style="color:${s.lastResult === 'ok' ? '#007500' : '#b00'}; font-weight:bold;">${s.lastResult === 'ok' ? 'V pořádku ✔' : escapeHtml(s.lastError || '')}</span>)</div>
+        <div style="margin-bottom: 2px;">• <b>Poslední proběhlá synchronizace:</b> <b>${escapeHtml(s.lastSyncAt || 'Zatím neproběhla')}</b> (Stav: <span style="color:${s.lastResult === 'ok' ? '#007500' : '#666'}; font-weight:bold;">${s.lastResult === 'ok' ? 'V pořádku ✔' : escapeHtml(s.lastResult ? (s.lastError || 'Neznámý stav') : '—')}</span>)</div>
         <div>• <b>Statistika posledního běhu:</b> Zapsáno do Sheets: <b>${Number(s.lastStats?.appended || 0)}</b> nových, <b>${Number(s.lastStats?.toSheets || 0)}</b> úprav, <b>${Number(s.lastStats?.deletedRows || 0)}</b> smazaných řádků</div>
       `;
       document.getElementById('syncNowBtn').disabled = false;
@@ -59,11 +67,18 @@ export async function loadSyncStatus() {
     }
   } catch (err) {
     console.error('loadSyncStatus error:', err);
+    showActionToast(err.message || 'Stav synchronizace se nepodařilo načíst.', 'error');
   }
 }
 
-function startCountdownTimer() {
+/** Stops the sync countdown and its status polling. */
+export function stopSyncTimer() {
   clearInterval(syncTimerHandle);
+  syncTimerHandle = null;
+}
+
+function startCountdownTimer() {
+  stopSyncTimer();
   updateCountdownDisplay();
   syncTimerHandle = setInterval(() => {
     syncCountdownRemaining--;
@@ -86,12 +101,12 @@ function updateCountdownDisplay() {
 }
 
 export async function triggerSyncNow() {
-  const btn = document.getElementById('syncNowBtn');
-  btn.disabled = true;
-  btn.textContent = 'Synchronizuji...';
+  if (syncActionRunning) return;
+  syncActionRunning = true;
+  setSyncActionButtons(true, 'Synchronizuji...');
   try {
     const res = await apiFetch('/api/admin/sync/run', { method: 'POST' });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error);
     showActionToast('Synchronizace dokončena');
     await loadSyncStatus();
@@ -99,32 +114,43 @@ export async function triggerSyncNow() {
   } catch (err) {
     showActionToast('Chyba synchronizace: ' + err.message, 'error');
   } finally {
-    btn.disabled = false;
-    btn.textContent = '⚡ Synchronizovat teď';
+    syncActionRunning = false;
+    setSyncActionButtons(false);
   }
 }
 
 export async function triggerForcePush() {
   if (!confirm('VAROVÁNÍ: Tato akce kompletně přepíše obsah listu v Google Sheets podle aktuální databáze!\n\nPřejete si pokračovat?')) return;
-  const btn = document.getElementById('forcePushBtn');
-  btn.disabled = true;
-  btn.textContent = 'Přepisuji Sheets...';
+  if (syncActionRunning) return;
+  syncActionRunning = true;
+  setSyncActionButtons(true, 'Přepisuji Sheets...');
   try {
     const res = await apiFetch('/api/admin/sync/force-push', { method: 'POST' });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error);
     showActionToast('Sheets přepsány podle DB');
     loadSyncStatus();
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
   } finally {
-    btn.disabled = false;
-    btn.textContent = '⚠️ Přepsat Sheets podle DB';
+    syncActionRunning = false;
+    setSyncActionButtons(false);
   }
+}
+
+function setSyncActionButtons(disabled, busyLabel = '') {
+  const syncButton = document.getElementById('syncNowBtn');
+  const forcePushButton = document.getElementById('forcePushBtn');
+  [syncButton, forcePushButton].forEach((button) => {
+    if (button) button.disabled = disabled;
+  });
+  if (syncButton) syncButton.textContent = busyLabel || SYNC_BUTTON_LABELS.sync;
+  if (forcePushButton) forcePushButton.textContent = busyLabel || SYNC_BUTTON_LABELS.forcePush;
 }
 
 if (typeof window !== 'undefined') {
   window.loadSyncStatus = loadSyncStatus;
+  window.stopSyncTimer = stopSyncTimer;
   window.triggerSyncNow = triggerSyncNow;
   window.triggerForcePush = triggerForcePush;
 }

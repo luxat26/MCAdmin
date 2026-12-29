@@ -28,6 +28,21 @@ import {
 import * as sheetsClient from '../src/services/sheets-client.js';
 import * as sheetsViews from '../src/services/sheets-views.js';
 
+test('Admin Sheets sync UI: polling lifecycle and shared action lock', () => {
+  const syncSource = fs.readFileSync(path.resolve('public/js/admin/windows/sync.js'), 'utf8');
+  const serviceSource = fs.readFileSync(path.resolve('public/js/admin/windows/service-window.js'), 'utf8');
+
+  assert.match(syncSource, /export function stopSyncTimer\(\)/);
+  assert.match(syncSource, /if \(!res\.ok\) throw new Error\(data\.error/);
+  assert.match(syncSource, /json\(\)\.catch\(\(\) => \(\{\}\)\)/);
+  assert.match(syncSource, /lastResult \? \(s\.lastError \|\| 'Neznámý stav'\) : '—'/);
+  assert.match(syncSource, /setSyncActionButtons\(true, 'Synchronizuji\.\.\.'\)/);
+  assert.match(syncSource, /setSyncActionButtons\(true, 'Přepisuji Sheets\.\.\.'\)/);
+  assert.match(serviceSource, /import \{ stopSyncTimer \} from '\.\/sync\.js';/);
+  assert.match(serviceSource, /closeServiceWindow\(\) \{\n  stopSyncTimer\(\);/);
+  assert.match(serviceSource, /if \(resolved !== 'sync'\) stopSyncTimer\(\);/);
+});
+
 test('Google Sheets retry: isTransientSheetsError() rozlišuje GET vs. POST', () => {
   const errWithStatus = (status) => ({ response: { status } });
 
