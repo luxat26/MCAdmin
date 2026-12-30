@@ -35,6 +35,8 @@ export const emailHistoryState = {
   recipientFilter: '',
   sentMap: { byTemplate: {}, bySubject: {} },
 };
+let emailHistoryDetailLoadSeq = 0;
+let isDeletingEmailHistory = false;
 
 /**
  * Loads recorded email campaigns and already-sent lookup maps from the backend.
@@ -118,6 +120,7 @@ function renderEmailHistoryCampaignsList() {
  * @returns {Promise<void>}
  */
 export async function selectEmailHistoryCampaign(campaignId) {
+  const detailLoadSeq = ++emailHistoryDetailLoadSeq;
   emailHistoryState.selectedCampaignId = Number(campaignId);
   renderEmailHistoryCampaignsList();
   try {
@@ -128,6 +131,7 @@ export async function selectEmailHistoryCampaign(campaignId) {
       return;
     }
     const data = await res.json();
+    if (detailLoadSeq !== emailHistoryDetailLoadSeq) return;
     emailHistoryState.campaignDetail = { campaign: data.campaign, recipients: data.recipients || [] };
     renderEmailHistoryDetailPane();
   } catch (err) {
@@ -277,6 +281,8 @@ function renderEmailHistoryRecipientsTbody() {
  * @param {number} campaignId
  */
 export async function deleteEmailHistoryCampaign(campaignId) {
+  if (isDeletingEmailHistory) return;
+  isDeletingEmailHistory = true;
   try {
     const res = await apiFetch(`/api/admin/email/history/${campaignId}`, { method: 'DELETE' });
     const data = await res.json();
@@ -288,6 +294,8 @@ export async function deleteEmailHistoryCampaign(campaignId) {
     }
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    isDeletingEmailHistory = false;
   }
 }
 
@@ -295,6 +303,8 @@ export async function deleteEmailHistoryCampaign(campaignId) {
  * Clears all simulated email campaigns from history.
  */
 export async function clearSimulatedEmailHistory() {
+  if (isDeletingEmailHistory) return;
+  isDeletingEmailHistory = true;
   try {
     const res = await apiFetch('/api/admin/email/history/clear-simulated', { method: 'POST' });
     const data = await res.json();
@@ -307,6 +317,8 @@ export async function clearSimulatedEmailHistory() {
     }
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    isDeletingEmailHistory = false;
   }
 }
 
@@ -344,7 +356,9 @@ export function renderParticipantEmailHistory(emailHistory, canEmail) {
     const statusBadge = item.status === 'sent'
       ? (item.simulated ? '' : '<span class="badge-tag badge-green">✔ Odesláno</span>')
       : `<span class="badge-tag badge-red" title="${escapeHtml(item.error || '')}">❌ Chyba</span>`;
-    const kindLabel = item.kind === 'autoconfirm' ? '🤖 Auto-potvrzení' : '📨 Pošta';
+    const kindLabel = item.kind === 'autoconfirm'
+      ? '🤖 Auto-potvrzení'
+      : (String(item.kind || '').startsWith('lecturer_') ? '🎤 E-mail lektorovi' : '📨 Pošta');
 
     return `
       <div class="participant-email-item">

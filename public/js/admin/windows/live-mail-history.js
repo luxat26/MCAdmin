@@ -12,6 +12,8 @@ export const liveMailHistoryState = {
   readFilter: 'all',
   sentMap: { byTemplate: {}, bySubject: {} },
 };
+let liveMailHistoryDetailLoadSeq = 0;
+let isDeletingLiveMailHistory = false;
 
 let liveMailEventSource = null;
 let liveMailRefreshTimer = null;
@@ -106,6 +108,7 @@ export function renderLiveMailHistoryCampaignsList() {
  * @returns {Promise<void>}
  */
 export async function selectLiveMailHistoryCampaign(campaignId) {
+  const detailLoadSeq = ++liveMailHistoryDetailLoadSeq;
   liveMailHistoryState.selectedCampaignId = Number(campaignId);
   renderLiveMailHistoryCampaignsList();
   try {
@@ -116,6 +119,7 @@ export async function selectLiveMailHistoryCampaign(campaignId) {
       return;
     }
     const data = await res.json();
+    if (detailLoadSeq !== liveMailHistoryDetailLoadSeq) return;
     liveMailHistoryState.campaignDetail = { campaign: data.campaign, recipients: data.recipients || [] };
     renderLiveMailHistoryDetailPane();
   } catch (err) {
@@ -324,6 +328,8 @@ async function refreshOpenParticipantModalIfMatching(registrationId) {
  * @param {number} campaignId
  */
 export async function deleteLiveMailHistoryCampaign(campaignId) {
+  if (isDeletingLiveMailHistory) return;
+  isDeletingLiveMailHistory = true;
   try {
     const res = await apiFetch(`/api/admin/live-mail/history/${campaignId}`, { method: 'DELETE' });
     const data = await res.json();
@@ -337,6 +343,8 @@ export async function deleteLiveMailHistoryCampaign(campaignId) {
     if (openEditId) await refreshOpenParticipantModalIfMatching(openEditId);
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    isDeletingLiveMailHistory = false;
   }
 }
 
@@ -346,6 +354,8 @@ export async function deleteLiveMailHistoryCampaign(campaignId) {
  * @param {number} [registrationId=0]
  */
 export async function deleteSingleLiveMailMessage(messageId, registrationId = 0) {
+  if (isDeletingLiveMailHistory) return;
+  isDeletingLiveMailHistory = true;
   try {
     const res = await apiFetch(`/api/admin/live-mail/messages/${messageId}`, { method: 'DELETE' });
     const data = await res.json();
@@ -359,6 +369,8 @@ export async function deleteSingleLiveMailMessage(messageId, registrationId = 0)
     if (targetRegId) await refreshOpenParticipantModalIfMatching(targetRegId);
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    isDeletingLiveMailHistory = false;
   }
 }
 

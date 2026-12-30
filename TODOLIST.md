@@ -34,6 +34,7 @@
 > **Produkční tickety (2026-12-17):** uzavřené `#9–#32`, `#35`; otevřené `#33`, `#34`, `#36`–`#40` → **hotové zadání (rozhodnutí, `file:line`, testy, AC) v [`docs/TICKETS-2026-12.md`](docs/TICKETS-2026-12.md)**, řádky 🎫 níže. Přepisy porad: `porady/` (mimo Git).
 
 ### P1 – Nejvyšší priorita (produkční opravy)
+* **Issue #428 – Historie Pošty & Live:** opravené závody při načítání detailu, zámky mutací šablon/kampaní, aktivní šablona a čištění progressu; připraveno v PR.
 * **Issue #435 – Form Studio:** opravená výchozí sekce vlastní otázky, odstraněné mrtvé reference a přesné zvýraznění vybraného pokoje; implementováno ve větvi `fix/issue-435-form-studio`, čeká na review.
 * **Issue #440 – Form Studio & Servis / Mobil:** opravená třída ubytování, `100dvh`, přetékání pravidel/modálů a dlouhé hodnoty v servisním okně; připraveno k review.
 * **Issue #427 – Platby (doplňující oprava):** PR #494 už skryl „Do Pošty“ bez `canEmail`; tato větev zachovává ruční částky při přiřazení, vynechá `formId=all` a zamyká import/splatnost/kontrolu/ignorování proti dvojkliku.
@@ -51,7 +52,6 @@
 * **🛡️ Dependabot (2026-12-22):** `body-parser` opraven (PR #341); zbývají `unzipper` (high) a `uuid` (medium), obojí přes `exceljs` – `npm audit fix --force` by ho snížil na 1.7.0, nepoužívat. Vhodné jako první úkol přispěvatele.
 * **🌐 Vlastní domény:** **rozhodnuto:** `mcadmin.missioncamp.cz` (admin, Studio) + `prihlaska.missioncamp.cz` (veřejné: `/mc2027` krátká cesta, `/lektori`, `/kiosk`), Railway Hobby (2 domény/služba). `mcadmin` přidána v Railway, **čeká na správce DNS**. ⚠️ Přidání vlastní domény v Railway změní `RAILWAY_PUBLIC_DOMAIN` (fallback `config.baseUrl`) → e-maily dostaly nefunkční odkaz; proto je na Railway explicitně `BASE_URL=https://mcadmin-web-production.up.railway.app` (2026-12-13) – přepnout až s DNS. Test. lektor z 2026-12-13 dostal odkaz na `mcadmin…` (po DNS začne fungovat) (CNAME + TXT `_railway-verify.*` pro obě); do té doby vše na staré adrese, nic nepřepínat. Pak PR: `BASE_URL` = veřejná doména + `ADMIN_URL`, krátká cesta `/<slug>`, přesměrování podle hostu (stará `*.up.railway.app` → nové, rovnou 301, jen GET stránek, API beze změny), kopírované odkazy / NFC na veřejnou doménu, Google OAuth redirect URI pro `mcadmin`, `scripts/tickets.js` + docs.
 * **🧩 Výběry místo volného textu – 2. kolo (navazuje na PR #282):** karta účastníka v adminu (Objednaná jídla, Strava – sobotár → mřížka jídel; Termín rezervace → kalendář; Oblast pomoci, Kombinovatelné slevy → zaškrtávání z možností formuláře; Vybraný pokoj / postel → výběr z Pokojů) a katalogy (Ceník „Platí do“ → datum, Pokoje „Barva štítku“ → paleta, Časové bloky „Část dne“ → výběr).
-
 * **👥 Správa uživatelů po PR #273 (UX):** modal schválení předvyplní výchozí práva a necitlivé sloupce (od #500) → servisák (ne superadmin) dostane 403 a musí odškrtat; předvyplnit / povolit jen to, co sám má, a v 403 hlášce místo klíčů (`canPayments`, `birth_date`) české názvy. Znovu aktivovat vypnutý účet s vyššími právy servisák od #347 nemůže.
 
 ### P3 – Poznámky na později

@@ -68,6 +68,8 @@ export async function loadEmailModule() {
 }
 
 let pendingTemplateKey = '';
+let emailProgressHideTimer = null;
+let isEmailTemplateMutating = false;
 
 async function loadEmailTemplates() {
   try {
@@ -98,6 +100,8 @@ async function loadEmailTemplates() {
     renderEmailTemplatesList();
   } catch (err) {
     console.error('loadEmailTemplates error:', err);
+  } finally {
+    pendingTemplateKey = '';
   }
 }
 
@@ -356,7 +360,8 @@ async function sendBulkEmail(mode) {
     await loadEmailHistoryCampaigns();
     window.loadRegistrations?.(false);
 
-    setTimeout(() => {
+      clearTimeout(emailProgressHideTimer);
+      emailProgressHideTimer = setTimeout(() => {
       if (progBox) progBox.style.display = 'none';
     }, 4000);
   } catch (err) {
@@ -414,6 +419,7 @@ export function selectTemplateForEdit(id) {
   }
 
   document.querySelectorAll('#emailTemplatesList .template-item-row').forEach((r) => r.classList.remove('active'));
+  document.querySelector(`#emailTemplatesList .template-item-row[onclick*="(${Number(id)})"]`)?.classList.add('active');
 }
 
 export function newEmailTemplate() {
@@ -436,6 +442,7 @@ export function newEmailTemplate() {
 }
 
 export async function saveCurrentTpl() {
+  if (isEmailTemplateMutating) return;
   const id = document.getElementById('editTplId')?.value || null;
   const name = document.getElementById('editTplName')?.value.trim();
   const key = document.getElementById('editTplKey')?.value.trim();
@@ -447,6 +454,7 @@ export async function saveCurrentTpl() {
     return;
   }
 
+  isEmailTemplateMutating = true;
   try {
     const res = await apiFetch('/api/admin/email/templates', {
       method: 'POST',
@@ -460,12 +468,16 @@ export async function saveCurrentTpl() {
     if (data.template) selectTemplateForEdit(data.template.id);
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    isEmailTemplateMutating = false;
   }
 }
 
 export async function deleteCurrentTpl() {
   const id = document.getElementById('editTplId')?.value;
   if (!id) return;
+  if (isEmailTemplateMutating) return;
+  isEmailTemplateMutating = true;
   try {
     const res = await apiFetch(`/api/admin/email/templates/${id}`, { method: 'DELETE' });
     const data = await res.json();
@@ -476,6 +488,8 @@ export async function deleteCurrentTpl() {
     await loadEmailTemplates();
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    isEmailTemplateMutating = false;
   }
 }
 
