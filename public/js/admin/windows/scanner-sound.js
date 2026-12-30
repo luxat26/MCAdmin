@@ -62,7 +62,7 @@ export function playScanSound(kind) {
   if (!AudioCtor || !PATTERNS[kind]) return false;
   try {
     audioCtx = audioCtx || new AudioCtor();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioCtx.state === 'suspended') Promise.resolve(audioCtx.resume()).catch(() => {});
     const t0 = audioCtx.currentTime;
     for (const tone of PATTERNS[kind]) {
       const osc = audioCtx.createOscillator();

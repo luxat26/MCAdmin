@@ -37,7 +37,7 @@ test('defaultMealType / defaultMealDay / normalizeMealChoice', () => {
   assert.throws(() => normalizeMealChoice('Pátek', 'X'), /S, O nebo V/);
 });
 
-test('scanner-sound: režim z localStorage, Jen chyba hraje jen alarm, Ticho nic', () => {
+test('scanner-sound: režim z localStorage, Jen chyba hraje jen alarm, Ticho nic', async () => {
   const store = new Map();
   const played = [];
   const prevStorage = globalThis.localStorage;
@@ -45,14 +45,21 @@ test('scanner-sound: režim z localStorage, Jen chyba hraje jen alarm, Ticho nic
   try {
     globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
     class FakeCtx {
-      constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; }
+      constructor() { this.currentTime = 0; this.state = 'suspended'; this.destination = {}; }
+      resume() { return Promise.reject(new Error('AudioContext is not allowed')); }
       createOscillator() { return { frequency: {}, connect: (g) => g, start: () => played.push('tone'), stop() {} }; }
       createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (d) => d }; }
     }
     globalThis.window = { AudioContext: FakeCtx };
     assert.equal(getScanSoundMode(), 'errors');
     assert.equal(playScanSound('ok'), false);
+    const unhandled = [];
+    const onUnhandled = (reason) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
     assert.equal(playScanSound('error'), true);
+    await new Promise((resolve) => setImmediate(resolve));
+    process.off('unhandledRejection', onUnhandled);
+    assert.deepEqual(unhandled, []);
     store.set(SCAN_SOUND_STORAGE_KEY, 'off');
     assert.equal(playScanSound('error'), false);
     store.set(SCAN_SOUND_STORAGE_KEY, 'all');
