@@ -9,13 +9,13 @@ import {
   refreshKioskCardSilently,
   markKioskLiveMessagesReadIfVisible
 } from './kiosk-live-mail.js';
-import { KIOSK_GUEST_UID, isKioskGuestUid } from './kiosk-guest.js';
+import { KIOSK_GUEST_UID, extractUidFromRawInput, isKioskGuestUid } from './kiosk-guest.js';
 import { THEME_STORAGE_KEY, applyKioskTheme, syncKioskThemeButton, toggleKioskTheme } from './kiosk-theme.js';
 import { loadKioskCardCache, registerKioskServiceWorker, saveKioskCardCache } from './kiosk-offline.js';
 import { escapeHtml, renderCardHtml } from './kiosk-card.js';
 import { kioskLang, kt } from './kiosk-i18n.js';
 
-export { applyKioskTheme, toggleKioskTheme, escapeHtml };
+export { applyKioskTheme, toggleKioskTheme, escapeHtml, extractUidFromRawInput };
 
 export const KIOSK_AUTO_RESET_SECONDS = 25;
 const HID_BUFFER_TIMEOUT_MS = 2500;
@@ -34,25 +34,6 @@ export const kioskState = {
   hidBuffer: '',
   lastKeyTime: 0
 };
-
-/**
- * Extracts a clean NFC UID from either a plain code or a URL containing `?uid=...`.
- * @param {unknown} rawInput
- * @returns {string}
- */
-export function extractUidFromRawInput(rawInput) {
-  const str = String(rawInput ?? '').trim();
-  if (!str) return '';
-  const uidParamMatch = str.match(/[?&]uid=([^&#\s]+)/i);
-  if (uidParamMatch && uidParamMatch[1]) {
-    try {
-      return decodeURIComponent(uidParamMatch[1]).trim();
-    } catch {
-      return uidParamMatch[1].trim();
-    }
-  }
-  return str;
-}
 
 /**
  * Builds the HTML markup for the complete participant card (Mode 2) in the current kiosk view.
