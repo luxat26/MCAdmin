@@ -3,6 +3,7 @@
 // =============================================================================
 
 import { fold, nowLocal } from '../../validate.js';
+import { normalizeScannedUid } from '../../domain/nfc-uid.js';
 import { FIELDS } from '../../fields.js';
 import { db, tx, audit } from '../../db.js';
 import { filterKioskParticipantRow, kioskDisplayName } from './kiosk.repo.js';
@@ -34,25 +35,6 @@ const SYSTEM_KIOSK_MODES = [
 ];
 
 const VALID_FIELD_KEYS = new Set(FIELDS.map((f) => f.key));
-
-/**
- * Normalizes a raw UID or `/kiosk?uid=...` URL into a clean NFC UID string.
- * @param {unknown} rawUid
- * @returns {string}
- */
-function normalizeScannedUid(rawUid) {
-  const str = String(rawUid ?? '').trim();
-  if (!str) return '';
-  const match = str.match(/[?&]uid=([^&#\s]+)/i);
-  if (match && match[1]) {
-    try {
-      return decodeURIComponent(match[1]).trim();
-    } catch {
-      return match[1].trim();
-    }
-  }
-  return str;
-}
 
 /**
  * Checks whether a participant owes nothing: payment_status says paid, or the registration is free.

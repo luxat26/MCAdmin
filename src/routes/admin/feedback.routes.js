@@ -71,7 +71,7 @@ feedbackRouter.get('/feedback/:id', (req, res) => {
     return res.status(404).json({ error: 'Ticket nebyl nalezen.' });
   }
   const hasService = Boolean(req.perms?.canService || req.perms?.superadmin);
-  const isOwner = ticket.author_email.toLowerCase() === String(req.user?.email || '').toLowerCase();
+  const isOwner = Boolean(ticket.author_email) && ticket.author_email.toLowerCase() === String(req.user?.email || '').toLowerCase();
   if (!hasService && !isOwner) {
     return res.status(403).json({ error: 'Nemáte oprávnění k zobrazení tohoto ticketu.' });
   }

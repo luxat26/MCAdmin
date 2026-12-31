@@ -293,7 +293,7 @@ export function buildColumnFilterMetadata(rows, allowedColumns, now = new Date()
     if (kind === 'number_range') {
       let minNum = null;
       let maxNum = null;
-      let allIntegers = true;
+      let decimals = 0;
 
       for (const r of rows) {
         const num = parsePriceNumber(r?.[key]);
@@ -302,7 +302,7 @@ export function buildColumnFilterMetadata(rows, allowedColumns, now = new Date()
           continue;
         }
         nonEmptyCount++;
-        if (!Number.isInteger(num)) allIntegers = false;
+        decimals = Math.max(decimals, Math.min(4, (String(num).split('.')[1] || '').length));
         if (minNum === null || num < minNum) minNum = num;
         if (maxNum === null || num > maxNum) maxNum = num;
       }
@@ -314,7 +314,7 @@ export function buildColumnFilterMetadata(rows, allowedColumns, now = new Date()
         nonEmptyCount,
         minNum,
         maxNum,
-        step: minNum !== null && !allIntegers ? 0.1 : 1,
+        step: Number((10 ** -decimals).toFixed(decimals)),
         unit: key === 'total_price' ? 'Kč' : '',
       };
       continue;

@@ -240,32 +240,16 @@ export function runMigrations(db, tx, migrations = MIGRATIONS, txFkOff = null) {
 
   for (const migration of migrations) {
     if (appliedSet.has(migration.name)) continue;
-    if (migration.foreignKeysOff && typeof txFkOff === 'function') {
+    if (migration.foreignKeysOff) {
+      if (typeof txFkOff !== 'function') {
+        throw new Error(`Migrace ${migration.name} vyžaduje helper txForeignKeysOff (ADR-010).`);
+      }
       txFkOff(() => {
         migration.up(db);
         const appliedAt = nowLocal();
         db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(migration.name, appliedAt);
         newlyApplied.push({ name: migration.name, applied_at: appliedAt });
       }, db);
-    } else if (migration.foreignKeysOff) {
-      const prevFk = db.prepare('PRAGMA foreign_keys').get()?.foreign_keys === 1;
-      if (prevFk) db.exec('PRAGMA foreign_keys = OFF');
-      try {
-        tx(() => {
-          migration.up(db);
-          const fkErrors = db.prepare('PRAGMA foreign_key_check').all();
-          if (fkErrors.length) {
-            throw new Error(`Porušení cizích klíčů po migraci: ${JSON.stringify(fkErrors.slice(0, 3))}`);
-          }
-          const appliedAt = nowLocal();
-          db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(migration.name, appliedAt);
-          newlyApplied.push({ name: migration.name, applied_at: appliedAt });
-        });
-      } finally {
-        if (prevFk) {
-          try { db.exec('PRAGMA foreign_keys = ON'); } catch {}
-        }
-      }
     } else {
       tx(() => {
         migration.up(db);

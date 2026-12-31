@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { db, tx, insertRegistration, deleteRegistration, getEmailConfig, saveEmailConfig } from '../src/db.js';
+import { db, tx, txForeignKeysOff, insertRegistration, deleteRegistration, getEmailConfig, saveEmailConfig } from '../src/db.js';
 import { MIGRATIONS, runMigrations } from '../src/db/migrations.js';
 import {
   recordEmailCampaign,
@@ -57,9 +57,9 @@ test('Migration 007_email_history: idempotence and table/index creation', () => 
       txDepth -= 1;
     }
   };
-  const first = runMigrations(mem, memTx, MIGRATIONS);
+  const first = runMigrations(mem, memTx, MIGRATIONS, txForeignKeysOff);
   assert.ok(first.some((m) => m.name === '007_email_history'));
-  const second = runMigrations(mem, memTx, MIGRATIONS);
+  const second = runMigrations(mem, memTx, MIGRATIONS, txForeignKeysOff);
   assert.equal(second.length, 0);
 
   const tables = new Set(mem.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name));
