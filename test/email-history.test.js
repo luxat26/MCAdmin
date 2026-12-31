@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { db, tx, insertRegistration, deleteRegistration, getEmailConfig, saveEmailConfig } from '../src/db.js';
-import { MIGRATIONS, runMigrations } from '../src/db/migrations.js';
+import { db, tx, runMigrations, insertRegistration, deleteRegistration, getEmailConfig, saveEmailConfig } from '../src/db.js';
+import { MIGRATIONS } from '../src/db/migrations.js';
 import {
   recordEmailCampaign,
   getRegistrationEmailSummaries,
