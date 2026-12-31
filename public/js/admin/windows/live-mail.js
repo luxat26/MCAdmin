@@ -220,6 +220,8 @@ export function updateLiveMailRecipientTargets() {
 }
 
 let isLiveMailSending = false;
+let liveMailProgressHideTimer = null;
+let isLiveMailTemplateMutating = false;
 
 export async function triggerLiveMailBulkSend() {
   if (isLiveMailSending) return;
@@ -272,7 +274,8 @@ export async function triggerLiveMailBulkSend() {
     await loadLiveMailHistoryCampaigns();
     window.loadRegistrations?.(false);
 
-    setTimeout(() => {
+    clearTimeout(liveMailProgressHideTimer);
+    liveMailProgressHideTimer = setTimeout(() => {
       if (progBox) progBox.style.display = 'none';
     }, 4000);
   } catch (err) {
@@ -372,6 +375,7 @@ export function newLiveMailTemplate() {
 }
 
 export async function saveCurrentLiveTpl() {
+  if (isLiveMailTemplateMutating) return;
   const id = document.getElementById('editLiveTplId')?.value || null;
   const name = document.getElementById('editLiveTplName')?.value.trim();
   const key = document.getElementById('editLiveTplKey')?.value.trim();
@@ -383,6 +387,7 @@ export async function saveCurrentLiveTpl() {
     return;
   }
 
+  isLiveMailTemplateMutating = true;
   try {
     const res = await apiFetch('/api/admin/live-mail/templates', {
       method: 'POST',
@@ -395,12 +400,16 @@ export async function saveCurrentLiveTpl() {
     if (data.template) selectLiveTemplateForEdit(data.template.id);
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    isLiveMailTemplateMutating = false;
   }
 }
 
 export async function deleteCurrentLiveTpl() {
   const id = document.getElementById('editLiveTplId')?.value;
   if (!id) return;
+  if (isLiveMailTemplateMutating) return;
+  isLiveMailTemplateMutating = true;
   try {
     const res = await apiFetch(`/api/admin/live-mail/templates/${id}`, { method: 'DELETE' });
     const data = await res.json();
@@ -410,6 +419,8 @@ export async function deleteCurrentLiveTpl() {
     await loadLiveMailTemplates();
   } catch (err) {
     showActionToast('Chyba: ' + err.message, 'error');
+  } finally {
+    isLiveMailTemplateMutating = false;
   }
 }
 
