@@ -26,12 +26,13 @@ export function parseCookies(req) {
   const out = {};
   for (const part of (req?.headers?.cookie ?? '').split(';')) {
     const i = part.indexOf('=');
-    if (i <= 0) continue;
-    const value = part.slice(i + 1).trim();
-    try {
-      out[part.slice(0, i).trim()] = decodeURIComponent(value);
-    } catch {
-      out[part.slice(0, i).trim()] = value; // vadné kódování v cizí cookie nesmí shodit požadavek
+    if (i > 0) {
+      const raw = part.slice(i + 1).trim();
+      try {
+        out[part.slice(0, i).trim()] = decodeURIComponent(raw);
+      } catch {
+        out[part.slice(0, i).trim()] = raw;
+      }
     }
   }
   return out;

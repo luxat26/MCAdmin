@@ -127,14 +127,12 @@ function buildSummary({ schema, lecturer, workshops, isEn }) {
   return { text, html };
 }
 
-const singleLine = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
-
 /** Sestaví automatický e-mail lektorovi ze šablony (předmět, text, HTML). */
 function buildAutoEmail({ kind, lang, name, editUrl, eventName, buttonText, summary = null }) {
   const isEn = lang === 'en';
   const template = loadAutoTemplate(kind, lang);
   // Jméno zadává lektor: bez zalomení řádků, aby z odkazu ve jméně nevzniklo tlačítko.
-  const vars = { name: singleLine(name), event_name: eventName, edit_url: editUrl, summary: SUMMARY_MARKER };
+  const vars = { name: String(name ?? '').replace(/\s+/g, ' ').trim(), event_name: eventName, edit_url: editUrl, summary: SUMMARY_MARKER };
   const subject = tidyFilledText(fillReminderText(template.subject, vars)).trim();
   const filled = tidyFilledText(fillReminderText(template.body, vars)).trim();
   const text = filled.split(SUMMARY_MARKER).join(summary?.text ?? '').trim();
@@ -259,14 +257,16 @@ export function sendLecturerMagicLinkEmail({ email, lang = 'cs', lecturerName = 
  * @param {{ template: { subject: string, body: string }, vars: Record<string, string>, lang?: string }} options
  * @returns {{ subject: string, text: string, html: string }}
  */
-export function buildLecturerReminderEmail({ template, vars: rawVars = {}, lang = 'cs' }) {
-  const vars = rawVars.name === undefined ? rawVars : { ...rawVars, name: singleLine(rawVars.name) };
+export function buildLecturerReminderEmail({ template, vars = {}, lang = 'cs' }) {
   const isEn = lang === 'en';
-  const subject = fillReminderText(template.subject, vars).trim();
-  const text = fillReminderText(template.body, vars).trim();
+  const safeVars = Object.prototype.hasOwnProperty.call(vars, 'name')
+    ? { ...vars, name: String(vars.name ?? '').replace(/\s+/g, ' ').trim() }
+    : vars;
+  const subject = fillReminderText(template.subject, safeVars).trim();
+  const text = fillReminderText(template.body, safeVars).trim();
   const bodyHtml = renderTemplateBody(text, {
     isEn,
-    buttonLabel: (url) => (url === vars.registration_url
+    buttonLabel: (url) => (url === safeVars.registration_url
       ? (isEn ? 'Fill in the registration form' : 'Vyplnit přihlášku')
       : (isEn ? 'Open link' : 'Otevřít odkaz')),
   });

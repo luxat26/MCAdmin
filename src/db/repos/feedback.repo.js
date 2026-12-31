@@ -105,16 +105,22 @@ export function validateFeedbackAttachments(attachments = []) {
   });
 }
 
-const CONTEXT_KEYS = ['activeWindow', 'activeView', 'view', 'url', 'path', 'viewport', 'resolution', 'screen', 'userAgent', 'ua', 'appVersion'];
-const MAX_CONTEXT_VALUE_LENGTH = 300;
+const ALLOWED_FEEDBACK_CONTEXT_KEYS = [
+  'activeWindow', 'activeView', 'view', 'url', 'path',
+  'viewport', 'resolution', 'screen', 'userAgent', 'ua', 'appVersion'
+];
 
-/** Keeps only known short text values of the client-supplied ticket context. */
-function sanitizeTicketContext(context) {
-  if (!context || typeof context !== 'object') return {};
-  return Object.fromEntries(
-    CONTEXT_KEYS.filter((key) => typeof context[key] === 'string' && context[key])
-      .map((key) => [key, context[key].slice(0, MAX_CONTEXT_VALUE_LENGTH)])
-  );
+function sanitizeFeedbackContext(context) {
+  if (!context || typeof context !== 'object' || Array.isArray(context)) return {};
+  const out = {};
+  for (const key of ALLOWED_FEEDBACK_CONTEXT_KEYS) {
+    if (!Object.hasOwn(context, key)) continue;
+    const val = context[key];
+    if (typeof val !== 'string' && typeof val !== 'number' && typeof val !== 'boolean') continue;
+    const clean = String(val).trim().slice(0, 300);
+    if (clean) out[key] = clean;
+  }
+  return out;
 }
 
 /**
@@ -151,7 +157,7 @@ export function createFeedbackTicket({
 
   const safeCategory = FEEDBACK_CATEGORIES.includes(category) ? category : 'idea';
   const safeAttachments = validateFeedbackAttachments(attachments ?? []);
-  const safeContext = sanitizeTicketContext(context);
+  const safeContext = sanitizeFeedbackContext(context);
   const safeEmail = String(authorEmail ?? '').trim();
   const safeName = String(authorName ?? '').trim();
 

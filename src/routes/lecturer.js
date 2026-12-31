@@ -106,7 +106,10 @@ function applyPortalSchema({ lecturer, workshops = [], isUpdate = false, formId 
 
   const messages = Object.values(errors);
   if (messages.length) throw new PortalValidationError(messages[0], errors);
-  const stay = parseStayText(typeof cleanLecturer?.stay_duration === 'string' ? cleanLecturer.stay_duration : (isUpdate && cleanLecturer?.stay_type !== STAY_TYPE_FULL ? existingLecturer?.stay_duration : ''));
+  const rawStay = typeof cleanLecturer?.stay_duration === 'string'
+    ? cleanLecturer.stay_duration
+    : (isUpdate && cleanLecturer?.stay_type !== STAY_TYPE_FULL ? existingLecturer?.stay_duration : '');
+  const stay = parseStayText(rawStay);
   const edition = stay?.from ? findFormById(formId) : null;
   const days = stay?.from ? eventDays(edition?.event_start, edition?.event_end) : [];
 

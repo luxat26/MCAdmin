@@ -289,7 +289,6 @@ const ANSWER_ERRORS = {
     maxLength: (l, max) => `„${l}“ může mít nejvýš ${max} znaků.`,
     maxWords: (l, max) => `„${l}“ může mít nejvýš ${max} slov.`,
     required: (l) => `Vyplňte „${l}“.`,
-    stayOrder: (l) => `„${l}“: odjezd nesmí být před příjezdem.`,
   },
   en: {
     invalid: (l) => `“${l}” has an invalid value.`,
@@ -297,7 +296,6 @@ const ANSWER_ERRORS = {
     maxLength: (l, max) => `“${l}” can have at most ${max} characters.`,
     maxWords: (l, max) => `“${l}” can have at most ${max} words.`,
     required: (l) => `Please fill in “${l}”.`,
-    stayOrder: (l) => `“${l}”: departure cannot be before arrival.`,
   },
 };
 
@@ -310,6 +308,8 @@ function normalizeCapacity(text, msg, label) {
   return { ok: true, value: lo === hi ? String(lo) : `${lo}–${hi}` };
 }
 
+const STAY_PART_RANKS = { dopoledne: 0, odpoledne: 1, večer: 2 };
+
 function normalizeAnswerValue(field, raw, lang) {
   const msg = ANSWER_ERRORS[lang];
   const label = (lang === 'en' && field.label.en) || field.label.cs;
@@ -320,15 +320,21 @@ function normalizeAnswerValue(field, raw, lang) {
   const text = field.type === 'text' ? rawText.replace(/\s+/g, ' ') : rawText;
 
   if (field.type === 'capacity') return normalizeCapacity(text, msg, label);
+  if (field.type === 'stay' && text) {
+    const parsed = parseStayText(text);
+    if (parsed.from && parsed.to) {
+      const fromRank = STAY_PART_RANKS[parsed.fromPart];
+      const toRank = STAY_PART_RANKS[parsed.toPart];
+      if (parsed.to < parsed.from || (parsed.to === parsed.from && fromRank !== undefined && toRank !== undefined && toRank < fromRank)) {
+        return { ok: false, error: msg.invalid(label) };
+      }
+    }
+  }
   if (['select', 'yes_no', 'choice_cards', 'stay_type'].includes(field.type)) {
     if (!text) return { ok: true, value: '' };
     const hit = field.options.find((o) => fold(o.value) === fold(text));
     const allowed = field.options.map((o) => (lang === 'en' && o.label?.en) || o.value).join(', ');
     return hit ? { ok: true, value: hit.value } : { ok: false, error: msg.options(label, allowed) };
-  }
-  if (field.type === 'stay') {
-    const { from, to } = parseStayText(text);
-    if (from && to < from) return { ok: false, error: msg.stayOrder(label) };
   }
   if (field.maxLength && text.length > field.maxLength) return { ok: false, error: msg.maxLength(label, field.maxLength) };
   if (field.maxWords && countWords(text) > field.maxWords) return { ok: false, error: msg.maxWords(label, field.maxWords) };
@@ -355,8 +361,7 @@ export function validateLecturerPortalAnswer({ schema, entity, input, isPartial 
   const cleared = entity === 'lecturer' ? clearedStayKeys(source, visibleKeys) : new Set();
   for (const field of fields) {
     if (hidden.has(field.key)) {
-      // Částečná úprava skrytá pole neposílá, uložené hodnoty ale platit přestaly (#363).
-      if (cleared.has(field.key) && (isPartial || Object.prototype.hasOwnProperty.call(source, field.key))) data[field.key] = '';
+      if (cleared.has(field.key)) data[field.key] = '';
       continue;
     }
     const requiredError = ANSWER_ERRORS[msgLang].required((msgLang === 'en' && field.label.en) || field.label.cs);
