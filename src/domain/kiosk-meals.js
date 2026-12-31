@@ -20,8 +20,6 @@ export const MEAL_DISH_FIELDS = { 'Pátek:O': 'lunch_friday', 'Neděle:O': 'lunc
 
 const text = (v) => String(v ?? '').trim();
 const fold = (v) => text(v).normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-// „bez oběda“, „bez oběda a snídaně“: jídlo po záporu není nárok.
-const NEGATED_MEALS_RE = /\bbez\s+(?:obed|vecer|snidan)\p{L}*(?:\s+(?:a|i|ani|nebo)\s+(?:bez\s+)?(?:obed|vecer|snidan)\p{L}*)*/gu;
 const DAY_BY_FOLD = new Map(MEAL_DAYS.map((d) => [fold(d), d]));
 
 /**
@@ -62,8 +60,7 @@ export function parseMealEntitlements(row = {}) {
     if (sob === 'ne' || sob.startsWith('ne,') || sob.startsWith('ne ')) {
       sobotarReadable = true;
     } else {
-      const wanted = sob.replace(NEGATED_MEALS_RE, ' ');
-      const found = [['obed', 'O'], ['vecer', 'V'], ['snidan', 'S']].filter(([word]) => wanted.includes(word));
+      const found = [['obed', 'O'], ['vecer', 'V'], ['snidan', 'S']].filter(([word]) => sob.includes(word));
       for (const [, type] of found) add('Sobota', type);
       sobotarReadable = found.length > 0;
     }

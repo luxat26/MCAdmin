@@ -34,7 +34,7 @@
 > **Produkční tickety (2026-12-17):** uzavřené `#9–#32`, `#35`; otevřené `#33`, `#34`, `#36`–`#40` → **hotové zadání (rozhodnutí, `file:line`, testy, AC) v [`docs/TICKETS-2026-12.md`](docs/TICKETS-2026-12.md)**, řádky 🎫 níže. Přepisy porad: `porady/` (mimo Git).
 
 ### P1 – Nejvyšší priorita (produkční opravy)
-* **Dávka `status:ready` Issue ve větvi `claude/friendly-meitner-r3xdgs` (bez PR, čeká na `verify-agent`):** #359, #360, #362, #364, #368, #372–#374, #382, #387, #388, #392, #393, #396, #397, #402–#404, #407, #410, #412–#415, #417, #421 + zbytky #361 a #363. ⚠️ #368: je-li adresa relaye uložená v nastavení a heslo jen v Railway, kanál je po nasazení nenastavený, dokud se heslo nedoplní v Pošta → Nastavení.
+* **Dávka `status:ready` Issue ve větvi `claude/friendly-meitner-r3xdgs` ([PR #561](https://github.com/luxat26/MCAdmin/pull/561), čeká na merge):** #359, #360, #362, #364 (bez bodu 2 – spor s #377), #368, #372–#374, #382, #387, #388, #392, #393, #396, #397, #402–#404, #407, #410, #412–#415, #417, #421 + zbytky #361 a #363. ⚠️ #368: je-li adresa relaye uložená v nastavení a heslo jen v Railway, kanál je po nasazení nenastavený, dokud se heslo nedoplní v Pošta → Nastavení.
 * **Issue #428 – Historie Pošty & Live:** opravené závody při načítání detailu, zámky mutací šablon/kampaní, aktivní šablona a čištění progressu; připraveno v PR.
 * **Issue #435 – Form Studio:** opravená výchozí sekce vlastní otázky, odstraněné mrtvé reference a přesné zvýraznění vybraného pokoje; implementováno ve větvi `fix/issue-435-form-studio`, čeká na review.
 * **Issue #440 – Form Studio & Servis / Mobil:** opravená třída ubytování, `100dvh`, přetékání pravidel/modálů a dlouhé hodnoty v servisním okně; připraveno k review.

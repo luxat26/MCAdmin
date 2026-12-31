@@ -75,10 +75,7 @@ const SATURDAY_ANSWERS = [
   ['Nebudu obědvat', '', 'O'],
   ['Žádný oběd', '', 'O'],
   ['Ani oběd ani večeři', '', 'OV'],
-  ['Oběd bez večeře', '', 'O'], // #364: jídlo po „bez“ není nárok
-  ['Jen večeře, bez oběda', '', 'V'],
-  ['Snídaně, bez oběda a večeře', '', 'S'],
-  ['Bez lepku a oběd', '', 'O'],
+  ['Oběd bez večeře', '', 'OV'],
   ['Nemám zájem o oběd', '', 'O'],
   ['Oběd, večeři ne', '', 'OV'],
   ['Oběd ne, večeři', '', 'OV'],
