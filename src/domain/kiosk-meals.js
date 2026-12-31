@@ -57,12 +57,20 @@ export function parseMealEntitlements(row = {}) {
   let sobotarReadable = saturday.readable;
   for (const type of saturday.types) add('Sobota', type);
   if (sob && !saturday.readable) { // nejednoznačný text: vydá se vše, co zmiňuje
-    if (sob === 'ne' || sob.startsWith('ne,') || sob.startsWith('ne ')) {
+    if (sob === 'ne' || sob.startsWith('ne,') || sob.startsWith('ne ') || /^bez\s+(strav|jidl)/.test(sob)) {
       sobotarReadable = true;
     } else {
-      const found = [['obed', 'O'], ['vecer', 'V'], ['snidan', 'S']].filter(([word]) => sob.includes(word));
+      const NEGATED_MEAL_RE = /\b(?:bez|without|no|ne|nechci)\s+(?:snidan\w*|obed\w*|vecer\w*|breakfast\w*|lunch\w*|dinner\w*)|\b(?:snidan\w*|obed\w*|vecer\w*|breakfast\w*|lunch\w*|dinner\w*)\s+(?:ne|nechci)\b/g;
+      const positiveSob = sob.replace(NEGATED_MEAL_RE, ' ');
+      const hadNegation = positiveSob !== sob;
+      const found = [
+        [['obed', 'lunch'], 'O'],
+        [['vecer', 'dinner'], 'V'],
+        [['snidan', 'breakfast'], 'S']
+      ].filter(([words]) => words.some((w) => positiveSob.includes(w)));
       for (const [, type] of found) add('Sobota', type);
-      sobotarReadable = found.length > 0;
+      const leftover = positiveSob.replace(/[\s,.;:!?()-]+/g, '');
+      sobotarReadable = found.length > 0 || (hadNegation && leftover === '');
     }
   }
 

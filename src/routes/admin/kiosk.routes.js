@@ -100,8 +100,9 @@ kioskRouter.post(
         allowedColumns: req.perms?.columns || []
       });
       broadcastKioskChange({ type: 'scan', participantId: result?.participant?.id ?? null, modeSlug: 'checkin' });
-      if (!result?.alreadyCheckedIn && uid) {
-        broadcastPublicCardUpdate([uid]);
+      const targetUid = result?.participant?.nfc_uid || uid;
+      if (!result?.alreadyCheckedIn && targetUid) {
+        broadcastPublicCardUpdate([targetUid]);
       }
       res.json({ ok: true, ...result });
     } catch (err) {
@@ -113,13 +114,25 @@ kioskRouter.post(
 
 // ============================================ RYCHLÉ ODKAZY NA KARTĚ /kiosk ===
 const resolveLinksFormId = (raw) => {
-  const num = Number(raw);
-  return Number.isInteger(num) && num > 0 ? num : getCurrentEditionFormId();
+  if (raw === undefined || raw === null || raw === '') return getCurrentEditionFormId();
+  const str = typeof raw === 'boolean' || typeof raw === 'object' ? '' : String(raw);
+  if (!/^[1-9]\d*$/.test(str)) {
+    throw Object.assign(new Error('Neplatné ID formuláře.'), { status: 400 });
+  }
+  const num = Number(str);
+  if (!Number.isSafeInteger(num) || !findFormById(num)) {
+    throw Object.assign(new Error('Formulář nenalezen.'), { status: 404 });
+  }
+  return num;
 };
 
 kioskRouter.get('/kiosk/links', requireKioskAccess, (req, res) => {
-  const formId = resolveLinksFormId(req.query.formId || req.query.form_id);
-  res.json({ ok: true, formId, links: getKioskLinks(formId) });
+  try {
+    const formId = resolveLinksFormId(req.query.formId || req.query.form_id);
+    res.json({ ok: true, formId, links: getKioskLinks(formId) });
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+  }
 });
 
 kioskRouter.put('/kiosk/links', requireKioskAccess, requireKioskEdit, (req, res) => {

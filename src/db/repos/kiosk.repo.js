@@ -427,6 +427,13 @@ export function updateKioskData(registrationId, options = {}) {
   });
 }
 
+function normalizeScannedUid(rawUid) {
+  const str = String(rawUid ?? '').trim();
+  const match = str.match(/[?&]uid=([^&#\s]+)/i);
+  if (!match?.[1]) return str;
+  try { return decodeURIComponent(match[1]).trim(); } catch { return match[1].trim(); }
+}
+
 /**
  * Reception desk quick scanner: finds a participant by NFC UID and marks them as checked-in inside tx().
  * @param {string} uid
@@ -434,7 +441,7 @@ export function updateKioskData(registrationId, options = {}) {
  * @returns {{ participant: object, alreadyCheckedIn: boolean }}
  */
 export function scanAndCheckInByUid(uid, { actor = 'Recepce', allowedColumns = null } = {}) {
-  const cleanUid = String(uid ?? '').trim();
+  const cleanUid = normalizeScannedUid(uid);
   if (!cleanUid) {
     const err = new Error('Zadejte nebo načtěte kód NFC visačky (uid).');
     err.status = 400;
