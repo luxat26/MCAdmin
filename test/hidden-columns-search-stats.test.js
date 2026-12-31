@@ -183,6 +183,11 @@ test('ADR-003 (#344): skryté sloupce v hledání, filtrech, exportu a statistik
       assert.deepEqual([stay.mc_merch.wantedCount, stay.mc_merch.sizes, stay.mc_merch.matrix], [1, null, null]);
     });
 
+    await t.test('#422 statistika lůžek bez práva na objekt nepoužije skrytý objekt', async () => {
+      const bedOnly = await statsOf(await as('bed-only', ['accommodation_bed']));
+      assert.ok(bedOnly.mc_accommodation.bedCounts.some((b) => b.label === 'Pokoj 01 / Lůžko 1'));
+    });
+
     await t.test('správce se všemi sloupci dostane totéž co superadmin', async () => {
       const strip = ({ rows, ...rest }) => ({ ...rest, rows: rows.map((r) => Object.fromEntries(COLUMN_KEYS.map((k) => [k, r[k]]))) });
       for (const params of [{ q: 'alice' }, { q: 'a', sort: 'city' }, { filters: JSON.stringify({ gender: ['Žena'], total_price: { ranges: [{ from: 1000, to: 2000 }] } }) }]) {

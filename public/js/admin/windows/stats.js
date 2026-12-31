@@ -49,7 +49,7 @@ export async function loadStats(isManual = false) {
 }
 
 /** Částka v Kč; „—“, když ji uživatel nesmí vidět (server vrací null). */
-const formatCzk = (amount) => (amount == null ? '—' : `${Number(amount).toLocaleString('cs-CZ')} Kč`);
+export const formatCzk = (amount) => (amount == null ? '—' : `${Number(amount).toLocaleString('cs-CZ')} Kč`);
 
 function renderBarListHtml(items, emptyMsg = 'Žádná data k zobrazení', teal = false) {
   if (!items || !items.length) {
