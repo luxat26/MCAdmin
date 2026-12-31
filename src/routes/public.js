@@ -8,7 +8,7 @@ import { insertServiceLog } from '../db/repos/service-log.repo.js';
 import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, buildEffectiveField } from '../fields.js';
 import { validateRegistration, normalizeFormInput } from '../validate.js';
 import { resolveRules, buildFieldGroups, withBuiltInRules, INTERNAL_FIELD_KEYS } from '../domain/form-rules.js';
-import { computePrice, normalizeMealsForPlan, pragueToday } from '../domain/pricing.js';
+import { computePrice, isNoLodgingHouse, normalizeMealsForPlan, pragueToday } from '../domain/pricing.js';
 import { checkSiblingReference, SIBLING_NAME_FIELDS } from '../domain/sibling-discount.js';
 import { getFormRules } from '../db/repos/form-rules.repo.js';
 import {
@@ -217,6 +217,13 @@ function resolveTargetForm({ slug, form_id: formIdSnake, formId }) {
     || null;
 }
 
+/** Zvolil účastník „Nepotřebuji ubytování“? I to je odpověď na povinný zájem o ubytování (#387). */
+function isWithoutLodging(form, { accommodation_house: houseName, accommodation_bed: bed }) {
+  const name = String(houseName || '').toLowerCase();
+  const house = getAccommodationPricingHouses(form.id, form.fieldsConfig).find((h) => h.name.toLowerCase() === name);
+  return isNoLodgingHouse(house || { name }) || (!name && String(bed || '').toLowerCase() === 'bez ubytování');
+}
+
 publicRouter.post('/api/register', ...jsonObject({ limit: '50kb' }), (req, res) => {
   const body = req.body ?? {};
   // Honeypot: skryté pole, které člověk nevyplní.
@@ -254,7 +261,7 @@ publicRouter.post('/api/register', ...jsonObject({ limit: '50kb' }), (req, res) 
   const errors = { ...v.errors };
   // „Mám zájem o ubytování“ se zaškrtává výběrem lůžka; skryje-li ho pravidlo nebo určí-li objekt, nejde ho splnit.
   const bedHidden = ruled.houseLockedAlone || hiddenKeys.has('accommodation_house') || hiddenKeys.has('accommodation_bed');
-  if (bedHidden && v.data.accommodation === 'Ne') delete errors.accommodation;
+  if ((bedHidden || isWithoutLodging(form, v.data)) && v.data.accommodation === 'Ne') delete errors.accommodation;
   if (body.gdpr_consent !== true && body.gdpr_consent !== 'Ano') {
     errors.gdpr_consent = 'Bez souhlasu se zpracováním osobních údajů se nelze registrovat.';
   }

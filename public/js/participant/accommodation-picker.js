@@ -3,7 +3,7 @@
 // ==========================================================================
 
 import { bedKey, computePrice, findRoomBed, isNoLodgingHouse, pragueToday, resolveAccommodationPrice } from '../shared/pricing.js';
-import { getActiveRuleDiscounts, getLockedPlace, getLockedRuleValue } from './form-rules-ui.js';
+import { getActiveRuleDiscounts, getLockedPlace, getLockedRuleValue, readVisibleCheckbox, readVisibleControlValue } from './form-rules-ui.js';
 import { clearSingleFieldError } from './wizard-ui.js';
 
 /**
@@ -144,6 +144,22 @@ export function resetAccommodation() {
   Object.assign(participantAccState, { houses: [], selectedHouseId: null, selectedBed: null, status: 'loading' });
 }
 
+/**
+ * Finds the chosen place after the organizers renamed its house: the house keeps its id, the room and the bed their place (#387).
+ * @param {object[]} oldHouses overview the visitor chose from
+ */
+function followRenamedHouse(oldHouses) {
+  const { selectedBed, houses } = participantAccState;
+  const old = selectedBed && oldHouses.find((h) => h.name === selectedBed.houseName);
+  const house = old && !houses.some((h) => h.name === old.name) && houses.find((h) => h.id === old.id);
+  if (!house) return;
+  const findBed = (rooms, isWanted) => (rooms || []).flatMap((r) => (r.beds || []).map((b) => ({ ...b, room: r.name }))).find(isWanted);
+  const oldBed = findBed(old.rooms, (b) => b.bedLabel === selectedBed.bedLabel);
+  const bed = oldBed && findBed(house.rooms, (b) => b.room === oldBed.room && b.bedIndex === oldBed.bedIndex);
+  participantAccState.selectedBed = { houseName: house.name, bedLabel: bed?.bedLabel ?? selectedBed.bedLabel };
+  writeChoice();
+}
+
 /** Does the loaded overview still offer the chosen place (#384)? */
 function isChoiceOffered({ houseName, bedLabel }) {
   const { houses, bedOffered } = participantAccState;
@@ -157,23 +173,24 @@ function isChoiceOffered({ houseName, bedLabel }) {
  * Fetches live accommodation houses, rooms, and bed occupancy for a form slug. A choice that is no longer offered is dropped.
  * @param {string} slug
  * @param {Function} [escapeHtmlFn]
- * @param {{ isRefused?: boolean }} [opts] the server refused the accommodation: the old overview is not kept when loading fails
+ * @param {{ isRefused?: boolean, signal?: AbortSignal }} [opts] `isRefused`: the server refused the accommodation, the old overview is not kept when loading fails
  * @returns {Promise<boolean>} was a choice dropped?
  */
-export async function loadAccommodationData(slug, escapeHtmlFn, { isRefused = false } = {}) {
-  if (typeof escapeHtmlFn === 'function') {
-    escapeHtml = escapeHtmlFn;
-  }
+export async function loadAccommodationData(slug, escapeHtmlFn, { isRefused = false, signal } = {}) {
+  if (typeof escapeHtmlFn === 'function') escapeHtml = escapeHtmlFn;
   loadedSlug = slug;
   const load = (latestLoad += 1);
+  if (participantAccState.status === 'loading') renderAccommodationPicker();
   try {
-    const res = await fetch(`/api/forms/${encodeURIComponent(slug)}/rooms?_t=${Date.now()}`);
+    const res = await fetch(`/api/forms/${encodeURIComponent(slug)}/rooms?_t=${Date.now()}`, { signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (load !== latestLoad) return false;
     if (!Array.isArray(data.houses)) throw new Error('Neplatná odpověď serveru');
+    const oldHouses = participantAccState.houses;
     participantAccState.houses = data.houses;
     participantAccState.status = 'ready';
+    followRenamedHouse(oldHouses);
     if (!participantAccState.selectedHouseId && participantAccState.houses.length > 0) {
       participantAccState.selectedHouseId = participantAccState.houses[0].id;
     }
@@ -499,20 +516,6 @@ export function renderAccommodationPicker() {
     <div class="acc-house-selector">${houseTilesHtml}</div>
     ${canvasHtml}
   `;
-}
-
-function readVisibleControlValue(form, key) {
-  const el = form.elements?.[key];
-  if (!el || el.closest?.('.lg-rule-hidden')) return '';
-  if (el.type === 'checkbox') return el.checked ? 'Ano' : ''; // otázka přepnutá ve Studiu na zaškrtávátko
-  return String(el.value ?? '').trim();
-}
-
-function readVisibleCheckbox(form, key) {
-  const el = form.elements?.[key];
-  if (!el || el.closest?.('.lg-rule-hidden')) return '';
-  if (el.type && el.type !== 'checkbox') return String(el.value ?? '').trim();
-  return el.checked ? 'Ano' : '';
 }
 
 /**

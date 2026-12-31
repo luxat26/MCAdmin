@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Registrace účastníka</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E⛺%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/css/participant.css?v=12">
+  <link rel="stylesheet" href="/css/participant.css?v=13">
 </head>
 <body>
   <div class="lg-ambient-bg" aria-hidden="true">
@@ -31,6 +31,7 @@
         <div class="state-icon closed" id="closedIcon">🔒</div>
         <h1 class="state-title" id="closedTitle">Uzavřeno</h1>
         <p class="state-text" id="closedText">Přihlašování je momentálně uzavřeno.</p>
+        <button type="button" class="btn btn-secondary" id="closedRetryBtn" style="display: none;" onclick="initParticipantForm()">Načíst znovu</button>
       </div>
 
       <!-- Active Form View -->
@@ -58,7 +59,7 @@
             <h2 class="section-title">Souhlas</h2>
             <div class="fields-grid">
               <div class="field-item full-width" id="extraConsentsContainer" style="display:none; gap: 12px;"></div>
-              <div class="field-item full-width">
+              <div class="field-item full-width" data-field-key="gdpr_consent">
                 <label class="checkbox-card" for="gdpr_consent">
                   <input type="checkbox" id="gdpr_consent" name="gdpr_consent" required>
                   <span class="checkbox-card-text">
@@ -99,6 +100,6 @@
   </div>
 
   <script type="module" src="/js/client-error-reporter.js?v=1"></script>
-  <script type="module" src="/js/participant.js?v=15"></script>
+  <script type="module" src="/js/participant.js?v=16"></script>
 </body>
 </html>

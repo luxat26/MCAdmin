@@ -260,6 +260,7 @@ html, body {
   display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600;
   color: var(--text-muted); white-space: nowrap; cursor: pointer;
   padding: 6px 10px; border-radius: var(--radius-pill); transition: all 0.2s ease;
+  border: 0; background: transparent; font-family: inherit;
 }
 .step-indicator:hover { color: var(--text-main); background: var(--glass-bg-subtle); }
 .step-indicator.active {
@@ -563,7 +564,7 @@ html, body {
 }
 .lg-date-trigger-btn:hover { background: var(--accent-soft); color: var(--accent-text); }
 
-.lg-calendar-popover { padding: 12px; }
+.lg-calendar-popover { padding: 12px; max-height: var(--lg-pop-max-h, 360px); overflow-y: auto; }
 .lg-cal-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
 .lg-cal-nav-btn {
   width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--glass-border);
@@ -1024,6 +1025,7 @@ button.acc-house-tile:disabled, button.acc-bed-item:disabled { opacity: 0.5; cur
   border: 1px solid var(--glass-border);
   color: var(--text-main);
 }
+.ws-badge.is-full { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border); }
 .ws-badge.is-interaction {
   background: var(--accent-soft);
   color: var(--accent-text);
@@ -1084,6 +1086,13 @@ button.acc-house-tile:disabled, button.acc-bed-item:disabled { opacity: 0.5; cur
   .ws-card { padding: 11px 12px; }
   .ws-card-photo { width: 40px; height: 40px; }
   .ws-cards-toggle-btn, .ws-cards-mode-btn, .ws-card-choose-btn { width: 100%; justify-content: center; text-align: center; }
+  .ws-cards-toggle-btn, .ws-cards-mode-btn, .ws-card-choose-btn, .lg-theme-btn, .step-indicator, .lg-date-trigger-btn { min-height: 44px; }
+  .lg-date-trigger-btn { min-width: 44px; }
+}
+
+/* Phones upright and on their side: the room list is lower than the screen (#387) */
+@media (max-width: 600px), (max-height: 500px) {
+  .acc-rooms-canvas { max-height: 55vh; }
 }
 
 /* Phones: meals with the checkbox above its label, step counter above the buttons, summary answers below their labels (#386).

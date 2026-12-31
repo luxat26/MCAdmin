@@ -122,7 +122,8 @@ const pub = path.join(ROOT, 'public');
 const sendPage = (res, file) => res.sendFile(file, { root: pub });
 
 // Nezávislý veřejný formulář pro účastníky (bez přístupu k internímu rozhraní)
-app.get('/f/:slug', (_req, res) => sendPage(res, 'participant.html'));
+// Bez parametru, aby stránku dostal i odkaz s poškozeným kódováním (/f/%ZZ) a sama řekla, že formulář nezná (#387).
+app.get(/^\/f\/[^/]+\/?$/, (_req, res) => sendPage(res, 'participant.html'));
 app.get('/r/:slug', (req, res) => res.redirect(`/f/${encodeURIComponent(req.params.slug)}`));
 app.get('/lektori', (_req, res) => {
   const lecturerPage = path.join(pub, 'lecturer.html');

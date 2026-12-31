@@ -9,17 +9,26 @@ const FEW_PLACES_LEFT = 5;
 
 export const SELECT_PLACEHOLDER = '<option value="" disabled selected>Vyberte možnost…</option>';
 
+const leftText = (left) => `zbývá ${left} ${left === 1 ? 'místo' : left > 0 && left < 5 ? 'místa' : 'míst'}`;
+const isFewLeft = (m) => m.left !== null && m.left !== undefined && m.left <= FEW_PLACES_LEFT;
+
+/**
+ * Štítek vizitky workshopu: „PLNO“, při posledních místech jejich počet (#388).
+ * @param {{ full?: boolean, left?: number|null }} m
+ * @returns {string}
+ */
+export function placesBadgeHtml(m) {
+  if (m.full) return '<span class="ws-badge is-full">PLNO</span>';
+  return isFewLeft(m) ? `<span class="ws-badge">${leftText(Number(m.left))}</span>` : '';
+}
+
 /**
  * Text možnosti: plný termín „– PLNO“, při posledních místech jejich počet.
  * @param {{ label: string, full?: boolean, left?: number|null }} m
  */
 export function catalogOptionText(m) {
   if (m.full) return `${m.label} – PLNO`;
-  if (m.left !== null && m.left !== undefined && m.left <= FEW_PLACES_LEFT) {
-    const word = m.left === 1 ? 'místo' : m.left < 5 ? 'místa' : 'míst';
-    return `${m.label} (zbývá ${m.left} ${word})`;
-  }
-  return m.label;
+  return isFewLeft(m) ? `${m.label} (${leftText(m.left)})` : m.label;
 }
 
 /**
@@ -53,11 +62,14 @@ export function refreshSelectOptions(form, fields, freshFields, escapeHtml) {
     const el = form.elements[field.key];
     if (el?.tagName !== 'SELECT' || !Array.isArray(fresh?.optionsMeta)) continue;
     const { value } = el;
+    const oldId = field.optionsMeta?.find((m) => m.value === value)?.id;
     const { options, optionAliases, optionsMeta, fullMode } = fresh;
     Object.assign(field, { options, optionAliases, optionsMeta, fullMode });
     el.innerHTML = SELECT_PLACEHOLDER + selectOptionsHtml(field, escapeHtml);
-    const isOffered = optionsMeta.some((m) => m.value === value && !m.full);
-    el.value = isOffered ? value : '';
+    // A renamed option keeps its id, the server accepts the old name as well (#387).
+    const present = value && (optionsMeta.find((m) => m.value === value) || (oldId !== undefined && optionsMeta.find((m) => m.id === oldId)));
+    const isOffered = !!present && !present.full;
+    el.value = isOffered ? present.value : '';
     if (value && !isOffered && !el.disabled) cleared.push(field.key); // a disabled select is filled in by a rule
   }
   return cleared;

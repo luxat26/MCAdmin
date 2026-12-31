@@ -22,10 +22,13 @@ import {
   clearAllErrors,
   clearSingleFieldError,
   setFieldError,
+  focusFormStart,
   showErrorBanner,
+  showFormState,
   hideErrorBanner,
   revealErrorBanner,
   isFieldErrorVisible,
+  isFieldMarked,
   renderSuccessConfirmation
 } from './participant/wizard-ui.js';
 
@@ -34,6 +37,8 @@ export { escapeHtml, toggleParticipantTheme };
 let formMeta = null;
 let wizardSteps = [];
 let currentStepIndex = 0;
+let isAnotherRegistration = false; // the previous one was sent from this page and is saved
+const OFFER_TIMEOUT_MS = 15000;
 const INTERNAL_HIDDEN_KEYS = new Set(['total_price', 'payment_status', 'variable_symbol', 'referral']);
 const PRICE_FIELDS = ['tshirt_wanted', 'team_role', 'hall_donation', 'ticket_type', 'meals'];
 const BED_PICKER_KEYS = new Set(['accommodation', 'accommodation_house', 'accommodation_bed']);
@@ -54,29 +59,23 @@ export async function initParticipantForm() {
   applyParticipantTheme(getSavedTheme());
 
   const slug = getSlugFromLocation();
-  const loadingCard = document.getElementById('loadingCard');
-  const closedCard = document.getElementById('closedCard');
-  const activeView = document.getElementById('activeFormView');
+  const saved = isAnotherRegistration ? 'Předchozí přihláška je uložená. ' : '';
+  const showClosed = (title, text, canRetry) => showFormState('closed', { title, text: saved + text, canRetry });
+  showFormState('loading');
 
   try {
     const res = await fetch(`/api/forms/${encodeURIComponent(slug)}?_t=${Date.now()}`);
-    if (!res.ok) {
-      loadingCard.style.display = 'none';
-      closedCard.style.display = 'block';
-      document.getElementById('closedTitle').textContent = 'Formulář nenalezen';
-      document.getElementById('closedText').textContent = 'Zkontrolujte odkaz od organizátorů.';
+    if (res.status === 404) {
+      showClosed('Formulář nenalezen', 'Zkontrolujte odkaz od organizátorů.');
       return;
     }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
     formMeta = await res.json();
     document.title = `${formMeta.title} – Přihláška`;
 
     if (!formMeta.is_active) {
-      loadingCard.style.display = 'none';
-      closedCard.style.display = 'block';
-      document.getElementById('closedTitle').textContent = `${formMeta.title} – Uzavřeno`;
-      document.getElementById('closedText').textContent =
-        formMeta.description || 'Přihlašování je uzavřeno.';
+      showClosed(`${formMeta.title} – Uzavřeno`, formMeta.description || 'Přihlašování je uzavřeno.');
       return;
     }
 
@@ -96,18 +95,14 @@ export async function initParticipantForm() {
     renderFormFields(formMeta.fields || []);
     setupLayoutMode(formMeta.layout_mode || 'steps');
 
-    loadingCard.style.display = 'none';
-    activeView.style.display = 'block';
+    showFormState('form');
     centerActiveStep(); // a bar redrawn while hidden has no size and keeps its old offset
 
     await loadAccommodationData(slug, escapeHtml);
     if (isAccommodationEmpty()) clearSingleFieldError(accChoiceKey());
     updateLivePriceTally();
   } catch {
-    loadingCard.style.display = 'none';
-    closedCard.style.display = 'block';
-    document.getElementById('closedTitle').textContent = 'Chyba načítání formuláře';
-    document.getElementById('closedText').textContent = 'Nepodařilo se spojit se serverem. Zkuste prosím obnovit stránku.';
+    showClosed('Chyba načítání formuláře', 'Formulář se nepodařilo načíst. Zkuste to prosím znovu.', true);
   }
 }
 
@@ -221,9 +216,9 @@ function isBedChoiceRequired() {
   return !isNothingToChoose() && !document.getElementById('accommodationPickerRoot')?.closest?.('.lg-rule-hidden');
 }
 
-/** Fields the visitor cannot fill in: missing, hidden, or set by the bed picker that has nothing to offer. */
+/** Fields the visitor cannot fill in: missing, hidden, or set by the bed picker. Any choice there answers the interest, "no accommodation" too (#387). */
 function isFieldSkipped(key, el) {
-  return !el || !!el.closest?.('.lg-rule-hidden') || (BED_PICKER_KEYS.has(key) && isNothingToChoose());
+  return !el || !!el.closest?.('.lg-rule-hidden') || (BED_PICKER_KEYS.has(key) && isNothingToChoose()) || (key === 'accommodation' && isPlaceChosen());
 }
 
 /**
@@ -363,8 +358,9 @@ function showFieldErrors(errors) {
   const visible = keys.filter(isFieldErrorVisible);
   visible.forEach((k) => setFieldError(k, errors[k]));
   const described = (keys.length === 1 ? keys : keys.filter((k) => !visible.includes(k))).map((k) => describeFieldError(k, errors[k]));
+  const rest = visible.length < keys.length && visible.length ? described.join(' ') : ''; // stays after the marked fields are corrected
   if (visible.length && keys.length > 1) described.unshift('Zkontrolujte prosím zvýrazněná pole ve formuláři.');
-  showErrorBanner(described.join(' '));
+  showErrorBanner(described.join(' '), rest);
   const firstStep = wizardSteps.findIndex((s) => visible.some((k) => (BED_PICKER_KEYS.has(k) ? s.isAccommodation : s.fields.some((f) => f.key === k))));
   goToStep(firstStep >= 0 ? firstStep : undefined);
   revealErrorBanner();
@@ -373,9 +369,10 @@ function showFieldErrors(errors) {
 /** Loads the present offer of beds and catalog options; answers that are no longer offered are cleared and marked. */
 async function refreshOffer(errors) {
   const accKey = accChoiceKey();
+  const signal = AbortSignal.timeout?.(OFFER_TIMEOUT_MS); // the form cannot be sent meanwhile
   const [isPlaceDropped, fresh] = await Promise.all([
-    loadAccommodationData(formMeta.slug, escapeHtml, { isRefused: accKey in errors }),
-    fetch(`/api/forms/${encodeURIComponent(formMeta.slug)}?_t=${Date.now()}`).then((res) => (res.ok ? res.json() : null)).catch(() => null),
+    loadAccommodationData(formMeta.slug, escapeHtml, { isRefused: accKey in errors, signal }),
+    fetch(`/api/forms/${encodeURIComponent(formMeta.slug)}?_t=${Date.now()}`, { signal }).then((res) => (res.ok ? res.json() : null)).catch(() => null),
   ]);
   const form = document.getElementById('participantForm');
   const lost = refreshSelectOptions(form, formMeta.fields, fresh?.fields || [], escapeHtml);
@@ -383,11 +380,13 @@ async function refreshOffer(errors) {
   syncWorkshopCards(form, formMeta.fields);
   updateLivePriceTally();
 
+  // A field corrected while the offer was loading does not get its old error back.
+  const lasting = Object.fromEntries(Object.entries(errors).filter(([k]) => isFieldMarked(k) || !isFieldErrorVisible(k)));
   const added = Object.fromEntries(lost.map((k) => [k, 'Vybraná možnost už není v nabídce. Vyberte si prosím jinou.']));
   if (isPlaceDropped) added[accKey] = 'Vybrané ubytování už není v nabídce. Vyberte si prosím jiné.';
-  for (const k of Object.keys(added)) if (k in errors || !isFieldErrorVisible(k)) delete added[k];
+  for (const k of Object.keys(added)) if (k in lasting || !isFieldErrorVisible(k)) delete added[k];
   if (isPlaceUnavailable() && (accKey in errors || accKey in added)) added[accKey] = describeUnavailablePlace(errors[accKey]);
-  if (Object.keys(added).length) showFieldErrors({ ...errors, ...added });
+  if (Object.keys(added).length) showFieldErrors({ ...lasting, ...added });
   else goToStep();
 }
 
@@ -470,24 +469,24 @@ export async function onSubmitParticipantForm(e) {
  * @returns {Promise<void>}
  */
 export async function resetForAnotherRegistration() {
-  const loadingCard = document.getElementById('loadingCard');
-  if (loadingCard.style.display !== 'none') return; // the form is already being loaded (double click)
+  if (document.getElementById('loadingCard').style.display !== 'none') return; // the form is already being loaded (double click)
   closeAllLiquidPopovers();
   document.getElementById('participantForm').reset();
   clearAllErrors();
   document.getElementById('successCard').style.display = 'none';
-  document.getElementById('activeFormView').style.display = 'none';
-  loadingCard.style.display = 'block';
+  showFormState('loading');
   for (const id of ['regSummaryBox', 'sectionsContainer', 'extraConsentsContainer']) document.getElementById(id).innerHTML = '';
   resetAccommodation();
   currentStepIndex = 0;
   window.scrollTo({ top: 0, behavior: 'smooth' });
+  isAnotherRegistration = true;
   await initParticipantForm();
+  focusFormStart(); // the pressed button is gone
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   applyParticipantTheme(getSavedTheme());
-  Object.assign(window, { changeWizardStep, jumpToWizardStep, onSubmitParticipantForm, resetForAnotherRegistration, toggleParticipantTheme });
+  Object.assign(window, { initParticipantForm, changeWizardStep, jumpToWizardStep, onSubmitParticipantForm, resetForAnotherRegistration, toggleParticipantTheme });
   window.addEventListener('DOMContentLoaded', initParticipantForm);
   window.addEventListener('resize', centerActiveStep);
 }

@@ -6,7 +6,7 @@ import { SHARED_ROOM_COLUMN } from '../src/domain/catalog-seed.js';
 import { listRows, requireCatalog } from '../src/db/repos/catalogs.repo.js';
 import { createRow } from '../src/db/repos/catalog-rows.repo.js';
 import { loadAccommodationData, participantAccState } from '../public/js/participant/accommodation-picker.js';
-import { changeWizardStep, getWizardState, isStepComplete, resetForAnotherRegistration } from '../public/js/participant.js';
+import { changeWizardStep, getWizardState, initParticipantForm, isStepComplete, resetForAnotherRegistration } from '../public/js/participant.js';
 import { admin, withEdition, withPage } from './helpers/participant-page.js';
 
 const HOTEL = 'Hotel Reset';
@@ -276,5 +276,75 @@ test('#383 přihlášky mezitím uzavřené organizátorem', async () => {
       assert.match(page.document.getElementById('closedTitle').textContent, /Uzavřeno/);
       assert.equal(page.document.getElementById('activeFormView').style.display, 'none');
     });
+  });
+});
+
+test('#387 chyba serveru není „nenalezeno“, načtení jde zopakovat a předchozí přihláška je hlášená jako uložená', async () => {
+  await withFullEdition({}, async (ctx) => {
+    await withPage(ctx, async (page) => {
+      const { document } = page;
+      const text = (id) => document.getElementById(id).textContent;
+      const shown = () => ['closedCard', 'activeFormView', 'loadingCard'].filter((id) => document.getElementById(id).style.display === 'block');
+      const pickHotel = () => {
+        const hotel = houseIndex(HOTEL);
+        click(page, `house:${hotel}`);
+        page.document.querySelectorAll('[data-acc]').find((e) => e.dataset.acc.startsWith(`bed:${hotel}:`)).dispatchEvent({ type: 'click', bubbles: true });
+      };
+      pickHotel();
+      assert.equal((await page.submit()).status, 200);
+      let status = 503;
+      interceptFetch((url) => (status && isForm(url) ? json({ error: 'x' }, status) : undefined));
+      await resetForAnotherRegistration();
+      assert.match(text('closedTitle'), /Chyba načítání/);
+      assert.match(text('closedText'), /Předchozí přihláška je uložená/);
+      assert.equal(document.getElementById('closedRetryBtn').style.display, '');
+      assert.ok(document.activeElement === document.getElementById('closedTitle'));
+
+      status = 404;
+      await initParticipantForm();
+      assert.match(text('closedTitle'), /nenalezen/);
+      assert.equal(document.getElementById('closedRetryBtn').style.display, 'none');
+
+      status = 0;
+      await initParticipantForm();
+      assert.deepEqual(shown(), ['activeFormView']);
+      page.fillBasics();
+      pickHotel();
+      assert.equal((await page.submit()).status, 200);
+      await resetForAnotherRegistration();
+      assert.ok(document.activeElement === document.getElementById('eventTitle'), 'fokus je na začátku formuláře');
+    }, { parsePicker: true });
+  });
+});
+
+test('#387 během načítání obsazenosti je místo výběru lůžka text a opožděná chyba starého dotazu nic nezmění', async () => {
+  await withFullEdition({}, async (ctx) => {
+    await withPage(ctx, async (page) => {
+      fillEverything(page, ctx.custom);
+      assert.equal((await page.submit()).status, 200);
+      let failOld;
+      let releaseNew;
+      let count = 0;
+      const passThrough = globalThis.fetch;
+      interceptFetch((url) => {
+        if (!isRooms(url)) return undefined;
+        count += 1;
+        return count === 1
+          ? new Promise((_, reject) => { failOld = () => reject(new Error('offline')); })
+          : new Promise((resolve) => { releaseNew = () => resolve(passThrough(url)); });
+      });
+      const late = loadAccommodationData(ctx.slug);
+      const reset = resetForAnotherRegistration();
+      while (!releaseNew) await new Promise((r) => setImmediate(r));
+      assert.match(page.document.getElementById('accommodationPickerRoot').textContent, /Načítám přehled/);
+      assert.deepEqual(['first_name', 'email', 'allergies'].map((k) => page.el(k).value), ['', '', 'Žádné']);
+      failOld();
+      await late;
+      assert.equal(participantAccState.status, 'loading');
+      releaseNew();
+      await reset;
+      assert.equal(participantAccState.status, 'ready');
+      await assertLikeFresh(ctx, page);
+    }, { parsePicker: true });
   });
 });
