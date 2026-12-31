@@ -4,8 +4,10 @@
 //  a pravidla formuláře do existujícího ročníku. Neprázdné části cíle přeskočí.
 // =============================================================================
 
-import { db, tx, audit } from '../../db.js';
+import { db, tx, audit, bumpSheetsSyncRevision } from '../../db.js';
+import { FIELDS, columnsForForm } from '../../fields.js';
 import { nowLocal } from '../../validate.js';
+import { conditionFields } from '../../domain/form-rules.js';
 import { checkSystemValue } from '../../domain/catalog-values.js';
 import { auditCatalogChange, findCatalog, listColumns } from './catalogs.repo.js';
 import { findFormById, updateForm } from './forms.repo.js';
@@ -80,7 +82,7 @@ function copyCatalogGroup(slugs, sourceFormId, targetFormId, actor) {
           const sourceLinkId = targetToSourceCatalog.get(col.linkCatalogId);
           data[col.key] = remapLink({ ...col, linkCatalogId: sourceLinkId }, srcData[col.key], rowIdMaps);
           // Povinný odkaz na nepřevzatý (např. archivovaný) řádek → řádek nekopírovat, aby nevznikl sirotek.
-          if (col.required && !col.multi && data[col.key] === null) orphaned = true;
+          if (col.required && (col.multi ? !data[col.key].length : data[col.key] === null)) orphaned = true;
         } else {
           const checked = checkSystemValue(col, srcData[col.key]);
           if (!checked.ok) throw new EditionImportError(`${source.name} – „${srcData.name || `#${r.id}`}“ ve zdrojovém ročníku: ${checked.error}`);
@@ -116,6 +118,13 @@ function copyFieldsConfig(source, target, actor) {
   for (const key of customFieldKeys()) {
     if (!(key in next)) next[key] = target.fieldsConfig?.[key] || { deleted: true, enabled: false };
   }
+  // Napojení na tabulku, kterou cíl nemá, se nepřevezme: pole se vrátí ke svému výchozímu zdroji.
+  for (const [key, cfg] of Object.entries(next)) {
+    const slug = cfg?.catalogSource?.catalog;
+    if (!slug || findCatalog(slug, { formId: target.id })) continue;
+    const { catalogSource: _missing, ...rest } = cfg;
+    next[key] = rest;
+  }
   updateForm(target.id, { fieldsConfig: next });
   audit({
     actor,
@@ -128,7 +137,12 @@ function copyFieldsConfig(source, target, actor) {
 
 function copyRules(source, target, actor) {
   if (getFormRules(target.id).length) return { skipped: 'cílový ročník už má vlastní pravidla' };
-  const rules = getFormRules(source.id);
+  // Pravidlo na otázku, kterou cíl nepoužívá, by tam nešlo ani uložit.
+  const known = new Set(columnsForForm(FIELDS, findFormById(target.id).fieldsConfig).map((f) => f.key));
+  const rules = getFormRules(source.id).filter((rule) => [
+    ...conditionFields(rule.when),
+    ...rule.then.flatMap((a) => [a.field, ...(a.fields || [])]),
+  ].every((key) => !key || known.has(key)));
   saveFormRules(target.id, rules);
   audit({
     actor,
@@ -152,7 +166,8 @@ export function importFromEdition({ sourceFormId, targetFormId, parts, actor = '
     throw new EditionImportError('Neplatný zdrojový nebo cílový ročník.');
   }
   if (numSource === numTarget) throw new EditionImportError('Zdrojový a cílový ročník musí být různé.');
-  const wanted = [...new Set(Array.isArray(parts) ? parts : [])].filter((p) => p in EDITION_IMPORT_PARTS);
+  const wanted = [...new Set(Array.isArray(parts) ? parts : [])].filter((p) => p in EDITION_IMPORT_PARTS)
+    .sort((a, b) => (a === 'rules') - (b === 'rules')); // pravidla až po nastavení polí, podle kterého se kontrolují
   if (!wanted.length) throw new EditionImportError('Vyberte, co se má převzít.');
 
   return tx(() => {
@@ -174,6 +189,7 @@ export function importFromEdition({ sourceFormId, targetFormId, parts, actor = '
         }
       }
     }
+    if (result.copied.length) bumpSheetsSyncRevision();
     return result;
   });
 }

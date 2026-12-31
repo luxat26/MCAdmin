@@ -34,6 +34,7 @@
 > **Produkční tickety (2026-12-17):** uzavřené `#9–#32`, `#35`; otevřené `#33`, `#34`, `#36`–`#40` → **hotové zadání (rozhodnutí, `file:line`, testy, AC) v [`docs/TICKETS-2026-12.md`](docs/TICKETS-2026-12.md)**, řádky 🎫 níže. Přepisy porad: `porady/` (mimo Git).
 
 ### P1 – Nejvyšší priorita (produkční opravy)
+* **Dávka `status:ready` Issue ve větvi `claude/friendly-meitner-r3xdgs` ([PR #561](https://github.com/luxat26/MCAdmin/pull/561), čeká na merge):** #359, #360, #362, #364 (bez bodu 2 – spor s #377), #368, #372, #373, #382, #387, #388, #392, #393, #396, #397, #402–#404, #407, #410, #412–#415, #417, #421 + zbytky #361, #363 a #374. Hesla relayů z Railway migrace `034` jednou uloží k adresám v nastavení Pošty (#368), nic se nedoplňuje ručně.
 * **Issue #428 – Historie Pošty & Live:** opravené závody při načítání detailu, zámky mutací šablon/kampaní, aktivní šablona a čištění progressu; připraveno v PR.
 * **Issue #435 – Form Studio:** opravená výchozí sekce vlastní otázky, odstraněné mrtvé reference a přesné zvýraznění vybraného pokoje; implementováno ve větvi `fix/issue-435-form-studio`, čeká na review.
 * **Issue #440 – Form Studio & Servis / Mobil:** opravená třída ubytování, `100dvh`, přetékání pravidel/modálů a dlouhé hodnoty v servisním okně; připraveno k review.

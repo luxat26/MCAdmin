@@ -245,7 +245,7 @@ export function getFieldOptionsMeta(formId, field, override = null, catalogState
   const activeSource = override?.catalogSource !== undefined ? override.catalogSource : field.catalogSource;
   const isWorkshopTerms = activeSource?.catalog === 'workshop_terms';
   return withOccupancy(active, counts).map((item) => {
-    const base = { value: item.value, label: item.label, capacity: item.capacity, taken: item.taken, left: item.left, full: item.full };
+    const base = { id: item.workshopRowId ?? item.rowId, value: item.value, label: item.label, capacity: item.capacity, taken: item.taken, left: item.left, full: item.full };
     if (!isWorkshopTerms) return base;
     return {
       ...base,

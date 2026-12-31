@@ -32,7 +32,7 @@ export function closeAllLiquidPopovers() {
 /**
  * Shows a popover next to its control. Escape closes it and returns the focus to `button`.
  * @param {{ el: HTMLElement, anchor: HTMLElement, button: HTMLElement, onClose?: Function }} popover
- * @param {{ minWidth?: number, maxHeight?: number, matchAnchorWidth?: boolean }} size
+ * @param {{ minWidth?: number, minHeight?: number, maxHeight?: number, matchAnchorWidth?: boolean }} size
  */
 export function openPopover(popover, size) {
   closeAllLiquidPopovers();
@@ -81,7 +81,7 @@ function attachGlobalPopoverListeners() {
   );
 }
 
-function positionPopover(popoverEl, anchorEl, { minWidth = 220, maxHeight = 290, matchAnchorWidth = true } = {}) {
+function positionPopover(popoverEl, anchorEl, { minWidth = 220, minHeight = 140, maxHeight = 290, matchAnchorWidth = true } = {}) {
   const rect = anchorEl.getBoundingClientRect();
   const vw = window.innerWidth || 1024;
   const vh = window.innerHeight || 768;
@@ -97,7 +97,9 @@ function positionPopover(popoverEl, anchorEl, { minWidth = 220, maxHeight = 290,
   const spaceBelow = vh - rect.bottom - gap - 12;
   const spaceAbove = rect.top - gap - 12;
   const openUp = spaceBelow < 210 && spaceAbove > spaceBelow;
-  const available = Math.max(140, Math.min(maxHeight, openUp ? spaceAbove : spaceBelow));
+  // On a low screen the popover rather covers its control than leaves the window (#387).
+  const available = Math.min(vh - 2 * gap, Math.max(minHeight, Math.min(maxHeight, openUp ? spaceAbove : spaceBelow)));
+  const furthest = vh - gap - available;
 
   popoverEl.style.width = `${Math.round(clampedWidth)}px`;
   popoverEl.style.left = `${Math.round(left)}px`;
@@ -105,11 +107,11 @@ function positionPopover(popoverEl, anchorEl, { minWidth = 220, maxHeight = 290,
 
   if (openUp) {
     popoverEl.classList.add('is-top');
-    popoverEl.style.bottom = `${Math.round(vh - rect.top + gap)}px`;
+    popoverEl.style.bottom = `${Math.round(Math.max(gap, Math.min(vh - rect.top + gap, furthest)))}px`;
     popoverEl.style.top = 'auto';
   } else {
     popoverEl.classList.remove('is-top');
-    popoverEl.style.top = `${Math.round(rect.bottom + gap)}px`;
+    popoverEl.style.top = `${Math.round(Math.max(gap, Math.min(rect.bottom + gap, furthest)))}px`;
     popoverEl.style.bottom = 'auto';
   }
 }

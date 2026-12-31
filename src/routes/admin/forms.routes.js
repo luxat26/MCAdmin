@@ -15,12 +15,13 @@ import {
   getCurrentEditionFormId,
   setCurrentEditionFormId
 } from '../../db.js';
-import { FIELDS, COLUMNS } from '../../fields.js';
+import { FIELDS, COLUMNS, columnsForForm } from '../../fields.js';
 import { actorOf } from '../../auth.js';
 import { config } from '../../config.js';
 import { requireSuperadmin } from './middleware.js';
 import { requestSync, removeSyncedViewByViewId, updateSyncedViewConfig } from '../../sheets.js';
 import { invalidateCatalogState } from '../../services/catalog-options.service.js';
+import { broadcastAllPublicCardsUpdate } from '../../services/kiosk-events.service.js';
 import { syncRegistrationColumns } from '../../db/migrations.js';
 import { listViews, saveView, deleteView } from '../../db/repos/views.repo.js';
 import { getFormRules, saveFormRules } from '../../db/repos/form-rules.repo.js';
@@ -129,7 +130,7 @@ formsRouter.put('/forms/:id/rules', (req, res) => {
   if (!form) return res.status(404).json({ error: 'Formulář nenalezen.' });
   let rules;
   try {
-    rules = normalizeRules(req.body?.rules, { fieldKeys: FIELDS.map((f) => f.key) });
+    rules = normalizeRules(req.body?.rules, { fieldKeys: columnsForForm(FIELDS, form.fieldsConfig).map((f) => f.key) });
   } catch (e) {
     if (e instanceof RuleError) return res.status(400).json({ error: e.message });
     throw e;
@@ -162,6 +163,10 @@ formsRouter.post('/forms/:id/import-from', (req, res) => {
       actor: actorOf(req.user),
     });
     invalidateCatalogState(targetFormId);
+    if (result.copied.length) {
+      requestSync();
+      broadcastAllPublicCardsUpdate();
+    }
     res.json({ ok: true, ...result });
   } catch (e) {
     if (e instanceof EditionImportError) return res.status(e.status).json({ error: e.message });

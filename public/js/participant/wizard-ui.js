@@ -79,10 +79,33 @@ export function getSavedTheme() {
 export function getSlugFromLocation() {
   const parts = window.location.pathname.split('/').filter(Boolean);
   if ((parts[0] === 'f' || parts[0] === 'r') && parts[1]) {
-    return decodeURIComponent(parts[1]);
+    try { return decodeURIComponent(parts[1]); } catch { return parts[1]; } // a broken link ends as an unknown form
   }
   const params = new URLSearchParams(window.location.search);
   return params.get('form') || 'hlavni-2026';
+}
+
+/**
+ * Shows one of the page states: loading, the open form, or the card saying why there is no form.
+ * @param {'loading'|'form'|'closed'} state
+ * @param {{ title?: string, text?: string, canRetry?: boolean }} [card] content of the `closed` card
+ */
+export function showFormState(state, { title = '', text = '', canRetry = false } = {}) {
+  for (const [id, owner] of [['loadingCard', 'loading'], ['activeFormView', 'form'], ['closedCard', 'closed']]) {
+    document.getElementById(id).style.display = state === owner ? 'block' : 'none';
+  }
+  if (state !== 'closed') return;
+  document.getElementById('closedTitle').textContent = title;
+  document.getElementById('closedText').textContent = text;
+  document.getElementById('closedRetryBtn').style.display = canRetry ? '' : 'none';
+}
+
+/** Moves the keyboard focus to the title of what the page shows now, the form or the closed card (#387). */
+export function focusFormStart() {
+  const isFormShown = document.getElementById('activeFormView').style.display !== 'none';
+  const title = document.getElementById(isFormShown ? 'eventTitle' : 'closedTitle');
+  title.setAttribute?.('tabindex', '-1');
+  title.focus?.({ preventScroll: true });
 }
 
 /**
@@ -130,12 +153,14 @@ export function centerActiveStep() {
  */
 export function renderWizardStepView({ wizardSteps = [], currentStepIndex = 0, direction = 0, isStepComplete } = {}) {
   const progressBar = document.getElementById('stepsProgressBar');
+  const hadFocus = !!document.activeElement && !!progressBar.contains?.(document.activeElement);
   progressBar.innerHTML = wizardSteps.map((s, idx) => {
     const isCompleted = idx !== currentStepIndex && typeof isStepComplete === 'function' && isStepComplete(idx);
     const stateClass = idx === currentStepIndex ? 'active' : isCompleted ? 'completed' : '';
     const numContent = isCompleted ? '✓' : idx + 1;
-    return `<div class="step-indicator ${stateClass}" onclick="jumpToWizardStep(${idx})"><span class="step-num">${numContent}</span><span>${escapeHtml(s.title)}</span></div>`;
+    return `<button type="button" class="step-indicator ${stateClass}"${idx === currentStepIndex ? ' aria-current="step"' : ''} onclick="jumpToWizardStep(${idx})"><span class="step-num">${numContent}</span><span>${escapeHtml(s.title)}</span></button>`;
   }).join('');
+  if (hadFocus) progressBar.querySelector('.step-indicator.active')?.focus?.({ preventScroll: true }); // the redraw replaced the pressed button
   centerActiveStep();
 
   wizardSteps.forEach((s, idx) => {
@@ -200,7 +225,8 @@ export function clearAllErrors() {
 }
 
 /**
- * Clears the validation error message and styling for a single field key; the last corrected error takes the banner along.
+ * Clears the validation error message and styling for a single field key. The last corrected error takes the banner along,
+ * only errors without a visible field stay there.
  * @param {string} key
  */
 export function clearSingleFieldError(key) {
@@ -210,7 +236,9 @@ export function clearSingleFieldError(key) {
   const inputEl = document.getElementById(`f_${key}`) || document.getElementById(key);
   if (inputEl) { inputEl.classList.remove('has-error'); syncLiquidControlError(inputEl, false); }
   if (hadError) repositionPopover();
-  if (hadError && !document.querySelector('.field-error-msg.visible')) hideErrorBanner();
+  if (!hadError || document.querySelector('.field-error-msg.visible')) return;
+  if (bannerRest) showErrorBanner(bannerRest);
+  else hideErrorBanner();
 }
 
 /**
@@ -237,10 +265,23 @@ export function isFieldErrorVisible(key) {
 }
 
 /**
+ * Is the field marked with an error now?
+ * @param {string} key
+ * @returns {boolean}
+ */
+export function isFieldMarked(key) {
+  return !!document.getElementById(`err-${key}`)?.classList.contains('visible');
+}
+
+let bannerRest = '';
+
+/**
  * Shows the top non-blocking Czech error banner.
  * @param {string} msg
+ * @param {string} [rest] the part that stays when all marked fields are corrected
  */
-export function showErrorBanner(msg) {
+export function showErrorBanner(msg, rest = '') {
+  bannerRest = rest;
   const banner = document.getElementById('errorBanner');
   banner.textContent = msg;
   banner.className = 'alert-banner error';
@@ -261,6 +302,7 @@ export function revealErrorBanner() {
  * Hides and clears the top alert banner.
  */
 export function hideErrorBanner() {
+  bannerRest = '';
   const banner = document.getElementById('errorBanner');
   banner.textContent = '';
   banner.className = 'alert-banner';

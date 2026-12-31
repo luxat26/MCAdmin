@@ -3,6 +3,7 @@
 // =============================================================================
 
 import { nowLocal } from '../../validate.js';
+import { normalizeScannedUid } from '../../domain/nfc-uid.js';
 import { db, tx, audit } from '../../db.js';
 import {
   parseMealEntitlements, normalizeMealChoice, mealLabel, MEAL_DISH_FIELDS
@@ -29,7 +30,7 @@ function mealInfoFor(row, day, type, allowedColumns) {
  * @returns {object} status ok | already_done | ineligible | not_found (+ warning u nečitelného nároku)
  */
 export function scanMeal({ nfcUid, day, type, force = false, actor = 'Admin', allowedColumns = [] } = {}) {
-  const cleanUid = String(nfcUid ?? '').trim();
+  const cleanUid = normalizeScannedUid(nfcUid);
   if (!cleanUid) throw Object.assign(new Error('Chybí NFC UID kód k ověření.'), { status: 400 });
   const choice = normalizeMealChoice(day, type);
   const label = mealLabel(choice.day, choice.type);

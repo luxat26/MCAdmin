@@ -3,17 +3,20 @@
 // ==========================================================================
 
 import { normalizeLang, t, countWords } from './lecturer/i18n.js';
-import { escapeHtml, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue, readFieldFromDom, loc } from './lecturer/schema-fields.js';
+import { escapeHtml, fieldValueFromCatalog, fieldValueToCatalog, validateFieldValue, readFieldFromDom } from './lecturer/schema-fields.js';
 import { emptyStayOffer, stayRedrawFocus } from './lecturer/stay-plan.js';
-import { syncCapacityInput } from './lecturer/capacity-range.js';
+import { moveNearestCapacityThumb, syncCapacityInput } from './lecturer/capacity-range.js';
 import { clearDraft, readDraft, restoreDraft, sessionSignature } from './lecturer/draft.js';
 import { computeScaledDimensions, compressImageFile } from './lecturer/image-utils.js';
 import {
   portalState, resetPortalStateForTest, portalFetch, persistDraft, PHOTO_KEY, ATT_KEY, valuesFor, createEmptyLecturer, createEmptyWorkshop,
-  fieldsOf, shownLecturerFields, fieldDomId, fieldErrKey, byId, isUploadingFile,
+  fieldsOf, fieldDomId, fieldErrKey, byId, isUploadingFile,
 } from './lecturer/state.js';
+import {
+  applyFieldErrorDom, dropWorkshopErrors, parseErrKey, relocalizeErrors, setFileError, syncErrorBanner, validatePortalForm, workshopNameError,
+} from './lecturer/field-errors.js';
 import { uploadAttachmentFile } from './lecturer/upload.js';
-import { renderCurrentView, renderFormSections, renderProfileSection, renderUploadField, renderWorkshopsSection } from './lecturer/render.js';
+import { renderCurrentView, syncThemeButton, renderFormSections, renderProfileSection, renderUploadField, renderWorkshopsSection } from './lecturer/render.js';
 
 export { escapeHtml, computeScaledDimensions, compressImageFile, portalState, resetPortalStateForTest, portalFetch, persistDraft, uploadAttachmentFile, renderCurrentView };
 
@@ -37,12 +40,7 @@ export function applyLecturerTheme(theme) {
   if (isDark) document.documentElement?.setAttribute?.('data-theme', 'dark');
   else document.documentElement?.removeAttribute?.('data-theme');
   try { localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light'); } catch {}
-  const btn = byId('lecThemeToggleBtn');
-  if (btn) {
-    btn.textContent = isDark ? '☀️' : '🌙';
-    btn.setAttribute?.('aria-pressed', isDark ? 'true' : 'false');
-    btn.setAttribute?.('title', t(portalState.lang, isDark ? 'themeLightTitle' : 'themeDarkTitle'));
-  }
+  syncThemeButton();
 }
 
 /** Toggles between light and dark theme. */
@@ -108,7 +106,9 @@ export async function loadPortalSchema() {
 /** Switches active language ('cs' | 'en') while preserving form inputs. @param {'cs'|'en'} lang */
 export function setLanguage(lang) {
   syncDomToState();
+  const prevLang = portalState.lang;
   portalState.lang = normalizeLang(lang);
+  relocalizeErrors(prevLang);
   if (typeof document !== 'undefined') document.documentElement.lang = portalState.lang;
   if (typeof window !== 'undefined' && window.history?.replaceState && window.location) {
     try { const u = new URL(window.location.href); u.searchParams.set('lang', portalState.lang); window.history.replaceState({}, '', u.toString()); } catch {}
@@ -138,16 +138,17 @@ export async function handleLookupSubmit(event) {
 /** Handles recovery email submission on the invalid/expired token view. @param {Event} [event] */
 export async function handleRecoverySubmit(event) {
   event?.preventDefault?.();
+  if (portalState.isRecovering) return;
   const lang = portalState.lang, email = (byId('lecRecoveryEmailInput')?.value ?? '').trim().toLowerCase();
   if (!EMAIL_RE.test(email)) { portalState.recoveryError = t(lang, 'lookupInvalidEmail'); renderCurrentView(); return; }
-  portalState.recoveryError = '';
+  portalState.recoveryError = ''; portalState.isRecovering = true; renderCurrentView();
   try {
     const res = await portalFetch('/api/lecturer-portal/lookup', { method: 'POST', body: { email, lang } });
     portalState.email = email;
     if (res.exists) portalState.mode = 'magicSent';
     else portalState.recoveryError = t(lang, 'recoveryNotFound');
   } catch (err) { portalState.recoveryError = err.message || t(lang, 'errGenericNetwork'); }
-  renderCurrentView();
+  finally { portalState.isRecovering = false; renderCurrentView(); }
 }
 
 /** Loads lecturer session via Magic-Link token. @param {string} token @param {{ adoptLecturerLang?: boolean }} [options={}] */
@@ -173,7 +174,9 @@ export function removeWorkshopCard(index) {
   syncDomToState();
   const ws = portalState.workshops[index];
   if (!ws || ws.id || portalState.workshops.length <= 1) return;
-  portalState.workshops.splice(index, 1); renderFormSections();
+  portalState.workshops.splice(index, 1);
+  dropWorkshopErrors(index);
+  renderFormSections();
 }
 
 /** Cancels or restores a workshop without blocking dialog; persists saved cards while preserving unsaved edits. @param {number} index */
@@ -193,45 +196,6 @@ export async function toggleWorkshopArchived(index) {
   renderFormSections();
 }
 
-function fieldErrorLabel(errKey) {
-  const lang = portalState.lang;
-  const isLecturer = errKey.startsWith('lecturer.');
-  const parts = errKey.split('.');
-  const wsIndex = isLecturer ? null : Number(parts[1]);
-  const key = isLecturer ? parts.slice(1).join('.') : parts.slice(2).join('.');
-  const field = fieldsOf(isLecturer ? 'lecturer' : 'workshop').find((f) => f.key === key);
-  const label = field ? loc(field.label, lang) : key;
-  return wsIndex === null ? label : `${t(lang, 'wsTitlePrefix')} #${wsIndex + 1}: ${label}`;
-}
-
-function syncErrorBanner() {
-  const keys = Object.keys(portalState.fieldErrors);
-  portalState.formError = keys.length ? t(portalState.lang, 'errFixFields', { fields: keys.map(fieldErrorLabel).join(', ') }) : '';
-  const banner = byId('lecErrorBanner');
-  if (banner) { banner.textContent = portalState.formError; banner.className = portalState.formError ? 'alert-banner error' : 'alert-banner'; }
-}
-
-function validatePortalForm() {
-  const lang = portalState.lang, errors = {}, seenNames = new Set();
-  const check = (values, wsIndex, fields) => {
-    for (const f of fields) {
-      const msg = validateFieldValue(f, values[f.key], lang);
-      if (msg) errors[fieldErrKey(wsIndex, f.key)] = msg;
-    }
-  };
-  check(portalState.lecturer, null, shownLecturerFields());
-  portalState.workshops.forEach((ws, i) => {
-    check(ws.values, i, fieldsOf('workshop'));
-    const cleanName = String(ws.values.name || '').trim().toLowerCase();
-    if (!cleanName || errors[`ws.${i}.name`]) return;
-    if (seenNames.has(cleanName)) errors[`ws.${i}.name`] = t(lang, 'errWorkshopNameDuplicate');
-    seenNames.add(cleanName);
-  });
-  portalState.fieldErrors = errors;
-  syncErrorBanner();
-  return Object.keys(errors).length === 0;
-}
-
 function resolveEditedField(target) {
   if (!target) return null;
   let errKey = target.closest?.('[data-err-key]')?.getAttribute?.('data-err-key') || '';
@@ -241,35 +205,8 @@ function resolveEditedField(target) {
     if (!m) return null;
     errKey = m[1] === undefined ? `lecturer.${m[2]}` : `ws.${m[1]}.${m[2]}`;
   }
-  const isLecturer = errKey.startsWith('lecturer.');
-  const parts = errKey.split('.');
-  const wsIndex = isLecturer ? null : Number(parts[1]);
-  const key = isLecturer ? parts.slice(1).join('.') : parts.slice(2).join('.');
-  const field = fieldsOf(isLecturer ? 'lecturer' : 'workshop').find((f) => f.key === key);
-  const values = isLecturer ? portalState.lecturer : portalState.workshops[wsIndex]?.values;
+  const { wsIndex, key, field, values } = parseErrKey(errKey);
   return field && values ? { errKey, field, wsIndex, values, domId: fieldDomId(wsIndex, key) } : null;
-}
-
-function applyFieldErrorDom(errKey, msg, { target = null, domId = '' } = {}) {
-  if (msg) portalState.fieldErrors[errKey] = msg;
-  else delete portalState.fieldErrors[errKey];
-  const errEl = byId(`err-${errKey}`);
-  if (errEl) { errEl.textContent = msg; errEl.classList?.toggle('visible', Boolean(msg)); }
-  const hasErr = Boolean(msg);
-  target?.closest?.('.field-item')?.querySelectorAll?.('.field-input, .field-select, .field-textarea, .lec-radio-row, .lec-choice-grid, .lec-cap')
-    .forEach((node) => node.classList?.toggle('has-error', hasErr));
-  target?.classList?.toggle?.('has-error', hasErr);
-  byId(domId)?.classList?.toggle?.('has-error', hasErr);
-}
-
-function workshopNameError(wsIndex, nameField) {
-  const lang = portalState.lang;
-  const val = portalState.workshops[wsIndex]?.values?.name;
-  const baseMsg = validateFieldValue(nameField, val, lang);
-  if (baseMsg) return baseMsg;
-  const clean = String(val || '').trim().toLowerCase();
-  const isDup = clean && portalState.workshops.some((ws, idx) => idx !== wsIndex && String(ws.values.name || '').trim().toLowerCase() === clean);
-  return isDup ? t(lang, 'errWorkshopNameDuplicate') : '';
 }
 
 function revalidateEditedField(target) {
@@ -334,6 +271,7 @@ export async function handlePortalSubmit(event) {
     if (serverErrors && typeof serverErrors === 'object') {
       portalState.fieldErrors = Object.fromEntries(Object.entries(serverErrors).map(([k, v]) => [k.replace(/^workshops\./, 'ws.'), String(v)]));
     }
+    if (typeof window !== 'undefined') window.scrollTo?.({ top: 0, behavior: 'smooth' }); // the message is above the form
   }
   finally { portalState.isSubmitting = false; renderCurrentView(); }
 }
@@ -361,13 +299,14 @@ function bindDomEvents() {
     if (!btn) return;
     portalState.draftDirty = true;
     const action = btn.getAttribute('data-action'), idx = Number(btn.getAttribute('data-ws')), ws = portalState.workshops[idx];
-    if (action === 'remove-photo') { syncDomToState(); portalState.lecturer[PHOTO_KEY] = null; renderProfileSection(); }
+    if (action === 'remove-photo') { syncDomToState(); portalState.lecturer[PHOTO_KEY] = null; setFileError(fieldErrKey(null, PHOTO_KEY), ''); renderProfileSection(); }
     else if (action === 'remove-ws') removeWorkshopCard(idx);
     else if (action === 'toggle-archive') toggleWorkshopArchived(idx);
     else if (action === 'remove-ws-att' && ws) {
       syncDomToState();
       const attId = Number(btn.getAttribute('data-att-id'));
       ws.values[ATT_KEY] = (ws.values[ATT_KEY] || []).filter((id) => id !== attId);
+      setFileError(fieldErrKey(idx, ATT_KEY), '');
       renderFormSections();
     }
   };
@@ -390,24 +329,25 @@ function bindDomEvents() {
     syncDomToState();
     if (slug === 'lecturers') {
       const errKey = fieldErrKey(null, PHOTO_KEY);
-      portalState.isUploadingPhoto = true; delete portalState.fieldErrors[errKey]; renderUploadField();
+      portalState.isUploadingPhoto = true; setFileError(errKey, ''); renderUploadField();
       try { await uploadAttachmentFile(files[0], { ownerSlug: 'lecturers' }); }
-      catch (err) { portalState.fieldErrors[errKey] = err.message; }
+      catch (err) { setFileError(errKey, err.message); }
       finally { portalState.isUploadingPhoto = false; renderUploadField(); }
       return;
     }
     const ws = portalState.workshops[Number(el.getAttribute('data-ws'))];
     if (!ws) return;
     const wsIndex = () => portalState.workshops.indexOf(ws); // cards may be removed during the upload; -1 = this one was
-    ws.isUploading = true; delete portalState.fieldErrors[fieldErrKey(wsIndex(), ATT_KEY)]; renderUploadField(ws);
+    ws.isUploading = true; setFileError(fieldErrKey(wsIndex(), ATT_KEY), ''); renderUploadField(ws);
     try { for (const f of files) if (wsIndex() >= 0) await uploadAttachmentFile(f, { ownerSlug: 'workshops', wsIndex: wsIndex() }); }
-    catch (err) { if (wsIndex() >= 0) portalState.fieldErrors[fieldErrKey(wsIndex(), ATT_KEY)] = err.message; }
+    catch (err) { if (wsIndex() >= 0) setFileError(fieldErrKey(wsIndex(), ATT_KEY), err.message); }
     finally { ws.isUploading = false; renderUploadField(ws); }
   };
   for (const box of [byId('lecProfileContainer'), byId('lecWorkshopsContainer')]) {
     box?.addEventListener('input', onInput);
     box?.addEventListener('click', onClick);
     box?.addEventListener('change', onChange);
+    box?.addEventListener('pointerdown', moveNearestCapacityThumb);
   }
   window.addEventListener?.('pagehide', () => { clearTimeout(draftTimer); syncDomToState(); persistDraft(); });
 }

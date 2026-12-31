@@ -94,13 +94,27 @@ function renderSuccessSummary() {
   box.innerHTML = `${rowsHtml}<div class="lec-summary-heading">${escapeHtml(t(lang, 'summaryWorkshopsTitle', { count: portalState.workshops.length }))}</div>${wsHtml}`;
 }
 
+/** Icon, state and localized labels of the theme switch. */
+export function syncThemeButton() {
+  const btn = byId('lecThemeToggleBtn');
+  if (!btn) return;
+  const isDark = document.documentElement?.getAttribute?.('data-theme') === 'dark';
+  btn.textContent = isDark ? '☀️' : '🌙';
+  btn.setAttribute?.('aria-pressed', String(isDark));
+  btn.setAttribute?.('aria-label', t(portalState.lang, 'themeToggleAria'));
+  btn.setAttribute?.('title', t(portalState.lang, isDark ? 'themeLightTitle' : 'themeDarkTitle'));
+}
+
 /** Renders active view and localized copy into the DOM. */
 export function renderCurrentView() {
   if (typeof document === 'undefined') return;
   const lang = portalState.lang;
   if (typeof document.title === 'string') document.title = t(lang, 'docTitle');
-  byId('lecLangCsBtn')?.classList?.toggle('is-active', lang === 'cs');
-  byId('lecLangEnBtn')?.classList?.toggle('is-active', lang === 'en');
+  for (const [id, code] of [['lecLangCsBtn', 'cs'], ['lecLangEnBtn', 'en']]) {
+    byId(id)?.classList?.toggle('is-active', lang === code);
+    byId(id)?.setAttribute?.('aria-pressed', String(lang === code));
+  }
+  syncThemeButton();
 
   const views = { loading: 'lecLoadingCard', tokenError: 'lecTokenErrorCard', lookup: 'lecLookupView', magicSent: 'lecMagicSentCard', form: 'lecFormView', success: 'lecSuccessCard' };
   for (const [m, id] of Object.entries(views)) { const el = byId(id); if (el) el.style.display = portalState.mode === m ? 'block' : 'none'; }
@@ -124,6 +138,9 @@ export function renderCurrentView() {
   const lookupInput = byId('lecLookupEmailInput');
   if (lookupInput) { lookupInput.placeholder = t(lang, 'lookupEmailPlaceholder'); if (portalState.email && !lookupInput.value) lookupInput.value = portalState.email; }
   setElText('lecMagicSentText', t(lang, 'magicSentText', { email: portalState.email }));
+  const recoveryInput = byId('lecRecoveryEmailInput'), recoveryBtn = byId('lecRecoverySubmitBtn');
+  if (recoveryInput) recoveryInput.placeholder = t(lang, 'lookupEmailPlaceholder');
+  if (recoveryBtn) recoveryBtn.disabled = portalState.isRecovering;
   setElText('lecRecoveryError', portalState.recoveryError || '');
   byId('lecRecoveryError')?.classList?.toggle('visible', Boolean(portalState.recoveryError));
 

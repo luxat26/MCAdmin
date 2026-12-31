@@ -3,6 +3,7 @@
 //  Izolováno od admin skriptů (ADR-005); veškerý dynamický text přes escapeHtml().
 // ==========================================================================
 
+import { placesBadgeHtml } from './catalog-options.js';
 import { escapeHtml } from './wizard-ui.js';
 
 const DETAIL_KEYS = ['category', 'briefDescription', 'interactionRate', 'targetAudience', 'whatToBring', 'lecturerPhotoUrl'];
@@ -75,10 +76,11 @@ export function renderWorkshopCardHtml(meta, { isSelected = false, canChoose = f
   const bring = String(meta.whatToBring ?? '').trim();
 
   const photoHtml = photoUrl
-    ? `<img class="ws-card-photo" src="${escapeHtml(photoUrl)}" alt="${escapeHtml(lecturer || title || 'Lektor')}" loading="lazy">`
+    ? `<img class="ws-card-photo" src="${escapeHtml(photoUrl)}" alt="${escapeHtml(lecturer || title || 'Lektor')}" loading="lazy" onerror="this.remove()">`
     : '';
   const lecturerHtml = lecturer ? `<div class="ws-card-lecturer">${escapeHtml(lecturer)}</div>` : '';
   const badges = [
+    placesBadgeHtml(meta),
     category ? `<span class="ws-badge">${escapeHtml(category)}</span>` : '',
     interaction ? `<span class="ws-badge is-interaction">${escapeHtml(interaction)}</span>` : '',
   ].filter(Boolean);

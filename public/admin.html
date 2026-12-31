@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=56">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E⛺%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/win98.css?v=57">
 </head>
 <body>
 
@@ -157,10 +158,10 @@
                 👑 <b>Superadmin</b> (vidí všechny sloupce, edituje, maže, exportuje, řídí práva)
               </button>
               <button class="win-btn" onclick="devSwitchTo('pepik@test.local')">
-                👤 <b>Pepík Novák</b> (vidí POUZE 3 sloupce: Jméno, Příjmení, E-mail; nic víc)
+                👤 <b>Pepík Novák</b> (vidí 6 sloupců: jméno, příjmení, e-mail, telefon, církev, skupina; smí editovat)
               </button>
               <button class="win-btn" onclick="devSwitchTo('jana@test.local')">
-                📦 <b>Jana Dvořáková</b> (Logistika, strava, trička; smí exportovat, nesmí editovat)
+                📦 <b>Jana Dvořáková</b> (Kuchyně: jméno, strava a alergie; smí exportovat a statistiky, nesmí editovat)
               </button>
               <button class="win-btn" onclick="devSwitchTo('novacek@test.local')">
                 ⏳ <b>Nováček Čekající</b> (stav 'pending', čeká na schválení, nevidí nic)
@@ -200,8 +201,8 @@
           <select id="roleSwitcherSelect" class="win-select" style="font-size: 11px; padding: 1px 3px;" onchange="onRoleSwitcherChange(this.value)">
             <option value="">-- Přepnout uživatele --</option>
             <option value="superadmin@test.local">👑 Superadmin (všechna práva)</option>
-            <option value="pepik@test.local">👤 Pepík (pouze 3 sloupce)</option>
-            <option value="jana@test.local">📦 Jana (Logistika &amp; Export)</option>
+            <option value="pepik@test.local">👤 Pepík (6 sloupců, editace)</option>
+            <option value="jana@test.local">📦 Jana (Kuchyně, export)</option>
             <option value="novacek@test.local">⏳ Nováček (Čekající)</option>
           </select>
         </div>
@@ -1856,19 +1857,19 @@
       </div>
       <form onsubmit="submitCreateForm(event)" style="padding: 12px; background: var(--w98-gray);">
         <div class="form-group" style="margin-bottom: 8px;">
-          <label style="font-weight: bold; font-size: 11px;">Název:</label>
-                <input type="text" id="newFormTitle" class="win-input" required placeholder="Např. Letní kemp 2026" oninput="autoGenerateSlug(this.value)" style="width: 100%;" aria-label="Název formuláře">
+          <label for="newFormTitle" style="font-weight: bold; font-size: 11px;">Název:</label>
+                <input type="text" id="newFormTitle" class="win-input" required maxlength="80" placeholder="Např. Letní kemp 2026" oninput="autoGenerateSlug(this.value)" style="width: 100%;" aria-label="Název formuláře">
         </div>
         <div class="form-group" style="margin-bottom: 8px;">
-          <label style="font-weight: bold; font-size: 11px;">URL (/f/...):</label>
-          <input type="text" id="newFormSlug" class="win-input" required placeholder="letni-kemp-2026" style="width: 100%;">
+          <label for="newFormSlug" style="font-weight: bold; font-size: 11px;">URL (/f/...):</label>
+          <input type="text" id="newFormSlug" class="win-input" required maxlength="60" placeholder="letni-kemp-2026" style="width: 100%;">
         </div>
         <div class="form-group" style="margin-bottom: 8px;">
-          <label style="font-weight: bold; font-size: 11px;">List v Sheets:</label>
-          <input type="text" id="newFormSheetTab" class="win-input" required placeholder="Letní kemp 2026" style="width: 100%;">
+          <label for="newFormSheetTab" style="font-weight: bold; font-size: 11px;">List v Sheets:</label>
+          <input type="text" id="newFormSheetTab" class="win-input" required maxlength="30" placeholder="Letní kemp 2026" style="width: 100%;">
         </div>
         <div class="form-group" style="margin-bottom: 8px;">
-          <label style="font-weight: bold; font-size: 11px;">Popis:</label>
+          <label for="newFormDesc" style="font-weight: bold; font-size: 11px;">Popis:</label>
           <textarea id="newFormDesc" class="win-textarea" rows="2" placeholder="Krátký popis akce…" style="width: 100%;"></textarea>
         </div>
         <div class="form-group" style="margin-bottom: 12px;">
@@ -1910,16 +1911,16 @@
           </div>
           <div class="rename-form-grid">
             <div>
-              <label style="font-size: 10px; display: block; font-weight: bold;">Název databáze / formuláře:</label>
-              <input type="text" id="renameFormTitle" class="win-input" style="width: 100%; font-size: 11px;">
+              <label for="renameFormTitle" style="font-size: 10px; display: block; font-weight: bold;">Název databáze / formuláře:</label>
+              <input type="text" id="renameFormTitle" maxlength="80" class="win-input" style="width: 100%; font-size: 11px;">
             </div>
             <div>
-              <label style="font-size: 10px; display: block; font-weight: bold;">URL kód (/f/...):</label>
-              <input type="text" id="renameFormSlug" class="win-input" style="width: 100%; font-size: 11px;">
+              <label for="renameFormSlug" style="font-size: 10px; display: block; font-weight: bold;">URL kód (/f/...):</label>
+              <input type="text" id="renameFormSlug" maxlength="60" class="win-input" style="width: 100%; font-size: 11px;">
             </div>
             <div>
-              <label style="font-size: 10px; display: block; font-weight: bold;">List v Google Sheets:</label>
-              <input type="text" id="renameFormSheetTab" class="win-input" style="width: 100%; font-size: 11px;">
+              <label for="renameFormSheetTab" style="font-size: 10px; display: block; font-weight: bold;">List v Google Sheets:</label>
+              <input type="text" id="renameFormSheetTab" maxlength="30" class="win-input" style="width: 100%; font-size: 11px;">
             </div>
             <div>
               <label for="renameFormEventStart" style="font-size: 10px; display: block; font-weight: bold;">Začátek akce:</label>
@@ -1934,7 +1935,7 @@
               <input type="url" id="renameFormSpreadsheet" class="win-input" style="width: 100%; font-size: 11px;" placeholder="https://docs.google.com/spreadsheets/d/…" title="Prázdné = ročník se nesyncuje. Tabulku nasdílejte service accountu jako Editor (Servis → Google Sheets Sync).">
             </div>
             <div style="display: flex; gap: 4px;">
-              <button type="button" class="win-btn btn-default" style="padding: 3px 8px; font-size: 11px;" onclick="submitRenameForm()">💾 Uložit</button>
+              <button type="button" class="win-btn btn-default" id="submitRenameFormBtn" style="padding: 3px 8px; font-size: 11px;" onclick="submitRenameForm()">💾 Uložit</button>
               <button type="button" class="win-btn" style="padding: 3px 6px; font-size: 11px;" onclick="closeRenameFormBox()">Storno</button>
             </div>
           </div>

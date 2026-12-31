@@ -7,6 +7,7 @@ import { nowLocal } from '../../validate.js';
 import { cloneCatalogStructure, seedFormCatalogStructure } from './catalog-clone.repo.js';
 import { releaseCatalogAttachments } from './catalog-attachments.repo.js';
 import { deleteRegistration } from './registrations.repo.js';
+import { CatalogError } from '../../domain/catalog-values.js';
 import { normalizeEventDates } from '../../domain/edition-days.js';
 import { parseSpreadsheetId } from '../../domain/sheet-targets.js';
 
@@ -182,9 +183,11 @@ export function createForm({
     `).run(finalSlug, title, description, finalTab, finalLayout, finalCfg, nowLocal());
     const newId = Number(r.lastInsertRowid);
 
-    const sourceId = Number(cloneCatalogsFrom);
-    const hasSource = Number.isInteger(sourceId) && sourceId > 0 && !!db.prepare('SELECT 1 FROM forms WHERE id = ?').get(sourceId);
-    if (hasSource) {
+    if (cloneCatalogsFrom !== null && cloneCatalogsFrom !== undefined && cloneCatalogsFrom !== '') {
+      const sourceId = Number(cloneCatalogsFrom);
+      if (sourceId === newId || !findFormById(sourceId)) {
+        throw new CatalogError('Zdrojový ročník pro převzetí číselníků neexistuje.', 404);
+      }
       cloneCatalogStructure({ sourceFormId: sourceId, targetFormId: newId, actor });
     } else {
       seedFormCatalogStructure(newId, actor);
@@ -238,7 +241,8 @@ export function updateForm(id, { title, description, slug, sheetTab, isActive, l
     let nextSlug = f.slug;
     if (slug !== undefined && String(slug).trim() !== '') {
       const clean = makeSlug(slug);
-      if (clean && clean !== f.slug) {
+      if (!clean) throw new Error('URL kód musí obsahovat aspoň jedno písmeno bez diakritiky nebo číslici.');
+      if (clean !== f.slug) {
         const taken = db.prepare('SELECT 1 FROM forms WHERE slug = ? AND id != ?').get(clean, id);
         if (taken) throw new Error('Tento URL identifikátor (slug) už používá jiný formulář.');
         nextSlug = clean;
@@ -291,12 +295,12 @@ export function deleteForm(id, { actor = 'Systém' } = {}) {
   if (numId === 1) {
     throw new Error('Výchozí hlavní databázi (#1) nelze smazat — můžete ji ale přejmenovat.');
   }
-  const f = findFormById(numId);
-  if (!f) throw new Error('Databáze/formulář neexistuje.');
-  if (numId === getCurrentEditionFormId()) {
-    throw new Error('Aktuální ročník nelze smazat — nejdřív přepněte aktuální ročník na jinou databázi.');
-  }
-  tx(() => {
+  return tx(() => {
+    const f = findFormById(numId);
+    if (!f) throw new Error('Databáze/formulář neexistuje.');
+    if (numId === getCurrentEditionFormId()) {
+      throw new Error('Aktuální ročník nelze smazat — nejdřív přepněte aktuální ročník na jinou databázi.');
+    }
     const catalogRowIds = db.prepare('SELECT r.id FROM catalog_rows r JOIN catalogs c ON c.id = r.catalog_id WHERE c.form_id = ?').all(numId).map((r) => r.id);
     db.prepare('DELETE FROM lecturer_accounts WHERE form_id = ?').run(numId);
     db.prepare('DELETE FROM catalog_columns WHERE catalog_id IN (SELECT id FROM catalogs WHERE form_id = ?)').run(numId);
@@ -315,9 +319,15 @@ export function deleteForm(id, { actor = 'Systém' } = {}) {
         note: `Smazání databáze #${numId}: ${rec.first_name} ${rec.last_name} (#${rec.seq_id || rec.id})`,
       });
     }
+    // Čísla smazaných přihlášek, listy pohledů a uložené pohledy bez ročníku nemají význam (#359).
+    db.prepare('DELETE FROM kv WHERE key = ?').run(`deleted_seq_form_${numId}`);
+    const synced = kvGet('synced_view_sheets', []);
+    const keptViews = synced.filter((sv) => Number(sv?.formId) !== numId);
+    if (keptViews.length !== synced.length) kvSet('synced_view_sheets', keptViews);
+    db.prepare("DELETE FROM saved_views WHERE json_valid(config) AND CAST(json_extract(config, '$.formId') AS TEXT) = ?").run(String(numId));
     db.prepare('DELETE FROM forms WHERE id = ?').run(numId);
     audit({ actor, action: 'form_delete', note: `Smazána databáze/formulář #${numId}: ${f.title} (${regs.length} záznamů)` });
     bumpSheetsSyncRevision();
+    return f;
   });
-  return f;
 }

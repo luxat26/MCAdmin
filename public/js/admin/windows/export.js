@@ -101,6 +101,7 @@ export async function openExportSheetsModal() {
   }
 
   openModal('exportSheetsModalBackdrop');
+  tabInput?.focus(); // before the request: a late answer must not move the cursor
 
   try {
     if (!exportSheetsDefaults) {
@@ -121,7 +122,6 @@ export async function openExportSheetsModal() {
     console.warn('Could not fetch sheets export defaults:', e);
   }
 
-  document.getElementById('exportSheetTabInput')?.focus();
 }
 
 export function closeExportSheetsModal() {
@@ -159,7 +159,7 @@ export async function submitExportSheets(e) {
         sheetUrl,
         tabName,
         viewId: currentViewId,
-        formId: currentFormId || 1,
+        formId: currentFormId || adminState.currentEditionFormId || 1,
         columns: selectedColumns.join(','),
         filters: getActiveFiltersPayload(columnFilters),
         q,
@@ -167,8 +167,14 @@ export async function submitExportSheets(e) {
         dir: currentDir,
       }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Export do Google Sheets selhal');
+    const linkHtml = /^https:\/\//i.test(data.sheetUrl || '') ? `
+        <div style="margin-top: 6px;">
+          <a href="${escapeHtml(data.sheetUrl)}" target="_blank" rel="noopener" class="win-btn" style="text-decoration: none; display: inline-block; font-weight: bold;">
+            🌐 Otevřít tento list v Google Sheets ↗
+          </a>
+        </div>` : '';
 
     showActionToast(`Vyexportováno a propojeno: „${data.tabName}“!`);
     if (resBox) {
@@ -176,11 +182,7 @@ export async function submitExportSheets(e) {
       resBox.innerHTML = `
         ✔ <b>Hotovo!</b> Pohled (${data.rowsCount} řádků, ${data.colsCount} sloupců) byl zapsán do listu
         <b>„${escapeHtml(data.tabName)}“</b> (${data.existed ? 'existující list aktualizován' : 'vytvořen nový list'}) a je <b>jednosměrně synchronizován (MCAdmin → Sheets)</b>.
-        <div style="margin-top: 6px;">
-          <a href="${escapeHtml(data.sheetUrl)}" target="_blank" rel="noopener" class="win-btn" style="text-decoration: none; display: inline-block; font-weight: bold;">
-            🌐 Otevřít tento list v Google Sheets ↗
-          </a>
-        </div>
+        ${linkHtml}
       `;
     }
   } catch (err) {

@@ -9,7 +9,7 @@ import { escapeHtml, showActionToast, lecturerPhotoUrl } from '../core/index.js'
 import { openCatalogDialog, closeCatalogDialog, catalogInputHtml, readCatalogInputs, assertCatalogInputsValid } from './catalog-dialogs.js';
 import { wirePickers, withoutFileKeys, readSharedAttachmentIds } from './catalog-pickers.js';
 import { formatOccupancyCell } from './catalog-occupancy.js';
-import { catalogSortIndicator } from './catalog-sort.js';
+import { catalogSortIndicator, noMatchText } from './catalog-sort.js';
 
 /** Virtuální ID položky „Workshopy“ v levém seznamu (skutečná ID tabulek jsou kladná). */
 export const WORKSHOP_BOARD_ID = -1;
@@ -126,7 +126,7 @@ export function renderWorkshopBoardGrid(table, ctx) {
       <td>${r.block ? escapeHtml(r.block) : '<span class="catalog-muted">bez termínu</span>'}</td>
       <td class="catalog-num">${r.capacity === null ? '<span class="catalog-muted">—</span>' : escapeHtml(r.capacity)}</td>
     </tr>`).join('');
-  const emptyText = all.length ? 'Nic neodpovídá hledání.' : 'Žádné workshopy. Přidejte první přes „Nový záznam“.';
+  const emptyText = all.length ? noMatchText(catalogsState) : 'Žádné workshopy. Přidejte první přes „Nový záznam“.';
   table.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="4" class="catalog-empty">${emptyText}</td></tr>`}</tbody>`;
   return { visible: rows.length, archived: all.filter((r) => r.archived).length };
 }
@@ -249,9 +249,9 @@ export function openWorkshopDetail(rowKey, ctx) {
     await refreshAfterWrite();
   };
 
-  // 🗑️ Smazat otevře potvrzení ve stejném dialogu (nezavírat), ↩️ Obnovit dialog zavře.
+  // 🗑️ Smazat otevře potvrzení ve stejném dialogu (nezavírat), ↩️ Obnovit dialog zavře, jen když se povede.
   const removeButton = boardRow && ctx.deleteOrRestoreRow
-    ? [{ label: boardRow.archived ? '↩️ Obnovit' : '🗑️ Smazat', onClick: async () => { await ctx.deleteOrRestoreRow(rowKey); return boardRow.archived ? undefined : false; } }]
+    ? [{ label: boardRow.archived ? '↩️ Obnovit' : '🗑️ Smazat', onClick: async () => ((await ctx.deleteOrRestoreRow(rowKey)) ? undefined : false) }]
     : [];
   openCatalogDialog(workshop ? `${addTermFor ? 'Nový termín' : 'Workshop'} – ${workshop.data?.name || ''}` : 'Nový workshop', body, [
     { label: 'OK', primary: true, onClick: save },

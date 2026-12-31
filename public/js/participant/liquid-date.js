@@ -240,7 +240,7 @@ function openDatePopover(nativeInput, wrapEl, displayInput, calBtn, onClose) {
   };
 
   renderCalendar();
-  openPopover({ el: popover, anchor: wrapEl, button: calBtn, onClose }, { minWidth: 296, maxHeight: 360, matchAnchorWidth: false });
+  openPopover({ el: popover, anchor: wrapEl, button: calBtn, onClose }, { minWidth: 296, minHeight: 330, maxHeight: 360, matchAnchorWidth: false });
   requestAnimationFrame(() => popover.classList.add('is-visible'));
 }
 

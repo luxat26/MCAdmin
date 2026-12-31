@@ -58,7 +58,12 @@ function wireColumnsDialog({ detail, api, warn, request, refresh, reopen }) {
   typeSel.addEventListener('change', syncType);
   syncType();
 
+  let isRunning = false;
+  const setButtonsDisabled = (disabled) => body.querySelectorAll('button').forEach((b) => { b.disabled = disabled; });
   const run = async (action, okMessage) => {
+    if (isRunning) return;
+    isRunning = true;
+    setButtonsDisabled(true);
     warn('');
     try {
       await action();
@@ -67,6 +72,9 @@ function wireColumnsDialog({ detail, api, warn, request, refresh, reopen }) {
       await reopen();
     } catch (err) {
       warn(err.message);
+    } finally {
+      isRunning = false;
+      setButtonsDisabled(false);
     }
   };
   document.getElementById('catalogNewColAdd').addEventListener('click', () => run(() => request(`${api}/${detail.id}/columns`, {

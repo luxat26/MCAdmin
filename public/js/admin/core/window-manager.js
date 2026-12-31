@@ -258,15 +258,21 @@ export function closeServiceWindowDom() {
   syncDesktopModuleUrl();
 }
 
+// Every modal of admin.html; dialogs open above the fullscreen modules, so they are closed first.
+const DIALOG_IDS = [
+  'bulkSendConfirmBackdrop', 'catalogDialogBackdrop', 'fbImageModalBackdrop', 'paymentAssignModalBackdrop', 'formModalBackdrop', 'colModalBackdrop',
+  'saveViewModalBackdrop', 'exportSheetsModalBackdrop', 'userPermModalBackdrop', 'createFormModalBackdrop',
+  'kioskCreateModeBackdrop', 'kioskLinksModalBackdrop', 'kioskParticipantModesModalBackdrop',
+];
+const FULLSCREEN_MODAL_IDS = ['workshopPlannerBackdrop', 'printCenterBackdrop', 'catalogsModalBackdrop', 'kioskAdminModalBackdrop', 'formsManagerModalBackdrop'];
+
 /**
  * Shows the clean Win98 desktop by hiding/minimizing open windows and modals.
  */
 export function showDesktop() {
   if (typeof document === 'undefined') return;
   // Modals first, so their nav steps are dropped before the windows below them.
-  for (const id of ['bulkSendConfirmBackdrop', 'workshopPlannerBackdrop', 'printCenterBackdrop', 'catalogDialogBackdrop', 'catalogsModalBackdrop', 'kioskAdminModalBackdrop', 'formsManagerModalBackdrop']) {
-    closeModal(id);
-  }
+  for (const id of [...DIALOG_IDS, ...FULLSCREEN_MODAL_IDS]) closeModal(id);
   minimizeAdminWindow();
   minimizeServiceWindowDom();
   syncDesktopModuleUrl();
@@ -288,6 +294,7 @@ export function openModal(modalId) {
   }
   if (modal) {
     modal.style.display = 'flex';
+    if (FULLSCREEN_MODAL_IDS.includes(modalId)) raiseZIndex(modal); // shares the stacking of the desktop windows
     const dialog = modal.querySelector?.('.modal-content-window, .win-window') || modal;
     dialog.setAttribute?.('role', 'dialog');
     dialog.setAttribute?.('aria-modal', 'true');
@@ -330,7 +337,22 @@ export function closeModal(modalId) {
   syncDesktopModuleUrl();
 }
 
-let topZIndex = 100;
+// Desktop windows and fullscreen modules stack between 101 and 899, always below the dialogs (CSS z-index 1000+).
+const BASE_Z_INDEX = 100;
+const MAX_WINDOW_Z_INDEX = 899;
+let topZIndex = BASE_Z_INDEX;
+const raisedElements = new Set();
+
+function raiseZIndex(el) {
+  if (topZIndex >= MAX_WINDOW_Z_INDEX) {
+    const ordered = [...raisedElements].filter((item) => item.isConnected !== false).sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex));
+    raisedElements.clear();
+    topZIndex = BASE_Z_INDEX;
+    for (const item of ordered) { item.style.zIndex = String(++topZIndex); raisedElements.add(item); }
+  }
+  raisedElements.add(el);
+  el.style.zIndex = String(++topZIndex);
+}
 
 /**
  * Brings a window or dialog element to front by elevating its zIndex.
@@ -339,10 +361,7 @@ let topZIndex = 100;
 export function bringToFront(elOrId) {
   if (typeof document === 'undefined') return;
   const el = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
-  if (el) {
-    topZIndex += 1;
-    el.style.zIndex = String(topZIndex);
-  }
+  if (el) raiseZIndex(el);
   syncDesktopModuleUrl();
 }
 

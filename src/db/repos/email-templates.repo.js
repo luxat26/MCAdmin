@@ -62,15 +62,15 @@ export function getEmailConfig(overrides = {}) {
  */
 export function saveEmailConfig(cfg) {
   const stored = kvGet('email_config', {});
-  const current = getEmailConfig();
+  // Základ je uložená konfigurace, ne getEmailConfig(): ten doplňuje hodnoty z env a vynucenou simulaci.
   const next = {
-    ...current,
+    ...DEFAULT_EMAIL_CONFIG,
+    ...stored,
     ...cfg,
-    ...(cfg.simulationMode === undefined && stored.simulationMode !== undefined
-      ? { simulationMode: stored.simulationMode }
-      : {}),
+    simulationMode: cfg.simulationMode ?? stored.simulationMode ?? DEFAULT_EMAIL_CONFIG.simulationMode,
     ticketPricing: {
-      ...current.ticketPricing,
+      ...DEFAULT_EMAIL_CONFIG.ticketPricing,
+      ...(stored.ticketPricing || {}),
       ...(cfg.ticketPricing || {})
     }
   };
@@ -113,7 +113,8 @@ export function listEmailTemplates() {
  */
 export function findEmailTemplate(idOrKey) {
   if (typeof idOrKey === 'number' || /^\d+$/.test(String(idOrKey))) {
-    return db.prepare('SELECT * FROM email_templates WHERE id = ?').get(Number(idOrKey));
+    const byId = db.prepare('SELECT * FROM email_templates WHERE id = ?').get(Number(idOrKey));
+    if (byId || typeof idOrKey === 'number') return byId;
   }
   return db.prepare('SELECT * FROM email_templates WHERE key = ?').get(String(idOrKey));
 }

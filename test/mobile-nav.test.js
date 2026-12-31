@@ -288,6 +288,36 @@ describe('Mobilní navigace Zpět: History API stack (Issue #83)', () => {
     assert.deepEqual(closed, ['tab']);
   });
 
+  it('přepnutí modalu ve stejném kroku nový modal nezavře a jedno Zpět ho pak zavře (#403)', () => {
+    wm.openModal('formsManagerModalBackdrop');
+    wm.closeModal('formsManagerModalBackdrop');
+    wm.openModal('createFormModalBackdrop');
+    flushGo();
+    assert.equal(fake.elements.createFormModalBackdrop.style.display, 'flex');
+    assert.equal(fake.index, 1, 'nový modal má právě jeden záznam historie');
+    assert.equal(fake.entries[1].state.mcNavDepth, 1);
+    pressBack();
+    assert.equal(fake.elements.createFormModalBackdrop.style.display, 'none');
+    assert.equal(fake.index, 0);
+    assert.deepEqual(mod.getNavStackKeys(), []);
+  });
+
+  it('dvě zavření po sobě se vrátí postupně a nic navíc nezavřou (#403)', () => {
+    const closed = [];
+    for (const key of ['a', 'b', 'c']) mod.pushNavStep(key, () => closed.push(key));
+    mod.dropNavStep('c');
+    mod.dropNavStep('b');
+    assert.deepEqual(fake.goCalls, [-1], 'další skok až po dokončení prvního');
+    mod.pushNavStep('d', () => closed.push('d'));
+    flushGo();
+    flushGo();
+    assert.deepEqual(closed, []);
+    assert.equal(fake.index, 2);
+    pressBack();
+    pressBack();
+    assert.deepEqual(closed, ['d', 'a']);
+  });
+
   it('hloubka z jiného načtení stránky se ignoruje (po reloadu nevznikne mrtvý Zpět)', () => {
     const closed = [];
     mod.pushNavStep('a', () => closed.push('a'));

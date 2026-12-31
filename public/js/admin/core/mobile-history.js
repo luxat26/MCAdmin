@@ -35,8 +35,14 @@ export const MOBILE_NAV_MAX_WIDTH = 900;
  */
 const NAV_SESSION_ID = `mcnav-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-/** @type {Array<{ key: string, close: () => void }>} */
+/** `inHistory` is false for a layer opened while a rewind is still on its way (see `dropNavStep`). */
+/** @type {Array<{ key: string, close: () => void, inHistory: boolean }>} */
 const navStack = [];
+
+/** Safety net: a rewind whose `popstate` never came must not hold back new steps forever. */
+const REWIND_TIMEOUT_MS = 500;
+let rewindStartedAt = 0; // 0 = no `history.go()` on its way
+let queuedRewind = 0; // entries to rewind once the running `history.go()` lands
 
 let popstateBound = false;
 
@@ -70,30 +76,41 @@ export function pushNavStep(key, close) {
   if (!key || typeof close !== 'function') return;
   if (!isMobileNavViewport()) return;
   if (navStack.some((entry) => entry.key === key)) return;
-  navStack.push({ key, close });
-  if (typeof window !== 'undefined' && window.history?.pushState) {
-    window.history.pushState(
-      { mcNavSession: NAV_SESSION_ID, mcNavDepth: navStack.length },
-      '',
-      window.location?.href
-    );
-  }
+  navStack.push({ key, close, inHistory: false });
+  if (!isRewinding()) writeMissingEntries();
+}
+
+/** Adds the history entries of layers that do not have one yet, bottom-up. */
+function writeMissingEntries() {
+  navStack.forEach((entry, i) => {
+    if (entry.inHistory) return;
+    entry.inHistory = true;
+    window.history?.pushState?.({ mcNavSession: NAV_SESSION_ID, mcNavDepth: i + 1 }, '', window.location?.href);
+  });
+}
+
+const isRewinding = () => rewindStartedAt > 0 && Date.now() - rewindStartedAt < REWIND_TIMEOUT_MS;
+
+/** `history.go()` is asynchronous: one jump at a time, the next one starts after its `popstate`. */
+function rewindHistory(steps) {
+  if (!steps || typeof window === 'undefined' || !window.history?.go) return;
+  if (isRewinding()) { queuedRewind += steps; return; }
+  rewindStartedAt = Date.now();
+  window.history.go(-steps);
 }
 
 /**
  * Drops a layer that the UI closed on its own (title-bar X, Cancel, Escape),
  * rewinding the matching history entries so Back stays in sync. Layers opened
  * above `key` are dropped too, because they can no longer be reached.
+ * A layer opened before the rewind lands gets its entry only afterwards, so the
+ * late `popstate` neither closes it nor leaves the history one step off (#403).
  * @param {string} key
  */
 export function dropNavStep(key) {
   const index = navStack.findIndex((entry) => entry.key === key);
   if (index === -1) return;
-  const removed = navStack.length - index;
-  navStack.splice(index);
-  if (typeof window !== 'undefined' && window.history?.go) {
-    window.history.go(-removed);
-  }
+  rewindHistory(navStack.splice(index).filter((entry) => entry.inHistory).length);
 }
 
 /** Depth stored in a history entry; 0 for entries of another page load or without a tag. */
@@ -120,6 +137,8 @@ export async function whenNavSettled() {
  */
 export function clearNavSteps() {
   navStack.length = 0;
+  rewindStartedAt = 0;
+  queuedRewind = 0;
 }
 
 /**
@@ -131,6 +150,14 @@ export function clearNavSteps() {
  * @param {{ state?: { mcNavSession?: string, mcNavDepth?: number } | null }} [event]
  */
 function onPopState(event) {
+  if (isRewinding()) {
+    const next = queuedRewind;
+    rewindStartedAt = 0;
+    queuedRewind = 0;
+    if (next) rewindHistory(next);
+    else writeMissingEntries();
+    return;
+  }
   const targetDepth = depthOf(event?.state);
   while (navStack.length > targetDepth) {
     const entry = navStack.pop();

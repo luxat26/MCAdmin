@@ -64,19 +64,22 @@ let printJob = null;
 const PRINT_JOB_END_EVENTS = ['pointerdown', 'keydown', 'popstate'];
 const LOADING_TEXT = 'Sestava se ještě načítá…';
 
+const canPrint = (permissions) => Boolean(permissions?.superadmin || permissions?.canPrint);
+
 /**
- * Sestavy, které uživatel smí tisknout: jmenný rozpis a ubytování jen s právem na jméno a příjmení
- * (ubytování i na objekt), seznamy z registrací jen s modulem Administrativa.
+ * Sestavy, které uživatel smí tisknout: bez práva Tisk žádné, jmenný rozpis a ubytování jen s právem na jméno a příjmení
+ * (ubytování i na objekt a zájem, bez něj by chyběli „Nepřiřazení“), seznamy z registrací jen s modulem Administrativa.
  * @param {string[]} columns
  * @param {object} permissions
  */
 export function availableReports(columns, permissions) {
+  if (!canPrint(permissions)) return [];
   const roster = canSeeRoster(columns, permissions);
   const admin = Boolean(permissions?.superadmin || permissions?.accessAdmin);
   const cols = new Set(columns || []);
   const names = cols.has('first_name') && cols.has('last_name');
   const allowed = {
-    accommodation: admin && names && cols.has('accommodation_house'),
+    accommodation: admin && names && cols.has('accommodation_house') && cols.has('accommodation'),
     'kitchen-counts': admin && (cols.has('meals') || cols.has('sobotar_meals')),
     'kitchen-diets': admin && names && (cols.has('diet') || cols.has('allergies')),
     tshirts: admin && cols.has('tshirt_size') && cols.has('tshirt_color'),
@@ -217,6 +220,7 @@ function renderStatus(report) {
 
 function renderPrintCenter() {
   const reports = availableReports(adminState.availableColumns, adminState.currentUser?.permissions);
+  if (!reports.length) return;
   if (!reports.some((r) => r.id === printState.report)) printState.report = reports[0].id;
   renderReportSelect(reports);
   renderViewSelect();
@@ -303,6 +307,10 @@ export async function refreshPrintCenter() {
 }
 
 export async function openPrintCenter() {
+  if (!canPrint(adminState.currentUser?.permissions)) {
+    showActionToast('Nemáte oprávnění k tisku', 'error');
+    return;
+  }
   openModal(BACKDROP_ID);
   renderPrintCenter();
   if (!adminState.adminForms?.length) await loadAdminForms();

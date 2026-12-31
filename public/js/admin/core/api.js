@@ -147,7 +147,7 @@ const DEFAULT_GET_RETRY_DELAYS_MS = [600, 1500];
 
 /**
  * Standard CSRF-protected and cache-busted fetch wrapper for MCAdmin API endpoints.
- * Automatically appends _t timestamp, sets X-Requested-With and Content-Type headers,
+ * Automatically appends _t timestamp, sets X-Requested-With (and JSON Content-Type for mutations without FormData),
  * retries transient 502/503/504 responses for idempotent GET/HEAD requests,
  * and handles 401 Unauthorized redirects.
  *
@@ -159,6 +159,7 @@ export async function apiFetch(url, options = {}) {
   const { retryDelays, ...fetchOptions } = options;
   const method = String(fetchOptions.method || 'GET').toUpperCase();
   const canRetry = (method === 'GET' || method === 'HEAD') && !String(url).includes('/api/client-error');
+  const sendsJson = method !== 'GET' && method !== 'HEAD' && !(typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData);
   const delays = canRetry ? (Array.isArray(retryDelays) ? retryDelays : DEFAULT_GET_RETRY_DELAYS_MS) : [];
 
   let res = null;
@@ -169,7 +170,7 @@ export async function apiFetch(url, options = {}) {
       ...fetchOptions,
       headers: {
         'X-Requested-With': 'fetch',
-        'Content-Type': 'application/json',
+        ...(sendsJson ? { 'Content-Type': 'application/json' } : {}),
         ...(fetchOptions.headers || {})
       }
     };

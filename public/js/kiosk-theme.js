@@ -2,7 +2,24 @@
 //  Public /kiosk: Liquid Glass light/dark theme (shared localStorage key with /f/:slug and /lektori)
 // =============================================================================
 
+import { kt } from './kiosk-i18n.js';
+
 export const THEME_STORAGE_KEY = 'mc_public_theme';
+
+let buttonLang = 'cs';
+
+/**
+ * Describes the theme button (tooltip and screen reader label) in the language of the open card.
+ * @param {'cs'|'en'} [lang] keeps the last language when omitted
+ */
+export function syncKioskThemeButton(lang = buttonLang) {
+  buttonLang = lang;
+  if (typeof document === 'undefined') return;
+  const isDark = document.documentElement?.getAttribute?.('data-theme') === 'dark';
+  const label = kt(lang, isDark ? 'lightTheme' : 'darkTheme');
+  const btn = document.getElementById('kioskThemeToggleBtn');
+  for (const attr of ['title', 'aria-label']) btn?.setAttribute?.(attr, label);
+}
 
 /**
  * Applies the Liquid Glass color theme ('light' or 'dark') to the document root and updates the toggle button.
@@ -22,9 +39,9 @@ export function applyKioskTheme(theme = 'light') {
       btn.textContent = normalized === 'dark' ? '☀️' : '🌙';
       if (typeof btn.setAttribute === 'function') {
         btn.setAttribute('aria-pressed', normalized === 'dark' ? 'true' : 'false');
-        btn.setAttribute('title', normalized === 'dark' ? 'Světlý režim' : 'Tmavý režim');
       }
     }
+    syncKioskThemeButton();
   }
   if (typeof localStorage !== 'undefined') {
     try {

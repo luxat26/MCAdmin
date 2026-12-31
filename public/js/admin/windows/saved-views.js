@@ -2,7 +2,7 @@
 //  Win98 Admin Module: Předvolby sloupců a uložené pohledy tabulky registrací
 // =============================================================================
 
-import { escapeHtml, apiFetch, showActionToast, openModal, closeModal, adminState } from '../core/index.js';
+import { escapeHtml, apiFetch, showActionToast, openModal, closeModal, adminState, getVisibleAvailableColumns } from '../core/index.js';
 import { loadRegistrations, renderTableHeaders } from './registrations-grid.js';
 import {
   normalizeFiltersState,
@@ -126,11 +126,8 @@ export function onSelectView(viewId) {
 
   const v = adminState.savedViews.find((x) => x.id === adminState.currentViewId);
   if (v && v.config) {
-    if (v.config.columns && Array.isArray(v.config.columns) && v.config.columns.length) {
-      adminState.selectedColumns = v.config.columns.filter((k) => adminState.availableColumns.includes(k));
-    } else {
-      adminState.selectedColumns = [...adminState.availableColumns];
-    }
+    const allowed = (Array.isArray(v.config.columns) ? v.config.columns : []).filter((k) => adminState.availableColumns.includes(k));
+    adminState.selectedColumns = allowed.length ? allowed : getVisibleAvailableColumns();
     adminState.columnFilters = normalizeFiltersState(v.config.filters || {});
     if (v.config.sortBy) {
       adminState.currentSort = v.config.sortBy;
@@ -196,7 +193,7 @@ export async function confirmSaveView() {
   }
   const sInput = document.getElementById('searchInput');
   const cfg = {
-    formId: adminState.currentFormId || 1,
+    formId: adminState.currentFormId || adminState.currentEditionFormId || 1,
     columns: [...adminState.selectedColumns],
     filters: getActiveFiltersPayload(adminState.columnFilters),
     sortBy: adminState.currentSort || 'id',
@@ -210,10 +207,11 @@ export async function confirmSaveView() {
       body: JSON.stringify({ name, config: cfg }),
     });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Chyba při ukládání');
+    const { id } = await res.json();
     closeSaveViewModal();
     await loadSavedViews();
 
-    const saved = adminState.savedViews.find((x) => x.name === name);
+    const saved = adminState.savedViews.find((x) => x.id === id);
     if (saved) {
       adminState.currentViewId = saved.id;
       const sel = document.getElementById('savedViewsSelect');
@@ -231,7 +229,8 @@ export async function deleteCurrentView() {
   if (!adminState.currentViewId) return;
   if (!confirm('Opravdu chcete smazat tento uložený pohled?')) return;
   try {
-    await apiFetch(`/api/admin/views/${adminState.currentViewId}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/admin/views/${adminState.currentViewId}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Pohled se nepodařilo smazat (${res.status})`);
     adminState.currentViewId = null;
     await loadSavedViews();
     onSelectView('');

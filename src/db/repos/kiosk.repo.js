@@ -4,6 +4,7 @@
 
 import crypto from 'node:crypto';
 import { fold, nowLocal } from '../../validate.js';
+import { normalizeScannedUid } from '../../domain/nfc-uid.js';
 import { db, tx, audit, insertRegistration, kvGet } from '../../db.js';
 import { FIELDS } from '../../fields.js';
 import { buildFieldOptionSets, findWorkshopItem, resolveWorkshopBlockDetails } from '../../domain/catalog-options.js';
@@ -434,7 +435,7 @@ export function updateKioskData(registrationId, options = {}) {
  * @returns {{ participant: object, alreadyCheckedIn: boolean }}
  */
 export function scanAndCheckInByUid(uid, { actor = 'Recepce', allowedColumns = null } = {}) {
-  const cleanUid = String(uid ?? '').trim();
+  const cleanUid = normalizeScannedUid(uid);
   if (!cleanUid) {
     const err = new Error('Zadejte nebo načtěte kód NFC visačky (uid).');
     err.status = 400;
