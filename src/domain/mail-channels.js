@@ -31,7 +31,8 @@ export function ownRelay(cfg, channel, env = process.env) {
   const own = cfg?.relays?.[channel] || {};
   const [urlKey, secretKey] = RELAY_ENV[channel] || [];
   const url = clean(own.url) || clean(env[urlKey]);
-  const secret = clean(own.secret) || clean(env[secretKey]);
+  // Heslo z Railway patří jen k URL z Railway, jiné adrese se nesmí poslat (#368).
+  const secret = clean(own.secret) || (clean(own.url) ? '' : clean(env[secretKey]));
   return url && secret ? { url, secret, fromSettings: Boolean(clean(own.url) || clean(own.secret)) } : null;
 }
 
@@ -101,9 +102,12 @@ export function mergeRelaySettings(current = {}, incoming = {}) {
     const inc = incoming?.[ch];
     if (!inc || typeof inc !== 'object') { if (current?.[ch]) out[ch] = { ...cur }; continue; }
     const secret = clean(inc.secret);
+    const url = inc.url !== undefined ? clean(inc.url) : clean(cur.url);
+    const isTyped = secret && !/^[*•]+$/.test(secret);
     out[ch] = {
-      url: inc.url !== undefined ? clean(inc.url) : clean(cur.url),
-      secret: !secret || /^[*•]+$/.test(secret) ? clean(cur.secret) : secret,
+      url,
+      // Smazáním URL padá i uložené heslo, jinak by přebilo heslo z Railway.
+      secret: isTyped ? secret : (url || inc.url === undefined ? clean(cur.secret) : ''),
       ...(inc.replyTo !== undefined ? { replyTo: clean(inc.replyTo) } : (cur.replyTo !== undefined ? { replyTo: cur.replyTo } : {})),
       ...(inc.fromName !== undefined ? { fromName: clean(inc.fromName).slice(0, 100) } : (cur.fromName !== undefined ? { fromName: cur.fromName } : {})),
     };
@@ -123,7 +127,7 @@ export function describeChannels(cfg, env = process.env) {
     out[ch] = {
       configured: Boolean(relay),
       url: relay?.url || '',
-      hasSecret: Boolean(clean(own.secret) || clean(env[RELAY_ENV[ch][1]])),
+      hasSecret: Boolean(clean(own.secret) || (!clean(own.url) && clean(env[RELAY_ENV[ch][1]]))),
       fromEnv: Boolean(relay && !clean(own.url)),
       replyTo: replyToOf(cfg, ch, env),
       replyToSet: typeof own.replyTo === 'string',

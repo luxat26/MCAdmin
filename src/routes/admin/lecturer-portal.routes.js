@@ -18,8 +18,13 @@ export const lecturerPortalAdminRouter = express.Router();
 lecturerPortalAdminRouter.use(requirePermission('canManageStudio', 'Nemáte oprávnění spravovat formuláře.'));
 
 function resolveFormId(req, res) {
-  const formId = Number(req.query.formId ?? req.body?.formId) || getCurrentEditionFormId();
-  if (!Number.isInteger(formId) || formId <= 0 || !getForm(formId)) {
+  const raw = req.query.formId ?? req.body?.formId ?? '';
+  const formId = raw === '' ? getCurrentEditionFormId() : Number(raw);
+  if (!Number.isInteger(formId) || formId <= 0) {
+    res.status(400).json({ error: 'Neplatný ročník (formId).' });
+    return null;
+  }
+  if (!getForm(formId)) {
     res.status(404).json({ error: 'Formulář nenalezen.' });
     return null;
   }

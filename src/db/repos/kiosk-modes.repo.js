@@ -34,8 +34,6 @@ const SYSTEM_KIOSK_MODES = [
   }
 ];
 
-const VALID_FIELD_KEYS = new Set(FIELDS.map((f) => f.key));
-
 /**
  * Checks whether a participant owes nothing: payment_status says paid, or the registration is free.
  * @param {object} row
@@ -175,7 +173,7 @@ export function createKioskMode({
   }
 
   const cleanField = String(checkField ?? '').trim();
-  if (cleanField && !VALID_FIELD_KEYS.has(cleanField)) {
+  if (cleanField && !FIELDS.some((f) => f.key === cleanField)) {
     const err = new Error(`Neznámý sloupec pro ověření: ${cleanField}`);
     err.status = 400;
     throw err;
@@ -392,7 +390,7 @@ export function scanKioskMode({
         };
       }
       const wantedNorm = fold(row.tshirt_wanted || '');
-      const hasTshirt = wantedNorm === 'ano' || Boolean(row.tshirt_size);
+      const hasTshirt = wantedNorm === 'ano' || (wantedNorm !== 'ne' && Boolean(row.tshirt_size));
       if (!hasTshirt && !force) {
         return {
           ...basePayload,

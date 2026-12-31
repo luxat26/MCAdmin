@@ -5,7 +5,12 @@
 const sseClients = new Set();
 const liveMailSseClients = new Set();
 
-function attachSetSseClient(clients, req, res) {
+// Úklid klienta (heartbeat + odregistrace) pro případ, že spadne zápis při broadcastu (#362).
+const cleanups = new WeakMap();
+const dropClient = (res) => cleanups.get(res)?.();
+
+/** Opens an SSE stream with a 25 s heartbeat; `remove` runs once, whichever side closes first. */
+function openSseStream(req, res, { add, remove }) {
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -13,7 +18,7 @@ function attachSetSseClient(clients, req, res) {
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
   res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, ts: Date.now() })}\n\n`);
-  clients.add(res);
+  add();
 
   const heartbeat = setInterval(() => {
     try {
@@ -26,11 +31,19 @@ function attachSetSseClient(clients, req, res) {
 
   const cleanup = () => {
     clearInterval(heartbeat);
-    clients.delete(res);
+    cleanups.delete(res);
+    remove();
   };
+  cleanups.set(res, cleanup);
 
   req.on('close', cleanup);
   req.on('aborted', cleanup);
+  res.on?.('close', cleanup);
+  res.on?.('error', cleanup);
+}
+
+function attachSetSseClient(clients, req, res) {
+  openSseStream(req, res, { add: () => clients.add(res), remove: () => clients.delete(res) });
 }
 
 function broadcastSetEvent(clients, eventName, payload = {}) {
@@ -43,6 +56,7 @@ function broadcastSetEvent(clients, eventName, payload = {}) {
       sent++;
     } catch {
       clients.delete(res);
+      dropClient(res);
     }
   }
   return sent;
@@ -101,6 +115,8 @@ export function getLiveMailSseClientCount() {
 }
 
 const publicCardClients = new Map();
+const MAX_PUBLIC_SSE_PER_UID = 20;
+const MAX_PUBLIC_SSE_TOTAL = 2000;
 
 function normalizePublicCardUid(uid) {
   return String(uid ?? '').trim().toLowerCase();
@@ -111,46 +127,25 @@ function normalizePublicCardUid(uid) {
  * @param {string} uid
  * @param {import('express').Request} req
  * @param {import('express').Response} res
+ * @returns {boolean} false when the limit of open streams is reached (nothing was sent yet)
  */
 export function registerPublicCardSseClient(uid, req, res) {
   const normUid = normalizePublicCardUid(uid);
-  if (!normUid) return;
+  if (!normUid) return false;
+  if ((publicCardClients.get(normUid)?.size || 0) >= MAX_PUBLIC_SSE_PER_UID || getPublicCardSseClientCount() >= MAX_PUBLIC_SSE_TOTAL) return false;
 
-  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
-  res.setHeader('Connection', 'keep-alive');
-  res.setHeader('X-Accel-Buffering', 'no');
-  if (typeof res.flushHeaders === 'function') res.flushHeaders();
-
-  res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, ts: Date.now() })}\n\n`);
-
-  let bucket = publicCardClients.get(normUid);
-  if (!bucket) {
-    bucket = new Set();
-    publicCardClients.set(normUid, bucket);
-  }
-  bucket.add(res);
-
-  const heartbeat = setInterval(() => {
-    try {
-      res.write(': ping\n\n');
-    } catch {
-      cleanup();
-    }
-  }, 25000);
-  if (typeof heartbeat.unref === 'function') heartbeat.unref();
-
-  const cleanup = () => {
-    clearInterval(heartbeat);
-    const set = publicCardClients.get(normUid);
-    if (set) {
-      set.delete(res);
-      if (set.size === 0) publicCardClients.delete(normUid);
-    }
-  };
-
-  req.on('close', cleanup);
-  req.on('aborted', cleanup);
+  openSseStream(req, res, {
+    add: () => {
+      if (!publicCardClients.has(normUid)) publicCardClients.set(normUid, new Set());
+      publicCardClients.get(normUid).add(res);
+    },
+    remove: () => {
+      const bucket = publicCardClients.get(normUid);
+      bucket?.delete(res);
+      if (bucket?.size === 0) publicCardClients.delete(normUid);
+    },
+  });
+  return true;
 }
 
 /**
@@ -175,6 +170,7 @@ export function broadcastPublicCardUpdate(uids = []) {
         sent++;
       } catch {
         bucket.delete(res);
+        dropClient(res);
       }
     }
     if (bucket.size === 0) publicCardClients.delete(normUid);

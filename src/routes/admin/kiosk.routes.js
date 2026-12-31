@@ -18,6 +18,7 @@ import {
   registerKioskSseClient,
   broadcastKioskChange,
   broadcastPublicCardUpdate,
+  broadcastAllPublicCardsUpdate,
   broadcastLiveMailChange
 } from '../../services/kiosk-events.service.js';
 import { actorOf } from '../../auth.js';
@@ -134,6 +135,7 @@ kioskRouter.put('/kiosk/links', requireKioskAccess, requireKioskEdit, (req, res)
   try {
     const formId = resolveLinksFormId(req.body?.formId);
     const links = saveKioskLinks(formId, req.body?.links, actorOf(req.user));
+    broadcastAllPublicCardsUpdate();
     res.json({ ok: true, formId, links });
   } catch (err) {
     res.status(err.status || 400).json({ error: err.message });
@@ -232,6 +234,7 @@ kioskRouter.post(
       });
       if (result.status === 'ok') {
         broadcastKioskChange({ type: 'mode_scan', participantId: result?.participant?.id ?? null, modeSlug: req.params.slug });
+        broadcastPublicCardUpdate([result.nfcUid]);
       }
       res.json({ ok: true, ...result });
     } catch (err) {
@@ -259,6 +262,7 @@ kioskRouter.post(
         allowedColumns: req.perms?.columns || []
       });
       broadcastKioskChange({ type: 'mode_toggle', participantId: Number(req.params.id), modeSlug: req.body?.modeSlug ?? req.body?.slug });
+      if (result.participant?.nfc_uid) broadcastPublicCardUpdate([result.participant.nfc_uid]);
       res.json({ ok: true, ...result });
     } catch (err) {
       res.status(err.status || 400).json({ error: err.message });
