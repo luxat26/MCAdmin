@@ -26,7 +26,7 @@ import { updateRowWithCascade } from '../services/catalog-migration.service.js';
 import { getLecturerStayOffer, invalidateCatalogState } from '../services/catalog-options.service.js';
 import { eventDays } from '../domain/edition-days.js';
 import { normalizeMealsForPlan } from '../domain/pricing.js';
-import { availableLecturerMeals, dropSlotsOutsideStay, parseStayText, slotsWithinStay } from '../domain/lecturer-stay.js';
+import { STAY_TYPE_FULL, availableLecturerMeals, dropSlotsOutsideStay, parseStayText, slotsWithinStay } from '../domain/lecturer-stay.js';
 import { broadcastAllPublicCardsUpdate } from '../services/kiosk-events.service.js';
 import { attachmentContentDisposition, isPublicAttachmentMime, matchesAttachmentMime } from '../domain/attachment-files.js';
 import { requestSync } from '../sheets.js';
@@ -106,7 +106,10 @@ function applyPortalSchema({ lecturer, workshops = [], isUpdate = false, formId 
 
   const messages = Object.values(errors);
   if (messages.length) throw new PortalValidationError(messages[0], errors);
-  const stay = parseStayText(typeof cleanLecturer?.stay_duration === 'string' ? cleanLecturer.stay_duration : (isUpdate ? existingLecturer?.stay_duration : ''));
+  const rawStay = typeof cleanLecturer?.stay_duration === 'string'
+    ? cleanLecturer.stay_duration
+    : (isUpdate && cleanLecturer?.stay_type !== STAY_TYPE_FULL ? existingLecturer?.stay_duration : '');
+  const stay = parseStayText(rawStay);
   const edition = stay?.from ? findFormById(formId) : null;
   const days = stay?.from ? eventDays(edition?.event_start, edition?.event_end) : [];
 
