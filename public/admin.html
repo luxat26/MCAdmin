@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Správa registrací 98 - Administrace</title>
-  <link rel="stylesheet" href="/css/win98.css?v=55">
+  <link rel="stylesheet" href="/css/win98.css?v=56">
 </head>
 <body>
 
@@ -370,7 +370,7 @@
         <!-- ================= VIEW 6: STATISTIKA ================= -->
         <div id="view-stats" class="view-panel" style="display: none; flex-direction: column; height: 100%; overflow: hidden;">
           <!-- Horní nástrojová lišta -->
-          <div style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; background: var(--w98-gray); padding: 5px 8px; border-bottom: 2px groove #dfdfdf;">
+          <div class="stats-toolbar" style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; background: var(--w98-gray); padding: 5px 8px; border-bottom: 2px groove #dfdfdf;">
             <div style="display: flex; align-items: center; gap: 8px;">
               <span style="font-weight: bold; font-size: 12px; color: #000080;">📈 Statistika</span>
               <select id="statsFormSelect" class="win-select" style="min-width: 180px;" onchange="onStatsFormChange()">
@@ -638,7 +638,7 @@
             <!-- SUBTAB 1: ROZESÍLKA A NOVÁ ZPRÁVA -->
             <div id="email-subtab-compose" class="email-subtab-panel" style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;">
               <!-- Lišta příjemců -->
-              <div style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; background: #ece9d8; padding: 5px 8px; border: 1px inset #fff;">
+              <div class="email-recipient-toolbar" style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; background: #ece9d8; padding: 5px 8px; border: 1px inset #fff;">
                 <div style="display: flex; align-items: center; gap: 10px; font-size: 11px;">
                   <b>Příjemci:</b>
                   <label class="win-checkbox-label" style="cursor: pointer;">
@@ -719,7 +719,7 @@
               </div>
 
               <!-- Spodní akční lišta -->
-              <div style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 8px; background: #ece9d8; border: 2px groove #dfdfdf;">
+              <div class="email-test-actions" style="flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 8px; background: #ece9d8; border: 2px groove #dfdfdf;">
                 <div style="display: flex; align-items: center; gap: 6px;">
                   <span style="font-size: 11px;">Test:</span>
                   <input type="email" id="emailTestTargetInput" class="win-input" style="width: 190px;" placeholder="email@domena.cz">
@@ -765,7 +765,7 @@
                 <!-- Editor vybrané šablony -->
                 <div style="display: flex; flex-direction: column; background: #ece9d8; padding: 8px; border: 1px inset #fff;">
                   <input type="hidden" id="editTplId" value="">
-                  <div style="display: flex; gap: 8px; margin-bottom: 6px;">
+                  <div class="email-template-name-row" style="display: flex; gap: 8px; margin-bottom: 6px;">
                     <div style="flex: 2;">
                       <label style="font-size: 11px; font-weight: bold;">Název šablony:</label>
                       <input type="text" id="editTplName" class="win-input" style="width: 100%;">
@@ -822,7 +822,7 @@
                     <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
                       <fieldset id="smtpAccountBox" style="display: contents;">
                         <!-- Rychlé předvolby -->
-                        <div style="display: flex; align-items: center; gap: 6px; padding: 4px; background: #fff; border: 1px solid #999; margin-bottom: 2px;">
+                        <div class="smtp-preset-row" style="display: flex; align-items: center; gap: 6px; padding: 4px; background: #fff; border: 1px solid #999; margin-bottom: 2px;">
                           <span style="font-weight: bold; color: #333; font-size: 10px;">Rychlá předvolba:</span>
                           <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="setSmtpPreset('seznam')">⚡ Seznam.cz</button>
                           <button type="button" class="win-btn" style="padding: 1px 6px; font-size: 10px;" onclick="setSmtpPreset('gmail')">⚡ Gmail</button>
@@ -847,7 +847,7 @@
 
                         <div>
                           <label style="font-weight: bold;">Heslo k SMTP / Heslo aplikace:</label>
-                          <div style="display: flex; gap: 4px; align-items: center;">
+                          <div class="smtp-password-row" style="display: flex; gap: 4px; align-items: center;">
                             <input type="password" id="cfgSmtpPass" class="win-input" style="flex: 1; font-family: monospace;" placeholder="••••••••••••••••" autocomplete="new-password">
                             <button type="button" class="win-btn" id="btnToggleSmtpPass" style="padding: 2px 8px; font-size: 11px; white-space: nowrap;" onclick="toggleSmtpPasswordVisibility()">👁️ Zobrazit</button>
                             <button type="button" class="win-btn" id="btnCopySmtpPass" style="padding: 2px 8px; font-size: 11px; white-space: nowrap;" onclick="copySmtpPassword()">📋 Kopírovat</button>
@@ -1072,7 +1072,7 @@
                 </div>
                 <div style="display: flex; flex-direction: column; background: #ece9d8; padding: 8px; border: 1px inset #fff;">
                   <input type="hidden" id="editLiveTplId" value="">
-                  <div style="display: flex; gap: 8px; margin-bottom: 6px;">
+                  <div class="live-mail-template-name-row" style="display: flex; gap: 8px; margin-bottom: 6px;">
                     <div style="flex: 2;">
                       <label style="font-size: 11px; font-weight: bold;">Název šablony:</label>
                       <input type="text" id="editLiveTplName" class="win-input" style="width: 100%;">
