@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { db, tx, txForeignKeysOff, insertRegistration, deleteRegistration, getRegistration, revertAuditAction, audit } from '../src/db.js';
-import { MIGRATIONS, runMigrations } from '../src/db/migrations.js';
+import { db, tx, runMigrations, insertRegistration, deleteRegistration, getRegistration, revertAuditAction, audit } from '../src/db.js';
+import { MIGRATIONS } from '../src/db/migrations.js';
 import { interpolateTemplate } from '../src/domain/template-vars.js';
 import { compileEmail } from '../src/email.js';
 import { compileLiveMessage } from '../src/services/live-mail.service.js';
@@ -71,9 +71,9 @@ test('Migrace 008_live_mail: idempotence, šablony, can_live_mail a převod lega
   runMigrations(mem, memTx, preMigrations);
   mem.prepare("INSERT INTO registrations (created_at, updated_at, first_name, last_name, kiosk_message) VALUES ('2026-06-01 10:00:00', '2026-06-01 10:00:00', 'Legacy', 'Karel', 'Vítej ze staré verze!')").run();
 
-  const applied008 = runMigrations(mem, memTx, MIGRATIONS, txForeignKeysOff);
+  const applied008 = runMigrations(mem, memTx, MIGRATIONS);
   assert.ok(applied008.some((m) => m.name === '008_live_mail'));
-  assert.equal(runMigrations(mem, memTx, MIGRATIONS, txForeignKeysOff).length, 0);
+  assert.equal(runMigrations(mem, memTx, MIGRATIONS).length, 0);
 
   const userCols = new Set(mem.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
   assert.ok(userCols.has('can_live_mail'));

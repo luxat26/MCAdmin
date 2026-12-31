@@ -36,6 +36,26 @@ export function ownRelay(cfg, channel, env = process.env) {
   return url && secret ? { url, secret, fromSettings: Boolean(clean(own.url) || clean(own.secret)) } : null;
 }
 
+/**
+ * Doplní k uloženým adresám relayů heslo z Railway tam, kde žádné vlastní nemají.
+ * Jen pro jednorázovou migraci 034: takové schránky do #368 posílaly právě s heslem z Railway.
+ * @param {object} relays uložené `relays`
+ * @param {Record<string, string|undefined>} [env]
+ * @returns {{ relays: object, adopted: string[] }} nové `relays` a schránky, kterým se heslo doplnilo
+ */
+export function adoptEnvRelaySecrets(relays, env = process.env) {
+  const out = { ...relays };
+  const adopted = [];
+  for (const ch of MAIL_CHANNELS) {
+    const own = relays?.[ch];
+    const secret = clean(env[RELAY_ENV[ch][1]]);
+    if (!clean(own?.url) || clean(own.secret) || !secret) continue;
+    out[ch] = { ...own, secret };
+    adopted.push(ch);
+  }
+  return { relays: out, adopted };
+}
+
 /** Je nastaven aspoň jeden relay? */
 export const hasAnyRelay = (cfg, env = process.env) => MAIL_CHANNELS.some((ch) => ownRelay(cfg, ch, env));
 

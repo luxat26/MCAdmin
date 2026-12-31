@@ -78,10 +78,12 @@ export const runMigrations = (
 
 // ------------------------------------------------------ schéma a migrace ----
 runMigrations(db, tx, MIGRATIONS, txForeignKeysOff);
-tx(() => reloadCustomFields(db));
 {
   // #266: pojistka proti duplicitním číslům přihlášek; duplicity ve starých datech jen nahlásí.
-  const seqIndex = tx(() => ensureUniqueSeqIndex(db));
+  const seqIndex = tx(() => {
+    reloadCustomFields(db);
+    return ensureUniqueSeqIndex(db);
+  });
   if (!seqIndex.created) {
     const list = seqIndex.duplicates.map((d) => `ročník ${d.form_id} #${d.seq_id} (${d.n}×)`).join(', ');
     console.warn(`[db] Duplicitní čísla přihlášek – UNIQUE index (form_id, seq_id) nevytvořen: ${list}. Vyřešte ručně (číslo je součástí VS).`);

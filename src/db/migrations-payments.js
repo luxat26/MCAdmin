@@ -66,11 +66,11 @@ export function migratePayments(db) {
   renameStatusInFormOverrides(db);
 
   const rev = db.prepare("SELECT value FROM kv WHERE key = 'sheets_sync_rev'").get();
-  let current = 1;
-  try {
-    current = Number(rev ? JSON.parse(rev.value) : 1) || 1;
-  } catch {} // poškozená hodnota nesmí zastavit start serveru
-  const next = current + 1;
+  let prevRev = 1;
+  if (rev) {
+    try { prevRev = Number(JSON.parse(rev.value)) || 1; } catch { prevRev = 1; }
+  }
+  const next = prevRev + 1;
   db.prepare("INSERT INTO kv (key, value) VALUES ('sheets_sync_rev', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(next));
 }
 

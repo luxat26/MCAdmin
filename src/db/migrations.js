@@ -7,6 +7,7 @@ import { MIGRATIONS_V1, syncRegistrationColumns } from './migrations-v1.js';
 import { migrateCatalogs, migrateCatalogAliases, migrateCatalogsPerForm, migrateLockDefaultCatalogColumns, migratePricingCatalog, migrateSharedRoomColumn } from './migrations-catalogs.js';
 import { migrateLecturerEquipmentOptions, migrateLecturerPortal, migrateLecturerStayPlan, migrateLecturerTokensAndStayCols, seedLecturerPortalSchema, seedLecturerReminderTemplates, seedLecturerAutoEmailTemplates, stripLecturerPortalHelp } from './migrations-lecturer.js';
 import { migratePayments, seedPaymentTemplates } from './migrations-payments.js';
+import { adoptEnvRelaySecrets } from '../domain/mail-channels.js';
 import { WEEKDAYS } from '../domain/edition-days.js';
 
 export { syncRegistrationColumns };
@@ -175,6 +176,18 @@ export const MIGRATIONS = [
     // Pokoje: společná místnost s kapacitou bez výběru lůžka (#477)
     name: '033_shared_room_column',
     up: migrateSharedRoomColumn
+  },
+  {
+    // Pošta (#368): heslo z Railway už neplatí pro adresu relaye z nastavení → jednou ho k ní uložit.
+    name: '034_relay_secrets_to_settings',
+    up(db) {
+      const row = db.prepare("SELECT value FROM kv WHERE key = 'email_config'").get();
+      let cfg = null;
+      try { cfg = JSON.parse(row?.value ?? 'null'); } catch {} // poškozená hodnota nesmí zastavit start serveru
+      const { relays, adopted } = adoptEnvRelaySecrets(cfg?.relays);
+      if (!adopted.length) return;
+      db.prepare("UPDATE kv SET value = ? WHERE key = 'email_config'").run(JSON.stringify({ ...cfg, relays }));
+    }
   }
 ];
 
@@ -242,7 +255,7 @@ export function runMigrations(db, tx, migrations = MIGRATIONS, txFkOff = null) {
     if (appliedSet.has(migration.name)) continue;
     if (migration.foreignKeysOff) {
       if (typeof txFkOff !== 'function') {
-        throw new Error(`Migrace ${migration.name} vyžaduje helper txForeignKeysOff (ADR-010).`);
+        throw new Error(`Migrace "${migration.name}" vyžaduje platný helper txForeignKeysOff(fn, db) (ADR-010).`);
       }
       txFkOff(() => {
         migration.up(db);
