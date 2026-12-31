@@ -26,7 +26,7 @@ const createInitialState = (lang = 'cs', fields = []) => ({
   lang: normalizeLang(lang), fields, stayOffer: emptyStayOffer(), schemaError: false, isClosed: false, mode: 'lookup', isEditMode: false, token: '', editUrl: '', email: '', emailSent: false,
   lecturer: createEmptyLecturer(fields, lang), workshops: [createEmptyWorkshop(fields)], attachmentsById: new Map(),
   lookupError: '', recoveryError: '', formError: '', fieldErrors: {}, tokenErrorIsPastEdition: false,
-  isSubmitting: false, isLookingUp: false, isUploadingPhoto: false, draftDirty: false, draftBase: '',
+  isSubmitting: false, isLookingUp: false, isRecovering: false, isUploadingPhoto: false, draftDirty: false, draftBase: '',
 });
 
 export const portalState = createInitialState('cs');

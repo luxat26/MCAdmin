@@ -55,6 +55,7 @@ export const I18N = {
     wsRemoveBtn: 'Odstranit kartu',
     wsAddBtn: '+ Přidat další workshop',
     wsWordCounter: '{count} / {max} slov',
+    wsSlotsNoteLabel: '{label} – poznámka',
     wsEquipOtherLabel: 'Jiné vybavení / poznámka pro techniku',
     wsAttUploadBtn: 'Přidat přílohu',
     wsAttUploading: 'Nahrávám přílohu…',
@@ -160,6 +161,7 @@ export const I18N = {
     wsRemoveBtn: 'Remove card',
     wsAddBtn: '+ Add another workshop',
     wsWordCounter: '{count} / {max} words',
+    wsSlotsNoteLabel: '{label} – note',
     wsEquipOtherLabel: 'Other equipment / technical note',
     wsAttUploadBtn: 'Add attachment',
     wsAttUploading: 'Uploading attachment…',
@@ -227,6 +229,12 @@ export function normalizeLang(raw) { return String(raw ?? '').trim().toLowerCase
 export function t(lang, key, vars = {}) {
   const dict = I18N[normalizeLang(lang)] || I18N.cs;
   return String(dict[key] ?? I18N.cs[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : ''));
+}
+
+/** Text of a fixed dictionary entry in another language; any other text is returned unchanged. @param {string} text @param {'cs'|'en'} from @param {'cs'|'en'} to @returns {string} */
+export function retranslate(text, from, to) {
+  const key = text && Object.keys(I18N[from]).find((k) => I18N[from][k] === text);
+  return key ? t(to, key) : text;
 }
 
 /** Counts whitespace-separated words consistently with backend. @param {unknown} text @returns {number} */
