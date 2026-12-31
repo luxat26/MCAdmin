@@ -199,5 +199,25 @@ test('Mobilní UI – úzké Registrace a Sloupce a filtry se nezkracují (#405)
   assert.match(tablet, /\[id\^="colFilterBtn_"\]\s*\{[^}]*text-overflow\s*:\s*ellipsis/);
   assert.match(phone, /#colChecklistModal\s*\{[^}]*max-height\s*:\s*none\s*!important/);
   assert.match(phone, /#tableContainer \+ div\s*\{[^}]*flex-wrap\s*:\s*wrap/);
-  assert.match(admin, /win98\.css\?v=55/);
+  assert.match(admin, /win98\.css\?v=56/);
+});
+
+test('Mobilní UI – Pošta, statistika, platby a kiosek se nezalamují mimo šířku (#426)', () => {
+  const css = readSource('public', 'css', 'win98.css');
+  const tablet = mediaBlocks(css, MEDIA_TABLET).join('\n');
+  const phone = mediaBlocks(css, MEDIA_PHONE).join('\n');
+  const admin = readSource('public', 'admin.html');
+
+  for (const selector of ['#view-stats .win-fieldset', '#view-email .win-fieldset', '#view-live-mail .win-fieldset', '#view-payments .win-fieldset']) {
+    assert.match(tablet, new RegExp(selector.replace(/[.#]/g, '\\$&') + '[^{]*\\{[^}]*min-width\\s*:\\s*0'));
+  }
+  for (const selector of ['.kiosk-link-row', '.email-recipient-toolbar', '.email-test-actions', '.smtp-preset-row', '.smtp-password-row', '.stats-toolbar', '.email-template-name-row', '.live-mail-template-name-row', '.email-history-detail-head']) {
+    assert.match(tablet, new RegExp(selector.replace(/[.#]/g, '\\$&') + '[^{]*\\{[^}]*flex-wrap\\s*:\\s*wrap'));
+  }
+  assert.match(tablet, /#kioskWebNfcToggleBtn\s*\{[^}]*flex:\s*1 1 100% !important/);
+  assert.match(tablet, /\.email-history-split\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(tablet, /\.pay-assign-info\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  assert.match(phone, /\.stats-bar-label\s*\{[^}]*width:\s*auto/);
+  assert.match(phone, /\.stats-bar-val\s*\{[^}]*width:\s*auto/);
+  assert.match(admin, /win98\.css\?v=56/);
 });

@@ -2813,6 +2813,31 @@ tr.selected .catalog-full { color: #fff; }
 /* Pozn.: #email-subtab-compose (L1453) si díky ID specificitě drží vlastní
    overflow-y; height: auto níže zajistí, že se jeho scroll neaktivuje. */
 @media (max-width: 900px) {
+  #view-stats .win-fieldset,
+  #view-email .win-fieldset,
+  #view-live-mail .win-fieldset,
+  #view-payments .win-fieldset { min-width: 0; }
+  .kiosk-link-row,
+  .email-recipient-toolbar,
+  .email-test-actions,
+  .smtp-preset-row,
+  .smtp-password-row,
+  .stats-toolbar,
+  .email-template-name-row,
+  .live-mail-template-name-row,
+  .email-history-detail-head { flex-wrap: wrap; min-width: 0; }
+  .kiosk-link-row > .win-input,
+  .email-recipient-toolbar > div,
+  .email-test-actions > div,
+  .smtp-preset-row > *,
+  .smtp-password-row > *,
+  .stats-toolbar > div,
+  .email-template-name-row > div,
+  .live-mail-template-name-row > div,
+  .email-history-detail-head > div { min-width: 0; max-width: 100%; }
+  #kioskWebNfcToggleBtn { flex: 1 1 100% !important; }
+  .email-history-split { grid-template-columns: minmax(0, 1fr); }
+  .pay-assign-info { overflow-wrap: anywhere; }
   .win-window.main-admin-window,
   .win-window.fullscreen-workspace-window {
     height: 100vh !important;
@@ -2921,6 +2946,8 @@ tr.selected .catalog-full { color: #fff; }
 /* Vnější strop okna modalu (L602–607) i vnitřní strop formuláře se musí
    uvolnit na stejném breakpointu, jinak obsah vyteče mimo Win98 rám. */
 @media (max-width: 768px) {
+  .stats-bar-label { width: auto; max-width: 35%; }
+  .stats-bar-val { width: auto; }
   .win-modal-backdrop:not(.fullscreen-modal-backdrop) {
     align-items: flex-start !important;
     overflow-y: auto;

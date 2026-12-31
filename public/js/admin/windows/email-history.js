@@ -170,7 +170,7 @@ function renderEmailHistoryDetailPane() {
   pane.innerHTML = `
     <div style="display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 8px;">
       <div style="background: #ece9d8; border: 1px solid #808080; padding: 8px; flex-shrink: 0;">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+        <div class="email-history-detail-head" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
           <div>
             <div style="font-size: 12px; font-weight: bold; color: #000080;">${escapeHtml(campaignTitle(c))}</div>
             <div style="font-size: 11px; color: #333; margin-top: 3px;">
