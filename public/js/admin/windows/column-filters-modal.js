@@ -2,7 +2,7 @@
 //  Win98 Admin Module: Modal Sloupce a filtry + lišta aktivních filtrů sloupců
 // =============================================================================
 
-import { escapeHtml, apiFetch, showActionToast, openModal, closeModal, adminState, getColumnsForForm, getHiddenColumnKeysForForm } from '../core/index.js';
+import { escapeHtml, apiFetch, showActionToast, openModal, closeModal, adminState, getColumnsForForm, getHiddenColumnKeysForForm, getVisibleAvailableColumns } from '../core/index.js';
 import {
   getClientFilterKind,
   normalizeClientFiltersState,
@@ -88,9 +88,10 @@ export function renderActiveColumnFiltersBar() {
             : (colsForForm.find((c) => c.key === key) || { key, label: key });
       const sum = getColFilterSummary(key, active);
       const isHiddenCol = !isSpecialVirtual && !adminState.selectedColumns.includes(key);
+      const isForbidden = !isSpecialVirtual && !adminState.availableColumns.includes(key); // the server then finds nobody (#404)
       return `
         <span style="display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #000080; padding: 1px 6px;">
-          <b>${escapeHtml(meta.label)}${isHiddenCol ? ' <span style="color:#666;font-weight:normal;">(skrytý)</span>' : ''}:</b>
+          <b>${escapeHtml(meta.label)}${isForbidden ? ' <span class="badge-tag badge-red">bez oprávnění</span>' : isHiddenCol ? ' <span style="color:#666;font-weight:normal;">(skrytý)</span>' : ''}:</b>
           <span>${escapeHtml(sum)}</span>
           <button type="button" class="win-btn" data-col-key="${escapeHtml(key)}" style="padding: 0 4px; font-size: 10px; line-height: 1.2;" onclick="removeSingleColumnFilter(this.dataset.colKey)" title="Zrušit filtr tohoto sloupce">×</button>
         </span>
@@ -118,6 +119,8 @@ export function clearAllColumnFilters() {
   showActionToast('Všechny filtry sloupců vymazány');
 }
 
+let latestValuesLoadId = 0;
+
 export async function openColumnSelectorModal() {
   adminState.draftSelectedColumns = [...adminState.selectedColumns];
   adminState.draftColumnFilters = JSON.parse(JSON.stringify(getActiveFiltersPayload(adminState.columnFilters)));
@@ -128,10 +131,11 @@ export async function openColumnSelectorModal() {
 
   try {
     const formId = adminState.currentFormId;
+    const loadId = ++latestValuesLoadId;
     const res = await apiFetch(`/api/admin/column-values${formId ? `?formId=${formId}` : ''}`);
     if (res.ok) {
       const values = await res.json();
-      if (formId !== adminState.currentFormId) return;
+      if (loadId !== latestValuesLoadId || formId !== adminState.currentFormId) return; // an older answer must not overwrite a newer one
       adminState.columnDistinctValues = values;
       adminState.columnFilterMeta = adminState.columnDistinctValues._meta || {};
       renderColumnSelectorChecklist();
@@ -259,6 +263,8 @@ function renderColumnSelectorChecklist() {
 
   const colsForForm = getColumnsForForm(adminState.currentFormId);
   const hiddenKeys = getHiddenColumnKeysForForm(adminState.currentFormId);
+  const expandedList = () => document.getElementById(`colValuesList_${adminState.expandedFilterColKey}`);
+  const scroll = [checklist.scrollTop, expandedList()?.scrollTop]; // a click on a value must not jump to the top
   checklist.innerHTML = paymentColorSectionHtml + emailHistorySectionHtml + liveMailHistorySectionHtml + adminState.availableColumns.filter((key) => !hiddenKeys.has(key)).map((key) => {
     const meta = colsForForm.find((c) => c.key === key) || { key, label: key };
     const checked = adminState.draftSelectedColumns.includes(key) ? 'checked' : '';
@@ -297,6 +303,8 @@ function renderColumnSelectorChecklist() {
     columnFilterMeta: adminState.columnFilterMeta,
     onRangeChange: onDraftRangeChange,
   });
+  if (scroll[1] && expandedList()) expandedList().scrollTop = scroll[1];
+  checklist.scrollTop = scroll[0];
 
   updateColModalSummaryText();
 }
@@ -501,7 +509,7 @@ export function clearAllDraftColumnFilters() {
 
 export function setColPreset(preset) {
   if (preset === 'all') {
-    adminState.draftSelectedColumns = [...adminState.availableColumns];
+    adminState.draftSelectedColumns = getVisibleAvailableColumns();
   } else if (preset === 'none') {
     adminState.draftSelectedColumns = [];
   } else if (preset === 'contacts') {

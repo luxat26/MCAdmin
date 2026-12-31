@@ -163,7 +163,7 @@ export function updateManualSelectionUI() {
   // Update selectAll checkbox state
   const visibleCheckboxes = Array.from(document.querySelectorAll('.row-select-checkbox'));
   const selectAll = document.getElementById('selectAllRowsCheckbox');
-  if (selectAll && visibleCheckboxes.length > 0) {
+  if (selectAll) {
     const checkedVisible = visibleCheckboxes.filter((cb) => cb.checked).length;
     if (checkedVisible === 0) {
       selectAll.checked = false;
@@ -178,7 +178,7 @@ export function updateManualSelectionUI() {
   }
 }
 
-export function openMailForSelected() {
+export async function openMailForSelected() {
   const canEmail = !!adminState.currentUser?.permissions?.superadmin || !!adminState.currentUser?.permissions?.canEmail;
   if (!canEmail) {
     showActionToast('Nemáte oprávnění k odesílání pošty', 'error');
@@ -190,7 +190,7 @@ export function openMailForSelected() {
     return;
   }
 
-  switchToTab('email');
+  await switchToTab('email');
   const radio = document.getElementById('emailTargetModeSelected');
   if (radio) {
     radio.checked = true;

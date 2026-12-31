@@ -338,8 +338,8 @@ export async function devSwitchTo(email) {
     if (res.ok) {
       location.href = `/?_t=${Date.now()}`;
     } else {
-      const err = await res.json();
-      showActionToast('Chyba přepnutí role: ' + (err.error || 'Neznámá'), 'error');
+      const err = await res.json().catch(() => ({}));
+      showActionToast('Chyba přepnutí role: ' + (err.error || `server vrátil HTTP ${res.status}`), 'error');
     }
   } catch (e) {
     showActionToast('Chyba připojení: ' + e.message, 'error');

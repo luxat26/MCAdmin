@@ -9,7 +9,7 @@
 const collator = new Intl.Collator('cs', { numeric: true, sensitivity: 'base' });
 const CS_DATE_RE = /^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})(?:\D+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?/;
-const NUMBER_RE = /^[-+]?\d+(?:[.,]\d+)?$/;
+const NUMBER_RE = /^[-+]?(?:\d+|\d{1,3}(?:\s\d{3})+)(?:[.,]\d+)?$/; // also Czech thousands „1 200“ (\s covers nbsp)
 
 /**
  * Converts raw cell text to a comparable number (plain number or date timestamp), or null when it is text.
@@ -18,7 +18,7 @@ const NUMBER_RE = /^[-+]?\d+(?:[.,]\d+)?$/;
 export function parseSortableNumber(raw) {
   const text = String(raw ?? '').trim().replace(/^#/, '');
   if (!text) return null;
-  if (NUMBER_RE.test(text)) return Number(text.replace(',', '.'));
+  if (NUMBER_RE.test(text)) return Number(text.replace(/\s/g, '').replace(',', '.'));
   const cs = CS_DATE_RE.exec(text);
   if (cs) return Date.UTC(+cs[3], +cs[2] - 1, +cs[1], +(cs[4] || 0), +(cs[5] || 0), +(cs[6] || 0));
   if (ISO_DATE_RE.test(text)) {

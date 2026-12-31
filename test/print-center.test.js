@@ -91,7 +91,7 @@ test('Tiskárna UI: ikona, okno přes openModal, zrušený Rozpis místností, p
 test('Tiskárna: sestavy podle práv a orientace stránky', async () => {
   const { availableReports, pageStyleCss, PRINT_REPORTS } = await import('../public/js/admin/windows/print-center.js');
   const ids = (cols, perms) => availableReports(cols, perms).map((r) => r.id);
-  assert.deepEqual(ids(['first_name', 'last_name', 'accommodation_house', 'meals', 'diet', 'tshirt_size', 'tshirt_color'], { superadmin: true }), PRINT_REPORTS.map((r) => r.id));
+  assert.deepEqual(ids(['first_name', 'last_name', 'accommodation', 'accommodation_house', 'meals', 'diet', 'tshirt_size', 'tshirt_color'], { superadmin: true }), PRINT_REPORTS.map((r) => r.id));
   assert.ok(ids(['first_name', 'last_name'], { accessAdmin: true, canPrint: true }).includes('ws-names'));
   assert.ok(!ids(['first_name'], { accessAdmin: true, canPrint: true }).includes('ws-names'), 'bez příjmení žádný seznam lidí');
   assert.ok(ids([], { canPrint: true }).includes('ws-doors'));
@@ -140,7 +140,7 @@ test('Uložený pohled: URL nese sloupce, filtry, řazení a hledání; render s
   assert.match(renderViewHtml([], ['last_name'], []), /žádný záznam/);
 
   const ids = (cols, perms) => availableReports(cols, perms).map((r) => r.id);
-  assert.ok(ids(['first_name', 'last_name', 'accommodation_house'], { accessAdmin: true, canPrint: true }).includes('accommodation'));
+  assert.ok(ids(['first_name', 'last_name', 'accommodation', 'accommodation_house'], { accessAdmin: true, canPrint: true }).includes('accommodation'));
   assert.ok(!ids(['first_name', 'last_name'], { accessAdmin: true, canPrint: true }).includes('accommodation'), 'bez objektu žádné ubytování');
   assert.ok(!ids(['first_name', 'last_name', 'accommodation_house'], { canPrint: true }).includes('view'), 'bez Administrativy žádné registrace');
   assert.match(read('public/admin.html'), /id="printViewSelect"[^>]*onchange="setPrintView\(this\.value\)"/);

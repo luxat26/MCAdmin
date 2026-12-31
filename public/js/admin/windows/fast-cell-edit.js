@@ -5,6 +5,7 @@
 import { apiFetch, showActionToast, adminState, getColumnsForForm } from '../core/index.js';
 import { loadAdminForms } from './forms-manager.js';
 import { loadRegistrations, formatCellValue } from './registrations-grid.js';
+import { updateManualSelectionUI } from './registrations-selection.js';
 import { renderSelectOptions } from './record-form-builder.js';
 
 // ------------------------------------------------ Fast Cell Edit Mode ----
@@ -160,9 +161,10 @@ export async function deleteRow(id) {
   try {
     const res = await apiFetch(`/api/admin/registrations/${id}`, { method: 'DELETE' });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Chyba při mazání');
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Server vrátil chybu (${res.status})`);
     }
+    if (adminState.selectedRegistrationIds.delete(id)) updateManualSelectionUI(); // bulk actions must not count a deleted row
     const stEl = document.getElementById('adminStatusText');
     if (stEl) stEl.textContent = `Registrace #${displayId} byla smazána. Smazání lze kdykoliv vrátit v záložce Audit log.`;
     showActionToast(`Registrace #${displayId} smazána (lze vrátit v Audit logu)`);

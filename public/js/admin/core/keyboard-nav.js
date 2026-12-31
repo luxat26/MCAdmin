@@ -186,10 +186,12 @@ function runRowAction(tr, isDblclick) {
   return false;
 }
 
+const zIndexOf = (el) => Number(el.style?.zIndex) || (typeof getComputedStyle === 'function' && Number(getComputedStyle(el).zIndex)) || 0;
+
 function closeTopModal(selector) {
   const list = qAll(document, selector).filter(isShown);
   if (!list.length) return false;
-  const modal = list.reduce((a, b) => ((Number(b.style?.zIndex) || 0) >= (Number(a.style?.zIndex) || 0) ? b : a));
+  const modal = list.reduce((a, b) => (zIndexOf(b) >= zIndexOf(a) ? b : a));
   const closeBtn = modal.querySelector?.('.win-titlebar-controls .win-btn-control');
   if (closeBtn) closeBtn.click?.();
   else if (modal.id && typeof getWin()?.closeModal === 'function') getWin().closeModal(modal.id);

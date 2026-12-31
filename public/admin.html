@@ -158,10 +158,10 @@
                 👑 <b>Superadmin</b> (vidí všechny sloupce, edituje, maže, exportuje, řídí práva)
               </button>
               <button class="win-btn" onclick="devSwitchTo('pepik@test.local')">
-                👤 <b>Pepík Novák</b> (vidí POUZE 3 sloupce: Jméno, Příjmení, E-mail; nic víc)
+                👤 <b>Pepík Novák</b> (vidí 6 sloupců: jméno, příjmení, e-mail, telefon, církev, skupina; smí editovat)
               </button>
               <button class="win-btn" onclick="devSwitchTo('jana@test.local')">
-                📦 <b>Jana Dvořáková</b> (Logistika, strava, trička; smí exportovat, nesmí editovat)
+                📦 <b>Jana Dvořáková</b> (Kuchyně: jméno, strava a alergie; smí exportovat a statistiky, nesmí editovat)
               </button>
               <button class="win-btn" onclick="devSwitchTo('novacek@test.local')">
                 ⏳ <b>Nováček Čekající</b> (stav 'pending', čeká na schválení, nevidí nic)
@@ -201,8 +201,8 @@
           <select id="roleSwitcherSelect" class="win-select" style="font-size: 11px; padding: 1px 3px;" onchange="onRoleSwitcherChange(this.value)">
             <option value="">-- Přepnout uživatele --</option>
             <option value="superadmin@test.local">👑 Superadmin (všechna práva)</option>
-            <option value="pepik@test.local">👤 Pepík (pouze 3 sloupce)</option>
-            <option value="jana@test.local">📦 Jana (Logistika &amp; Export)</option>
+            <option value="pepik@test.local">👤 Pepík (6 sloupců, editace)</option>
+            <option value="jana@test.local">📦 Jana (Kuchyně, export)</option>
             <option value="novacek@test.local">⏳ Nováček (Čekající)</option>
           </select>
         </div>

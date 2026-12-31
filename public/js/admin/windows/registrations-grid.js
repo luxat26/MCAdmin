@@ -274,6 +274,8 @@ export function renderTableHeaders(cols) {
   `;
 }
 
+let renderedRowIds = '';
+
 export function renderTableRows(rows, cols) {
   const tbody = document.getElementById('tableBody');
   if (!tbody) return;
@@ -291,6 +293,9 @@ export function renderTableRows(rows, cols) {
   const displayRows = adminState.onlySelectedFilterActive
     ? (rows || []).filter((r) => adminState.selectedRegistrationIds.has(r.id))
     : (rows || []);
+  const rowIds = displayRows.map((r) => r.id).join(',');
+  if (rowIds !== renderedRowIds) adminState.lastCheckedIndex = null; // Shift+click range starts at a row of the current table
+  renderedRowIds = rowIds;
 
   if (!displayRows.length) {
     const emptyMsg = adminState.onlySelectedFilterActive
