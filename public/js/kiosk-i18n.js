@@ -1,13 +1,15 @@
 // =============================================================================
 //  Public /kiosk: CS / EN texts of the participant card.
 //  The language comes from the registration field `preferred_lang` ("Čeština" /
-//  "English"). Organizer content (workshop names, meals, messages) stays as typed;
+//  "English"). Organizer content (workshop names, messages) stays as typed;
 //  only the card frame and the common fixed values are translated.
 // =============================================================================
 
 const TEXTS = {
   cs: {
     participant: 'Účastník',
+    lightTheme: 'Světlý režim',
+    darkTheme: 'Tmavý režim',
     present: 'Přítomen na akci',
     absent: 'Nepřítomen',
     payment: 'Platba',
@@ -23,7 +25,7 @@ const TEXTS = {
     lunchSunday: 'Oběd neděle',
     mealList: 'Jídla',
     saturday: 'Sobota',
-    tshirtTeam: 'Tričko &amp; tým',
+    tshirtTeam: 'Tričko & tým',
     team: 'Tým',
     tshirt: 'Tričko',
     smallGroup: 'Skupinka',
@@ -55,6 +57,8 @@ const TEXTS = {
   },
   en: {
     participant: 'Participant',
+    lightTheme: 'Light mode',
+    darkTheme: 'Dark mode',
     present: 'Checked in',
     absent: 'Not checked in',
     payment: 'Payment',
@@ -70,7 +74,7 @@ const TEXTS = {
     lunchSunday: 'Sunday lunch',
     mealList: 'Meals',
     saturday: 'Saturday',
-    tshirtTeam: 'T-shirt &amp; team',
+    tshirtTeam: 'T-shirt & team',
     team: 'Team',
     tshirt: 'T-shirt',
     smallGroup: 'Small group',
@@ -160,6 +164,21 @@ export function kv(lang, value) {
   const group = /^skupina\s+(\d+)$/.exec(key);
   const fromEvent = /^zpráva z (.+)$/i.exec(text.trim()); // bulk Live default subject "Zpráva z MC 2026"
   return VALUES_EN.get(key) || (group ? `Group ${group[1]}` : fromEvent ? `Message from ${fromEvent[1]}` : text);
+}
+
+const MEAL_CODES_EN = { S: 'B', O: 'L', V: 'D' };
+
+/**
+ * Translates the meal list "Pátek (S, O, V), Sobota (O)" for English cards → "Friday (B, L, D), Saturday (L)".
+ * @param {'cs'|'en'} lang @param {unknown} value
+ * @returns {string}
+ */
+export function kMeals(lang, value) {
+  const text = String(value ?? '');
+  if (lang !== 'en') return text;
+  const translated = text.replace(/(\p{L}+)(\s*)\(([SOV](?:\s*,\s*[SOV])*)\)/gu, (_m, day, space, codes) =>
+    `${WORDS_EN.get(day.toLowerCase()) || day}${space}(${codes.replace(/[SOV]/g, (code) => MEAL_CODES_EN[code])})`);
+  return translated === text ? kv(lang, text) : translated;
 }
 
 /**

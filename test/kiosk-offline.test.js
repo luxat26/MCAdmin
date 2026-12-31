@@ -11,7 +11,7 @@ import {
   saveKioskCardCache,
   registerKioskServiceWorker
 } from '../public/js/kiosk-offline.js';
-import { escapeHtml, kioskState, lookupParticipantByUid, renderParticipantCardHtml } from '../public/js/kiosk.js';
+import { escapeHtml, kioskState, lookupParticipantByUid, renderParticipantCardHtml, resetKioskToWelcome } from '../public/js/kiosk.js';
 
 const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3456';
 
@@ -119,6 +119,7 @@ function loadServiceWorker() {
     fetch: async (req) => {
       net.calls.push(req.url);
       if (!net.online) throw new TypeError('Failed to fetch');
+      if (net.status >= 500) return { ok: false, status: net.status };
       return { ok: true, body: `live ${req.url}`, clone() { return { body: this.body }; } };
     },
     Response: { error: () => 'network-error' },
@@ -130,7 +131,8 @@ function loadServiceWorker() {
     listeners.fetch({ request: { url: `https://mc.test${url}`, mode, method }, respondWith: (p) => { responded = p; } });
     return responded;
   };
-  return { dispatch, store, net };
+  const install = () => new Promise((resolve) => { listeners.install({ waitUntil: (p) => p.then(resolve) }); });
+  return { dispatch, store, net, install };
 }
 
 test('kiosk-sw.js: network-first pro /kiosk, /js a /css; /api a cizí stránky nechává být', async () => {
@@ -151,4 +153,60 @@ test('kiosk-sw.js: network-first pro /kiosk, /js a /css; /api a cizí stránky n
   assert.equal((await dispatch('/kiosk?uid=JINY', 'navigate')).body, 'live https://mc.test/kiosk?uid=MC-1', 'offline: stránka z cache');
   assert.equal((await dispatch('/js/kiosk.js?v=11')).body, 'live https://mc.test/js/kiosk.js?v=11');
   assert.equal(await dispatch('/css/neni.css'), 'network-error');
+});
+
+test('#373 kiosk-sw.js: po instalaci je v cache celá karta a při HTTP 503 se použije uložená kopie', async () => {
+  const { dispatch, store, net, install } = loadServiceWorker();
+  await install();
+
+  // Seznam ve Service Workeru musí odpovídat tomu, co kiosk.html opravdu načítá.
+  const root = path.join(process.cwd(), 'public');
+  const html = fs.readFileSync(path.join(root, 'kiosk.html'), 'utf8');
+  const expected = new Set(['/kiosk', ...[...html.matchAll(/(?:href|src)="(\/(?:css|js)\/[^"]+)"/g)].map((m) => m[1])]);
+  const visit = (url) => {
+    const file = url.split('?')[0];
+    for (const [, spec] of fs.readFileSync(path.join(root, file), 'utf8').matchAll(/(?:from|import)\s*\(?\s*'(\.[^']+)'/g)) {
+      const next = path.posix.join(path.posix.dirname(file), spec);
+      if ([...expected].some((u) => u.split('?')[0] === next)) continue;
+      expected.add(next);
+      visit(next);
+    }
+  };
+  [...expected].filter((u) => u.startsWith('/js/')).forEach(visit);
+  assert.deepEqual([...store.keys()].sort(), [...expected].sort());
+
+  store.set('https://mc.test/css/kiosk.css?v=12', 'uložené styly');
+  net.status = 503;
+  assert.equal(await dispatch('/kiosk?uid=X', 'navigate'), 'precached');
+  assert.equal(await dispatch('/css/kiosk.css?v=12'), 'uložené styly');
+  assert.equal((await dispatch('/js/neznamy.js')).status, 503, 'bez kopie projde původní chyba');
+});
+
+test('#396 lookupParticipantByUid: JSON 5xx použije uloženou osobní kartu, 404 ne; reset zahodí běžící dotaz', async (t) => {
+  const storage = memoryStorage();
+  const prev = { storage: globalThis.localStorage, fetch: globalThis.fetch, state: { ...kioskState } };
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true, writable: true });
+  t.after(() => {
+    Object.defineProperty(globalThis, 'localStorage', { value: prev.storage, configurable: true, writable: true });
+    globalThis.fetch = prev.fetch;
+    Object.assign(kioskState, prev.state);
+  });
+  saveKioskCardCache('MC-EVA', { first_name: 'Eva' }, { storage });
+  const direct = { updateHistory: false, directPass: true };
+
+  globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({ error: 'Chyba serveru.' }) });
+  assert.deepEqual(await lookupParticipantByUid('MC-EVA', direct), { first_name: 'Eva' });
+  assert.ok(kioskState.offlineSavedAt);
+  globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({ error: 'Nenalezeno.' }) });
+  assert.equal(await lookupParticipantByUid('MC-EVA', direct), null);
+
+  let respond;
+  let signal;
+  globalThis.fetch = (_url, opts) => { signal = opts.signal; return new Promise((resolve) => { respond = resolve; }); };
+  const slow = lookupParticipantByUid('MC-POMALA', { updateHistory: false });
+  resetKioskToWelcome();
+  assert.equal(signal.aborted, true);
+  respond({ ok: true, status: 200, json: async () => ({ card: { first_name: 'Pozdě' } }) });
+  assert.equal(await slow, null);
+  assert.equal(kioskState.currentCard, null);
 });
