@@ -64,6 +64,13 @@ export function syncFormSelectors() {
   window.onPaymentsEditionChange?.();
 }
 
+/** Body of an API answer; a failed one (also an HTML page of the proxy) throws a readable Czech error. */
+async function readJson(res, failText) {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `${failText} (HTTP ${res.status})`);
+  return data;
+}
+
 export async function loadAdminForms() {
   try {
     let forms = [];
@@ -78,7 +85,7 @@ export async function loadAdminForms() {
       }
     }
     if (!forms || !forms.length) {
-      const pubRes = await fetch(`/api/forms?_t=${Date.now()}`);
+      const pubRes = await apiFetch('/api/forms');
       if (pubRes.ok) {
         forms = await pubRes.json();
       }
@@ -122,7 +129,7 @@ export function openAdminFormStudio(customSlug) {
 export async function copyAdminParticipantLink(customSlug) {
   const f = customSlug ? adminState.adminForms.find((x) => x.slug === customSlug) : getCurrentAdminFormObj();
   const slug = customSlug || f?.slug || 'hlavni-2026';
-  const url = `${window.location.origin}/f/${slug}`;
+  const url = `${window.location.origin}/f/${encodeURIComponent(slug)}`;
   const result = await copyLinkWithLabel(url, `📝 Přihláška – ${f?.title || slug}`);
   showActionToast(copyLinkToast(result, 'Odkaz pro účastníky'));
 }
@@ -178,8 +185,11 @@ export function openCreateFormModal() {
   const dInput = document.getElementById('newFormDesc');
   const cloneSelect = document.getElementById('newFormCloneSource');
   if (tInput) tInput.value = '';
-  if (sInput) sInput.value = '';
-  if (tabInput) tabInput.value = '';
+  for (const input of [sInput, tabInput]) {
+    if (!input) continue;
+    input.value = '';
+    input.dataset.auto = '';
+  }
   if (dInput) dInput.value = '';
   if (cloneSelect) {
     const forms = adminState.adminForms || [];
@@ -202,6 +212,13 @@ export function closeCreateFormModal(reopenManager = true) {
   }
 }
 
+/** Fills an input that still holds the last generated value; a manual edit is never overwritten. */
+function autofill(input, value) {
+  if (input.value !== (input.dataset.auto || '')) return;
+  input.value = value;
+  input.dataset.auto = value;
+}
+
 export function autoGenerateSlug(title) {
   const slugInput = document.getElementById('newFormSlug');
   const tabInput = document.getElementById('newFormSheetTab');
@@ -211,11 +228,10 @@ export function autoGenerateSlug(title) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 60)
     .replace(/^-|-$/g, '');
-  slugInput.value = slug;
-  if (!tabInput.value) {
-    tabInput.value = title.trim();
-  }
+  autofill(slugInput, slug);
+  autofill(tabInput, title.trim().slice(0, 30));
 }
 
 export async function submitCreateForm(e) {
@@ -241,8 +257,7 @@ export async function submitCreateForm(e) {
       method: 'POST',
       body: JSON.stringify({ title, slug, sheetTab, description, cloneCatalogsFrom }),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Chyba při vytváření formuláře');
+    const data = await readJson(res, 'Chyba při vytváření formuláře');
 
     showActionToast(`Formulář „${title}“ byl vytvořen`);
     closeCreateFormModal(false);
@@ -403,6 +418,9 @@ export async function submitRenameForm() {
     showActionToast('Doplňte celé datum akce (den, měsíc i rok)', 'error');
     return;
   }
+  const btn = document.getElementById('submitRenameFormBtn');
+  if (btn?.disabled) return;
+  if (btn) btn.disabled = true;
   try {
     const res = await apiFetch(`/api/admin/forms/${id}`, {
       method: 'PATCH',
@@ -412,13 +430,14 @@ export async function submitRenameForm() {
         ...(spreadsheetInput !== prevSpreadsheet ? { sheetSpreadsheet: spreadsheetInput } : {}),
       }),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Chyba při přejmenování databáze');
+    const data = await readJson(res, 'Chyba při přejmenování databáze');
     closeRenameFormBox();
     await loadAdminForms();
     showActionToast(`Databáze „${data.form.title}“ upravena`);
   } catch (err) {
     showActionToast(err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -439,6 +458,7 @@ export function openImportEditionBox(formId) {
   sel.innerHTML = sources.map((x) => `<option value="${x.id}">${escapeHtml(x.title)}</option>`).join('');
   if (defaultSource) sel.value = String(defaultSource.id);
   document.getElementById('importEditionResult').textContent = '';
+  document.querySelectorAll('input[name="importEditionPart"]').forEach((el) => { el.checked = true; });
   const box = document.getElementById('importEditionBox');
   if (box) box.style.display = 'block';
 }
@@ -452,6 +472,10 @@ export async function submitImportEdition() {
   const targetId = Number(document.getElementById('importEditionTargetId').value);
   const sourceFormId = Number(document.getElementById('importEditionSource').value);
   const parts = [...document.querySelectorAll('input[name="importEditionPart"]:checked')].map((el) => el.value);
+  if (!targetId || !sourceFormId) {
+    showActionToast('Vyberte ročník, ze kterého se má převzít', 'error');
+    return;
+  }
   if (!parts.length) {
     showActionToast('Vyberte, co se má převzít', 'error');
     return;
@@ -464,8 +488,7 @@ export async function submitImportEdition() {
       method: 'POST',
       body: JSON.stringify({ sourceFormId, parts }),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Převzetí dat se nepodařilo');
+    const data = await readJson(res, 'Převzetí dat se nepodařilo');
     const copied = (data.copied || []).filter((c) => c.rows > 0).map((c) => `${c.name} (${c.rows})`).join(', ');
     const skipped = (data.skipped || []).map((s) => `${s.label}: ${s.reason}`).join('; ');
     resultEl.innerHTML = `${copied ? `✅ Převzato: ${escapeHtml(copied)}` : 'Nic nebylo převzato.'}`
@@ -489,12 +512,12 @@ export async function deleteAdminForm(formId) {
   }
   try {
     const res = await apiFetch(`/api/admin/forms/${f.id}`, { method: 'DELETE' });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Chyba při mazání databáze');
+    const data = await readJson(res, 'Chyba při mazání databáze');
     if (adminState.currentFormId === f.id) {
       switchActiveForm(adminState.currentEditionFormId);
     }
     closeRenameFormBox();
+    closeImportEditionBox();
     await loadAdminForms();
     if (getUserPermissionsFlags().accessAdmin && isAdminWorkspaceLoaded()) {
       await loadRegistrations();
@@ -514,8 +537,7 @@ export async function setCurrentEdition(formId) {
   if (!numId) return;
   try {
     const res = await apiFetch(`/api/admin/forms/${numId}/current-edition`, { method: 'PUT' });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Chyba při nastavení aktuálního ročníku');
+    const data = await readJson(res, 'Chyba při nastavení aktuálního ročníku');
     adminState.currentEditionFormId = Number(data.currentEditionFormId) || numId;
     await loadAdminForms();
     const f = adminState.adminForms.find((x) => x.id === adminState.currentEditionFormId);

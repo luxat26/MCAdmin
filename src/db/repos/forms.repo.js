@@ -241,7 +241,8 @@ export function updateForm(id, { title, description, slug, sheetTab, isActive, l
     let nextSlug = f.slug;
     if (slug !== undefined && String(slug).trim() !== '') {
       const clean = makeSlug(slug);
-      if (clean && clean !== f.slug) {
+      if (!clean) throw new Error('URL kód musí obsahovat aspoň jedno písmeno bez diakritiky nebo číslici.');
+      if (clean !== f.slug) {
         const taken = db.prepare('SELECT 1 FROM forms WHERE slug = ? AND id != ?').get(clean, id);
         if (taken) throw new Error('Tento URL identifikátor (slug) už používá jiný formulář.');
         nextSlug = clean;

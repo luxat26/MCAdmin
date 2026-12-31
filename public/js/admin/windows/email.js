@@ -142,12 +142,6 @@ export function onEmailContentChanged() {
   }, 300);
 }
 
-function extractEmailBodyForPreview(html) {
-  if (!html) return '';
-  const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-  return bodyMatch ? bodyMatch[1].trim() : html;
-}
-
 export async function renderEmailPreview() {
   const previewBox = document.getElementById('emailLivePreview');
   if (!previewBox) return;
@@ -179,7 +173,7 @@ export async function renderEmailPreview() {
     if (!res.ok) throw new Error('Chyba kompilace náhledu');
     const data = await res.json();
     if (data.ok && data.preview) {
-      const sanitized = extractEmailBodyForPreview(data.preview.html);
+      // The message runs in its own document without scripts, forms or access to the admin page (#421).
       previewBox.innerHTML = `
         <div style="border-bottom: 1px solid #ccc; padding-bottom: 6px; margin-bottom: 8px; flex-shrink: 0;">
           <div><b>Předmět:</b> ${escapeHtml(data.preview.subject)}</div>
@@ -189,7 +183,7 @@ export async function renderEmailPreview() {
             <b>Částka:</b> <span style="color:#008000; font-weight:bold;">${escapeHtml(String(data.preview.amount ?? '') || '—')} Kč</span>
           </div>
         </div>
-        <div class="email-preview-rendered-body" style="background: #fdfdfd;">${sanitized}</div>
+        <iframe class="email-preview-frame" title="Náhled zprávy" sandbox="" referrerpolicy="no-referrer" srcdoc="${escapeHtml(data.preview.html || '')}"></iframe>
       `;
     }
   } catch (err) {

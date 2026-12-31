@@ -18,14 +18,14 @@ export function occupancyConfig(detail) {
 }
 
 /**
- * Buňka „12/30“ s ukazatelem; prázdný limit = bez omezení (jen počet).
+ * Buňka „12/30“ s ukazatelem; prázdný nebo nečíselný limit = bez omezení (jen počet).
  * @param {number} taken
  * @param {number|null|''} limit
  * @param {string} [fullText]
  */
 export function formatOccupancyCell(taken, limit, fullText = 'PLNO') {
   const n = Number(taken) || 0;
-  if (limit === null || limit === undefined || limit === '') return `<span title="Bez omezení">${n}</span>`;
+  if (limit === null || limit === undefined || limit === '' || !Number.isFinite(Number(limit))) return `<span title="Bez omezení">${n}</span>`;
   const cap = Number(limit);
   const full = n >= cap;
   const pct = cap > 0 ? Math.min(100, Math.round((n / cap) * 100)) : 100;

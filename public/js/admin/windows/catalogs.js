@@ -14,7 +14,7 @@ import {
   lecturerPhotoUrl
 } from '../core/index.js';
 import { occupancyConfig, formatOccupancyCell } from './catalog-occupancy.js';
-import { sortCatalogRows, nextCatalogSort, catalogSortIndicator, OCCUPANCY_SORT_KEY } from './catalog-sort.js';
+import { sortCatalogRows, nextCatalogSort, catalogSortIndicator, noMatchText, OCCUPANCY_SORT_KEY } from './catalog-sort.js';
 import { isAdminWorkspaceLoaded } from './auth-session.js';
 import { setPickerOptions } from './catalog-pickers.js';
 import { loadAdminForms, loadFormFieldOptions, syncFormSelectors, switchActiveForm } from './forms-manager.js';
@@ -186,13 +186,16 @@ async function requestJson(url, options = {}) {
   return data;
 }
 
+/** Pořadí načítání: `refreshCatalogs()` zneplatní všechny starší odpovědi (jiný ročník, stav před zápisem). */
+let dataSeq = 0;
+
 /** Načte detail tabulky a (do hloubky 2) i tabulky, na které odkazuje. */
 async function ensureDetail(id, depth = 2) {
   let detail = lookupDetail(id);
   if (!detail) {
-    const formId = getActiveCatalogFormId();
-    detail = await requestJson(`${API}/${id}?formId=${formId}`);
-    catalogsState.details.set(detail.id, detail);
+    const seq = dataSeq;
+    detail = await requestJson(`${API}/${id}?formId=${getActiveCatalogFormId()}`);
+    if (seq === dataSeq) catalogsState.details.set(detail.id, detail);
   }
   if (depth > 0) {
     const targets = [...new Set(detail.columns.filter((c) => c.type === 'link' && c.linkCatalogId).map((c) => c.linkCatalogId))];
@@ -201,11 +204,27 @@ async function ensureDetail(id, depth = 2) {
   return detail;
 }
 
-/** Znovu načte přehled i aktuální tabulku pro zvolený ročník. */
+/** Znovu načte přehled i aktuální tabulku pro zvolený ročník. Vrací false, když ji mezitím předběhlo novější načtení. */
 async function refreshCatalogs() {
-  const formId = getActiveCatalogFormId();
+  const seq = ++dataSeq;
   catalogsState.details.clear();
-  catalogsState.list = await requestJson(`${API}?formId=${formId}`);
+  try {
+    if (!(await loadCatalogs(seq))) return false;
+  } catch (err) {
+    if (seq !== dataSeq) return false;
+    catalogsState.list = []; // stará mřížka by zůstala pod nově zvoleným ročníkem
+    renderCatalogsWindow();
+    throw err;
+  }
+  renderCatalogsWindow();
+  return true;
+}
+
+async function loadCatalogs(seq) {
+  const formId = getActiveCatalogFormId();
+  const list = await requestJson(`${API}?formId=${formId}`);
+  if (seq !== dataSeq) return false;
+  catalogsState.list = list;
   const visible = withWorkshopBoard(catalogsState.list);
   if (WORKSHOP_BOARD_SLUGS.includes(catalogsState.list.find((c) => c.id === catalogsState.currentId)?.slug)) {
     catalogsState.currentId = WORKSHOP_BOARD_ID;
@@ -216,8 +235,11 @@ async function refreshCatalogs() {
   }
   if (isBoard()) await ensureBoardDetails();
   else if (catalogsState.currentId) await ensureDetail(catalogsState.currentId);
-  await Promise.all([loadOccupancy(), loadPickerOptions(formId)]);
-  renderCatalogsWindow();
+  if (seq !== dataSeq) return false;
+  const [, options] = await Promise.all([loadOccupancy(), requestJson(`${API}/picker-options?formId=${formId}`).catch(() => null)]);
+  if (seq !== dataSeq) return false;
+  setPickerOptions(options); // dny akce a preferované časy v editoru lektorů a workshopů
+  return true;
 }
 
 /** Po zápisu do číselníků zneplatní per-form cache voleb a znovu načte číselníky. */
@@ -233,19 +255,14 @@ async function ensureBoardDetails() {
     .map((slug) => catalogBySlug(slug)).filter(Boolean).map((c) => ensureDetail(c.id)));
 }
 
-/** Možnosti výběrů v editoru lektorů a workshopů (dny akce, preferované časy). */
-async function loadPickerOptions(formId) {
-  setPickerOptions(await requestJson(`${API}/picker-options?formId=${formId}`).catch(() => null));
-}
-
 /** Počty „Obsazeno“ za formulář vybraný v adminu (jen Termíny workshopů a Trička). */
 async function loadOccupancy() {
   const detail = isBoard() ? lookupDetail(catalogBySlug('workshop_terms')?.id) : lookupDetail(catalogsState.currentId);
   catalogsState.occupancy = null;
   if (!occupancyConfig(detail)) return;
-  const formId = getActiveCatalogFormId();
-  const res = await requestJson(`${API}/${detail.id}/occupancy?formId=${formId}`).catch(() => null);
-  catalogsState.occupancy = res?.counts || null;
+  const seq = dataSeq, id = catalogsState.currentId;
+  const res = await requestJson(`${API}/${detail.id}/occupancy?formId=${getActiveCatalogFormId()}`).catch(() => null);
+  if (seq === dataSeq && id === catalogsState.currentId) catalogsState.occupancy = res?.counts || null;
 }
 
 setCatalogDialogsContext(() => ({
@@ -294,12 +311,15 @@ export async function onCatalogsFormChange(formId) {
   const nextId = Number(formId) || adminState.currentEditionFormId || 1;
   switchActiveForm(nextId);
   adminState.currentPage = 1;
-  catalogsState.currentId = null;
-  catalogsState.selectedRowId = null;
+  Object.assign(catalogsState, { currentId: null, selectedRowId: null, search: '', showArchived: false });
+  const search = document.getElementById('catalogSearchInput'), archived = document.querySelector('#catalogArchivedToggle input');
+  if (search) search.value = '';
+  if (archived) archived.checked = false;
   syncFormSelectors();
   await loadFormFieldOptions(nextId);
+  if (getActiveCatalogFormId() !== nextId) return;
   try {
-    await refreshCatalogs();
+    if (!(await refreshCatalogs())) return;
     if (isAdminWorkspaceLoaded()) {
       await loadRegistrations(false);
     }
@@ -324,7 +344,7 @@ export async function selectCatalog(id) {
   } catch (err) {
     showActionToast(err.message, 'error');
   }
-  renderCatalogsWindow();
+  if (catalogsState.currentId === Number(id)) renderCatalogsWindow();
 }
 
 /** Označí řádek v mřížce číselníku. */
@@ -409,7 +429,7 @@ function renderCatalogGridRows() {
       ${detail.columns.map((c) => `<td class="${c.type === 'number' ? 'catalog-num' : ''}">${formatCatalogCell(c, r.data?.[c.key], lookupDetail, r.data)}</td>`).join('')}
       ${occ ? `<td>${formatOccupancyCell(catalogsState.occupancy[r.id], r.data?.[occ.limitKey], occ.fullText)}</td>` : ''}
     </tr>`).join('');
-  const emptyText = detail.rows.length ? 'Nic neodpovídá hledání.' : 'Žádné záznamy. Přidejte první přes „Nový záznam“.';
+  const emptyText = detail.rows.length ? noMatchText(catalogsState) : 'Žádné záznamy. Přidejte první přes „Nový záznam“.';
   table.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${detail.columns.length + (occ ? 1 : 0)}" class="catalog-empty">${emptyText}</td></tr>`}</tbody>`;
 
   const archived = detail.rows.filter((r) => r.archived).length;
@@ -555,6 +575,7 @@ if (typeof window !== 'undefined') {
   window.closeCatalogsWindow = closeCatalogsWindow;
   window.onCatalogsFormChange = onCatalogsFormChange;
   window.selectCatalog = selectCatalog;
+  window.selectCatalogRow = selectCatalogRow;
   window.onCatalogSearchInput = onCatalogSearchInput;
   window.onCatalogArchivedToggle = onCatalogArchivedToggle;
   window.openCatalogRowEditor = openCatalogRowEditor;

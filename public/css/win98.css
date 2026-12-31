@@ -1072,6 +1072,19 @@ input, select, textarea, button {
   gap: 8px;
 }
 
+#emailLivePreview {
+  display: flex;
+  flex-direction: column;
+}
+
+.email-preview-frame {
+  display: block;
+  flex: 1 0 260px;
+  width: 100%;
+  border: 0;
+  background: #fdfdfd;
+}
+
 .email-compose-split {
   flex: 1;
   height: 100%;
@@ -3095,7 +3108,23 @@ tr.selected .catalog-full { color: #fff; }
   #colModalBackdrop > .win-window > div:last-child { flex-wrap: wrap; }
 }
 
+@media (max-width: 900px) {
+  .rename-form-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  /* Rozvrh workshopů: název workshopu zůstává vidět při vodorovném posunu (issue #417). */
+  .ws-plan-grid .ws-plan-ws,
+  .ws-plan-grid thead tr:first-child > th:nth-child(2) {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+  }
+  .ws-plan-grid tbody .ws-plan-ws { background: #fff; box-shadow: 1px 0 0 #c0c0c0; }
+  .ws-plan-btn { min-width: 44px; min-height: 36px; }
+}
+
 @media (max-width: 768px) {
+  .rename-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .ws-plan-grid .ws-plan-who,
+  .ws-plan-grid .ws-plan-ws { min-width: 84px; max-width: 130px; }
   #colChecklistModal { max-height: none !important; }
   #tableContainer + div {
     flex-wrap: wrap;

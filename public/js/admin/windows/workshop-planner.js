@@ -18,6 +18,8 @@ const MARKS = { assigned: '●', added: '◆', removed: '○', preferred: '★',
 const LEVEL_TEXT = { preferred: 'preferovaný čas', possible: 'může', unavailable: 'nemůže' };
 
 const plannerState = { formId: null, model: null, draft: emptyDraft(), repeats: 1, maxPerBlock: null, onSaved: null, busy: false };
+/** Neuložené koncepty ostatních ročníků (formId → koncept), vrátí se při návratu na ročník. */
+const parkedDrafts = new Map();
 
 // ------------------------------------------------ Pure helpers (testované) ----
 
@@ -138,7 +140,7 @@ function renderPlanner(focusKey = null) {
   const content = $('wsPlanContent');
   if (!content || !model) return;
   const plan = effectivePlan(model, draft);
-  content.innerHTML = renderPlannerGridHtml(model, plan, draft, { canEdit: canEditPlan(), repeats, maxPerBlock });
+  content.innerHTML = renderPlannerGridHtml(model, plan, draft, { canEdit: canEditPlan() && !plannerState.busy, repeats, maxPerBlock });
   if (focusKey) {
     const [w, b] = focusKey.split(':');
     content.querySelector(`[data-plan-w="${w}"][data-plan-b="${b}"]`)?.focus();
@@ -155,29 +157,41 @@ function renderPlanner(focusKey = null) {
   syncToolbar();
 }
 
+let loadSeq = 0;
+
 /** Znovu načte data rozvrhu; rozpracovaný koncept zůstane (bez buněk, které už neplatí). */
 export async function reloadWorkshopPlanner() {
+  const seq = ++loadSeq;
   try {
     const res = await apiFetch(`${API}?formId=${plannerState.formId}`);
     const data = await res.json().catch(() => ({}));
+    if (seq !== loadSeq) return; // mezitím se otevřel jiný ročník nebo načetla novější data
     if (!res.ok) throw new Error(data?.error || `Chyba serveru (${res.status}).`);
     plannerState.model = buildPlannerModel(data);
     plannerState.draft = pruneDraft(plannerState.model, plannerState.draft);
     if (plannerState.maxPerBlock === undefined) plannerState.maxPerBlock = data.roomCount > 0 ? data.roomCount : null;
     renderPlanner();
   } catch (err) {
+    if (seq !== loadSeq) return;
     showActionToast('Rozvrh workshopů se nepodařilo načíst: ' + err.message, 'error');
   }
 }
 
 /**
- * Otevře Rozvrh workshopů pro ročník. Koncept a volby zůstávají, dokud se nezmění ročník.
+ * Otevře Rozvrh workshopů pro ročník. Volby zůstávají, dokud se nezmění ročník; neuložený koncept má každý ročník svůj.
  * @param {{ formId?: number, onSaved?: () => unknown }} [options] `onSaved` = obnovení Číselníků po uložení
  */
 export async function openWorkshopPlanner({ formId, onSaved } = {}) {
   const nextId = Number(formId) || Number(adminState.currentFormId) || Number(adminState.currentEditionFormId) || 1;
   if (nextId !== plannerState.formId) {
-    Object.assign(plannerState, { formId: nextId, model: null, draft: emptyDraft(), repeats: 1, maxPerBlock: undefined });
+    const changes = draftSize(plannerState.draft);
+    if (changes) {
+      parkedDrafts.set(plannerState.formId, plannerState.draft);
+      showActionToast(`Rozvrh předchozího ročníku má neuložené změny (${changes})`, 'warning');
+    }
+    const draft = parkedDrafts.get(nextId) || emptyDraft();
+    parkedDrafts.delete(nextId);
+    Object.assign(plannerState, { formId: nextId, model: null, draft, repeats: 1, maxPerBlock: undefined });
     const content = $('wsPlanContent');
     if (content) content.innerHTML = '';
   }
@@ -239,23 +253,25 @@ export function discardWorkshopPlanner() {
 export async function saveWorkshopPlanner() {
   const { model, draft } = plannerState;
   if (!model || !draftSize(draft) || plannerState.busy) return;
+  const formId = plannerState.formId;
   plannerState.busy = true;
-  syncToolbar();
+  renderPlanner();
   try {
-    const res = await apiFetch(`${API}?formId=${plannerState.formId}`, { method: 'POST', body: JSON.stringify(draftChanges(model, draft)) });
+    const res = await apiFetch(`${API}?formId=${formId}`, { method: 'POST', body: JSON.stringify(draftChanges(model, draft)) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error || `Chyba serveru (${res.status}).`);
-    plannerState.draft = emptyDraft();
+    if (plannerState.formId === formId) plannerState.draft = emptyDraft();
+    else parkedDrafts.delete(formId);
     const parts = [['přidáno', data.added], ['přesunuto', data.moved], ['zrušeno', data.removed]].filter(([, n]) => n).map(([l, n]) => `${l} ${n}`);
     showActionToast(`Rozvrh uložen${parts.length ? `: ${parts.join(', ')}` : ''}`);
-    plannerState.busy = false;
     await reloadWorkshopPlanner();
     await plannerState.onSaved?.();
   } catch (err) {
     showActionToast(err.message, 'error');
   } finally {
     plannerState.busy = false;
-    syncToolbar();
+    renderPlanner();
+    syncToolbar(); // i bez načtené mapy
   }
 }
 

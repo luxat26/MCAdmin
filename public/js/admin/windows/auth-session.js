@@ -361,6 +361,8 @@ export async function logout() {
   closeFormsManagerModal();
   window.closeNfcKioskWindow?.();
   window.closeCatalogsWindow?.();
+  window.closePrintCenter?.();
+  window.closeWorkshopPlanner?.();
   syncDesktopUserWindow(null);
   const deskIcons = document.getElementById('desktopIcons');
   if (deskIcons) deskIcons.style.display = 'none';

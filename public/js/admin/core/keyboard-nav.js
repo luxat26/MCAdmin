@@ -111,7 +111,7 @@ function syncMasterDetail(table, tr) {
   for (const key of keys) {
     if (key === 'catalogsGrid' && tr.dataset?.rowId) {
       if (typeof tr.click === 'function') tr.click();
-      else w?.selectCatalog?.(Number(tr.dataset.rowId));
+      else w?.selectCatalogRow?.(tr.dataset.rowId); // also board keys such as `t:12`
       return;
     }
     if ((key === 'kioskParticipantsTable' || key === 'kioskParticipantsTableBody') && tr.dataset?.kioskId) {
@@ -204,6 +204,7 @@ function handleEscape(e) {
   const exp = document?.getElementById?.('exportMenuDropdown') || document?.getElementById?.('exportDropdownMenu');
   if (isExportOpen(exp)) { e.preventDefault?.(); w?.closeExportMenu?.(); return true; }
   if (isShown(document?.getElementById?.('renameFormBox'))) { e.preventDefault?.(); w?.closeRenameFormBox?.(); return true; }
+  if (isShown(document?.getElementById?.('importEditionBox'))) { e.preventDefault?.(); w?.closeImportEditionBox?.(); return true; }
   if (closeTopModal('.win-modal-backdrop:not(.fullscreen-modal-backdrop)')) { e.preventDefault?.(); return true; }
   if (closeTopModal('.win-modal-backdrop.fullscreen-modal-backdrop')) { e.preventDefault?.(); return true; }
   return false;

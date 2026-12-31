@@ -199,7 +199,7 @@ test('Mobilní UI – úzké Registrace a Sloupce a filtry se nezkracují (#405)
   assert.match(tablet, /\[id\^="colFilterBtn_"\]\s*\{[^}]*text-overflow\s*:\s*ellipsis/);
   assert.match(phone, /#colChecklistModal\s*\{[^}]*max-height\s*:\s*none\s*!important/);
   assert.match(phone, /#tableContainer \+ div\s*\{[^}]*flex-wrap\s*:\s*wrap/);
-  assert.match(admin, /win98\.css\?v=56/);
+  assert.match(admin, /win98\.css\?v=5[7-9]/);
 });
 
 test('Mobilní UI – Pošta, statistika, platby a kiosek se nezalamují mimo šířku (#426)', () => {
@@ -219,5 +219,5 @@ test('Mobilní UI – Pošta, statistika, platby a kiosek se nezalamují mimo š
   assert.match(tablet, /\.pay-assign-info\s*\{[^}]*overflow-wrap:\s*anywhere/);
   assert.match(phone, /\.stats-bar-label\s*\{[^}]*width:\s*auto/);
   assert.match(phone, /\.stats-bar-val\s*\{[^}]*width:\s*auto/);
-  assert.match(admin, /win98\.css\?v=56/);
+  assert.match(admin, /win98\.css\?v=5[7-9]/);
 });
