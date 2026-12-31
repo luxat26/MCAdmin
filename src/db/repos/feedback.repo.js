@@ -105,6 +105,24 @@ export function validateFeedbackAttachments(attachments = []) {
   });
 }
 
+const ALLOWED_FEEDBACK_CONTEXT_KEYS = [
+  'activeWindow', 'activeView', 'view', 'url', 'path',
+  'viewport', 'resolution', 'screen', 'userAgent', 'ua', 'appVersion'
+];
+
+function sanitizeFeedbackContext(context) {
+  if (!context || typeof context !== 'object' || Array.isArray(context)) return {};
+  const out = {};
+  for (const key of ALLOWED_FEEDBACK_CONTEXT_KEYS) {
+    if (!Object.hasOwn(context, key)) continue;
+    const val = context[key];
+    if (typeof val !== 'string' && typeof val !== 'number' && typeof val !== 'boolean') continue;
+    const clean = String(val).trim().slice(0, 300);
+    if (clean) out[key] = clean;
+  }
+  return out;
+}
+
 /**
  * Creates a new feedback ticket inside an atomic SQLite transaction.
  *
@@ -139,7 +157,7 @@ export function createFeedbackTicket({
 
   const safeCategory = FEEDBACK_CATEGORIES.includes(category) ? category : 'idea';
   const safeAttachments = validateFeedbackAttachments(attachments ?? []);
-  const safeContext = context && typeof context === 'object' && !Array.isArray(context) ? context : {};
+  const safeContext = sanitizeFeedbackContext(context);
   const safeEmail = String(authorEmail ?? '').trim();
   const safeName = String(authorName ?? '').trim();
 
