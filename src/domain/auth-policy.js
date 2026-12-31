@@ -26,7 +26,14 @@ export function parseCookies(req) {
   const out = {};
   for (const part of (req?.headers?.cookie ?? '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) {
+      const raw = part.slice(i + 1).trim();
+      try {
+        out[part.slice(0, i).trim()] = decodeURIComponent(raw);
+      } catch {
+        out[part.slice(0, i).trim()] = raw;
+      }
+    }
   }
   return out;
 }
@@ -100,7 +107,7 @@ export function permissions(user) {
   try {
     cols = JSON.parse(user.columns);
   } catch {}
-  const allowed = new Set(cols);
+  const allowed = new Set(Array.isArray(cols) ? cols : []);
   return {
     columns: COLUMN_KEYS.filter((k) => allowed.has(k)), // pořadí podle konfigurace
     accessAdmin: user.access_admin === undefined ? true : !!user.access_admin,
