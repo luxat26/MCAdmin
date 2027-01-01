@@ -428,10 +428,13 @@ export function computeStats({ records = [], allowedColumns = [], customQuery = 
     const ageMax = can('birth_date') ? Number(customQuery.ageMax) || null : null;
     const filterGender = can('gender') ? (customQuery.gender || '').trim().toLowerCase() : '';
     const filterCity = can('city') ? (customQuery.city || '').trim().toLowerCase() : '';
+    const filterSearch = String(customQuery.search || '').trim();
+    const searchableKeys = [...allowed].filter((key) => COLUMN_BY_KEY[key] && !COLUMN_BY_KEY[key].system);
 
     const filtered = records.filter((r) => {
       if (filterGender && (r.gender || '').toLowerCase() !== filterGender) return false;
       if (filterCity && !fold(r.city || '').includes(fold(filterCity))) return false;
+      if (filterSearch && !searchableKeys.some((key) => fold(r[key] || '').includes(fold(filterSearch)))) return false;
       if (ageMin !== null || ageMax !== null) {
         const age = calculateAge(r.birth_date, now);
         if (age === null) return false;

@@ -84,6 +84,7 @@ test('ADR-003 (#344): skryté sloupce v hledání, filtrech, exportu a statistik
         assert.equal(csv.body.trim().split('\n').length, 1, `export jen se záhlavím: ${q}`);
       }
       assert.deepEqual(await idsOf(ticket, { q: 'student' }), [alice]);
+      assert.equal((await statsOf(ticket, { groupBy: 'ticket_type', search: 'student' })).custom.totalFiltered, 1);
     });
 
     await t.test('q celým jménem vyžaduje právo na obě části jména', async () => {
@@ -181,6 +182,11 @@ test('ADR-003 (#344): skryté sloupce v hledání, filtrech, exportu a statistik
       const stay = await statsOf(await as('stay', ['stay_afternoon_saturday', 'tshirt_wanted']));
       assert.equal(stay.mc_workshops.staySaturdayAfternoon.length, 2);
       assert.deepEqual([stay.mc_merch.wantedCount, stay.mc_merch.sizes, stay.mc_merch.matrix], [1, null, null]);
+    });
+
+    await t.test('#422 statistika lůžek bez práva na objekt nepoužije skrytý objekt', async () => {
+      const bedOnly = await statsOf(await as('bed-only', ['accommodation_bed']));
+      assert.ok(bedOnly.mc_accommodation.bedCounts.some((b) => b.label === 'Pokoj 01 / Lůžko 1'));
     });
 
     await t.test('správce se všemi sloupci dostane totéž co superadmin', async () => {

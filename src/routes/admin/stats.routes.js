@@ -17,7 +17,11 @@ statsRouter.get('/stats', requirePermission('canStats', 'Nemáte oprávnění k 
   const records = allRegistrations(formId).map(withShownPaymentStatus);
 
   const stats = computeStats({
-    records: withPublicBedLabels(records), // společná místnost je ve statistice jedna položka (#477)
+    // Převod společné místnosti vyžaduje objekt; bez jeho práva nesmí výsledek
+    // statistik záviset na skrytém sloupci (ADR-003).
+    records: req.perms.columns.includes('accommodation_house')
+      ? withPublicBedLabels(records)
+      : records,
     allowedColumns: req.perms.columns,
     catalogMeta: getCatalogStatsMeta(formId),
     customQuery: {

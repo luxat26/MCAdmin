@@ -150,6 +150,7 @@ test('Email Modul: Kompilace šablon a proměnných', async (t) => {
   };
 
   await t.test('compileEmail() nahradí proměnné a vygeneruje QR kód', async () => {
+    const expectedVs = `${new Date().getFullYear()}1042`;
     const tpl = {
       subject: 'Potvrzení pro {{first_name}} {{last_name}}',
       body: 'Vážený {{first_name}},\n\nvaše přihláška #{{variable_symbol}} byla přijata. Částka: {{amount}} Kč.\n\n{{qr_code}}\n\nStrava: {{diet}}'
@@ -165,10 +166,10 @@ test('Email Modul: Kompilace šablon a proměnných', async (t) => {
     });
 
     assert.equal(compiled.subject, 'Potvrzení pro Tomáš Dvořák');
-    assert.equal(compiled.vs, '20261042');
+    assert.equal(compiled.vs, expectedVs);
     assert.equal(compiled.amount, 500);
     assert.ok(compiled.text.includes('Tomáš'));
-    assert.ok(compiled.text.includes('20261042'));
+    assert.ok(compiled.text.includes(expectedVs));
     assert.ok(compiled.text.includes('500 Kč'));
     assert.ok(compiled.text.includes('Bezlepková'));
     assert.ok(compiled.html.includes('<img src="data:image/png;base64,'));
