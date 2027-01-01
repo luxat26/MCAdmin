@@ -84,6 +84,7 @@ test('ADR-003 (#344): skryté sloupce v hledání, filtrech, exportu a statistik
         assert.equal(csv.body.trim().split('\n').length, 1, `export jen se záhlavím: ${q}`);
       }
       assert.deepEqual(await idsOf(ticket, { q: 'student' }), [alice]);
+      assert.equal((await statsOf(ticket, { groupBy: 'ticket_type', search: 'student' })).custom.totalFiltered, 1);
     });
 
     await t.test('q celým jménem vyžaduje právo na obě části jména', async () => {
