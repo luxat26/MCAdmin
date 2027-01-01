@@ -66,7 +66,7 @@ adminRouter.use(
 );
 
 adminRouter.get('/registrations', (req, res) => {
-  if (req.query.sync === '1') {
+  if (req.query.sync === '1' && (req.perms.canSync || req.perms.superadmin)) {
     runSync({ force: false }).catch(() => {}); // sync nemění DB, seznam na frontu běhů nečeká (#370)
   }
   const { cols, rows } = queryRegistrations(req.perms, req.query);
@@ -98,7 +98,10 @@ adminRouter.get('/export', async (req, res) => {
   if (!req.perms.canExport) return res.status(403).json({ error: 'Nemáte právo exportovat data.' });
   const { cols, rows } = queryRegistrations(req.perms, req.query);
   const exportRows = rows.map((r) => ({ ...r, id: r.seq_id || r.id }));
-  const columns = [{ key: 'id', label: 'ID' }, ...cols.map((k) => COLUMN_BY_KEY[k])];
+  // ID je pořadí v ročníku: přes všechny ročníky ho rozliší až sloupec Ročník.
+  const formId = req.query.formId || req.query.form_id;
+  const editionColumns = !formId || formId === 'all' ? [{ key: 'form_id', label: 'Ročník' }] : [];
+  const columns = [{ key: 'id', label: 'ID' }, ...editionColumns, ...cols.map((k) => COLUMN_BY_KEY[k])];
   const stamp = nowLocal().replace(/[: ]/g, '-');
   audit({ actor: actorOf(req.user), action: 'export', note: `${req.query.format === 'xlsx' ? 'XLSX' : 'CSV'}: ${exportRows.length} řádků, sloupce: ${cols.join(', ')}` });
   if (req.query.format === 'xlsx') {
@@ -252,6 +255,7 @@ adminRouter.get('/registrations/:id', (req, res) => {
   }
   if (!rec) {
     rec = getRegistration(id);
+    if (formId > 0 && rec && Number(rec.form_id || 1) !== formId) rec = null;
   }
   if (!rec) return res.status(404).json({ error: 'Registrace nenalezena.' });
   rec = withShownPaymentStatus(rec);
@@ -281,8 +285,9 @@ adminRouter.post('/registrations', (req, res) => {
     return res.status(403).json({ error: 'Nemáte oprávnění vytvářet nové registrace.' });
   }
   const input = req.body?.data || req.body || {};
-  const formId = Number(req.body?.formId || req.body?.form_id || input.form_id || 1);
-  const form = getForm(formId) || getForm(1);
+  const formId = Number(req.body?.formId ?? req.body?.form_id ?? input.form_id ?? 1);
+  const form = getForm(formId);
+  if (!form) return res.status(404).json({ error: 'Ročník nebyl nalezen.' });
   const catalogState = getCatalogState(form.id, form?.fieldsConfig);
   const v = validateRegistration(input, form?.fieldsConfig, {
     catalogState,
@@ -324,13 +329,12 @@ adminRouter.post('/registrations', (req, res) => {
 adminRouter.patch('/registrations/:id', (req, res) => {
   if (!req.perms.canEdit && !req.perms.superadmin) return res.status(403).json({ error: 'Nemáte právo upravovat registrace.' });
   const id = Number(req.params.id);
-  const rec = withShownPaymentStatus(getRegistration(id));
-  if (!rec) return res.status(404).json({ error: 'Registrace nenalezena.' });
+  if (!getRegistration(id)) return res.status(404).json({ error: 'Registrace nenalezena.' });
 
   // Podpora jak jedné buňky { field, value }, tak celého formuláře { data: { first_name: '...', ... } }
   const updates = {};
   let hasInternalNoteUpdate = false;
-  let nextInternalNote = rec.internal_note ?? '';
+  let nextInternalNote = '';
 
   if (req.body?.data && typeof req.body.data === 'object' && !Array.isArray(req.body.data)) {
     for (const [k, v] of Object.entries(req.body.data)) {
@@ -353,30 +357,34 @@ adminRouter.patch('/registrations/:id', (req, res) => {
     }
   }
 
-  const errors = {};
   const normalized = {};
-  const formId = rec.form_id || 1;
-  const recForm = getForm(formId);
-  const fCfg = recForm?.fieldsConfig || {};
-  const catalogState = getCatalogState(formId, fCfg);
-  for (const [key, val] of Object.entries(updates)) {
-    const col = COLUMN_BY_KEY[key];
-    if (!col || col.readonly) continue;
-    const ov = fCfg[key];
-    const effectiveCol = buildEffectiveField(col, ov, catalogState);
-    const n = normalizeValue(effectiveCol, val);
-    if (!n.ok) errors[key] = n.error;
-    else normalized[key] = n.value;
-  }
-
-  if (Object.keys(errors).length) return res.status(400).json({ error: 'Neplatná data', errors });
-  const warnings = findCapacityWarnings(rec.form_id || 1, normalized, rec, fCfg);
-
+  const warnings = [];
   let syncedFieldChanged = false;
+  // Čtení i všechny zápisy v jedné tx(): souběžná úprava nebo smazání nesmí projít mezi nimi (ADR-001).
   const patchOutcome = tx(() => {
+    const rec = withShownPaymentStatus(getRegistration(id));
+    if (!rec) return { status: 404, body: { error: 'Registrace nenalezena.' } };
+    const errors = {};
+    const formId = rec.form_id || 1;
+    const recForm = getForm(formId);
+    const fCfg = recForm?.fieldsConfig || {};
+    const catalogState = getCatalogState(formId, fCfg);
+    for (const [key, val] of Object.entries(updates)) {
+      const col = COLUMN_BY_KEY[key];
+      if (!col || col.readonly) continue;
+      const ov = fCfg[key];
+      const effectiveCol = buildEffectiveField(col, ov, catalogState);
+      const n = normalizeValue(effectiveCol, val);
+      if (!n.ok) errors[key] = n.error;
+      else normalized[key] = n.value;
+    }
+
+    if (Object.keys(errors).length) return { status: 400, body: { error: 'Neplatná data', errors } };
+    warnings.push(...findCapacityWarnings(rec.form_id || 1, normalized, rec, fCfg));
+
     if (normalized.variable_symbol !== undefined && normalized.variable_symbol !== (rec.variable_symbol ?? '')) {
       const vsCheck = validateManualVariableSymbol(normalized.variable_symbol, id);
-      if (!vsCheck.ok) return { error: vsCheck.error };
+      if (!vsCheck.ok) return { status: 400, body: { error: vsCheck.error, errors: { variable_symbol: vsCheck.error } } };
       normalized.variable_symbol = vsCheck.value;
     }
     if (req.perms.columns.includes('accommodation_bed')) warnings.push(...assignSharedPlace(formId, normalized, rec, fCfg));
@@ -402,9 +410,7 @@ adminRouter.patch('/registrations/:id', (req, res) => {
     recomputeAfterEdit(id, Object.keys(normalized).filter((k) => normalized[k] !== rec[k]), actorOf(req.user));
     return { ok: true };
   });
-  if (patchOutcome.error) {
-    return res.status(400).json({ error: patchOutcome.error, errors: { variable_symbol: patchOutcome.error } });
-  }
+  if (patchOutcome.body) return res.status(patchOutcome.status).json(patchOutcome.body);
 
   if (syncedFieldChanged) {
     requestSync();
@@ -423,12 +429,13 @@ adminRouter.patch('/registrations/:id', (req, res) => {
 adminRouter.delete('/registrations/:id', (req, res) => {
   if (!req.perms.canDelete && !req.perms.superadmin) return res.status(403).json({ error: 'Nemáte právo mazat registrace.' });
   const id = Number(req.params.id);
-  const rec = getRegistration(id);
-  if (!rec) return res.status(404).json({ error: 'Registrace nenalezena.' });
-  tx(() => {
-    deleteRegistration(id);
+  const deleted = tx(() => {
+    const rec = deleteRegistration(id);
+    if (!rec) return false;
     audit({ actor: actorOf(req.user), action: 'delete', registrationId: id, oldValue: JSON.stringify(rec), note: `${rec.first_name} ${rec.last_name} (#${rec.seq_id || rec.id})` });
+    return true;
   });
+  if (!deleted) return res.status(404).json({ error: 'Registrace nenalezena.' });
   requestSync();
   res.json({ ok: true });
 });

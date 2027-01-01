@@ -192,7 +192,7 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
     case 'number':
       return `<input class="field-input${errCls}" id="${id}" type="number" step="any" value="${escapeHtml(value)}" placeholder="${ph}">`;
     case 'meals':
-      return renderMealsControl(field, value, { id, lang, offer, stay });
+      return renderMealsControl(field, value, { id, lang, offer, stay, errCls });
     case 'select':
     case 'yes_no':
     case 'stay_type':
@@ -202,7 +202,7 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
     case 'slots': {
       const sel = value?.selectedSlots || [];
       const shown = allowedSlots ? opts.filter((o) => allowedSlots.has(o.value)) : opts; // only days of the lecturer's stay
-      return `<div class="lec-slots-grid">${shown.map((o) => `<label class="lec-slot-pill${selectedCls(sel.includes(o.value))}"><input type="checkbox" data-slot-of="${id}" value="${escapeHtml(o.value)}"${checked(sel.includes(o.value))}><span>${escapeHtml(loc(o.label, lang))}</span></label>`).join('')}</div><input class="field-input${errCls}" id="${id}-note" type="text"${maxLen} value="${escapeHtml(value?.extraNote)}" placeholder="${ph}">`;
+      return `<div class="lec-slots-grid${errCls}">${shown.map((o) => `<label class="lec-slot-pill${selectedCls(sel.includes(o.value))}"><input type="checkbox" data-slot-of="${id}" value="${escapeHtml(o.value)}"${checked(sel.includes(o.value))}><span>${escapeHtml(loc(o.label, lang))}</span></label>`).join('')}</div><input class="field-input${errCls}" id="${id}-note" type="text" aria-label="${escapeHtml(t(lang, 'wsSlotsNoteLabel', { label: loc(field.label, lang) }))}"${maxLen} value="${escapeHtml(value?.extraNote)}" placeholder="${ph}">`;
     }
     case 'stay':
       return renderStayControl(field, value, { id, lang, errCls });
@@ -211,18 +211,18 @@ function renderControl(field, value, { id, lang, error, errBlock, wsIndex, attac
     case 'equipment': {
       const sel = Array.isArray(value?.selectedItems) ? value.selectedItems : (value?.hasProjector ? ['Projektor'] : []);
       const checks = opts.length
-        ? `<div class="lec-equip-checks">${opts.map((o) => `<label class="checkbox-card"><input type="checkbox" data-equip-of="${id}" value="${escapeHtml(o.value)}"${checked(sel.includes(o.value))}><span class="checkbox-card-text">${escapeHtml(loc(o.label, lang))}</span></label>`).join('')}</div><label class="field-label" for="${id}-other">${escapeHtml(t(lang, 'wsEquipOtherLabel'))}</label>`
+        ? `<div class="lec-equip-checks${errCls}">${opts.map((o) => `<label class="checkbox-card"><input type="checkbox" data-equip-of="${id}" value="${escapeHtml(o.value)}"${checked(sel.includes(o.value))}><span class="checkbox-card-text">${escapeHtml(loc(o.label, lang))}</span></label>`).join('')}</div><label class="field-label" for="${id}-other">${escapeHtml(t(lang, 'wsEquipOtherLabel'))}</label>`
         : '';
-      return `<div class="lec-equip-box">${checks}<input class="field-input${errCls}" id="${id}-other" type="text"${maxLen} value="${escapeHtml(value?.otherText)}" placeholder="${ph}"></div>`;
+      return `<div class="lec-equip-box">${checks}<input class="field-input${errCls}" id="${id}-other" type="text" aria-label="${escapeHtml(t(lang, 'wsEquipOtherLabel'))}"${maxLen} value="${escapeHtml(value?.otherText)}" placeholder="${ph}"></div>`;
     }
     case 'photo': {
       const photo = attachments[0];
       const preview = photo ? `<div class="lec-photo-preview">${photo.src ? `<img src="${escapeHtml(photo.src)}" alt="${escapeHtml(photo.filename)}">` : ''}<span>${escapeHtml(photo.filename)}</span><button type="button" class="lec-btn-mini" data-action="remove-photo">${escapeHtml(t(lang, 'profPhotoRemoveBtn'))}</button></div>` : '';
-      return `<div class="lec-upload-box"><div class="lec-upload-controls"><label class="lec-upload-btn" for="${id}-file">📷 ${escapeHtml(t(lang, isUploading ? 'profPhotoUploading' : 'profPhotoUploadBtn'))}</label><input class="lec-upload-input" id="${id}-file" data-upload="lecturers" type="file" accept="image/webp,image/jpeg,image/png"${uploadLocked ? ' disabled' : ''}></div>${preview}</div>`;
+      return `<div class="lec-upload-box${errCls}"><div class="lec-upload-controls"><label class="lec-upload-btn" for="${id}-file">📷 ${escapeHtml(t(lang, isUploading ? 'profPhotoUploading' : 'profPhotoUploadBtn'))}</label><input class="lec-upload-input" id="${id}-file" data-upload="lecturers" type="file" accept="image/webp,image/jpeg,image/png"${uploadLocked ? ' disabled' : ''}></div>${preview}</div>`;
     }
     case 'attachments': {
       const list = attachments.map((a) => `<div class="lec-att-item"><div class="lec-att-info">${a.mimeType === 'application/pdf' ? '<span>📄</span>' : `<img class="lec-att-thumb" src="${escapeHtml(a.src)}" alt="${escapeHtml(a.filename)}">`}<span class="lec-att-name">${escapeHtml(a.filename)}</span><span class="lec-att-size">${escapeHtml(formatFileSize(a.sizeBytes))}</span></div><label class="lec-att-share"><input type="checkbox" data-share-att="${Number(a.id)}"${checked(a.sharedWithParticipants)}><span>${escapeHtml(t(lang, 'wsAttShareLabel'))}</span></label><button type="button" class="lec-btn-mini" data-action="remove-ws-att" data-ws="${wsIndex}" data-att-id="${Number(a.id)}">${escapeHtml(t(lang, 'wsAttRemoveBtn'))}</button></div>`).join('');
-      return `<div class="lec-upload-box"><div class="lec-upload-controls"><label class="lec-upload-btn" for="${id}-file">📎 ${escapeHtml(t(lang, isUploading ? 'wsAttUploading' : 'wsAttUploadBtn'))}</label><input class="lec-upload-input" id="${id}-file" data-upload="workshops" data-ws="${wsIndex}" type="file" accept="application/pdf,.pdf" multiple${uploadLocked ? ' disabled' : ''}></div>${list ? `<div class="lec-att-list">${list}</div>` : ''}</div>`;
+      return `<div class="lec-upload-box${errCls}"><div class="lec-upload-controls"><label class="lec-upload-btn" for="${id}-file">📎 ${escapeHtml(t(lang, isUploading ? 'wsAttUploading' : 'wsAttUploadBtn'))}</label><input class="lec-upload-input" id="${id}-file" data-upload="workshops" data-ws="${wsIndex}" type="file" accept="application/pdf,.pdf" multiple${uploadLocked ? ' disabled' : ''}></div>${list ? `<div class="lec-att-list">${list}</div>` : ''}</div>`;
     }
     default: {
       const token = AUTOFILL_TOKENS[`${field.entity}.${field.key}`];

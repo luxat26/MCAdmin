@@ -52,7 +52,7 @@ app.use((_req, res, next) => {
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com"
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; base-uri 'self'; object-src 'none'"
   );
   if (_req.path.startsWith('/api') || _req.path.startsWith('/auth')) {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -122,7 +122,8 @@ const pub = path.join(ROOT, 'public');
 const sendPage = (res, file) => res.sendFile(file, { root: pub });
 
 // Nezávislý veřejný formulář pro účastníky (bez přístupu k internímu rozhraní)
-app.get('/f/:slug', (_req, res) => sendPage(res, 'participant.html'));
+// Bez parametru, aby stránku dostal i odkaz s poškozeným kódováním (/f/%ZZ) a sama řekla, že formulář nezná (#387).
+app.get(/^\/f\/[^/]+\/?$/, (_req, res) => sendPage(res, 'participant.html'));
 app.get('/r/:slug', (req, res) => res.redirect(`/f/${encodeURIComponent(req.params.slug)}`));
 app.get('/lektori', (_req, res) => {
   const lecturerPage = path.join(pub, 'lecturer.html');

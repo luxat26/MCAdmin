@@ -16,7 +16,7 @@ function rowsById(catalog) {
 function toCapacity(raw) {
   if (raw === null || raw === undefined || raw === '') return null;
   const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : null; // stejně jako nabídka ve formuláři
 }
 
 /**
@@ -72,6 +72,7 @@ export function buildProgramSchedule(catalogs, occupancyByTermId = {}, { eventSt
     || a._blockRank - b._blockRank
     || (a.roomName ? 0 : 1) - (b.roomName ? 0 : 1)
     || a.roomCode.localeCompare(b.roomCode, 'cs')
+    || a.roomName.localeCompare(b.roomName, 'cs')
     || a.workshopName.localeCompare(b.workshopName, 'cs'));
   for (const e of entries) {
     delete e._dayRank;

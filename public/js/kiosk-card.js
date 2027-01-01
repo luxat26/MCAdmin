@@ -8,7 +8,7 @@ import { buildKioskDayFilter, isKioskPaymentOk, kioskDayBannerText } from './kio
 import { renderKioskLinksHtml } from './kiosk-links.js';
 import { renderKioskGuestCardHtml } from './kiosk-guest.js';
 import { renderKioskOfflineBannerHtml } from './kiosk-offline.js';
-import { kioskLang, kt, kv, kDayPart } from './kiosk-i18n.js';
+import { kioskLang, kt, kv, kDayPart, kMeals } from './kiosk-i18n.js';
 
 const WORKSHOP_BLOCK_LABELS = [
   { key: 'ws_block1', label: 'Pátek dopoledne 1. část (Blok 1)' },
@@ -165,19 +165,19 @@ export function renderCardHtml(card = {}, { offlineSavedAt = null, showAllDays =
               <tr><th>${t('diet')}</th><td><b>${escapeHtml(kv(lang, card.diet || 'Bez omezení'))}</b></td></tr>
               ${lunchFriday ? `<tr><th>${t('lunchFriday')}</th><td>${escapeHtml(kv(lang, lunchFriday))}</td></tr>` : ''}
               ${lunchSunday ? `<tr><th>${t('lunchSunday')}</th><td>${escapeHtml(kv(lang, lunchSunday))}</td></tr>` : ''}
-              <tr><th>${t('mealList')}</th><td>${escapeHtml(kv(lang, card.meals || 'Standardní'))}</td></tr>
+              <tr><th>${t('mealList')}</th><td>${escapeHtml(kMeals(lang, card.meals || 'Standardní'))}</td></tr>
               ${sobotarMeals ? `<tr><th>${t('saturday')}</th><td>${escapeHtml(kv(lang, sobotarMeals))}</td></tr>` : ''}
             </tbody>
           </table>
         </section>
 
         ${showTshirt || showSmallGroup || showTeamRole ? `<section class="lg-bento-card">
-          <h3 class="lg-bento-title">${showTshirt ? `👕 ${t('tshirtTeam')}` : `👥 ${t('team')}`}</h3>
+          <h3 class="lg-bento-title">${showTshirt ? `👕 ${escapeHtml(t('tshirtTeam'))}` : `👥 ${t('team')}`}</h3>
           <table class="lg-detail-table">
             <tbody>
               ${showTshirt ? `<tr><th>${t('tshirt')}</th><td><b>${escapeHtml(tshirtSummary)}</b></td></tr>` : ''}
               ${showSmallGroup ? `<tr><th>${t('smallGroup')}</th><td>${escapeHtml(kv(lang, smallGroup))}</td></tr>` : ''}
-              ${showTeamRole ? `<tr><th>${t('team')}</th><td>${escapeHtml(teamRole)}</td></tr>` : ''}
+              ${showTeamRole ? `<tr><th>${t('team')}</th><td>${escapeHtml(kv(lang, teamRole))}</td></tr>` : ''}
             </tbody>
           </table>
         </section>` : ''}

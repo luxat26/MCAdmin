@@ -106,3 +106,17 @@ export function syncCapacityInput(input, doc, lang) {
   if (label) label.textContent = formatCapacity({ min: Number(lo.value), max: Number(hi.value) }, lang);
   return true;
 }
+
+/** Press on the bar outside the thumbs: the nearest thumb jumps to that stop. @param {PointerEvent} event */
+export function moveNearestCapacityThumb(event) {
+  const track = event.button ? null : event.target.closest?.('.lec-cap-track');
+  if (!track || event.target.closest('.lec-cap-input')) return; // a thumb drags itself
+  const [lo, hi] = track.querySelectorAll('.lec-cap-input');
+  const box = track.getBoundingClientRect();
+  const stop = Math.min(LAST, Math.max(0, Math.round((event.clientX - box.left - 11) / (box.width - 22) * LAST)));
+  const toLo = Math.abs(stop - Number(lo.value)), toHi = Math.abs(stop - Number(hi.value));
+  const thumb = toLo < toHi || (toLo === toHi && stop < Number(lo.value)) ? lo : hi;
+  if (Number(thumb.value) === stop) return;
+  thumb.value = String(stop);
+  thumb.dispatchEvent(new Event('input', { bubbles: true }));
+}

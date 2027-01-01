@@ -80,6 +80,9 @@ export function cloneCatalogStructure({ sourceFormId, targetFormId, actor = 'Sys
   }
 
   return tx(() => {
+    if (!db.prepare('SELECT 1 FROM forms WHERE id = ?').get(numSource)) {
+      throw new CatalogError('Zdrojový ročník pro převzetí číselníků neexistuje.', 404);
+    }
     const now = nowLocal();
     const sourceCatalogs = db.prepare('SELECT * FROM catalogs WHERE form_id = ? ORDER BY sort_order, id').all(numSource);
     const idMap = new Map();

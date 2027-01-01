@@ -123,9 +123,10 @@ export function updateRegistrationField(id, key, value) {
 export function deleteRegistration(id) {
   return tx(() => {
     const rec = db.prepare('SELECT * FROM registrations WHERE id = ?').get(id);
+    if (!rec) return undefined;
     db.prepare('DELETE FROM registrations WHERE id = ?').run(id);
     db.prepare('INSERT OR REPLACE INTO deleted_registrations (id, deleted_at) VALUES (?, ?)').run(id, nowLocal());
-    if (rec && rec.seq_id) {
+    if (rec.seq_id) {
       // ADR-002: Uložíme i informaci o smazaném seq_id v rámci formuláře pro Google Sheets sync
       const key = `deleted_seq_form_${rec.form_id || 1}`;
       const list = kvGet(key, []);

@@ -410,3 +410,131 @@ test('#384 chyba při kontrole v prohlížeči vede fokus na stejné místo', as
     });
   });
 });
+
+test('#387 přejmenovaný objekt i workshop zůstanou po odmítnutí vybrané pod novým názvem', async () => {
+  await withOffer({}, async (ctx) => {
+    await open(ctx, async (page) => {
+      page.pick(HOTEL);
+      page.answer('ws_block1', page.workshop('Dílna B').value);
+      const workshopId = listRows(requireCatalog('workshops', { formId: ctx.formId }).id).find((r) => r.data.name === 'Dílna B').id;
+      await ctx.change('houses', ctx.hotel, { name: 'Hotel Nový' });
+      await ctx.change('workshops', workshopId, { name: 'Dílna B2' });
+      page.answer('email', 'neplatny');
+      assert.equal((await page.submit()).status, 400);
+      assert.equal(page.choice()[0], 'Hotel Nový');
+      assert.equal(page.el('ws_block1').value, 'Dílna B2');
+      assert.deepEqual([page.error('accommodation_bed'), page.error('ws_block1')], ['', '']);
+      page.answer('email', ctx.email());
+      const { status, row } = await page.submit();
+      assert.equal(status, 200);
+      assert.deepEqual([row.accommodation_house, row.ws_block1], ['Hotel Nový', 'Dílna B2']);
+    });
+  });
+});
+
+test('#387 pole opravené během načítání nabídky starou chybu nedostane a rozepsané datum zůstane', async () => {
+  await withOffer({ fieldsConfig: { birth_date: { enabled: true } } }, async (ctx) => {
+    await open(ctx, async (page) => {
+      page.pick(HOTEL);
+      await ctx.post({ accommodation: 'Ano', accommodation_house: HOTEL, accommodation_bed: page.choice()[1] });
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      const passThrough = globalThis.fetch;
+      page.intercept((url) => {
+        if (isRegister(url)) return json({ errors: { email: 'Neplatný e-mail.' } }, 400);
+        return isRooms(url) ? gate.then(() => passThrough(url)) : undefined;
+      });
+      const sending = send();
+      while (!page.error('email')) await new Promise((r) => setImmediate(r));
+      page.answer('email', ctx.email());
+      const typed = page.item('birth_date').querySelector('.lg-date-input');
+      typed.value = '12. 6.';
+      typed.dispatchEvent({ type: 'input', bubbles: true });
+      release();
+      await sending;
+      assert.equal(page.error('email'), '');
+      assert.match(page.error('accommodation_bed'), /už není v nabídce/);
+      assert.equal(typed.value, '12. 6.');
+    });
+  });
+});
+
+test('#387 po opravě pole zůstane v banneru chyba, která u žádného pole vidět není', async () => {
+  await withOffer({}, async (ctx) => {
+    await open(ctx, async (page) => {
+      page.pick(HOTEL);
+      page.intercept((url) => (isRegister(url) ? json({ errors: { email: 'Neplatný e-mail.', nova_otazka: 'Povinné pole.' } }, 400) : undefined));
+      await send();
+      assert.match(page.banner.textContent, /zvýrazněná pole.*Povinné pole\./);
+      page.answer('email', ctx.email());
+      assert.equal(page.banner.className, 'alert-banner error');
+      assert.match(page.banner.textContent, /^Povinné pole\./);
+    });
+  });
+});
+
+test('#387 načtení nové nabídky má časový limit a po odmítnutí se přepočítá cena i vizitky', async () => {
+  await withOffer({}, async (ctx) => {
+    await open(ctx, async (page) => {
+      page.pick(HOTEL);
+      page.answer('ws_block1', page.workshop('Dílna A').value);
+      const root = page.item('ws_block1').querySelector('.ws-cards-root');
+      page.item('ws_block1').querySelector('.ws-cards-toggle-btn').dispatchEvent({ type: 'click' });
+      assert.equal(page.price(), '1400');
+      await ctx.change('houses', ctx.hotel, { price_czk: 700 });
+      assert.equal((await ctx.post({ ws_block1: 'Dílna A' })).status, 200);
+      const signals = [];
+      const passThrough = globalThis.fetch;
+      globalThis.fetch = (url, o) => { if (!isRegister(String(url))) signals.push(o?.signal instanceof AbortSignal); return passThrough(url, o); };
+      assert.equal((await page.submit()).status, 409);
+      assert.deepEqual(signals, [true, true]);
+      assert.equal(page.price(), '1600');
+      assert.match(root.textContent, /Dílna A.*PLNO/s);
+    });
+  });
+});
+
+test('#387 volbu, kterou drží zámek pravidla, stránka nehlásí jako ztracenou', async () => {
+  const always = { field: 'first_name', op: 'neq', value: 'nikdo takový' };
+  const rules = [{ when: always, then: [{ action: 'set', field: 'ws_block1', value: 'Dílna A', lock: true }] }];
+  await withOffer({ rules }, async (ctx) => {
+    await open(ctx, async (page) => {
+      page.pick(HOTEL);
+      assert.equal((await ctx.post({})).status, 200);
+      page.intercept((url) => (isRegister(url) ? json({ errors: { email: 'Neplatný e-mail.' } }, 400) : undefined));
+      await send();
+      assert.equal(page.error('ws_block1'), '');
+      assert.equal(page.error('email'), 'Neplatný e-mail.');
+    });
+  });
+});
+
+test('#387 pravidlo zamkne jen objekt po výběru lůžka jinde: odešle se zamčený objekt bez cizího lůžka', async () => {
+  const rules = [{ when: { field: 'gender', op: 'eq', value: 'Žena' }, then: [{ action: 'set', field: 'accommodation_house', value: SCHOOL, lock: true }] }];
+  await withOffer({ rules }, async (ctx) => {
+    await open(ctx, async (page) => {
+      page.pick(HOTEL);
+      page.answer('gender', 'Žena');
+      assert.equal(page.el('accommodation_bed').value, '');
+      page.pick(SCHOOL);
+      const { status, row, body } = await page.submit();
+      assert.equal(status, 200, JSON.stringify(body));
+      assert.deepEqual([row.accommodation_house, row.accommodation_bed.startsWith(DORM)], [SCHOOL, true]);
+    });
+  });
+});
+
+test('#387 povinný zájem o ubytování splní i „Nepotřebuji ubytování“, na stránce i na serveru', async () => {
+  await withOffer({ fieldsConfig: { accommodation: { required: true } } }, async (ctx) => {
+    const house = { name: 'Nepotřebuji ubytování', short_name: '', price_czk: 0, price_eur: 0, unlimited: true };
+    const added = await admin('POST', `/api/admin/catalogs/houses/rows?formId=${ctx.formId}`, house);
+    assert.equal(added.status, 200, await added.text());
+    await open(ctx, async (page) => {
+      const { status, row, body } = await page.submit();
+      assert.equal(status, 200, JSON.stringify(body));
+      assert.deepEqual([row.accommodation, row.accommodation_house], ['Ne', 'Nepotřebuji ubytování']);
+      const refused = await ctx.post({ accommodation: 'Ne', accommodation_house: '', accommodation_bed: '' });
+      assert.deepEqual([refused.status, !!refused.body.errors.accommodation], [400, true]);
+    });
+  });
+});

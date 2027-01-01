@@ -50,8 +50,8 @@ export function normalizeEventDates(start, end) {
  */
 export function eventDays(start, end) {
   const sd = parseIsoDate(start);
-  const ed = parseIsoDate(end) || sd;
-  if (!sd || ed < sd) return [];
+  const ed = text(end) ? parseIsoDate(end) : sd;
+  if (!sd || !ed || ed < sd) return [];
   const days = [];
   for (let t = sd.getTime(); t <= ed.getTime() && days.length < MAX_EVENT_DAYS; t += DAY_MS) {
     const d = new Date(t);

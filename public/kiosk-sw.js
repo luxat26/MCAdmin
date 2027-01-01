@@ -5,11 +5,30 @@
 //  the last card lives in localStorage (public/js/kiosk-offline.js).
 // =============================================================================
 
-const CACHE_NAME = 'mc-kiosk-shell-v1';
+const CACHE_NAME = 'mc-kiosk-shell-v2';
 const SHELL_PAGE = '/kiosk';
+// Styles and modules loaded by kiosk.html before this worker takes control (checked by test/kiosk-offline.test.js).
+const SHELL_ASSETS = [
+  '/css/kiosk.css?v=12',
+  '/js/client-error-reporter.js?v=1',
+  '/js/kiosk-staff.js?v=13',
+  '/js/kiosk.js',
+  '/js/kiosk-card.js',
+  '/js/kiosk-day.js',
+  '/js/kiosk-guest.js',
+  '/js/kiosk-i18n.js',
+  '/js/kiosk-links.js',
+  '/js/kiosk-live-mail.js',
+  '/js/kiosk-offline.js',
+  '/js/kiosk-theme.js',
+];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.add(SHELL_PAGE)).catch(() => {}));
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => Promise.allSettled([SHELL_PAGE, ...SHELL_ASSETS].map((url) => cache.add(url))))
+      .catch(() => {})
+  );
   self.skipWaiting();
 });
 
@@ -44,7 +63,8 @@ self.addEventListener('fetch', (event) => {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(key, copy)).catch(() => {});
         }
-        return response;
+        // Proxy or restarting server (5xx): the stored copy is better than an error page.
+        return response.status >= 500 ? caches.match(key).then((hit) => hit || response) : response;
       })
       .catch(() => caches.match(key).then((hit) => hit || Response.error()))
   );

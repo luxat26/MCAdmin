@@ -6,7 +6,7 @@
 // =============================================================================
 
 import { fold } from '../validate.js';
-import { STAY_TYPE_FULL, STAY_TYPE_SHORT, clearedStayKeys, hiddenStayKeys } from './lecturer-stay.js';
+import { STAY_TYPE_FULL, STAY_TYPE_SHORT, clearedStayKeys, hiddenStayKeys, parseStayText } from './lecturer-stay.js';
 
 export const LECTURER_PORTAL_SCHEMA_KV_KEY = 'lecturer_portal_schema';
 export const LECTURER_PORTAL_ENTITIES = ['lecturer', 'workshop'];
@@ -308,15 +308,28 @@ function normalizeCapacity(text, msg, label) {
   return { ok: true, value: lo === hi ? String(lo) : `${lo}–${hi}` };
 }
 
+const STAY_PART_RANKS = { dopoledne: 0, odpoledne: 1, večer: 2 };
+
 function normalizeAnswerValue(field, raw, lang) {
   const msg = ANSWER_ERRORS[lang];
   const label = (lang === 'en' && field.label.en) || field.label.cs;
   // Fotku, přílohy a čísla kontroluje router (vlastnictví, limity) a číselník (typ sloupce).
   if (field.type === 'photo' || field.type === 'attachments' || field.type === 'number') return { ok: true, value: raw };
   if (isObject(raw) || Array.isArray(raw)) return { ok: false, error: msg.invalid(label) };
-  const text = raw === null || raw === undefined ? '' : String(raw).replace(/\r\n/g, '\n').trim();
+  const rawText = raw === null || raw === undefined ? '' : String(raw).replace(/\r\n/g, '\n').trim();
+  const text = field.type === 'text' ? rawText.replace(/\s+/g, ' ') : rawText;
 
   if (field.type === 'capacity') return normalizeCapacity(text, msg, label);
+  if (field.type === 'stay' && text) {
+    const parsed = parseStayText(text);
+    if (parsed.from && parsed.to) {
+      const fromRank = STAY_PART_RANKS[parsed.fromPart];
+      const toRank = STAY_PART_RANKS[parsed.toPart];
+      if (parsed.to < parsed.from || (parsed.to === parsed.from && fromRank !== undefined && toRank !== undefined && toRank < fromRank)) {
+        return { ok: false, error: msg.invalid(label) };
+      }
+    }
+  }
   if (['select', 'yes_no', 'choice_cards', 'stay_type'].includes(field.type)) {
     if (!text) return { ok: true, value: '' };
     const hit = field.options.find((o) => fold(o.value) === fold(text));
@@ -348,7 +361,7 @@ export function validateLecturerPortalAnswer({ schema, entity, input, isPartial 
   const cleared = entity === 'lecturer' ? clearedStayKeys(source, visibleKeys) : new Set();
   for (const field of fields) {
     if (hidden.has(field.key)) {
-      if (cleared.has(field.key) && Object.prototype.hasOwnProperty.call(source, field.key)) data[field.key] = '';
+      if (cleared.has(field.key)) data[field.key] = '';
       continue;
     }
     const requiredError = ANSWER_ERRORS[msgLang].required((msgLang === 'en' && field.label.en) || field.label.cs);

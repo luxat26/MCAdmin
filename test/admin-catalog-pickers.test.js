@@ -192,7 +192,7 @@ test('Napojení výběrů do dialogů číselníků a detailu workshopu', () => 
   assert.match(board, /const save = async \(\) => \{\n\s+assertCatalogInputsValid\(\);/);
   assert.match(board, /captureLecturers\(draft, lecturers, \{ applyClearing: true \}\);/);
   assert.match(dialogs, /if \(applyClearing\) for \(const key of clearedPickerKeys/);
-  assert.match(read('public/js/admin/windows/catalogs.js'), /setPickerOptions\(await requestJson\(`\$\{API\}\/picker-options\?formId=\$\{formId\}`\)/);
+  assert.match(read('public/js/admin/windows/catalogs.js'), /requestJson\(`\$\{API\}\/picker-options\?formId=\$\{formId\}`\)[\s\S]*setPickerOptions\(options\)/);
   assert.match(read('public/css/win98.css'), /\.catalog-form-row\[hidden\] \{ display: none; \}/);
 });
 

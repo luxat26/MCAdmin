@@ -566,3 +566,12 @@ test('Issue #144 Frontend: populateTableVariableSelects přidá ws_block1_co_s_s
     if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
   }
 });
+
+test('#388 vizitka ukáže PLNO nebo poslední volná místa a rozbitou fotku skryje', () => {
+  const card = (extra) => renderWorkshopCardHtml({ value: 'Dílna', briefDescription: 'Popis', ...extra }, { canChoose: true });
+  assert.match(card({ full: true, left: 0 }), /<span class="ws-badge is-full">PLNO<\/span>/);
+  assert.match(card({ full: false, left: 1 }), />zbývá 1 místo</);
+  assert.match(card({ full: false, left: 5 }), />zbývá 5 míst</);
+  for (const left of [6, null, undefined]) assert.doesNotMatch(card({ full: false, left }), /zbývá|PLNO/);
+  assert.match(card({ lecturerPhotoUrl: '/api/public/catalog-attachments/3' }), /onerror="this\.remove\(\)"/);
+});

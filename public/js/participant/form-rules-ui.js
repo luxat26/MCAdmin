@@ -71,6 +71,22 @@ function controlValue(el, field) {
   return field.type === 'bool' ? (el.checked ? 'Ano' : 'Ne') : String(el.value ?? '').trim();
 }
 
+/** Answer the visitor sees, '' for a hidden or missing question. */
+export function readVisibleControlValue(form, key) {
+  const el = form.elements?.[key];
+  if (!el || el.closest?.('.lg-rule-hidden')) return '';
+  if (el.type === 'checkbox') return el.checked ? 'Ano' : ''; // otázka přepnutá ve Studiu na zaškrtávátko
+  return String(el.value ?? '').trim();
+}
+
+/** Like readVisibleControlValue() for a yes/no question. */
+export function readVisibleCheckbox(form, key) {
+  const el = form.elements?.[key];
+  if (!el || el.closest?.('.lg-rule-hidden')) return '';
+  if (el.type && el.type !== 'checkbox') return String(el.value ?? '').trim();
+  return el.checked ? 'Ano' : '';
+}
+
 /**
  * Odpovědi účastníka vč. skrytých polí; u pole zamčeného pravidlem ta, kterou měl před zamčením.
  * Nad nimi stránka vyhodnocuje pravidla a tytéž odesílá, server z nich dojde ke stejnému výsledku (normalizeFormInput()).

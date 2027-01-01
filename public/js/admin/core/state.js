@@ -110,6 +110,15 @@ export function getHiddenColumnKeysForForm(formId = adminState.currentFormId) {
 }
 
 /**
+ * Permitted columns without those the selected edition hides (custom questions of other editions).
+ * @returns {string[]}
+ */
+export function getVisibleAvailableColumns() {
+  const hidden = getHiddenColumnKeysForForm();
+  return adminState.availableColumns.filter((key) => !hidden.has(key));
+}
+
+/**
  * Returns column metadata with per-form `options` and `optionsFromCatalog` overrides applied
  * without mutating `adminState.allMetaColumns` in place. Custom questions of other editions are left out.
  * @param {number|string|null} [formId=adminState.currentFormId]

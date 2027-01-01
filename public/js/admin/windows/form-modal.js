@@ -17,7 +17,7 @@ function getCurrentAdminFormObj() {
 let initialFieldValues = {};
 let renderedFieldKeys = [];
 /** What the window shows, a new object on every open: a save compares it to learn whether its window is still there. */
-let openedForm = { formId: null, name: '' };
+let openedForm = { formId: null, name: '', canEdit: false };
 
 function readFieldValues() {
   const values = {};
@@ -42,7 +42,7 @@ function renderRecordFields(record, { canEdit, formId, name }) {
   document.getElementById('modalTabNotesMail')?.insertAdjacentHTML('beforebegin', tabsHtml);
   document.getElementById('modal-sec-notes-mail')?.insertAdjacentHTML('beforebegin', panelsHtml);
   renderedFieldKeys = fieldKeys;
-  openedForm = { formId, name };
+  openedForm = { formId, name, canEdit };
   setFormError('');
   initialFieldValues = readFieldValues();
 }
@@ -253,7 +253,7 @@ export async function saveRecordForm(e) {
     else showLostSaveError(saved, text);
   } finally {
     // Another registration may be open by now, its own save controls the button.
-    if (saveBtn && saved === openedForm) saveBtn.disabled = false;
+    if (saveBtn && saved === openedForm) saveBtn.disabled = !saved.canEdit;
   }
 }
 

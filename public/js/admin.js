@@ -371,6 +371,7 @@ window.openInternalNoteModal = openInternalNoteModal;
 
 // Automatické tiché obnovování tabulky na pozadí (každých 15 s), aby změny z Google Sheets byly hned vidět
 setInterval(() => {
+  if (document.hidden) return;
   if (!adminState.currentUser || adminState.currentUser.status !== 'active') return;
   if (!getUserPermissionsFlags().accessAdmin) return;
   const adminWin = document.getElementById('adminWindow');

@@ -8,7 +8,7 @@ import { insertServiceLog } from '../db/repos/service-log.repo.js';
 import { FIELDS, GROUPS, COLUMNS, STATIC_OPTIONS, buildEffectiveField } from '../fields.js';
 import { validateRegistration, normalizeFormInput } from '../validate.js';
 import { resolveRules, buildFieldGroups, withBuiltInRules, INTERNAL_FIELD_KEYS } from '../domain/form-rules.js';
-import { computePrice, normalizeMealsForPlan, pragueToday } from '../domain/pricing.js';
+import { computePrice, isNoLodgingHouse, normalizeMealsForPlan, pragueToday } from '../domain/pricing.js';
 import { checkSiblingReference, SIBLING_NAME_FIELDS } from '../domain/sibling-discount.js';
 import { getFormRules } from '../db/repos/form-rules.repo.js';
 import {
@@ -19,32 +19,35 @@ import { requestSync } from '../sheets.js';
 import { sendAutoConfirmEmail } from '../email.js';
 import { config } from '../config.js';
 import { jsonObject } from './json-body.js';
+import { createRateLimiter } from './rate-limit.js';
 
 export const publicRouter = express.Router();
 
 // Jednoduchý rate-limit registrací podle IP (ochrana proti spamu).
-const hits = new Map();
-const WINDOW_MS = 10 * 60 * 1000;
-const MAX_PER_WINDOW = 100; // celá skupina se může hlásit ze společné wifi (jedna IP)
-function rateLimited(ip) {
-  const now = Date.now();
-  const list = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
-  list.push(now);
-  hits.set(ip, list);
-  return list.length > MAX_PER_WINDOW;
+const registerLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 100 }); // celá skupina se může hlásit ze společné wifi (jedna IP)
+
+// Karty celé akce mohou jít ze společné wifi (jedna IP), proto vysoký strop; neúspěšné pokusy (hádání kódu) mají nízký.
+const cardLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 3000 });
+const cardMissLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 120 });
+function limitCardRequests(req, res, next) {
+  if (cardLimiter.hit(req.ip) || cardMissLimiter.isLimited(req.ip)) {
+    return res.status(429).json({ error: 'Příliš mnoho požadavků. Zkuste to prosím za minutu.' });
+  }
+  return next();
 }
 
 publicRouter.get('/api/config', (_req, res) => {
   res.json({ eventName: config.eventName, groups: GROUPS, fields: FIELDS, columns: COLUMNS, staticOptions: STATIC_OPTIONS });
 });
 
-publicRouter.get('/api/kiosk/lookup', (req, res) => {
+publicRouter.get('/api/kiosk/lookup', limitCardRequests, (req, res) => {
   const uid = String(req.query.uid ?? '').trim();
   if (!uid) {
     return res.status(400).json({ error: 'Zadejte nebo načtěte kód NFC visačky (uid).' });
   }
   const card = findParticipantCardByUid(uid);
   if (!card) {
+    cardMissLimiter.hit(req.ip);
     return res.status(404).json({ error: 'Visačka s tímto kódem nebyla nalezena nebo ještě není spárovaná s účastníkem.' });
   }
   res.json({ ok: true, card });
@@ -57,10 +60,13 @@ publicRouter.get('/api/kiosk/guest', (_req, res) => {
 });
 
 // Materiál lektora (#322): jen soubor sdílený s účastníky u workshopu, na který je visačka zapsaná; jinak 404.
-publicRouter.get('/api/kiosk/materials/:id', (req, res) => {
+publicRouter.get('/api/kiosk/materials/:id', limitCardRequests, (req, res) => {
   const uid = String(req.query.uid ?? '').trim();
   const att = uid ? findKioskMaterialByUid(uid, req.params.id) : null;
-  if (!att) return res.status(404).json({ error: 'Materiál nebyl nalezen.' });
+  if (!att) {
+    cardMissLimiter.hit(req.ip);
+    return res.status(404).json({ error: 'Materiál nebyl nalezen.' });
+  }
   const buf = Buffer.from(att.dataBase64, 'base64');
   res.setHeader('Content-Type', att.mimeType || 'application/octet-stream');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -71,31 +77,25 @@ publicRouter.get('/api/kiosk/materials/:id', (req, res) => {
   return res.send(buf);
 });
 
-publicRouter.get('/api/kiosk/card-events', (req, res) => {
+publicRouter.get('/api/kiosk/card-events', limitCardRequests, (req, res) => {
   const uid = String(req.query.uid ?? '').trim();
   if (!uid) {
     return res.status(400).json({ error: 'Zadejte kód NFC visačky (uid).' });
   }
   const card = findParticipantCardByUid(uid);
   if (!card) {
+    cardMissLimiter.hit(req.ip);
     return res.status(404).json({ error: 'Visačka s tímto kódem nebyla nalezena.' });
   }
-  registerPublicCardSseClient(uid, req, res);
+  if (!registerPublicCardSseClient(uid, req, res)) {
+    return res.status(429).json({ error: 'Karta je otevřená na příliš mnoha zařízeních.' });
+  }
 });
 
-const liveMailReadHits = new Map();
-const LIVE_MAIL_READ_WINDOW_MS = 60 * 1000;
-const LIVE_MAIL_READ_MAX = 60;
-function liveMailReadRateLimited(ip) {
-  const now = Date.now();
-  const list = (liveMailReadHits.get(ip) ?? []).filter((t) => now - t < LIVE_MAIL_READ_WINDOW_MS);
-  list.push(now);
-  liveMailReadHits.set(ip, list);
-  return list.length > LIVE_MAIL_READ_MAX;
-}
+const liveMailReadLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 60 });
 
 publicRouter.post('/api/kiosk/live-mail/read', ...jsonObject({ limit: '8kb' }), (req, res) => {
-  if (liveMailReadRateLimited(req.ip)) {
+  if (liveMailReadLimiter.hit(req.ip)) {
     return res.status(429).json({ error: 'Příliš mnoho požadavků.' });
   }
   const uid = typeof req.body?.uid === 'string' ? req.body.uid.trim() : '';
@@ -217,6 +217,13 @@ function resolveTargetForm({ slug, form_id: formIdSnake, formId }) {
     || null;
 }
 
+/** Zvolil účastník „Nepotřebuji ubytování“? I to je odpověď na povinný zájem o ubytování (#387). */
+function isWithoutLodging(form, { accommodation_house: houseName, accommodation_bed: bed }) {
+  const name = String(houseName || '').toLowerCase();
+  const house = getAccommodationPricingHouses(form.id, form.fieldsConfig).find((h) => h.name.toLowerCase() === name);
+  return isNoLodgingHouse(house || { name }) || (!name && String(bed || '').toLowerCase() === 'bez ubytování');
+}
+
 publicRouter.post('/api/register', ...jsonObject({ limit: '50kb' }), (req, res) => {
   const body = req.body ?? {};
   // Honeypot: skryté pole, které člověk nevyplní.
@@ -228,7 +235,7 @@ publicRouter.post('/api/register', ...jsonObject({ limit: '50kb' }), (req, res) 
   if (rawFormId !== undefined && rawFormId !== null && typeof rawFormId !== 'string' && typeof rawFormId !== 'number') {
     return res.status(400).json({ error: 'Neplatný identifikátor formuláře.' });
   }
-  if (rateLimited(req.ip)) return res.status(429).json({ error: 'Příliš mnoho registrací z této adresy. Zkuste to později.' });
+  if (registerLimiter.hit(req.ip)) return res.status(429).json({ error: 'Příliš mnoho registrací z této adresy. Zkuste to později.' });
 
   const form = resolveTargetForm(body);
   if (!form) return res.status(404).json({ error: 'Cílový formulář neexistuje.' });
@@ -254,7 +261,7 @@ publicRouter.post('/api/register', ...jsonObject({ limit: '50kb' }), (req, res) 
   const errors = { ...v.errors };
   // „Mám zájem o ubytování“ se zaškrtává výběrem lůžka; skryje-li ho pravidlo nebo určí-li objekt, nejde ho splnit.
   const bedHidden = ruled.houseLockedAlone || hiddenKeys.has('accommodation_house') || hiddenKeys.has('accommodation_bed');
-  if (bedHidden && v.data.accommodation === 'Ne') delete errors.accommodation;
+  if ((bedHidden || isWithoutLodging(form, v.data)) && v.data.accommodation === 'Ne') delete errors.accommodation;
   if (body.gdpr_consent !== true && body.gdpr_consent !== 'Ano') {
     errors.gdpr_consent = 'Bez souhlasu se zpracováním osobních údajů se nelze registrovat.';
   }

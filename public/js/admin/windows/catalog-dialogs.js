@@ -27,10 +27,21 @@ export function setCatalogDialogsContext(fn) {
   if (typeof fn === 'function') getCtx = fn;
 }
 
+/** Mění se s každým otevřením i zavřením dialogu: pozdní odpověď nesmí otevřít ani zavřít jiný dialog, než ke kterému patří. */
+let dialogSeq = 0;
+
+/** Vrací test, jestli od teď nikdo nezavřel okno, nepřepnul tabulku ani neotevřel či nezavřel dialog. */
+function watchDialog(seq = dialogSeq) {
+  const { catalogsState } = getCtx();
+  const id = catalogsState.currentId;
+  return () => seq === dialogSeq && id === catalogsState.currentId && document.getElementById('catalogsModalBackdrop')?.style?.display !== 'none';
+}
+
 /**
  * Zavře sdílený dialog číselníků.
  */
 export function closeCatalogDialog() {
+  dialogSeq++;
   closeModal('catalogDialogBackdrop');
 }
 
@@ -50,6 +61,7 @@ export function showCatalogDialogWarn(message) {
  * @param {Array<{ label: string, primary?: boolean, onClick?: () => unknown }>} buttons
  */
 export function openCatalogDialog(title, bodyHtml, buttons) {
+  const seq = ++dialogSeq;
   document.querySelector('.catalog-dialog')?.classList.remove('ws-detail-dialog');
   document.getElementById('catalogDialogTitle').textContent = title;
   document.getElementById('catalogDialogBody').innerHTML = bodyHtml + '<div id="catalogDialogWarn"></div>';
@@ -64,9 +76,10 @@ export function openCatalogDialog(title, bodyHtml, buttons) {
       el.disabled = true;
       try {
         if (b.onClick && (await b.onClick()) === false) return;
-        closeCatalogDialog();
+        if (seq === dialogSeq) closeCatalogDialog();
       } catch (err) {
-        showCatalogDialogWarn(err.message);
+        if (seq === dialogSeq) showCatalogDialogWarn(err.message);
+        else showActionToast(err.message, 'error');
       } finally {
         el.disabled = false;
       }
@@ -181,15 +194,17 @@ export async function openCatalogRowEditor(rowId = null) {
       ${catalogInputHtml(c, row ? row.data?.[c.key] : null)}
     </div>`).join('');
   if (row) {
+    const isCurrent = watchDialog(++dialogSeq);
     try {
       const usage = await requestJson(`${API}/${detail.id}/rows/${row.id}/usage`);
       body += usage.map((u) => `
     <div class="catalog-form-row"><label>${escapeHtml(usageLabel(u, catalogsState.list))}</label><span><span class="badge-tag badge-blue">${Number(u.count)}</span></span></div>`).join('');
     } catch { /* přehled použití je jen informativní */ }
+    if (!isCurrent()) return;
   }
-  // 🗑️ Smazat otevře potvrzení ve stejném dialogu (nezavírat), ↩️ Obnovit dialog zavře.
+  // 🗑️ Smazat otevře potvrzení ve stejném dialogu (nezavírat), ↩️ Obnovit dialog zavře, jen když se povede.
   const removeButton = row
-    ? [{ label: row.archived ? '↩️ Obnovit' : '🗑️ Smazat', onClick: async () => { await deleteOrArchiveCatalogRow({ catalogId: detail.id, rowId: row.id }); return row.archived ? undefined : false; } }]
+    ? [{ label: row.archived ? '↩️ Obnovit' : '🗑️ Smazat', onClick: async () => ((await deleteOrArchiveCatalogRow({ catalogId: detail.id, rowId: row.id })) ? undefined : false) }]
     : [];
   openCatalogDialog(row ? `Upravit záznam – ${detail.name}` : `Nový záznam – ${detail.name}`, body, [
     { label: 'OK', primary: true, onClick: () => saveCatalogRow(detail, row) },
@@ -204,7 +219,9 @@ export async function openCatalogRowEditor(rowId = null) {
  */
 async function openLecturerDeleteDialog(detail, row, name) {
   const { catalogsState, requestJson, refreshAfterWrite, getActiveFormId } = getCtx();
+  const isCurrent = watchDialog();
   const plan = await requestJson(`${API}/${detail.id}/rows/${row.id}/impact?formId=${getActiveFormId()}`);
+  if (!isCurrent()) return;
   if (plan.blocked.length) {
     const rows = plan.blocked.map((w) => `
     <div class="catalog-form-row"><label>${escapeHtml(w.name)}</label><span><span class="badge-tag badge-blue">${Number(w.affected)}</span></span></div>`).join('');
@@ -230,14 +247,16 @@ async function openLecturerDeleteDialog(detail, row, name) {
 
 /**
  * Smaže nepoužívaný řádek nebo archivuje / obnoví řádek v číselníku.
+ * @returns {Promise<boolean|undefined>} true = archivovaný řádek je obnovený; jinak nepravda (chyba, nebo se otevřelo potvrzení)
  */
 export async function deleteOrArchiveCatalogRow(target = null) {
   const { catalogsState, lookupDetail, catalogRowLabel, canWriteCatalogs, requestJson, refreshAfterWrite, getActiveFormId } = getCtx();
   const detail = lookupDetail(target?.catalogId ?? catalogsState.currentId);
   const rowId = target?.rowId ?? catalogsState.selectedRowId;
   const row = detail?.rows.find((r) => r.id === rowId);
-  if (!row || !canWriteCatalogs()) return;
+  if (!row || !canWriteCatalogs()) return false;
   const formId = getActiveFormId();
+  const isCurrent = watchDialog();
   const name = catalogRowLabel(detail, row, lookupDetail);
   const archive = async (archived) => {
     await requestJson(`${API}/${detail.id}/rows/${row.id}/archive`, { method: 'POST', body: JSON.stringify({ archived }) });
@@ -246,21 +265,29 @@ export async function deleteOrArchiveCatalogRow(target = null) {
     await refreshAfterWrite();
   };
   try {
-    if (row.archived) return await archive(false);
+    if (row.archived) {
+      await archive(false);
+      return true;
+    }
     if (detail.slug === 'lecturers') return await openLecturerDeleteDialog(detail, row, name);
     if (isImpactCatalog(detail)) {
       const impact = await requestJson(`${API}/${detail.id}/rows/${row.id}/impact?formId=${formId}`);
+      if (!isCurrent()) return false;
       const mailable = mailableImpactBlocks(impact, adminState.currentUser, adminState.availableColumns);
-      if (impact.totalAffected > 0) return openCatalogDialog('Workshop má přihlášené účastníky', renderImpactBodyHtml(name, impact, mailable.map((b) => b.fieldKey)), impactDialogButtons(archive, mailable, impact.formId));
+      if (impact.totalAffected > 0) {
+        openCatalogDialog('Workshop má přihlášené účastníky', renderImpactBodyHtml(name, impact, mailable.map((b) => b.fieldKey)), impactDialogButtons(archive, mailable, impact.formId));
+        return false;
+      }
     }
     const usage = await requestJson(`${API}/${detail.id}/rows/${row.id}/usage`);
+    if (!isCurrent()) return false;
     if (usage.length) {
       const where = usage.map((u) => `${u.count}× v tabulce „${u.catalogName}“`).join(', ');
       openCatalogDialog('Záznam nelze smazat', `<div class="catalog-warn"><b>„${escapeHtml(name)}“</b> se používá: ${escapeHtml(where)}.<br><br>Smazáním by se rozbily vazby. Můžete ho <b>archivovat</b>: zmizí z nabídek, ale data zůstanou.</div>`, [
         { label: 'Archivovat', primary: true, onClick: () => archive(true) },
         { label: 'Storno' }
       ]);
-      return;
+      return false;
     }
     openCatalogDialog('Smazat záznam', `<p class="catalog-dialog-text">Opravdu smazat <b>„${escapeHtml(name)}“</b> z tabulky „${escapeHtml(detail.name)}“? Nikde se nepoužívá a jeho kopie zůstane v audit logu.</p>`, [
       { label: 'Smazat', primary: true, onClick: async () => {
@@ -274,6 +301,7 @@ export async function deleteOrArchiveCatalogRow(target = null) {
   } catch (err) {
     showActionToast(err.message, 'error');
   }
+  return false;
 }
 
 /**

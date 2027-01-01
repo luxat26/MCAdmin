@@ -18,6 +18,7 @@ import {
   registerKioskSseClient,
   broadcastKioskChange,
   broadcastPublicCardUpdate,
+  broadcastAllPublicCardsUpdate,
   broadcastLiveMailChange
 } from '../../services/kiosk-events.service.js';
 import { actorOf } from '../../auth.js';
@@ -25,6 +26,7 @@ import { getCurrentEditionFormId, findFormById } from '../../db/repos/forms.repo
 import { getKioskLinks, saveKioskLinks } from '../../db/repos/kiosk-links.repo.js';
 import { scanMeal, countIssuedMeals } from '../../db/repos/kiosk-meals.repo.js';
 import { eventDays } from '../../domain/edition-days.js';
+import { normalizeScannedUid } from '../../domain/nfc-uid.js';
 import { requirePermission } from './middleware.js';
 
 export const kioskRouter = express.Router();
@@ -101,7 +103,7 @@ kioskRouter.post(
       });
       broadcastKioskChange({ type: 'scan', participantId: result?.participant?.id ?? null, modeSlug: 'checkin' });
       if (!result?.alreadyCheckedIn && uid) {
-        broadcastPublicCardUpdate([uid]);
+        broadcastPublicCardUpdate([normalizeScannedUid(uid)]);
       }
       res.json({ ok: true, ...result });
     } catch (err) {
@@ -113,19 +115,27 @@ kioskRouter.post(
 
 // ============================================ RYCHLÉ ODKAZY NA KARTĚ /kiosk ===
 const resolveLinksFormId = (raw) => {
+  if (raw === undefined || raw === null || raw === '') return getCurrentEditionFormId();
   const num = Number(raw);
-  return Number.isInteger(num) && num > 0 ? num : getCurrentEditionFormId();
+  if (!Number.isInteger(num) || num <= 0) throw Object.assign(new Error('Neplatný ročník (formId).'), { status: 400 });
+  if (!findFormById(num)) throw Object.assign(new Error('Ročník nebyl nalezen.'), { status: 404 });
+  return num;
 };
 
 kioskRouter.get('/kiosk/links', requireKioskAccess, (req, res) => {
-  const formId = resolveLinksFormId(req.query.formId || req.query.form_id);
-  res.json({ ok: true, formId, links: getKioskLinks(formId) });
+  try {
+    const formId = resolveLinksFormId(req.query.formId ?? req.query.form_id);
+    res.json({ ok: true, formId, links: getKioskLinks(formId) });
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+  }
 });
 
 kioskRouter.put('/kiosk/links', requireKioskAccess, requireKioskEdit, (req, res) => {
   try {
     const formId = resolveLinksFormId(req.body?.formId);
     const links = saveKioskLinks(formId, req.body?.links, actorOf(req.user));
+    broadcastAllPublicCardsUpdate();
     res.json({ ok: true, formId, links });
   } catch (err) {
     res.status(err.status || 400).json({ error: err.message });
@@ -135,7 +145,7 @@ kioskRouter.put('/kiosk/links', requireKioskAccess, requireKioskEdit, (req, res)
 // ================================================ 🍽️ VÝDEJ JÍDLA (issue #224) ===
 kioskRouter.get('/kiosk/meals/summary', requireKioskAccess, (req, res) => {
   try {
-    const formId = resolveLinksFormId(req.query.formId || req.query.form_id);
+    const formId = resolveLinksFormId(req.query.formId ?? req.query.form_id);
     const form = findFormById(formId);
     const days = eventDays(form?.event_start, form?.event_end);
     const result = req.query.day && req.query.type
@@ -224,6 +234,7 @@ kioskRouter.post(
       });
       if (result.status === 'ok') {
         broadcastKioskChange({ type: 'mode_scan', participantId: result?.participant?.id ?? null, modeSlug: req.params.slug });
+        broadcastPublicCardUpdate([result.nfcUid]);
       }
       res.json({ ok: true, ...result });
     } catch (err) {
@@ -251,6 +262,7 @@ kioskRouter.post(
         allowedColumns: req.perms?.columns || []
       });
       broadcastKioskChange({ type: 'mode_toggle', participantId: Number(req.params.id), modeSlug: req.body?.modeSlug ?? req.body?.slug });
+      if (result.participant?.nfc_uid) broadcastPublicCardUpdate([result.participant.nfc_uid]);
       res.json({ ok: true, ...result });
     } catch (err) {
       res.status(err.status || 400).json({ error: err.message });

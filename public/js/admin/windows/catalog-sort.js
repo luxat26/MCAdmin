@@ -57,3 +57,6 @@ export function sortCatalogRows(detail, rows, sort, lookup = () => null, occupan
     return cmp * sign;
   });
 }
+
+/** Text prázdné mřížky, která řádky má: bez hledání chybí jen kvůli archivaci. @param {{ search?: string }} state */
+export const noMatchText = ({ search = '' }) => (String(search).trim() ? 'Nic neodpovídá hledání.' : 'Všechny záznamy jsou archivované.');

@@ -140,3 +140,19 @@ test('#386 obě tlačítka odeslání mají stejný popisek ve stránce i po ne�
   assert.deepEqual(labels, ['Odeslat přihlášku', 'Odeslat přihlášku']);
   assert.equal(read('public/js/participant.js').match(/textContent = 'Odeslat přihlášku'/g).length, 2);
 });
+
+test('#388 kroky průvodce jsou tlačítka, aktivní má aria-current a po překreslení drží fokus', () => {
+  withStepBar(({ bar }) => {
+    renderWizardStepView({ wizardSteps: steps(), currentStepIndex: 1 });
+    assert.equal(bar.innerHTML.match(/<button type="button" class="step-indicator/g).length, 6);
+    assert.equal(bar.innerHTML.match(/aria-current="step"/g).length, 1);
+    assert.match(bar.innerHTML, /class="step-indicator active" aria-current="step"/);
+  });
+});
+
+test('#388 #387 dotykové cíle a výška seznamu pokojů se mění jen na malých displejích', () => {
+  const tablet = media(600);
+  assert.match(tablet, /\.ws-cards-toggle-btn, \.ws-cards-mode-btn, \.ws-card-choose-btn, \.lg-theme-btn, \.step-indicator, \.lg-date-trigger-btn \{ min-height: 44px; \}/);
+  assert.match(read('public/css/participant.css'), /@media \(max-width: 600px\), \(max-height: 500px\) \{\s*\.acc-rooms-canvas \{ max-height: 55vh; \}/);
+  assert.match(withoutMedia, /\.lg-calendar-popover \{[^}]*max-height: var\(--lg-pop-max-h, 360px\); overflow-y: auto;/);
+});

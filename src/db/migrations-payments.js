@@ -66,7 +66,11 @@ export function migratePayments(db) {
   renameStatusInFormOverrides(db);
 
   const rev = db.prepare("SELECT value FROM kv WHERE key = 'sheets_sync_rev'").get();
-  const next = (Number(rev ? JSON.parse(rev.value) : 1) || 1) + 1;
+  let prevRev = 1;
+  if (rev) {
+    try { prevRev = Number(JSON.parse(rev.value)) || 1; } catch { prevRev = 1; }
+  }
+  const next = prevRev + 1;
   db.prepare("INSERT INTO kv (key, value) VALUES ('sheets_sync_rev', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(next));
 }
 

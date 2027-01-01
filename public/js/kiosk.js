@@ -9,13 +9,13 @@ import {
   refreshKioskCardSilently,
   markKioskLiveMessagesReadIfVisible
 } from './kiosk-live-mail.js';
-import { KIOSK_GUEST_UID, isKioskGuestUid } from './kiosk-guest.js';
-import { THEME_STORAGE_KEY, applyKioskTheme, toggleKioskTheme } from './kiosk-theme.js';
+import { KIOSK_GUEST_UID, extractUidFromRawInput, isKioskGuestUid } from './kiosk-guest.js';
+import { THEME_STORAGE_KEY, applyKioskTheme, syncKioskThemeButton, toggleKioskTheme } from './kiosk-theme.js';
 import { loadKioskCardCache, registerKioskServiceWorker, saveKioskCardCache } from './kiosk-offline.js';
 import { escapeHtml, renderCardHtml } from './kiosk-card.js';
 import { kioskLang, kt } from './kiosk-i18n.js';
 
-export { applyKioskTheme, toggleKioskTheme, escapeHtml };
+export { applyKioskTheme, toggleKioskTheme, escapeHtml, extractUidFromRawInput };
 
 export const KIOSK_AUTO_RESET_SECONDS = 25;
 const HID_BUFFER_TIMEOUT_MS = 2500;
@@ -36,25 +36,6 @@ export const kioskState = {
 };
 
 /**
- * Extracts a clean NFC UID from either a plain code or a URL containing `?uid=...`.
- * @param {unknown} rawInput
- * @returns {string}
- */
-export function extractUidFromRawInput(rawInput) {
-  const str = String(rawInput ?? '').trim();
-  if (!str) return '';
-  const uidParamMatch = str.match(/[?&]uid=([^&#\s]+)/i);
-  if (uidParamMatch && uidParamMatch[1]) {
-    try {
-      return decodeURIComponent(uidParamMatch[1]).trim();
-    } catch {
-      return uidParamMatch[1].trim();
-    }
-  }
-  return str;
-}
-
-/**
  * Builds the HTML markup for the complete participant card (Mode 2) in the current kiosk view.
  * @param {object} card
  * @returns {string}
@@ -64,12 +45,13 @@ export function renderParticipantCardHtml(card = {}) {
 }
 
 /**
- * Shows the edition of the open card in the header (default title when no card is open).
+ * Shows the edition of the open card in the header (default title when no card is open) in the card language.
  * @param {object|null} card
  */
 export function syncKioskWindowTitle(card) {
   const el = typeof document !== 'undefined' ? document.getElementById('kioskWindowTitle') : null;
   if (el) el.textContent = card?.form_title || DEFAULT_WINDOW_TITLE;
+  syncKioskThemeButton(kioskLang(card));
 }
 
 function syncKioskDayToggle(card) {
@@ -198,10 +180,21 @@ function syncKioskChrome(show) {
   setElDisplay('kioskTitleResetBtn', show ? 'inline-flex' : 'none');
 }
 
+let lookupSeq = 0;
+let lookupAbort = null;
+
+/** Drops the running card request, so its late response cannot replace a newer card or the welcome screen. */
+function cancelPendingLookup() {
+  lookupSeq += 1;
+  lookupAbort?.abort();
+  lookupAbort = null;
+}
+
 /**
  * Clears the participant card, removes `?uid=` from URL, and returns to the Kiosk welcome screen.
  */
 export function resetKioskToWelcome() {
+  cancelPendingLookup();
   stopKioskCountdown();
   disconnectKioskCardLiveEvents();
   kioskState.currentUid = '';
@@ -248,8 +241,6 @@ function showKioskError(message) {
   setElDisplay('kioskErrorBox', 'block');
 }
 
-let lookupSeq = 0;
-
 /**
  * Fetches participant card data from `GET /api/kiosk/lookup?uid=<code >` and renders Mode 2.
  * @param {string} rawInput
@@ -264,7 +255,9 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
     return null;
   }
 
-  const seq = ++lookupSeq; // odpověď na dřívější visačku nesmí přepsat pozdější
+  cancelPendingLookup(); // odpověď na dřívější visačku nesmí přepsat pozdější
+  const seq = lookupSeq;
+  const { signal } = (lookupAbort = new AbortController());
   const isGuest = isKioskGuestUid(uid);
   if (!isGuest && !skipStaff && typeof window !== 'undefined' && typeof window.__kioskStaffInterceptUid === 'function') {
     const handled = await window.__kioskStaffInterceptUid(uid);
@@ -276,7 +269,8 @@ export async function lookupParticipantByUid(rawInput, { updateHistory = true, d
   let card = null;
   let offlineSavedAt = null;
   try {
-    const res = await fetch(isGuest ? `/api/kiosk/guest?_t=${Date.now()}` : `/api/kiosk/lookup?uid=${encodeURIComponent(uid)}&_t=${Date.now()}`);
+    const res = await fetch(isGuest ? `/api/kiosk/guest?_t=${Date.now()}` : `/api/kiosk/lookup?uid=${encodeURIComponent(uid)}&_t=${Date.now()}`, { signal });
+    if (canCache && res.status >= 500) throw new Error(`HTTP ${res.status}`); // osobní karta má uloženou kopii
     const data = await res.json();
     if (seq !== lookupSeq) return null;
     if (!res.ok || !data?.card) {
@@ -368,6 +362,7 @@ export function handleKioskGlobalKeydown(event) {
   if (event.key === 'Escape') {
     clearHidBufferPreview();
     const staffResultOpen = typeof document !== 'undefined' && document.getElementById('kioskStaffResultView')?.style.display === 'flex';
+    cancelPendingLookup();
     if (kioskState.currentCard || staffResultOpen) resetKioskToWelcome();
     else setElDisplay('kioskTopStatusBar', 'none');
     return null;
@@ -387,16 +382,19 @@ export function handleKioskGlobalKeydown(event) {
   return null;
 }
 
+/** Back online after showing the cached card → load live data again. */
+function handleKioskOnline() {
+  if (kioskState.offlineSavedAt && kioskState.currentUid) lookupParticipantByUid(kioskState.currentUid, { updateHistory: false, directPass: true });
+}
+
 /**
  * Opens the participant's own card from a direct link (`/kiosk?uid=…`) with offline support.
  * @param {string} uid
  */
 export function openPersonalKioskCard(uid) {
   registerKioskServiceWorker();
-  // Back online after showing the cached card → load live data again.
-  window.addEventListener('online', () => {
-    if (kioskState.offlineSavedAt && kioskState.currentUid) lookupParticipantByUid(kioskState.currentUid, { updateHistory: false, directPass: true });
-  });
+  window.removeEventListener('online', handleKioskOnline);
+  window.addEventListener('online', handleKioskOnline);
   return lookupParticipantByUid(uid, { updateHistory: false, directPass: true, skipStaff: true });
 }
 
@@ -407,11 +405,7 @@ export function initKioskTerminal() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   let savedTheme = 'light';
   if (typeof localStorage !== 'undefined') {
-    try {
-      savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || 'light';
-    } catch {
-      savedTheme = 'light';
-    }
+    try { savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || 'light'; } catch {}
   }
   applyKioskTheme(savedTheme);
 

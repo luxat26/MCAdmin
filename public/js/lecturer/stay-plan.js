@@ -55,7 +55,7 @@ const serializeMeals = (byDay) => Object.entries(byDay)
  * @param {object} field @param {string} value Stored meals text.
  * @param {{ id: string, lang: 'cs'|'en', offer: object, stay: object }} ctx
  */
-export function renderMealsControl(field, value, { id, lang, offer, stay }) {
+export function renderMealsControl(field, value, { id, lang, offer, stay, errCls = '' }) {
   const hint = (key) => `<p class="lec-field-hint" id="${id}-hint">${esc(t(lang, key))}</p>`;
   // Without a meal plan the stored meals stay untouched (no hint id → readMealsFromDom returns undefined).
   if (!Object.keys(offer?.mealPlan || {}).length) return `<p class="lec-field-hint">${esc(t(lang, 'mealsNoOffer'))}</p>`;
@@ -73,7 +73,7 @@ export function renderMealsControl(field, value, { id, lang, offer, stay }) {
     return `<div class="meal-picker-row"><span class="meal-picker-day">${esc(dayLabel(o.day, o.date, lang))}</span>${cells}</div>`;
   }).join('');
   const total = lecturerMealsTotal(chosen, prices);
-  return `<div class="meal-picker" id="${id}">${rows}</div><p class="lec-meals-total" id="${id}-total">${esc(t(lang, 'mealsTotal', { total }))}</p>`;
+  return `<div class="meal-picker${errCls}" id="${id}">${rows}</div><p class="lec-meals-total" id="${id}-total">${esc(t(lang, 'mealsTotal', { total }))}</p>`;
 }
 
 /** Reads picked meals from the grid; `undefined` when the grid is not rendered. @param {string} id @param {Document} doc */

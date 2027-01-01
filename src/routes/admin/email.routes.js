@@ -93,7 +93,7 @@ emailRouter.post('/email/config', requireEmailPerm, (req, res) => {
     }
   }
   // Ochrana hesla: Pokud je heslo prázdné nebo maskované (hvězdičky/tečky), ponecháme stávající uložené heslo!
-  if (!isTypedSecret(update.smtpPass)) update.smtpPass = cur.smtpPass;
+  if (!isTypedSecret(update.smtpPass)) delete update.smtpPass;
 
   const prevStored = kvGet('email_config', {});
   const prevSim = prevStored.simulationMode !== undefined ? Boolean(prevStored.simulationMode) : Boolean(cur.simulationMode);
@@ -138,7 +138,15 @@ emailRouter.post('/email/templates', requireEmailPerm, (req, res) => {
   if (!name || !subject) {
     return res.status(400).json({ error: 'Název i předmět šablony jsou povinné.' });
   }
-  const tpl = saveEmailTemplate({ id, key, name, subject, body: body || '' });
+  if (id && !(Number(id) > 0)) return res.status(404).json({ error: 'Šablona nebyla nalezena.' });
+  let tpl;
+  try {
+    tpl = saveEmailTemplate({ id, key, name, subject, body: body || '' });
+  } catch (err) {
+    if (!/UNIQUE constraint failed/i.test(err.message)) throw err;
+    return res.status(409).json({ error: 'Šablona s tímto klíčem už existuje.' });
+  }
+  if (!tpl) return res.status(404).json({ error: 'Šablona nebyla nalezena.' });
   audit({
     actor: actorOf(req.user),
     action: 'email_template_save',
@@ -220,7 +228,7 @@ emailRouter.post('/email/preview', requireEmailPerm, async (req, res) => {
 emailRouter.post('/email/test', requireEmailPerm, async (req, res) => {
   const { targetEmail, templateId, templateKey, customSubject, customBody, registrationId } = req.body || {};
   const to = String(targetEmail || req.user.email || '').trim();
-  if (!to || !to.includes('@')) {
+  if (!/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(to)) {
     return res.status(400).json({ error: 'Zadejte platnou cílovou e-mailovou adresu pro test.' });
   }
 
@@ -352,6 +360,9 @@ emailRouter.post('/email/send-bulk', requireEmailPerm, async (req, res) => {
   const { recipientIds, templateId, templateKey, customSubject, customBody, skipAlreadySent, expectedCount, expectedSimulated } = req.body || {};
   if (!Array.isArray(recipientIds) || recipientIds.length === 0) {
     return res.status(400).json({ error: 'Nebyli vybráni žádní příjemci.' });
+  }
+  if (!recipientIds.every((id) => ['number', 'string'].includes(typeof id) && Number.isInteger(Number(id)) && Number(id) > 0)) {
+    return res.status(400).json({ error: 'Neplatný seznam příjemců.' });
   }
 
   const recipients = [];

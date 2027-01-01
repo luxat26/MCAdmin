@@ -111,7 +111,7 @@ function syncMasterDetail(table, tr) {
   for (const key of keys) {
     if (key === 'catalogsGrid' && tr.dataset?.rowId) {
       if (typeof tr.click === 'function') tr.click();
-      else w?.selectCatalog?.(Number(tr.dataset.rowId));
+      else w?.selectCatalogRow?.(tr.dataset.rowId); // also board keys such as `t:12`
       return;
     }
     if ((key === 'kioskParticipantsTable' || key === 'kioskParticipantsTableBody') && tr.dataset?.kioskId) {
@@ -186,10 +186,12 @@ function runRowAction(tr, isDblclick) {
   return false;
 }
 
+const zIndexOf = (el) => Number(el.style?.zIndex) || (typeof getComputedStyle === 'function' && Number(getComputedStyle(el).zIndex)) || 0;
+
 function closeTopModal(selector) {
   const list = qAll(document, selector).filter(isShown);
   if (!list.length) return false;
-  const modal = list.reduce((a, b) => ((Number(b.style?.zIndex) || 0) >= (Number(a.style?.zIndex) || 0) ? b : a));
+  const modal = list.reduce((a, b) => (zIndexOf(b) >= zIndexOf(a) ? b : a));
   const closeBtn = modal.querySelector?.('.win-titlebar-controls .win-btn-control');
   if (closeBtn) closeBtn.click?.();
   else if (modal.id && typeof getWin()?.closeModal === 'function') getWin().closeModal(modal.id);
@@ -202,6 +204,7 @@ function handleEscape(e) {
   const exp = document?.getElementById?.('exportMenuDropdown') || document?.getElementById?.('exportDropdownMenu');
   if (isExportOpen(exp)) { e.preventDefault?.(); w?.closeExportMenu?.(); return true; }
   if (isShown(document?.getElementById?.('renameFormBox'))) { e.preventDefault?.(); w?.closeRenameFormBox?.(); return true; }
+  if (isShown(document?.getElementById?.('importEditionBox'))) { e.preventDefault?.(); w?.closeImportEditionBox?.(); return true; }
   if (closeTopModal('.win-modal-backdrop:not(.fullscreen-modal-backdrop)')) { e.preventDefault?.(); return true; }
   if (closeTopModal('.win-modal-backdrop.fullscreen-modal-backdrop')) { e.preventDefault?.(); return true; }
   return false;

@@ -115,7 +115,7 @@ systemRouter.get(
   (req, res) => {
     const p = backupFilePath(req.params.name, req.params.file);
     if (!p) return res.status(404).json({ error: 'Soubor nenalezen.' });
-    res.download(path.relative(config.backupDir, p), `${req.params.name}_${req.params.file}`, { root: config.backupDir });
+    res.download(path.relative(config.backupDir, p), `${req.params.name}_${req.params.file}`, { root: config.backupDir, dotfiles: 'allow' });
   }
 );
 

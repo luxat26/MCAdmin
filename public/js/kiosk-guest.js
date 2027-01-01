@@ -10,6 +10,25 @@ import { renderKioskLinksHtml } from './kiosk-links.js';
 export const KIOSK_GUEST_UID = 'GUEST';
 
 /**
+ * Extracts a clean NFC UID from either a plain code or a URL containing `?uid=...`.
+ * @param {unknown} rawInput
+ * @returns {string}
+ */
+export function extractUidFromRawInput(rawInput) {
+  const str = String(rawInput ?? '').trim();
+  if (!str) return '';
+  const uidParamMatch = str.match(/[?&]uid=([^&#\s]+)/i);
+  if (uidParamMatch && uidParamMatch[1]) {
+    try {
+      return decodeURIComponent(uidParamMatch[1]).trim();
+    } catch {
+      return uidParamMatch[1].trim();
+    }
+  }
+  return str;
+}
+
+/**
  * @param {unknown} uid
  * @returns {boolean}
  */

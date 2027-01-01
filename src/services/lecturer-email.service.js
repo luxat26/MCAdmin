@@ -259,11 +259,14 @@ export function sendLecturerMagicLinkEmail({ email, lang = 'cs', lecturerName = 
  */
 export function buildLecturerReminderEmail({ template, vars = {}, lang = 'cs' }) {
   const isEn = lang === 'en';
-  const subject = fillReminderText(template.subject, vars).trim();
-  const text = fillReminderText(template.body, vars).trim();
+  const safeVars = Object.prototype.hasOwnProperty.call(vars, 'name')
+    ? { ...vars, name: String(vars.name ?? '').replace(/\s+/g, ' ').trim() }
+    : vars;
+  const subject = fillReminderText(template.subject, safeVars).trim();
+  const text = fillReminderText(template.body, safeVars).trim();
   const bodyHtml = renderTemplateBody(text, {
     isEn,
-    buttonLabel: (url) => (url === vars.registration_url
+    buttonLabel: (url) => (url === safeVars.registration_url
       ? (isEn ? 'Fill in the registration form' : 'Vyplnit přihlášku')
       : (isEn ? 'Open link' : 'Otevřít odkaz')),
   });
