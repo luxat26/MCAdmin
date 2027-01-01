@@ -22,11 +22,12 @@ import { broadcastPublicCardUpdate } from './kiosk-events.service.js';
 const lower = (v) => String(v ?? '').trim().toLowerCase();
 
 /** Pole registrace napojená na sloupec číselníku (workshop → všechna pole bloků). */
-function fieldsForColumn(slug, column) {
-  return FIELDS.filter((f) => {
+function fieldsForColumn(slug, column, fields = FIELDS) {
+  return fields.filter((f) => {
     const src = f.catalogSource;
     if (!src) return false;
-    if (slug === 'workshops') return src.catalog === 'workshop_terms' && column === 'name';
+    if (slug === 'workshops') return (src.catalog === 'workshop_terms' && column === 'name')
+      || (src.catalog === 'workshops' && (src.column || 'name') === column);
     return src.catalog === slug && (src.column || 'name') === column;
   });
 }
@@ -42,6 +43,10 @@ export function updateRowWithCascade(catalogId, rowId, input, actor, { formId } 
     return tx(() => {
       const catalog = requireCatalog(catalogId, { formId });
       targetFormId = catalog.formId;
+      const form = getForm(catalog.formId);
+      const configuredFields = FIELDS.map((field) => buildEffectiveField(
+        field, form?.fieldsConfig?.[field.key] || null, null,
+      )).filter((field) => field.catalogSource && !form?.fieldsConfig?.[field.key]?.deleted);
       const before = listRows(catalog.id).find((r) => r.id === Number(rowId));
       if (catalog.slug === 'workshop_terms' && before && input && typeof input === 'object') {
         const parseLink = (v) => (v === null || v === '' ? null : (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : undefined));
@@ -59,9 +64,9 @@ export function updateRowWithCascade(catalogId, rowId, input, actor, { formId } 
       const row = updateRow(catalog.id, rowId, input, actor);
       const live = isCatalogsLive();
       const cascade = [];
-      const columns = new Set(FIELDS.filter((f) => f.catalogSource).map((f) => (f.catalogSource.catalog === 'workshop_terms' ? 'name' : f.catalogSource.column || 'name')));
+      const columns = new Set(configuredFields.map((f) => (f.catalogSource.catalog === 'workshop_terms' ? 'name' : f.catalogSource.column || 'name')));
       for (const column of columns) {
-        const fields = fieldsForColumn(catalog.slug, column);
+        const fields = fieldsForColumn(catalog.slug, column, configuredFields);
         const from = String(before.data?.[column] ?? '').trim();
         const to = String(row.data?.[column] ?? '').trim();
         if (!fields.length || !from || !to || from === to) continue;
@@ -77,15 +82,17 @@ export function updateRowWithCascade(catalogId, rowId, input, actor, { formId } 
       if (catalog.slug === 'rooms_accommodation') {
         const from = String(before?.data?.name ?? '').trim();
         const to = String(row?.data?.name ?? '').trim();
-        if (from && to && from !== to) {
+        const houses = findCatalog('houses', { formId: catalog.formId });
+        const houseRows = houses ? listRows(houses.id) : [];
+        const oldHouse = houseRows.find((h) => h.id === Number(before?.data?.house));
+        const newHouse = houseRows.find((h) => h.id === Number(row?.data?.house));
+        const oldHouseName = String(oldHouse?.data?.name ?? '').trim();
+        const newHouseName = String(newHouse?.data?.name ?? oldHouseName).trim();
+        if (from && to && (from !== to || oldHouseName.toLowerCase() !== newHouseName.toLowerCase())) {
           appendRowAliases(row.id, 'name', [from]);
           if (live) {
-            const houseId = Number(before?.data?.house ?? row?.data?.house);
-            const housesCatalog = findCatalog('houses', { formId: catalog.formId });
-            const houseRow = housesCatalog ? listRows(housesCatalog.id).find((h) => h.id === houseId) : null;
-            const houseName = String(houseRow?.data?.name ?? '').trim();
-            if (houseName) {
-              const ids = rewriteRoomBedValues(houseName, from, to, { formId: catalog.formId });
+            if (oldHouseName) {
+              const ids = rewriteRoomBedValues(oldHouseName, from, to, { formId: catalog.formId, newHouseName });
               if (ids.length) cascade.push({ field: 'accommodation_bed', from, to, count: ids.length, ids });
             }
           }
@@ -141,6 +148,20 @@ function canonicalizeAliasedValues(actor, reason, registrationIds) {
         if (!target || eff.options.some((o) => lower(o) === lower(value))) continue;
         const ids = rewriteFieldValue(f.key, value, target, { formId, onlyIds: formRegIds });
         if (ids.length) cascade.push({ field: f.key, from: value, to: target, count: ids.length, ids });
+      }
+    }
+    const rooms = findCatalog('rooms_accommodation', { formId });
+    const houses = findCatalog('houses', { formId });
+    if (rooms && houses) {
+      const houseNames = new Map(listRows(houses.id).map((row) => [row.id, String(row.data?.name ?? '').trim()]));
+      for (const room of listRows(rooms.id)) {
+        const currentName = String(room.data?.name ?? '').trim();
+        const houseName = houseNames.get(Number(room.data?.house)) || '';
+        const aliases = Array.isArray(room.aliases?.name) ? room.aliases.name : [];
+        for (const alias of aliases) {
+          const ids = rewriteRoomBedValues(houseName, alias, currentName, { formId, onlyIds: formRegIds });
+          if (ids.length) cascade.push({ field: 'accommodation_bed', from: alias, to: currentName, count: ids.length, ids });
+        }
       }
     }
   }

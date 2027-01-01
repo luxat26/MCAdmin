@@ -50,9 +50,10 @@ export function rewriteFieldValue(fieldKey, from, to, onlyIdsOrOpts = null) {
   const numFormId = Number(opts.formId);
   const hasFormId = Number.isInteger(numFormId) && numFormId > 0;
 
+  const matches = `LOWER(TRIM(${c})) = LOWER(TRIM(?))`;
   let ids = hasFormId
-    ? db.prepare(`SELECT id FROM registrations WHERE form_id = ? AND ${c} = ?`).all(numFormId, from).map((r) => Number(r.id))
-    : db.prepare(`SELECT id FROM registrations WHERE ${c} = ?`).all(from).map((r) => Number(r.id));
+    ? db.prepare(`SELECT id FROM registrations WHERE form_id = ? AND ${matches}`).all(numFormId, from).map((r) => Number(r.id))
+    : db.prepare(`SELECT id FROM registrations WHERE ${matches}`).all(from).map((r) => Number(r.id));
   if (onlyIds) ids = ids.filter((id) => onlyIds.includes(id));
   const update = db.prepare(`UPDATE registrations SET ${c} = ?, updated_at = ? WHERE id = ?`);
   const now = nowLocal();
@@ -74,8 +75,9 @@ export function appendRowAliases(rowId, column, oldValues) {
  * Volat uvnitř tx(). Při zadaném `formId` omezí přepis jen na tento ročník.
  * @returns {number[]} ID dotčených registrací
  */
-export function rewriteRoomBedValues(houseName, oldRoomName, newRoomName, { formId } = {}) {
+export function rewriteRoomBedValues(houseName, oldRoomName, newRoomName, { formId, newHouseName = houseName, onlyIds = null } = {}) {
   const house = String(houseName ?? '').trim();
+  const newHouse = String(newHouseName ?? '').trim();
   const oldRaw = String(oldRoomName ?? '').trim();
   const oldClean = cleanRoomName(oldRaw);
   const newClean = cleanRoomName(newRoomName);
@@ -95,7 +97,7 @@ export function rewriteRoomBedValues(houseName, oldRoomName, newRoomName, { form
       `).all(house);
 
   const candidates = [...new Set([oldClean, oldRaw].filter(Boolean))].sort((a, b) => b.length - a.length);
-  const update = db.prepare('UPDATE registrations SET accommodation_bed = ?, updated_at = ? WHERE id = ?');
+  const update = db.prepare('UPDATE registrations SET accommodation_house = ?, accommodation_bed = ?, updated_at = ? WHERE id = ?');
   const now = nowLocal();
   const ids = [];
 
@@ -116,8 +118,9 @@ export function rewriteRoomBedValues(houseName, oldRoomName, newRoomName, { form
         break;
       }
     }
-    if (nextBed && nextBed !== bed) {
-      update.run(nextBed, now, Number(r.id));
+    if (Array.isArray(onlyIds) && !onlyIds.includes(Number(r.id))) continue;
+    if (nextBed && (nextBed !== bed || newHouse.toLowerCase() !== house.toLowerCase())) {
+      update.run(newHouse || house, nextBed, now, Number(r.id));
       ids.push(Number(r.id));
     }
   }
